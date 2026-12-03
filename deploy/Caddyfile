@@ -1,0 +1,35 @@
+# OPENLAYER_TLS=tailscale: one plain-HTTP listener per public origin (origins.env). tailscale serve
+# terminates TLS for each origin's tailnet port and forwards it to the fixed VM loopback port of that
+# listener, which Docker publishes to this container (deploy/vm/configure-vm.sh holds the map).
+{
+	auto_https off
+	servers {
+		# tailscale serve sets X-Forwarded-Proto https; the request reaches Caddy through Docker's bridge.
+		trusted_proxies static private_ranges
+	}
+	log {
+		level WARN
+	}
+}
+
+import Caddyfile.routes
+
+http://:10443 {
+	import app
+}
+
+http://:18443 {
+	import auth
+}
+
+http://:18445 {
+	import api
+}
+
+http://:18446 {
+	import sync
+}
+
+http://:18447 {
+	import s3
+}

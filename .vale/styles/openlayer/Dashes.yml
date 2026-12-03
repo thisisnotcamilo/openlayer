@@ -1,0 +1,6 @@
+extends: existence
+message: "Replace the dash '%s' with a period, a comma, or a plain '-'."
+level: error
+nonword: true
+raw:
+  - '[\x{2014}\x{2013}]|\s--\s'

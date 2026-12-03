@@ -1,0 +1,58 @@
+extends: existence
+message: "Cut or replace '%s' with a plain, specific word."
+level: error
+ignorecase: true
+tokens:
+  - simply
+  - easily
+  - easy
+  - quickly
+  - just
+  - please
+  - sorry
+  - successfully
+  - currently
+  - coming soon
+  - delve
+  - robust
+  - comprehensive
+  - leverag(?:e|es|ed|ing)
+  - utiliz(?:e|es|ed|ing)
+  - seamless(?:ly)?
+  - cutting-edge
+  - pivotal
+  - meticulous(?:ly)?
+  - holistic(?:ally)?
+  - actionable
+  - impactful
+  - best practices
+  - at its core
+  - interplay
+  - in order to
+  - due to the fact that
+  - serves as
+  - boasts?
+  - commence
+  - ascertain
+  - endeavou?r
+  - it's worth noting
+  - it is worth noting
+  - it is important to note
+  - notably
+  - moreover
+  - furthermore
+  - additionally
+  - when it comes to
+  - that said
+  - in conclusion
+  - powerful
+  - effortless(?:ly)?
+  - out of the box
+  - under the hood
+  - on the fly
+  - game-chang(?:er|ing)
+  - showcas(?:e|es|ing)
+  - empower(?:s|ing)?
+  - unlock(?:s|ing)?
+  - supercharg(?:e|es|ing)
+  - blazing(?:ly)?

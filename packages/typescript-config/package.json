@@ -1,0 +1,9 @@
+{
+	"name": "@openlayer/typescript-config",
+  "scripts": {
+    "build": "echo 'No build required - library package'"
+  },
+	"version": "0.0.0",
+	"private": true,
+	"license": "Apache-2.0"
+}

@@ -1,0 +1,11 @@
+{
+  "productName": "Openlayer-Dev",
+  "identifier": "com.thisisnotcamilo.openlayer.dev",
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["openlayer-dev"]
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+	"extends": "@openlayer/typescript-config/base.json",
+	"compilerOptions": {
+		"rootDir": ".",
+		"noEmit": true
+	},
+	"include": ["src/**/*.ts", "test/**/*.ts"]
+}

@@ -1,0 +1,11 @@
+{
+  "extends": "@openlayer/typescript-config/base.json",
+  "compilerOptions": {
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["bun", "node", "vitest/globals"]
+  },
+  "include": ["src/**/*.ts"]
+}

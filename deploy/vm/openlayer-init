@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Converges the state the stack needs beyond its containers: the Garage layout, access key, bucket
+# and CORS rule, and the Zitadel project, clients and service account. Safe to re-run. Ends with an
+# API restart, because the API reads the Zitadel provisioning file only at startup.
+set -euo pipefail
+compose=$(dirname "$0")/openlayer-compose
+bucket=openlayer-artifacts
+
+garage() { "$compose" exec -T garage /garage "$@"; }
+# Read through compose, so the secrets come from the file openlayer-compose picked for this layout.
+setting() { "$compose" config --environment | sed -n "s/^$1=//p"; }
+
+"$compose" up --detach --wait --remove-orphans
+
+if garage status | grep -q 'NO ROLE ASSIGNED'; then
+	node=$(garage node id --quiet | cut -d@ -f1)
+	garage layout assign --zone vm --capacity 80G "$node"
+	garage layout apply --version "$(($(garage layout show | sed -n 's/^Current cluster layout version: //p') + 1))"
+fi
+key_id=$(setting S3_ACCESS_KEY_ID)
+garage key info "$key_id" >/dev/null 2>&1 ||
+	garage key import --yes -n openlayer-api "$key_id" "$(setting S3_SECRET_ACCESS_KEY)"
+garage bucket info "$bucket" >/dev/null 2>&1 || garage bucket create "$bucket"
+garage bucket allow --read --write --owner "$bucket" --key "$key_id"
+"$compose" run --rm --no-deps tools configure-bucket-cors.js
+
+# Root reads the provisioner PAT Zitadel wrote; the API (uid 1001) reads the result.
+# shellcheck disable=SC2016 # expanded by the container shell
+"$compose" run --rm --no-deps --user 0 --entrypoint sh tools \
+	-c 'bun provision-zitadel.ts && chown 1001:1001 "$ZITADEL_PROVISIONING_FILE"'
+
+"$compose" restart api
+"$compose" up --detach --wait api
+echo "openlayer-init: done"

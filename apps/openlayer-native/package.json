@@ -1,0 +1,27 @@
+{
+  "name": "@openlayer/openlayer-native",
+  "private": true,
+  "version": "0.303.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run build:daemon && if [ -f ../../.devstack.json ]; then set -a && source ../../.env && set +a && bun run tauri dev --config tauri.stack.json; else bun run tauri dev --config tauri.dev.conf.json; fi",
+    "build:daemon": "cd ../.. && if [ -f .env ]; then set -a && . ./.env && set +a; fi && turbo run build:local --filter @openlayer/openlayer-daemon && install -m 755 apps/openlayer-daemon/dist/daemon apps/openlayer-native/bin/openlayerd",
+    "build": "bun run tauri build",
+    "build:e2e": "bun run tauri build --debug --features e2e --bundles app --config e2e/tauri.e2e.conf.json",
+    "build:e2e:linux": "bun run tauri build --debug --features e2e --no-bundle --config e2e/tauri.e2e.conf.json",
+    "test:e2e": "wdio run e2e/wdio.conf.ts",
+    "typecheck": "tsc --noEmit -p e2e",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.11.0",
+    "@types/node": "catalog:",
+    "@wdio/cli": "9.33.1",
+    "@wdio/globals": "9.33.1",
+    "@wdio/local-runner": "9.33.1",
+    "@wdio/mocha-framework": "9.33.1",
+    "@wdio/spec-reporter": "9.33.1",
+    "@wdio/tauri-service": "1.5.1",
+    "typescript": "~5.8.3"
+  }
+}

@@ -1,0 +1,27 @@
+{
+	"name": "@openlayer/git-attribution",
+	"module": "src/index.ts",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"test": "bun vitest run",
+		"typecheck": "tsc --singleThreaded --noEmit",
+		"test:watch": "bun vitest"
+	},
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./src/testing.ts"
+	},
+	"devDependencies": {
+		"@openlayer/vitest-config": "workspace:*",
+		"@types/bun": "catalog:",
+		"vitest": "catalog:"
+	},
+	"peerDependencies": {
+		"typescript": "catalog:"
+	},
+	"dependencies": {
+		"@openlayer/schemas": "workspace:*",
+		"zod": "catalog:"
+	}
+}

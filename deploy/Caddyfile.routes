@@ -1,0 +1,58 @@
+# The routes of each public origin, shared by Caddyfile (OPENLAYER_TLS=tailscale) and
+# Caddyfile.acme-dns (OPENLAYER_TLS=acme-dns), which differ only in their listeners and TLS.
+
+(spa) {
+	root * {args[0]}
+	encode zstd gzip
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	header ?Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}
+
+(stream) {
+	reverse_proxy {args[0]} {
+		flush_interval -1
+	}
+	header Cache-Control "no-cache, no-transform"
+	header X-Accel-Buffering "no"
+}
+
+# app, OPENLAYER_APP_ORIGIN on port 443. The desktop app discovers a server from this base URL, so the API's
+# discovery document is served here too. handle keeps the spa's try_files, which runs before handle in Caddy's
+# directive order, from rewriting it to /index.html.
+(app) {
+	handle /.well-known/openlayer {
+		reverse_proxy api:8700
+	}
+	handle {
+		import spa /srv/app
+	}
+}
+
+# auth, OPENLAYER_AUTH_ORIGIN. Zitadel and its Login UI v2 share one origin split by path, as upstream's compose
+# does. Caddy keeps the request Host, which is what Zitadel derives its issuer from.
+(auth) {
+	handle /ui/v2/login* {
+		reverse_proxy zitadel-login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel-api:8080
+	}
+}
+
+# api, OPENLAYER_API_ORIGIN
+(api) {
+	import stream api:8700
+}
+
+# sync (Electric proxy and durable streams), OPENLAYER_SYNC_ORIGIN
+(sync) {
+	import stream electric-proxy:8888
+}
+
+# s3 (Garage), OPENLAYER_S3_ORIGIN. Presigned URLs sign the Host header, which Caddy passes through unchanged.
+(s3) {
+	reverse_proxy garage:3900
+}

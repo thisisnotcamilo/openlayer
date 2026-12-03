@@ -1,0 +1,25 @@
+{
+  "name": "@openlayer/streams",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./events": "./src/events.ts",
+    "./config": "./src/config.ts",
+    "./diff": "./src/diff.ts",
+    "./pr-status": "./src/pr-status.ts",
+    "./response-editor-collaboration": "./src/response-editor-collaboration.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --singleThreaded --noEmit"
+  },
+  "dependencies": {
+    "effect": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  }
+}

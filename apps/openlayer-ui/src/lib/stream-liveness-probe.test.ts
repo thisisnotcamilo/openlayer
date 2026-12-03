@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
+
+import { probeStream, STREAM_PROBE_TIMEOUT_MS } from './stream-liveness-probe'
+
+const URL = 'http://sync.example/v2/streams/github/repos/humanlayer%2Fsyncopate/branches/main/pr-status'
+const authorizedFetch: typeof fetch = (input, init) => fetch(input, init)
+
+const respondWith = (status: number) => vi.fn(async () => new Response(null, { status }))
+
+describe('probeStream', () => {
+	beforeEach(() => vi.useFakeTimers())
+	afterEach(() => {
+		vi.useRealTimers()
+		vi.unstubAllGlobals()
+	})
+
+	test('sends one HEAD through the authorized fetch and adds no Authorization header', async () => {
+		const fetchImpl = respondWith(200)
+		vi.stubGlobal('fetch', fetchImpl)
+
+		await expect(probeStream(URL, authorizedFetch)).resolves.toEqual({ outcome: 'current' })
+
+		expect(fetchImpl).toHaveBeenCalledTimes(1)
+		const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+		expect(url).toBe(URL)
+		expect(init.method).toBe('HEAD')
+		expect(new Headers(init.headers).has('authorization')).toBe(false)
+	})
+
+	test('reports the stream gone on 404', async () => {
+		vi.stubGlobal('fetch', respondWith(404))
+
+		await expect(probeStream(URL, authorizedFetch)).resolves.toEqual({ outcome: 'gone' })
+	})
+
+	test.each([401, 403, 500, 502, 503])('reports %s as refused, with the status', async (status) => {
+		vi.stubGlobal('fetch', respondWith(status))
+
+		await expect(probeStream(URL, authorizedFetch)).resolves.toEqual({
+			outcome: 'unreachable',
+			reason: 'refused',
+			status,
+		})
+	})
+
+	test('reports a failed request as a network problem, carrying the error', async () => {
+		const error = new TypeError('Failed to fetch')
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => Promise.reject(error)),
+		)
+
+		await expect(probeStream(URL, authorizedFetch)).resolves.toEqual({
+			outcome: 'unreachable',
+			reason: 'network',
+			error,
+		})
+	})
+
+	test('aborts a HEAD that never answers once the timeout passes', async () => {
+		const fetchImpl = vi.fn(
+			(_url: string, init: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+				}),
+		)
+		vi.stubGlobal('fetch', fetchImpl)
+
+		const probe = probeStream(URL, authorizedFetch)
+		await vi.advanceTimersByTimeAsync(STREAM_PROBE_TIMEOUT_MS - 1)
+		expect(fetchImpl.mock.calls[0]?.[1].signal?.aborted).toBe(false)
+
+		await vi.advanceTimersByTimeAsync(1)
+		const result = await probe
+		expect(result.outcome).toBe('unreachable')
+		expect(result).toMatchObject({ reason: 'network' })
+		expect(fetchImpl.mock.calls[0]?.[1].signal?.aborted).toBe(true)
+	})
+
+	test('honours a caller-supplied timeout', async () => {
+		const fetchImpl = vi.fn(
+			(_url: string, init: RequestInit) =>
+				new Promise<Response>((_resolve, reject) => {
+					init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+				}),
+		)
+		vi.stubGlobal('fetch', fetchImpl)
+
+		const probe = probeStream(URL, authorizedFetch, 250)
+		await vi.advanceTimersByTimeAsync(250)
+
+		await expect(probe).resolves.toMatchObject({ outcome: 'unreachable', reason: 'network' })
+	})
+
+	test('clears its timer after an answer, so nothing fires later', async () => {
+		vi.stubGlobal('fetch', respondWith(200))
+
+		await probeStream(URL, authorizedFetch)
+
+		expect(vi.getTimerCount()).toBe(0)
+	})
+})

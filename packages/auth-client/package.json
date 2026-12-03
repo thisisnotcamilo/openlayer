@@ -1,0 +1,42 @@
+{
+	"name": "@openlayer/auth-client",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./react": "./src/react.tsx",
+		"./file-store": "./src/file-store.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --singleThreaded --noEmit",
+		"test": "bun vitest run"
+	},
+	"dependencies": {
+		"@orpc/client": "catalog:",
+		"@orpc/contract": "catalog:",
+		"@orpc/openapi-client": "catalog:",
+		"@openlayer/openlayer-api-contract": "workspace:*"
+	},
+	"devDependencies": {
+		"@orpc/openapi": "catalog:",
+		"@orpc/server": "catalog:",
+		"@testing-library/react": "^16.3.0",
+		"@types/node": "catalog:",
+		"@types/react": "catalog:",
+		"@openlayer/vitest-config": "workspace:*",
+		"happy-dom": "20.9.0",
+		"react": "catalog:",
+		"react-dom": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	},
+	"peerDependencies": {
+		"react": "catalog:"
+	},
+	"peerDependenciesMeta": {
+		"react": {
+			"optional": true
+		}
+	}
+}

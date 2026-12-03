@@ -1,0 +1,29 @@
+# Layered over compose.yaml when OPENLAYER_TLS=acme-dns (vm/openlayer-compose): Caddy publishes every
+# public port on all VM addresses and terminates TLS itself (Caddyfile.acme-dns), keeping its ACME
+# account and certificate in a volume so a restart does not ask Let's Encrypt again.
+services:
+  web:
+    ports: !override
+      - 443:443
+      - ${OPENLAYER_AUTH_PORT:?}:${OPENLAYER_AUTH_PORT:?}
+      - ${OPENLAYER_API_ORIGIN_PORT:?}:${OPENLAYER_API_ORIGIN_PORT:?}
+      - ${OPENLAYER_SYNC_ORIGIN_PORT:?}:${OPENLAYER_SYNC_ORIGIN_PORT:?}
+      - ${OPENLAYER_S3_ORIGIN_PORT:?}:${OPENLAYER_S3_ORIGIN_PORT:?}
+    volumes: !override
+      - ./Caddyfile.acme-dns:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile.routes:/etc/caddy/Caddyfile.routes:ro
+      - caddy-data:/data
+    environment:
+      OPENLAYER_HOSTNAME: ${OPENLAYER_HOSTNAME:?}
+      OPENLAYER_AUTH_PORT: ${OPENLAYER_AUTH_PORT:?}
+      OPENLAYER_API_ORIGIN_PORT: ${OPENLAYER_API_ORIGIN_PORT:?}
+      OPENLAYER_SYNC_ORIGIN_PORT: ${OPENLAYER_SYNC_ORIGIN_PORT:?}
+      OPENLAYER_S3_ORIGIN_PORT: ${OPENLAYER_S3_ORIGIN_PORT:?}
+      OPENLAYER_ACME_DNS_SERVER: ${OPENLAYER_ACME_DNS_SERVER:?set it in the secrets file, openlayer.env}
+      OPENLAYER_ACME_DNS_KEY_NAME: ${OPENLAYER_ACME_DNS_KEY_NAME:?set it in the secrets file, openlayer.env}
+      OPENLAYER_ACME_DNS_KEY_ALG: ${OPENLAYER_ACME_DNS_KEY_ALG:?set it in the secrets file, openlayer.env}
+      OPENLAYER_ACME_DNS_KEY: ${OPENLAYER_ACME_DNS_KEY:?set it in the secrets file, openlayer.env}
+      OPENLAYER_ACME_DNS_CHALLENGE_NAME: ${OPENLAYER_ACME_DNS_CHALLENGE_NAME:-_acme-challenge.${OPENLAYER_HOSTNAME}}
+
+volumes:
+  caddy-data:

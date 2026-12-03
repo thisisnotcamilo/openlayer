@@ -1,0 +1,29 @@
+{
+	"name": "@openlayer/claude-code-openlayer",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Mirror Claude Code sessions, task files and openlayer tools to openlayer, from a Claude Code plugin",
+	"bin": {
+		"openlayer-claude": "./src/cli.ts"
+	},
+	"type": "module",
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"test": "node --test \"test/**/*.test.ts\"",
+		"check": "bun run typecheck && bun run test && claude plugin validate .",
+		"build": "bun scripts/build.ts"
+	},
+	"dependencies": {
+		"@openlayer/session-sdk-artifacts": "workspace:*",
+		"@openlayer/session-sdk-auth": "workspace:*",
+		"@openlayer/session-sdk-base": "workspace:*",
+		"@openlayer/session-sdk-diffs": "workspace:*",
+		"@openlayer/session-sdk-sessions": "workspace:*",
+		"@openlayer/session-sdk-tools": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"typescript": "^5.9.0",
+		"zod": "catalog:"
+	}
+}

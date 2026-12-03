@@ -1,0 +1,14 @@
+{
+	"productName": "Openlayer-E2E",
+	"identifier": "com.thisisnotcamilo.openlayer.e2e",
+	"build": {
+		"beforeBuildCommand": "bun run --cwd ../openlayer-daemon build:local && install -m 755 ../openlayer-daemon/dist/daemon ./bin/openlayerd && cd ../openlayer-ui && VITE_PUBLIC_DEVSTACK_ID= VITE_PUBLIC_DEVSTACK_COLOR= VITE_PUBLIC_BUILD_TYPE=local VITE_PUBLIC_DEEP_LINK_SCHEME=openlayer-e2e VITE_PUBLIC_REMOTE_DAEMON_BUILD_TYPE=local VITE_PUBLIC_E2E=1 bun run build"
+	},
+	"plugins": {
+		"deep-link": {
+			"desktop": {
+				"schemes": ["openlayer-e2e"]
+			}
+		}
+	}
+}

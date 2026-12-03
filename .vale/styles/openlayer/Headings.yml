@@ -1,0 +1,60 @@
+extends: capitalization
+message: "Write the heading '%s' in sentence case."
+level: error
+scope: heading
+match: $sentence
+indicators:
+  - ':'
+exceptions:
+  - openlayer
+  - Claude
+  - Claude Code
+  - Codex
+  - Linear
+  - Git
+  - GitHub
+  - GitHub Actions
+  - Slack
+  - macOS
+  - Linux
+  - Windows
+  - AWS
+  - Bedrock
+  - Docker
+  - Docker Compose
+  - Compose
+  - Tailscale
+  - Zitadel
+  - Electric
+  - Postgres
+  - Caddy
+  - Bun
+  - Tauri
+  - HumanLayer
+  - Apache
+  - Mermaid
+  - Vale
+  - Effect
+  - React
+  - Storybook
+  - Yjs
+  - TanStack
+  - Hono
+  - Drizzle
+  - Diátaxis
+  - RPI
+  - PRD
+  - TDD
+  - CLI
+  - API
+  - UI
+  - LLM
+  - MCP
+  - SSH
+  - CI
+  - URL
+  - VM
+  - JSON
+  - PR
+  - AppImage
+  - I

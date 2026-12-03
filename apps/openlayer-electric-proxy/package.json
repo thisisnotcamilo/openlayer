@@ -1,0 +1,41 @@
+{
+  "name": "@openlayer/openlayer-electric-proxy",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "bun --env-file=../../.env run --watch src/index.ts",
+    "build": "bun build ./src/index.ts --outdir ./dist --target node --format esm --sourcemap=linked --minify --entry-naming '[name].mjs'",
+    "typecheck": "tsc --singleThreaded --noEmit",
+    "test": "bun vitest run",
+    "test:watch": "bun vitest"
+  },
+  "dependencies": {
+    "@openlayer/db": "workspace:*",
+    "@openlayer/identity": "workspace:*",
+    "@openlayer/logger": "workspace:*",
+    "@electric-sql/client": "catalog:",
+    "@hono/node-server": "^1.14.1",
+    "@openlayer/openlayer-api-contract": "workspace:*",
+    "@openlayer/streams": "workspace:*",
+    "@openlayer/y-durable-streams": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:",
+    "hono": "^4.10.7",
+    "http-status-codes": "^2.3.0",
+    "postgres": "^3.4.8",
+    "undici": "8.3.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@openlayer/test-fixtures": "workspace:*",
+    "@openlayer/vitest-config": "workspace:*",
+    "@effect/vitest": "catalog:",
+    "@tanstack/db": "catalog:",
+    "@tanstack/electric-db-collection": "catalog:",
+    "@types/bun": "latest",
+    "@types/node": "catalog:",
+    "ohash": "^2.0.11",
+    "yjs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

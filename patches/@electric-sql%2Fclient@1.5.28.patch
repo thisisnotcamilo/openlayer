@@ -1,0 +1,75 @@
+diff --git a/dist/chunk-DDZR55U4.mjs b/dist/chunk-DDZR55U4.mjs
+index 7a1d1ac231bdd836f3bb17887c5cf0464364d3f8..946a513ab0bbb7db37844cd4544dcb80bed3d7ca 100644
+--- a/dist/chunk-DDZR55U4.mjs
++++ b/dist/chunk-DDZR55U4.mjs
+@@ -2314,7 +2314,9 @@ var ShapeStream = class {
+       await __privateMethod(this, _ShapeStream_instances, onMessages_fn).call(this, dataWithEndBoundary, false, {
+         allowReentrantPublishBypass: true
+       });
+-      if (responseOffset !== null || responseHandle !== null) {
++      // Only a cold stream (offset `now`) may jump to the snapshot's offset; a stream that has read
++      // the log would skip every change between its offset and the snapshot's for rows outside the subset.
++      if ((responseOffset !== null || responseHandle !== null) && __privateGet(this, _syncState).offset === `now`) {
+         const transition = __privateGet(this, _syncState).handleResponseMetadata({
+           status: 200,
+           responseHandle,
+diff --git a/dist/cjs/index.cjs b/dist/cjs/index.cjs
+index aedf6069aef71b3b0fd9f38e3a924a677a17ba77..87d66744e3954a07da894426e339d00fdf1df539 100644
+--- a/dist/cjs/index.cjs
++++ b/dist/cjs/index.cjs
+@@ -2352,7 +2352,9 @@ var ShapeStream = class {
+       await __privateMethod(this, _ShapeStream_instances, onMessages_fn).call(this, dataWithEndBoundary, false, {
+         allowReentrantPublishBypass: true
+       });
+-      if (responseOffset !== null || responseHandle !== null) {
++      // Only a cold stream (offset `now`) may jump to the snapshot's offset; a stream that has read
++      // the log would skip every change between its offset and the snapshot's for rows outside the subset.
++      if ((responseOffset !== null || responseHandle !== null) && __privateGet(this, _syncState).offset === `now`) {
+         const transition = __privateGet(this, _syncState).handleResponseMetadata({
+           status: 200,
+           responseHandle,
+diff --git a/dist/cjs/index.react-native.cjs b/dist/cjs/index.react-native.cjs
+index 23040a65048968323562a0f28448b736078a3c7e..7a10fe87449f80f81a15cc454b635220d5787986 100644
+--- a/dist/cjs/index.react-native.cjs
++++ b/dist/cjs/index.react-native.cjs
+@@ -2356,7 +2356,9 @@ var ShapeStream = class {
+       await __privateMethod(this, _ShapeStream_instances, onMessages_fn).call(this, dataWithEndBoundary, false, {
+         allowReentrantPublishBypass: true
+       });
+-      if (responseOffset !== null || responseHandle !== null) {
++      // Only a cold stream (offset `now`) may jump to the snapshot's offset; a stream that has read
++      // the log would skip every change between its offset and the snapshot's for rows outside the subset.
++      if ((responseOffset !== null || responseHandle !== null) && __privateGet(this, _syncState).offset === `now`) {
+         const transition = __privateGet(this, _syncState).handleResponseMetadata({
+           status: 200,
+           responseHandle,
+diff --git a/dist/index.legacy-esm.js b/dist/index.legacy-esm.js
+index 74be42f3b124b372677795a099856f2673c47ffe..ed2ca172be302f30b1c0686eef1e75062c876a76 100644
+--- a/dist/index.legacy-esm.js
++++ b/dist/index.legacy-esm.js
+@@ -2311,7 +2311,9 @@ var ShapeStream = class {
+       await __privateMethod(this, _ShapeStream_instances, onMessages_fn).call(this, dataWithEndBoundary, false, {
+         allowReentrantPublishBypass: true
+       });
+-      if (responseOffset !== null || responseHandle !== null) {
++      // Only a cold stream (offset `now`) may jump to the snapshot's offset; a stream that has read
++      // the log would skip every change between its offset and the snapshot's for rows outside the subset.
++      if ((responseOffset !== null || responseHandle !== null) && __privateGet(this, _syncState).offset === `now`) {
+         const transition = __privateGet(this, _syncState).handleResponseMetadata({
+           status: 200,
+           responseHandle,
+diff --git a/src/client.ts b/src/client.ts
+index 1e8027bd41d8be0de9ebe84ef06012d3ab5a91cf..3300ee8b47c424d26afa35a6ad7a6ae88aaaaa77 100644
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -2201,7 +2201,9 @@ export class ShapeStream<T extends Row<unknown> = Row>
+ 
+       // On cold start the stream's offset is still at "now". Advance it
+       // to the snapshot's position so no updates are missed in between.
+-      if (responseOffset !== null || responseHandle !== null) {
++      // Only a cold stream (offset `now`) may jump to the snapshot's offset; a stream that has read
++      // the log would skip every change between its offset and the snapshot's for rows outside the subset.
++      if ((responseOffset !== null || responseHandle !== null) && this.#syncState.offset === `now`) {
+         const transition = this.#syncState.handleResponseMetadata({
+           status: 200,
+           responseHandle,

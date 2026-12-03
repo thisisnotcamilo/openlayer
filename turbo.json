@@ -1,0 +1,50 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"ui": "stream",
+	"concurrency": "20",
+	"envMode": "loose",
+	"tasks": {
+		"build": {
+			"env": ["VITE_*"],
+			"dependsOn": ["^build"],
+			"inputs": ["$TURBO_DEFAULT$", ".env*", "!**/*.stories.{tsx,jsx,mdx}"],
+			"outputs": ["dist/**", "build/**", "lib/**"],
+			"cache": false
+		},
+		"@openlayer/openlayer-daemon#build:local": {
+			"env": ["BUILD_TYPE", "BUILD_VERSION", "NODE_ENV"],
+			"dependsOn": ["^build"],
+			"outputs": ["dist/**", "../openlayer-native/bin/**"],
+			"cache": false
+		},
+		"dev": {
+			"cache": false,
+			"persistent": true
+		},
+		"storybook": {
+			"cache": false,
+			"persistent": true
+		},
+		"test": {
+			"cache": false,
+			"outputs": ["coverage/**"]
+		},
+		"@openlayer/test-fixtures#test": {
+			"cache": false,
+			"outputs": ["coverage/**"]
+		},
+		"@openlayer/openlayer-electric-proxy#test": {
+			"cache": false,
+			"outputs": ["coverage/**"],
+			"dependsOn": ["@openlayer/test-fixtures#test"]
+		},
+		"typecheck": {
+			"cache": false,
+			"dependsOn": ["^build"]
+		},
+		"@openlayer/cli#typecheck": {
+			"cache": false,
+			"dependsOn": []
+		}
+	}
+}

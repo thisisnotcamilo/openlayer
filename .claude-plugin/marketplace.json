@@ -1,0 +1,14 @@
+{
+	"$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+	"name": "openlayer",
+	"description": "Claude Code plugins for a self-hosted openlayer instance",
+	"owner": { "name": "openlayer" },
+	"plugins": [
+		{
+			"name": "openlayer",
+			"description": "Mirror your Claude Code sessions to openlayer, and reply, stop and approve from the web app.",
+			"source": "./apps/openlayer-claude-code-plugin",
+			"category": "development"
+		}
+	]
+}

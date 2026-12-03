@@ -1,0 +1,57 @@
+# OPENLAYER_TLS=acme-dns: Caddy terminates TLS on every public port itself, with one Let's Encrypt
+# certificate for OPENLAYER_HOSTNAME from a DNS-01 challenge sent as an RFC 2136 update
+# (compose.acme-dns.yaml passes the values). No port 80, so no HTTP redirect.
+{
+	auto_https disable_redirects
+	servers {
+		# compose.acme-dns.yaml publishes TCP only, so no HTTP/3 advertisement for browsers to try first.
+		protocols h1 h2
+	}
+	log {
+		level WARN
+	}
+}
+
+import Caddyfile.routes
+
+(tls_dns) {
+	tls {
+		dns rfc2136 {
+			server {$OPENLAYER_ACME_DNS_SERVER}
+			key_name {$OPENLAYER_ACME_DNS_KEY_NAME}
+			key_alg {$OPENLAYER_ACME_DNS_KEY_ALG}
+			key {$OPENLAYER_ACME_DNS_KEY}
+		}
+		# The TXT record's name: _acme-challenge.<hostname>, or the target of a CNAME there, which Caddy
+		# does not follow by itself.
+		dns_challenge_override_domain {$OPENLAYER_ACME_DNS_CHALLENGE_NAME}
+		# Public resolvers check that the TXT record is live, because the VM's own resolvers may serve
+		# an internal copy of the zone that never sees it.
+		resolvers 1.1.1.1 8.8.8.8
+	}
+}
+
+https://{$OPENLAYER_HOSTNAME}:443 {
+	import tls_dns
+	import app
+}
+
+https://{$OPENLAYER_HOSTNAME}:{$OPENLAYER_AUTH_PORT} {
+	import tls_dns
+	import auth
+}
+
+https://{$OPENLAYER_HOSTNAME}:{$OPENLAYER_API_ORIGIN_PORT} {
+	import tls_dns
+	import api
+}
+
+https://{$OPENLAYER_HOSTNAME}:{$OPENLAYER_SYNC_ORIGIN_PORT} {
+	import tls_dns
+	import sync
+}
+
+https://{$OPENLAYER_HOSTNAME}:{$OPENLAYER_S3_ORIGIN_PORT} {
+	import tls_dns
+	import s3
+}

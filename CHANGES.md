@@ -1,0 +1,3123 @@
+# Changes from upstream
+
+openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/humanlayer/humanlayer) at commit `f9bd73534a9f`. This file lists the upstream files that openlayer changed, as Apache License 2.0 section 4(b) asks. Files not listed here are either unchanged from upstream or new in openlayer. `scripts/generate-upstream-changes.sh` generates it.
+
+## Modified in place (587)
+
+- `.claude/settings.json`
+- `.claude/skills/agent-browser/SKILL.md`
+- `.claude/skills/agent-browser/references/authentication.md`
+- `.claude/skills/bump-version/SKILL.md`
+- `.claude/skills/effect-program-design/SKILL.md`
+- `.claude/skills/effect-program-design/references/BOUNDARIES_PERSISTENCE.md`
+- `.claude/skills/effect-program-design/references/CONFIG_SECRETS.md`
+- `.claude/skills/effect-program-design/references/ERRORS_OBSERVABILITY.md`
+- `.claude/skills/effect-program-design/references/HTTP_CLIENTS.md`
+- `.claude/skills/effect-program-design/references/REPOSITORY_EXAMPLES.md`
+- `.claude/skills/effect-program-design/references/RESOURCES_CONCURRENCY.md`
+- `.claude/skills/effect-program-design/references/SCHEDULING_WORKERS.md`
+- `.claude/skills/effect-program-design/references/SCHEMA_DATA_MODELING.md`
+- `.claude/skills/effect-program-design/references/STREAMS.md`
+- `.claude/skills/migrate-orpc-to-effect/SKILL.md`
+- `.claude/skills/storybook/SKILL.md`
+- `.claude/skills/test-it-locally/SKILL.md`
+- `.claude/skills/test-it-locally/references/devstack.md`
+- `.claude/skills/test-it-locally/references/local-cli-testing/SKILL.md`
+- `.claude/skills/test-it-locally/references/shared-test-user.md`
+- `.claude/skills/ui-copy/SKILL.md`
+- `.dockerignore`
+- `.gitattributes`
+- `.github/ISSUE_TEMPLATE/1-bug-report.yml`
+- `.github/ISSUE_TEMPLATE/2-feature-request.yml`
+- `.github/ISSUE_TEMPLATE/3-contribution-proposal.yml`
+- `.github/ISSUE_TEMPLATE/4-feedback.yml`
+- `.github/ISSUE_TEMPLATE/config.yml`
+- `.gitignore`
+- `.oxfmtrc.jsonc`
+- `.oxlintrc.jsonc`
+- `CLAUDE.md`
+- `CONTRIBUTING.md`
+- `NOTICE`
+- `README.md`
+- `SECURITY.md`
+- `apps/cli/.gitignore`
+- `apps/cli/build.ts`
+- `apps/cli/package.json`
+- `apps/cli/src/api/index.ts`
+- `apps/cli/src/api/lazy-client.ts`
+- `apps/cli/src/api/proxy-router.ts`
+- `apps/cli/src/auth/index.ts`
+- `apps/cli/src/commands/agents-auth.ts`
+- `apps/cli/src/commands/daemon-launch.ts`
+- `apps/cli/src/commands/login.ts`
+- `apps/cli/src/commands/logout.ts`
+- `apps/cli/src/index.ts`
+- `apps/cli/src/lib/host-id.ts`
+- `apps/cli/src/lib/macros/_macros-do-not-import.ts`
+- `apps/cli/src/lib/macros/index.ts`
+- `apps/cli/src/orpc/client.ts`
+- `apps/cli/test/environment-config.test.ts`
+- `apps/cli/test/host-id.test.ts`
+- `apps/cli/test/integration/daemon-launch-locking.test.ts`
+- `apps/cli/tsconfig.json`
+- `apps/cli/vitest.config.ts`
+- `apps/devstack/package.json`
+- `apps/devstack/src/cli.ts`
+- `apps/devstack/src/environment/available-ports-probe.ts`
+- `apps/devstack/src/environment/compose-runtime-probe.ts`
+- `apps/devstack/src/environment/process-runner.ts`
+- `apps/devstack/src/environment/sync-apply-environment.ts`
+- `apps/devstack/src/environment/sync-planning-environment.ts`
+- `apps/devstack/src/lib/caddy.ts`
+- `apps/devstack/src/lib/compose.ts`
+- `apps/devstack/src/lib/down.ts`
+- `apps/devstack/src/lib/env-block.ts`
+- `apps/devstack/src/lib/manifest.ts`
+- `apps/devstack/src/lib/native-config.ts`
+- `apps/devstack/src/lib/ports.ts`
+- `apps/devstack/src/lib/postgres.ts`
+- `apps/devstack/src/lib/registry.ts`
+- `apps/devstack/src/lib/routes.ts`
+- `apps/devstack/src/lib/seed.ts`
+- `apps/devstack/src/lib/status.ts`
+- `apps/devstack/src/lib/workspace-config.ts`
+- `apps/devstack/src/sync/format-stack-plan.ts`
+- `apps/devstack/src/sync/stack-sync-apply.ts`
+- `apps/devstack/src/sync/stack-sync-plan.ts`
+- `apps/devstack/src/sync/stack-sync.service.ts`
+- `apps/devstack/src/sync/stack-sync.types.ts`
+- `apps/devstack/src/test/api-route.test.ts`
+- `apps/devstack/src/test/browser-routes.test.ts`
+- `apps/devstack/src/test/caddy.test.ts`
+- `apps/devstack/src/test/cli.test.ts`
+- `apps/devstack/src/test/compose-runtime-probe.test.ts`
+- `apps/devstack/src/test/daemon-dev-environment.test.ts`
+- `apps/devstack/src/test/durable-streams.test.ts`
+- `apps/devstack/src/test/env-block.test.ts`
+- `apps/devstack/src/test/minio.test.ts`
+- `apps/devstack/src/test/native-config.test.ts`
+- `apps/devstack/src/test/postgres-config.test.ts`
+- `apps/devstack/src/test/seed.test.ts`
+- `apps/devstack/src/test/stack-id-routes.test.ts`
+- `apps/devstack/src/test/stack-sync-apply.test.ts`
+- `apps/devstack/src/test/stack-sync-plan.test.ts`
+- `apps/devstack/src/test/stack-sync.service.test.ts`
+- `apps/devstack/src/test/sync-route.test.ts`
+- `apps/devstack/src/test/test-services.test.ts`
+- `apps/devstack/tsconfig.json`
+- `apps/devstack/vitest.config.ts`
+- `bun.lock`
+- `bunfig.toml`
+- `docker-compose.test.yml`
+- `docker-compose.yaml`
+- `doctor.config.ts`
+- `package.json`
+- `packages/ai/eval/_lib/matrix.ts`
+- `packages/ai/eval/classify-task-intent/classify-task-intent.test.ts`
+- `packages/ai/eval/design-doc-open-questions/design-doc-open-questions.test.ts`
+- `packages/ai/eval/extract-next-step/extract-next-step.test.ts`
+- `packages/ai/eval/generate-session-title/generate-session-title.test.ts`
+- `packages/ai/eval/generate-task-summary/generate-task-summary.test.ts`
+- `packages/ai/package.json`
+- `packages/ai/src/agents/classify-task-intent/classify-task-intent.ts`
+- `packages/ai/src/agents/classify-task-intent/index.ts`
+- `packages/ai/src/agents/design-doc-open-questions/check-if-design-doc-has-open-questions.ts`
+- `packages/ai/src/agents/design-doc-open-questions/design-doc-open-questions.ts`
+- `packages/ai/src/agents/doc-researcher/orchestrator.ts`
+- `packages/ai/src/agents/doc-researcher/types.ts`
+- `packages/ai/src/agents/extract-next-step/extract-next-step.effect.ts`
+- `packages/ai/src/agents/extract-next-step/extract-next-step.ts`
+- `packages/ai/src/agents/extract-next-step/extract-next-step.vi.test.ts`
+- `packages/ai/src/agents/generate-session-title/generate-session-title.ts`
+- `packages/ai/src/agents/generate-task-summary/generate-task-summary.ts`
+- `packages/ai/src/config/index.ts`
+- `packages/ai/src/providers/index.ts`
+- `packages/ai/src/providers/models.ts`
+- `packages/ai/tests/config/capability.test.ts`
+- `packages/ai/vitest.config.ts`
+- `packages/db/drizzle/meta/0000_snapshot.json`
+- `packages/db/drizzle/meta/0001_snapshot.json`
+- `packages/db/drizzle/meta/0002_snapshot.json`
+- `packages/db/drizzle/meta/0003_snapshot.json`
+- `packages/db/drizzle/meta/_journal.json`
+- `packages/db/package.json`
+- `packages/db/src/artifact-public-permission.ts`
+- `packages/db/src/schema.ts`
+- `packages/db/src/tables/acl-operations-log.ts`
+- `packages/db/src/tables/agent-command-discovery-requests.ts`
+- `packages/db/src/tables/agent-slash-commands.ts`
+- `packages/db/src/tables/approvals.ts`
+- `packages/db/src/tables/artifact-comments.ts`
+- `packages/db/src/tables/artifact-operations-log.ts`
+- `packages/db/src/tables/artifact-versions.ts`
+- `packages/db/src/tables/artifacts.ts`
+- `packages/db/src/tables/codelayer-agent-state-snapshots.ts`
+- `packages/db/src/tables/codelayer-agent-state.ts`
+- `packages/db/src/tables/commit-watch-watermarks.ts`
+- `packages/db/src/tables/commits.ts`
+- `packages/db/src/tables/conversation-events.ts`
+- `packages/db/src/tables/diff-comments.ts`
+- `packages/db/src/tables/github-integration-install-states.ts`
+- `packages/db/src/tables/github-integrations.ts`
+- `packages/db/src/tables/host-aliases.ts`
+- `packages/db/src/tables/linear-integration-install-states.ts`
+- `packages/db/src/tables/linear-integrations.ts`
+- `packages/db/src/tables/online-hosts.ts`
+- `packages/db/src/tables/organization-settings.ts`
+- `packages/db/src/tables/projects.ts`
+- `packages/db/src/tables/provider-login-requests.ts`
+- `packages/db/src/tables/pull-request-sessions.ts`
+- `packages/db/src/tables/pull-requests.ts`
+- `packages/db/src/tables/queued-messages.ts`
+- `packages/db/src/tables/repository-locations-for-user-for-host.ts`
+- `packages/db/src/tables/session-repositories.ts`
+- `packages/db/src/tables/session-usage-events.ts`
+- `packages/db/src/tables/sessions.ts`
+- `packages/db/src/tables/slack-integration-install-states.ts`
+- `packages/db/src/tables/slack-integrations.ts`
+- `packages/db/src/tables/slack-notification-automations.ts`
+- `packages/db/src/tables/slack-notification-threads.ts`
+- `packages/db/src/tables/task-organization-acl.ts`
+- `packages/db/src/tables/task-user-acl.ts`
+- `packages/db/src/tables/task-user-settings.ts`
+- `packages/db/src/tables/task-workspace-setup-for-host.ts`
+- `packages/db/src/tables/tasks.ts`
+- `packages/db/src/tables/user-identities.ts`
+- `packages/db/src/tables/user-settings.ts`
+- `packages/db/src/tables/workspace-locations-for-user-for-host.ts`
+- `packages/db/src/tables/workspace-repository-status-for-user-for-host.ts`
+- `packages/db/src/tables/workspaces.ts`
+- `packages/db/src/utils/jsonb-parser.ts`
+- `packages/db/src/utils/repository-directory.ts`
+- `packages/db/src/utils/workspace-source-commit.ts`
+- `packages/db/src/utils/workspace-view.ts`
+- `packages/db/src/zodschemas/artifact-comment-anchor.ts`
+- `packages/db/src/zodschemas/artifact-comment-kind.ts`
+- `packages/db/src/zodschemas/next-step.ts`
+- `packages/db/src/zodschemas/permission-update.ts`
+- `packages/db/src/zodschemas/workspace-spec.ts`
+- `packages/db/test/repository-directory.test.ts`
+- `packages/db/test/workspace-source-commit.test.ts`
+- `packages/effect-proper-lockfile/README.md`
+- `packages/effect-proper-lockfile/package.json`
+- `packages/effect-proper-lockfile/src/index.ts`
+- `packages/effect-proper-lockfile/src/proper-lockfile.service.ts`
+- `packages/effect-proper-lockfile/test/fixtures/lock-holder.ts`
+- `packages/effect-proper-lockfile/test/fixtures/lock-stress-worker.ts`
+- `packages/effect-proper-lockfile/test/proper-lockfile.effect.test.ts`
+- `packages/git-attribution/package.json`
+- `packages/git-attribution/src/attribute-commit.test.ts`
+- `packages/git-attribution/src/attribute-pull-request.ts`
+- `packages/git-attribution/src/evidence/journal-overlap/authorship-journal.test.ts`
+- `packages/git-attribution/src/evidence/journal-overlap/authorship-journal.ts`
+- `packages/git-attribution/src/evidence/journal-overlap/method.ts`
+- `packages/git-attribution/src/evidence/method.ts`
+- `packages/git-attribution/src/evidence/trailer/hook-scripts.ts`
+- `packages/git-attribution/src/evidence/trailer/method.ts`
+- `packages/git-attribution/src/evidence/trailer/session-hooks-dir.ts`
+- `packages/git-attribution/src/evidence/trailer/session-hooks.test.ts`
+- `packages/git-attribution/src/evidence/trailer/session-trailer.ts`
+- `packages/git-attribution/src/git-env.test.ts`
+- `packages/git-attribution/src/git-env.ts`
+- `packages/git-attribution/src/git-test-env.ts`
+- `packages/git-attribution/src/index.ts`
+- `packages/git-attribution/src/redact-human-commit.ts`
+- `packages/git-attribution/src/session-attribution.ts`
+- `packages/git-attribution/src/shared/state-dir.ts`
+- `packages/git-attribution/src/testing.ts`
+- `packages/git-attribution/vitest.config.ts`
+- `packages/logger/package.json`
+- `packages/logger/vitest.config.ts`
+- `packages/schemas/coding-agent/coding-agent.ts`
+- `packages/schemas/package.json`
+- `packages/schemas/src/effect/daemon/identity.ts`
+- `packages/schemas/src/effect/daemon/stage.ts`
+- `packages/schemas/src/effect/project-workspace/workspace-repository-status.ts`
+- `packages/schemas/src/effect/taskconfiguration/task-configuration.ts`
+- `packages/schemas/src/effect/workspace/workspace-setup-error.ts`
+- `packages/schemas/src/effect/workspace/workspace-setup-state.ts`
+- `packages/schemas/src/effect/workspace/workspace-spec.ts`
+- `packages/schemas/src/effect/workspace/workspace-state.ts`
+- `packages/schemas/src/zod/host/usage-limits.ts`
+- `packages/schemas/src/zod/project-workspace/project-recipe.ts`
+- `packages/schemas/src/zod/project-workspace/repository-source-preference.ts`
+- `packages/schemas/src/zod/project-workspace/workspace-recipe.ts`
+- `packages/schemas/src/zod/project-workspace/workspace-repository-status.ts`
+- `packages/schemas/src/zod/session/session-error-reason.ts`
+- `packages/schemas/src/zod/session/session-status.ts`
+- `packages/schemas/src/zod/workspace/workspace-setup-error.ts`
+- `packages/schemas/src/zod/workspace/workspace-setup-state.ts`
+- `packages/schemas/src/zod/workspace/workspace-spec.ts`
+- `packages/schemas/src/zod/workspace/workspace-state.ts`
+- `packages/schemas/test/coding-agent.test.ts`
+- `packages/schemas/test/daemon-identity.test.ts`
+- `packages/schemas/test/daemon-stage.test.ts`
+- `packages/schemas/test/electric-fetch-error.test.ts`
+- `packages/schemas/test/fixtures/daemon-process-events.jsonl`
+- `packages/schemas/test/model-provider.test.ts`
+- `packages/schemas/test/task-configuration.test.ts`
+- `packages/schemas/test/workspace-schema-parity.test.ts`
+- `packages/session-sdk-artifacts/package.json`
+- `packages/session-sdk-artifacts/src/frontmatter.ts`
+- `packages/session-sdk-artifacts/src/rules.ts`
+- `packages/session-sdk-artifacts/src/sync.ts`
+- `packages/session-sdk-auth/package.json`
+- `packages/session-sdk-auth/src/client.ts`
+- `packages/session-sdk-auth/src/login.ts`
+- `packages/session-sdk-base/package.json`
+- `packages/session-sdk-base/src/channels.ts`
+- `packages/session-sdk-base/src/files.ts`
+- `packages/session-sdk-base/src/outbox.ts`
+- `packages/session-sdk-base/src/routes.ts`
+- `packages/session-sdk-base/src/rpc.ts`
+- `packages/session-sdk-base/tsconfig.json`
+- `packages/session-sdk-diffs/package.json`
+- `packages/session-sdk-diffs/src/paths.ts`
+- `packages/session-sdk-diffs/src/rows.ts`
+- `packages/session-sdk-diffs/src/stream-messages.ts`
+- `packages/session-sdk-diffs/src/sync.ts`
+- `packages/session-sdk-sessions/package.json`
+- `packages/session-sdk-sessions/src/events.ts`
+- `packages/session-sdk-sessions/src/inbox.ts`
+- `packages/session-sdk-sessions/src/prepare.ts`
+- `packages/session-sdk-sessions/src/shape.ts`
+- `packages/session-sdk-sessions/src/task-pick.ts`
+- `packages/session-sdk-tools/package.json`
+- `packages/session-sdk-tools/src/tools.ts`
+- `packages/streams/package.json`
+- `packages/streams/src/diff.ts`
+- `packages/streams/src/events.ts`
+- `packages/streams/src/pr-status.ts`
+- `packages/streams/src/response-editor-collaboration.ts`
+- `packages/streams/src/test/response-editor-collaboration.test.ts`
+- `packages/sync/package.json`
+- `packages/sync/src/browser-electric-collection.ts`
+- `packages/sync/src/browser-query-collection.ts`
+- `packages/sync/src/collection-builder-types.ts`
+- `packages/sync/src/collection-cache.ts`
+- `packages/sync/src/constants.ts`
+- `packages/sync/src/electric-collection.ts`
+- `packages/sync/src/electric-keep-alive.ts`
+- `packages/sync/src/health-tracker.ts`
+- `packages/sync/src/index.ts`
+- `packages/sync/src/query-collection.ts`
+- `packages/sync/src/sync-config.ts`
+- `packages/sync/src/sync-error-handler.ts`
+- `packages/sync/src/sync-query-helpers.ts`
+- `packages/sync/src/tracked-fetch.ts`
+- `packages/sync/test/browser-electric-collection.test.ts`
+- `packages/sync/test/browser-query-collection.test.ts`
+- `packages/sync/test/electric-keep-alive.test.ts`
+- `packages/sync/test/sync-error-handler.test.ts`
+- `packages/sync/vitest.config.ts`
+- `packages/test-fixtures/package.json`
+- `packages/test-fixtures/src/collection-assertions.ts`
+- `packages/test-fixtures/src/collection-factories.ts`
+- `packages/test-fixtures/src/docker.ts`
+- `packages/test-fixtures/src/electric-test-context.ts`
+- `packages/test-fixtures/src/external-test-services.ts`
+- `packages/test-fixtures/src/index.ts`
+- `packages/test-fixtures/src/project-workspace.ts`
+- `packages/test-fixtures/test/electric-reset.test.ts`
+- `packages/test-fixtures/test/external-test-services.test.ts`
+- `packages/test-fixtures/vitest.config.ts`
+- `packages/typescript-config/package.json`
+- `packages/ui/.storybook/main.ts`
+- `packages/ui/CLAUDE.md`
+- `packages/ui/components.json`
+- `packages/ui/package.json`
+- `packages/ui/postcss.config.mjs`
+- `packages/ui/src/administration/DataTable.tsx`
+- `packages/ui/src/administration/InvitationForm.tsx`
+- `packages/ui/src/administration/InvitationsTable.tsx`
+- `packages/ui/src/administration/member.ts`
+- `packages/ui/src/administration/members/MemberDetailsSections.tsx`
+- `packages/ui/src/administration/members/MemberLifecycleConfirmationDialog.tsx`
+- `packages/ui/src/administration/members/MemberStatusBadge.tsx`
+- `packages/ui/src/administration/members/organization-member-columns.tsx`
+- `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts`
+- `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts`
+- `packages/ui/src/artifact-viewer-v2/anchor/types.ts`
+- `packages/ui/src/artifact-viewer-v2/artifact-viewer-v2.css`
+- `packages/ui/src/artifact-viewer-v2/comments/ArtifactCommentDeleteDialog.stories.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/ArtifactCommentRailComposition.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/ArtifactCommentReply.stories.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/ArtifactCommentReply.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/ArtifactCommentThread.stories.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/ArtifactCommentThread.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/CommentVisibilityToggle.tsx`
+- `packages/ui/src/artifact-viewer-v2/comments/comment-deep-link.test.ts`
+- `packages/ui/src/artifact-viewer-v2/comments/comment-deep-link.ts`
+- `packages/ui/src/artifact-viewer-v2/comments/comment-visibility-preference.ts`
+- `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.test.ts`
+- `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts`
+- `packages/ui/src/artifact-viewer-v2/comments/project-comments.test.ts`
+- `packages/ui/src/artifact-viewer-v2/comments/project-comments.ts`
+- `packages/ui/src/artifact-viewer-v2/compose/ArtifactCommentEditForm.tsx`
+- `packages/ui/src/artifact-viewer-v2/controller/types.ts`
+- `packages/ui/src/artifact-viewer-v2/controller/useArtifactController.ts`
+- `packages/ui/src/artifact-viewer-v2/delivery/BulkDeliveryControl.tsx`
+- `packages/ui/src/artifact-viewer-v2/delivery/ThreadDeliveryControl.tsx`
+- `packages/ui/src/artifact-viewer-v2/export/export-feedback.test.ts`
+- `packages/ui/src/artifact-viewer-v2/index.ts`
+- `packages/ui/src/artifact-viewer-v2/overlay/CommentApproximateMarkerOverlayV2.tsx`
+- `packages/ui/src/artifact-viewer-v2/overlay/CommentGutterOverlayV2.tsx`
+- `packages/ui/src/artifact-viewer-v2/overlay/CommentRangeRailOverlayV2.tsx`
+- `packages/ui/src/artifact-viewer-v2/test-utils/comment-row.ts`
+- `packages/ui/src/artifact-viewer-v2/toc/build-outline.ts`
+- `packages/ui/src/artifact-viewer-v2/toc/comment-counts.test.ts`
+- `packages/ui/src/artifact-viewer-v2/toolbar/review-actions.test.ts`
+- `packages/ui/src/artifact-viewer-v2/trace/artifact-side-panel-trace.ts`
+- `packages/ui/src/artifact-viewer-v2/viewer/RawArtifactView.stories.tsx`
+- `packages/ui/src/artifact-viewer-v2/viewer/RawArtifactView.tsx`
+- `packages/ui/src/artifact-viewer-v2/viewer/build-navigable-blocks.ts`
+- `packages/ui/src/artifact-viewer-v2/viewer/rendered-range.ts`
+- `packages/ui/src/artifact-viewer-v2/viewer/review-target.ts`
+- `packages/ui/src/artifact-viewer-v2/viewer/useMarkdownViewerV2Editor.ts`
+- `packages/ui/src/components/__stories__/comment-fixtures.ts`
+- `packages/ui/src/components/action-buttons/archive-button.tsx`
+- `packages/ui/src/components/action-buttons/attach-file-button.tsx`
+- `packages/ui/src/components/action-buttons/auto-advance-button.tsx`
+- `packages/ui/src/components/action-buttons/bypass-button.tsx`
+- `packages/ui/src/components/action-buttons/fork-button.tsx`
+- `packages/ui/src/components/action-buttons/index.ts`
+- `packages/ui/src/components/action-buttons/interrupt-and-send-button.tsx`
+- `packages/ui/src/components/action-buttons/interrupt-button.tsx`
+- `packages/ui/src/components/action-buttons/iterate-in-new-session-button.tsx`
+- `packages/ui/src/components/action-buttons/permission-mode-button.tsx`
+- `packages/ui/src/components/action-buttons/queue-split-button.tsx`
+- `packages/ui/src/components/agent-avatar-stack.tsx`
+- `packages/ui/src/components/alert-dialog.tsx`
+- `packages/ui/src/components/alert.tsx`
+- `packages/ui/src/components/artifact-comment-panel.stories.tsx`
+- `packages/ui/src/components/artifact-comment-panel.tsx`
+- `packages/ui/src/components/artifact-fullscreen-modal.tsx`
+- `packages/ui/src/components/artifact-raw.stories.tsx`
+- `packages/ui/src/components/artifact-raw.tsx`
+- `packages/ui/src/components/artifact-search-bar.tsx`
+- `packages/ui/src/components/artifact-viewer.stories.tsx`
+- `packages/ui/src/components/artifact-viewer.tsx`
+- `packages/ui/src/components/avatar.tsx`
+- `packages/ui/src/components/badge.tsx`
+- `packages/ui/src/components/breadcrumb.tsx`
+- `packages/ui/src/components/button.tsx`
+- `packages/ui/src/components/bypass-permissions-dialog.tsx`
+- `packages/ui/src/components/bypass-permissions-nudge-dialog.tsx`
+- `packages/ui/src/components/card.tsx`
+- `packages/ui/src/components/chart.tsx`
+- `packages/ui/src/components/charts/chart-states.tsx`
+- `packages/ui/src/components/charts/charts.stories.tsx`
+- `packages/ui/src/components/charts/date-range-selector.tsx`
+- `packages/ui/src/components/charts/horizontal-bar-chart.tsx`
+- `packages/ui/src/components/charts/interactive-area-chart.tsx`
+- `packages/ui/src/components/charts/interactive-line-chart.tsx`
+- `packages/ui/src/components/charts/scatter-chart.tsx`
+- `packages/ui/src/components/charts/stacked-bar-chart.tsx`
+- `packages/ui/src/components/charts/week-range-selector.tsx`
+- `packages/ui/src/components/checkbox.tsx`
+- `packages/ui/src/components/coding-agent-badge.tsx`
+- `packages/ui/src/components/command.tsx`
+- `packages/ui/src/components/comment-card.tsx`
+- `packages/ui/src/components/comment-thread.tsx`
+- `packages/ui/src/components/comments-bulk-actions-dropdown.tsx`
+- `packages/ui/src/components/context-menu.tsx`
+- `packages/ui/src/components/conversation-stream/apply-patch-fixtures.ts`
+- `packages/ui/src/components/conversation-stream/approval-wrapper.tsx`
+- `packages/ui/src/components/conversation-stream/context-compaction-row.tsx`
+- `packages/ui/src/components/conversation-stream/diff-view-toggle.tsx`
+- `packages/ui/src/components/conversation-stream/event-icon.tsx`
+- `packages/ui/src/components/conversation-stream/github-push-card.tsx`
+- `packages/ui/src/components/conversation-stream/index.ts`
+- `packages/ui/src/components/conversation-stream/message-content/assistant-message-content.tsx`
+- `packages/ui/src/components/conversation-stream/message-content/index.ts`
+- `packages/ui/src/components/conversation-stream/message-content/user-message-content.tsx`
+- `packages/ui/src/components/conversation-stream/status-badge.tsx`
+- `packages/ui/src/components/conversation-stream/suggestion-utils.ts`
+- `packages/ui/src/components/conversation-stream/tool-content/apply-patch-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/bash-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/edit-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/exit-plan-mode-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/glob-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/grep-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/index.ts`
+- `packages/ui/src/components/conversation-stream/tool-content/multi-edit-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/read-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-content/write-tool-call-content.tsx`
+- `packages/ui/src/components/conversation-stream/tool-result-modal.tsx`
+- `packages/ui/src/components/conversation-stream/types.ts`
+- `packages/ui/src/components/conversation-stream/utils/formatters.ts`
+- `packages/ui/src/components/dialog.tsx`
+- `packages/ui/src/components/diff-review/DiffFileTree.tsx`
+- `packages/ui/src/components/diff-review/code-view-stack.tsx`
+- `packages/ui/src/components/diff-review/diff-comment-panel-card.tsx`
+- `packages/ui/src/components/diff-review/diff-comment-thread.tsx`
+- `packages/ui/src/components/diff-review/diff-file-tree.types.ts`
+- `packages/ui/src/components/diff-review/diff-header-bar.tsx`
+- `packages/ui/src/components/diff-review/open-pull-request-bar.tsx`
+- `packages/ui/src/components/directory-search-input.tsx`
+- `packages/ui/src/components/draft-action-buttons.tsx`
+- `packages/ui/src/components/draft-launcher-form.stories.tsx`
+- `packages/ui/src/components/draft-launcher-form.tsx`
+- `packages/ui/src/components/dropdown-menu.tsx`
+- `packages/ui/src/components/effort-selector-keyboard-demo.stories.tsx`
+- `packages/ui/src/components/effort-selector.stories.tsx`
+- `packages/ui/src/components/effort-selector.tsx`
+- `packages/ui/src/components/event-icon.tsx`
+- `packages/ui/src/components/fast-mode-toggle.tsx`
+- `packages/ui/src/components/field.tsx`
+- `packages/ui/src/components/file-mention-node.stories.tsx`
+- `packages/ui/src/components/hotkey-help-modal.tsx`
+- `packages/ui/src/components/hotkey-playground.tsx`
+- `packages/ui/src/components/hover-card.tsx`
+- `packages/ui/src/components/input-group.tsx`
+- `packages/ui/src/components/input.tsx`
+- `packages/ui/src/components/iterate-confirm-dialog.tsx`
+- `packages/ui/src/components/json-artifact/json-tree.stories.tsx`
+- `packages/ui/src/components/kanban/KanbanBoard.stories.tsx`
+- `packages/ui/src/components/kanban/KanbanBoard.tsx`
+- `packages/ui/src/components/kanban/fixtures.ts`
+- `packages/ui/src/components/kanban/index.ts`
+- `packages/ui/src/components/keyboard-shortcut.tsx`
+- `packages/ui/src/components/label.tsx`
+- `packages/ui/src/components/loading-status-bar.tsx`
+- `packages/ui/src/components/markdown-renderer.stories.tsx`
+- `packages/ui/src/components/markdown-renderer.tsx`
+- `packages/ui/src/components/mermaid-diagram.tsx`
+- `packages/ui/src/components/multiplayer-prompting-enable-dialog.tsx`
+- `packages/ui/src/components/omni-spinner.tsx`
+- `packages/ui/src/components/openable-filename.tsx`
+- `packages/ui/src/components/phase-tip-banner.tsx`
+- `packages/ui/src/components/popover.tsx`
+- `packages/ui/src/components/radio-group.tsx`
+- `packages/ui/src/components/resizable.tsx`
+- `packages/ui/src/components/rich-text-editor.tsx`
+- `packages/ui/src/components/save-draft-dialog.tsx`
+- `packages/ui/src/components/scroll-area.tsx`
+- `packages/ui/src/components/select.tsx`
+- `packages/ui/src/components/separator.tsx`
+- `packages/ui/src/components/session-action-buttons.tsx`
+- `packages/ui/src/components/session-label-badge.stories.tsx`
+- `packages/ui/src/components/session-label-badge.tsx`
+- `packages/ui/src/components/sheet.tsx`
+- `packages/ui/src/components/sidebar/SessionRowHosts.stories.tsx`
+- `packages/ui/src/components/sidebar/Sidebar.stories.tsx`
+- `packages/ui/src/components/sidebar/SidebarHeaderBar.tsx`
+- `packages/ui/src/components/sidebar/TaskRow.tsx`
+- `packages/ui/src/components/skeleton.tsx`
+- `packages/ui/src/components/slash-command-list.tsx`
+- `packages/ui/src/components/status-bar.stories.tsx`
+- `packages/ui/src/components/status-bar.tsx`
+- `packages/ui/src/components/switch.tsx`
+- `packages/ui/src/components/sync-grid-animation.stories.tsx`
+- `packages/ui/src/components/sync-grid-animation.tsx`
+- `packages/ui/src/components/table.tsx`
+- `packages/ui/src/components/tabs.tsx`
+- `packages/ui/src/components/task-view-controls.tsx`
+- `packages/ui/src/components/textarea.tsx`
+- `packages/ui/src/components/theme-provider.tsx`
+- `packages/ui/src/components/theme-selector.tsx`
+- `packages/ui/src/components/todo-widget.tsx`
+- `packages/ui/src/components/toggle-group.tsx`
+- `packages/ui/src/components/toggle.tsx`
+- `packages/ui/src/components/tooltip.tsx`
+- `packages/ui/src/components/user-multi-select.tsx`
+- `packages/ui/src/components/vertical-minimap.tsx`
+- `packages/ui/src/components/workflow-graph/artifact-edge.tsx`
+- `packages/ui/src/components/workflow-graph/index.ts`
+- `packages/ui/src/components/workflow-graph/mock-data.ts`
+- `packages/ui/src/components/workflow-graph/phase-node-lite.tsx`
+- `packages/ui/src/components/workflow-graph/types-lite.ts`
+- `packages/ui/src/components/workflow-graph/utils.ts`
+- `packages/ui/src/components/workflow-graph/workflow-graph-lite-wrapper.tsx`
+- `packages/ui/src/components/workspace-tab-pure.stories.tsx`
+- `packages/ui/src/components/workspace-tab-pure.tsx`
+- `packages/ui/src/constants/agents.ts`
+- `packages/ui/src/constants/models.ts`
+- `packages/ui/src/constants/permission-modes.ts`
+- `packages/ui/src/constants/providers.ts`
+- `packages/ui/src/constants/rpi-skills.ts`
+- `packages/ui/src/lib/ansi-parser.tsx`
+- `packages/ui/src/lib/comment-utils.ts`
+- `packages/ui/src/lib/diff-review/diff-comment-anchor.ts`
+- `packages/ui/src/lib/diff-review/diff-comment-excerpt.test.ts`
+- `packages/ui/src/lib/diff-review/diff-comment-excerpt.ts`
+- `packages/ui/src/lib/diff-review/export-diff-comments.test.ts`
+- `packages/ui/src/lib/diff-review/project-diff-comments.test.ts`
+- `packages/ui/src/lib/diff-review/project-diff-comments.ts`
+- `packages/ui/src/lib/file-types.ts`
+- `packages/ui/src/lib/slash-command-match.test.ts`
+- `packages/ui/src/lib/slash-command-match.ts`
+- `packages/ui/src/lib/vscode-themes.test.ts`
+- `packages/ui/src/markdown-viewer/ArtifactSearchExtension.ts`
+- `packages/ui/src/markdown-viewer/CodeBlock.tsx`
+- `packages/ui/src/markdown-viewer/CommentGutterOverlay.tsx`
+- `packages/ui/src/markdown-viewer/CommentMark.ts`
+- `packages/ui/src/markdown-viewer/FrontmatterNode.tsx`
+- `packages/ui/src/markdown-viewer/MarkdownViewer.tsx`
+- `packages/ui/src/markdown-viewer/comment-matching.ts`
+- `packages/ui/src/markdown-viewer/useArtifactSearch.ts`
+- `packages/ui/src/styles/globals.css`
+- `packages/ui/src/styles/markdown-terminal.css`
+- `packages/ui/src/styles/tiptap.css`
+- `packages/ui/storybook/diff-review/CodeViewStackDemo.tsx`
+- `packages/ui/storybook/diff-review/DiffCommentsShellDemo.tsx`
+- `packages/ui/storybook/diff-review/DiffFileTree.stories.tsx`
+- `packages/ui/storybook/diff-review/DiffFullscreenShellDemo.tsx`
+- `packages/ui/storybook/diff-review/diff-comments.stories.tsx`
+- `packages/ui/storybook/diff-review/diff-file-header.stories.tsx`
+- `packages/ui/storybook/diff-review/fixtures.ts`
+- `packages/ui/tsconfig.json`
+- `packages/ui/vitest.config.ts`
+- `packages/vitest-config/package.json`
+- `packages/vitest-config/src/base.ts`
+- `packages/y-durable-streams/README.md`
+- `packages/y-durable-streams/package.json`
+- `packages/y-durable-streams/src/yjs-provider.ts`
+- `packages/y-durable-streams/test/fixtures.ts`
+- `packages/y-durable-streams/test/provider-recovery.test.ts`
+- `packages/y-durable-streams/vitest.config.ts`
+- `scripts/check-zod-version.ts`
+- `scripts/cleanup_worktree.sh`
+- `scripts/create_worktree.sh`
+- `scripts/ensure-devstack-caddy.ts`
+- `scripts/test-services-down.ts`
+- `scripts/test-services-run.ts`
+- `scripts/test-services-up.ts`
+- `scripts/test-services-wait.ts`
+- `tools/oxlint/anti-slop/shared/dictionary-types.ts`
+- `tools/oxlint/automation/rules/prefer-use-mount-effect.test.ts`
+- `tools/oxlint/automation/rules/prefer-use-mount-effect.ts`
+- `tsconfig.json`
+- `turbo.json`
+- `vendor/effect-orpc/package.json`
+- `vitest.config.ts`
+
+## Renamed (2527)
+
+- `src/test/learning/bash-output-spooling-hook.test.ts` is now `.claude/hooks/block-test-output-filtering.test.ts`, modified
+- `.claude/skills/sync/durable-streams-yjs/SKILL.md` is now `.claude/skills/durable-streams-yjs/SKILL.md`
+- `.humanlayer/workspace.json` is now `.openlayer/workspace.json`, modified
+- `apps/riptide-api/src/db/create-session-for-launch.ts` is now `apps/openlayer-api/src/db/create-session-for-launch.ts`, modified
+- `apps/riptide-api/src/db/db.ts` is now `apps/openlayer-api/src/db/db.ts`, modified
+- `apps/riptide-api/src/db/get-tx-id.ts` is now `apps/openlayer-api/src/db/get-tx-id.ts`
+- `apps/riptide-api/src/db/reject-pending-approvals.ts` is now `apps/openlayer-api/src/db/reject-pending-approvals.ts`, modified
+- `apps/riptide-api/src/db/session-statuses.ts` is now `apps/openlayer-api/src/db/session-statuses.ts`, modified
+- `apps/riptide-api/src/db/sync-filters.ts` is now `apps/openlayer-api/src/db/sync-filters.ts`, modified
+- `apps/riptide-api/src/db/task-slug-allocation.ts` is now `apps/openlayer-api/src/db/task-slug-allocation.ts`, modified
+- `apps/riptide-api/src/db/task-workspace-and-workflow.ts` is now `apps/openlayer-api/src/db/task-workspace-and-workflow.ts`, modified
+- `apps/riptide-api/src/db/upsert-task-user-settings-for-session.ts` is now `apps/openlayer-api/src/db/upsert-task-user-settings-for-session.ts`, modified
+- `apps/riptide-api/src/db/upsert-workspace-setup-row-for-task-session.ts` is now `apps/openlayer-api/src/db/upsert-workspace-setup-row-for-task-session.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/create-session-v2.ts` is now `apps/openlayer-api/src/effects/project-workspace/create-session-v2.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/create-task-v2.ts` is now `apps/openlayer-api/src/effects/project-workspace/create-task-v2.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/errors.ts` is now `apps/openlayer-api/src/effects/project-workspace/errors.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/project-operations.ts` is now `apps/openlayer-api/src/effects/project-workspace/project-operations.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/project-workspace-id.ts` is now `apps/openlayer-api/src/effects/project-workspace/project-workspace-id.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/repository-locations.ts` is now `apps/openlayer-api/src/effects/project-workspace/repository-locations.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/repository-progress.ts` is now `apps/openlayer-api/src/effects/project-workspace/repository-progress.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/repository-recovery.ts` is now `apps/openlayer-api/src/effects/project-workspace/repository-recovery.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/task-workspace-context.ts` is now `apps/openlayer-api/src/effects/project-workspace/task-workspace-context.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/workspace-placement.ts` is now `apps/openlayer-api/src/effects/project-workspace/workspace-placement.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/workspace-reads.ts` is now `apps/openlayer-api/src/effects/project-workspace/workspace-reads.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/workspace-repository-sources.ts` is now `apps/openlayer-api/src/effects/project-workspace/workspace-repository-sources.ts`, modified
+- `apps/riptide-api/src/effects/project-workspace/workspace-status.ts` is now `apps/openlayer-api/src/effects/project-workspace/workspace-status.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comment-threads.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comment-threads.ts`
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-errors.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-errors.ts`
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-live.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-live.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-persistence.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-persistence.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-types.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-types.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/create-artifact-comment.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/create-artifact-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/delete-artifact-comment.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/delete-artifact-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/edit-artifact-comment.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/edit-artifact-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/insert-thread-comment.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/insert-thread-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/list-artifact-comments-for-daemon.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/list-artifact-comments-for-daemon.ts`
+- `apps/riptide-api/src/effects/services/artifact-comments/list-artifact-comments.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/list-artifact-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/reply-to-artifact-comment-for-daemon.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/reply-to-artifact-comment-for-daemon.ts`
+- `apps/riptide-api/src/effects/services/artifact-comments/reply-to-artifact-comment.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/reply-to-artifact-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/resolve-all-artifact-comments.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/resolve-all-artifact-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/resolve-artifact-comments.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/resolve-artifact-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/set-artifact-comment-thread-resolved.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/set-artifact-comment-thread-resolved.ts`, modified
+- `apps/riptide-api/src/effects/services/artifact-comments/update-artifact-comments-for-daemon.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/update-artifact-comments-for-daemon.ts`
+- `apps/riptide-api/src/effects/services/artifact-comments/update-artifact-comments.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/update-artifact-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/diff-comments/diff-comment-threads.ts` is now `apps/openlayer-api/src/effects/services/diff-comments/diff-comment-threads.ts`, modified
+- `apps/riptide-api/src/effects/services/diff-comments/diff-comments-errors.ts` is now `apps/openlayer-api/src/effects/services/diff-comments/diff-comments-errors.ts`
+- `apps/riptide-api/src/effects/services/diff-comments/diff-comments-live.ts` is now `apps/openlayer-api/src/effects/services/diff-comments/diff-comments-live.ts`, modified
+- `apps/riptide-api/src/effects/services/diff-comments/diff-comments-types.ts` is now `apps/openlayer-api/src/effects/services/diff-comments/diff-comments-types.ts`, modified
+- `apps/riptide-api/src/effects/services/diff-comments/diff-comments.ts` is now `apps/openlayer-api/src/effects/services/diff-comments/diff-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/durable-streams/durable-streams-config.service.ts` is now `apps/openlayer-api/src/effects/services/durable-streams/durable-streams-config.service.ts`, modified
+- `apps/riptide-api/src/effects/services/durable-streams/streams.ts` is now `apps/openlayer-api/src/effects/services/durable-streams/streams.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.auth.ts` is now `apps/openlayer-api/src/effects/services/github/github.auth.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.backlink.ts` is now `apps/openlayer-api/src/effects/services/github/github.backlink.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.errors.ts` is now `apps/openlayer-api/src/effects/services/github/github.errors.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.images.ts` is now `apps/openlayer-api/src/effects/services/github/github.images.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.installation.ts` is now `apps/openlayer-api/src/effects/services/github/github.installation.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.issue-import.ts` is now `apps/openlayer-api/src/effects/services/github/github.issue-import.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.issue-input.ts` is now `apps/openlayer-api/src/effects/services/github/github.issue-input.ts`
+- `apps/riptide-api/src/effects/services/github/github.markdown.ts` is now `apps/openlayer-api/src/effects/services/github/github.markdown.ts`
+- `apps/riptide-api/src/effects/services/github/github.permissions.ts` is now `apps/openlayer-api/src/effects/services/github/github.permissions.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.persistence.ts` is now `apps/openlayer-api/src/effects/services/github/github.persistence.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.schema.ts` is now `apps/openlayer-api/src/effects/services/github/github.schema.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.service.ts` is now `apps/openlayer-api/src/effects/services/github/github.service.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.status.test.ts` is now `apps/openlayer-api/src/effects/services/github/github.status.test.ts`
+- `apps/riptide-api/src/effects/services/github/github.status.ts` is now `apps/openlayer-api/src/effects/services/github/github.status.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.types.ts` is now `apps/openlayer-api/src/effects/services/github/github.types.ts`, modified
+- `apps/riptide-api/src/effects/services/github/github.webhooks.ts` is now `apps/openlayer-api/src/effects/services/github/github.webhooks.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/create-installation-token.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/create-installation-token.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/create-issue-comment.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/create-issue-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/delete-installation.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/delete-installation.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/fetch-pull-request.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/fetch-pull-request.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/get-installation.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/get-installation.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/get-issue.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/get-issue.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/graphql.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/graphql.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/list-installation-repositories.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/list-installation-repositories.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/list-issue-comments.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/list-issue-comments.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/mutate-pull-request.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/mutate-pull-request.ts`, modified
+- `apps/riptide-api/src/effects/services/github/procedures/update-issue-comment.ts` is now `apps/openlayer-api/src/effects/services/github/procedures/update-issue-comment.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/attribution/find-session-for-branch.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/attribution/find-session-for-branch.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/attribution/index.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/attribution/index.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/attribution/link-sessions.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/attribution/link-sessions.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/attribution/sessions-on-branch.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/attribution/sessions-on-branch.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/attribution/tiers.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/attribution/tiers.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/delivery.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/delivery.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/github-api.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/github-api.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/mutation.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/mutation.ts`, modified
+- `apps/riptide-api/src/effects/services/github/pull-requests/persistence.ts` is now `apps/openlayer-api/src/effects/services/github/pull-requests/persistence.ts`, modified
+- `apps/riptide-api/src/effects/services/github/repo-name.ts` is now `apps/openlayer-api/src/effects/services/github/repo-name.ts`, modified
+- `apps/riptide-api/src/effects/services/metrics/person-spend-analytics.service.ts` is now `apps/openlayer-api/src/effects/services/metrics/person-spend-analytics.service.ts`, modified
+- `apps/riptide-api/src/effects/services/onboarding/backfill-collaboration-command.ts` is now `apps/openlayer-api/src/effects/services/onboarding/backfill-collaboration-command.ts`, modified
+- `apps/riptide-api/src/effects/services/onboarding/backfill-collaboration-milestones.ts` is now `apps/openlayer-api/src/effects/services/onboarding/backfill-collaboration-milestones.ts`, modified
+- `apps/riptide-api/src/effects/services/onboarding/onboarding-collaboration.schemas.ts` is now `apps/openlayer-api/src/effects/services/onboarding/onboarding-collaboration.schemas.ts`, modified
+- `apps/riptide-api/src/effects/services/postgres/artifact.operations.ts` is now `apps/openlayer-api/src/effects/services/postgres/artifact.operations.ts`, modified
+- `apps/riptide-api/src/effects/services/postgres/error-mapping.ts` is now `apps/openlayer-api/src/effects/services/postgres/error-mapping.ts`, modified
+- `apps/riptide-api/src/effects/services/postgres/postgres-db.errors.ts` is now `apps/openlayer-api/src/effects/services/postgres/postgres-db.errors.ts`, modified
+- `apps/riptide-api/src/effects/services/postgres/postgres-db.service.ts` is now `apps/openlayer-api/src/effects/services/postgres/postgres-db.service.ts`, modified
+- `apps/riptide-api/src/effects/services/postgres/task.errors.ts` is now `apps/openlayer-api/src/effects/services/postgres/task.errors.ts`, modified
+- `apps/riptide-api/src/effects/services/pr-status-stream/pr-status-stream.layer.ts` is now `apps/openlayer-api/src/effects/services/pr-status-stream/pr-status-stream.layer.ts`, modified
+- `apps/riptide-api/src/effects/services/pr-status-stream/pr-status-stream.service.ts` is now `apps/openlayer-api/src/effects/services/pr-status-stream/pr-status-stream.service.ts`, modified
+- `apps/riptide-api/src/effects/services/s3/s3.client.ts` is now `apps/openlayer-api/src/effects/services/s3/s3.client.ts`
+- `apps/riptide-api/src/effects/services/s3/s3.errors.ts` is now `apps/openlayer-api/src/effects/services/s3/s3.errors.ts`
+- `apps/riptide-api/src/effects/services/s3/s3.schema.ts` is now `apps/openlayer-api/src/effects/services/s3/s3.schema.ts`, modified
+- `apps/riptide-api/src/effects/services/s3/s3.service.ts` is now `apps/openlayer-api/src/effects/services/s3/s3.service.ts`, modified
+- `apps/riptide-api/src/effects/services/session-title-generation/session-title-generation.service.ts` is now `apps/openlayer-api/src/effects/services/session-title-generation/session-title-generation.service.ts`
+- `apps/riptide-api/src/effects/services/slack/classify.ts` is now `apps/openlayer-api/src/effects/services/slack/classify.ts`
+- `apps/riptide-api/src/effects/services/slack/format.ts` is now `apps/openlayer-api/src/effects/services/slack/format.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/operations/chat-post-message.ts` is now `apps/openlayer-api/src/effects/services/slack/operations/chat-post-message.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/operations/conversations-list.ts` is now `apps/openlayer-api/src/effects/services/slack/operations/conversations-list.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack-response.ts` is now `apps/openlayer-api/src/effects/services/slack/slack-response.ts`
+- `apps/riptide-api/src/effects/services/slack/slack.client.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.client.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.dispatch.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.dispatch.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.errors.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.errors.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.oauth.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.oauth.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.persistence.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.persistence.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.schema.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.schema.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.service.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.service.ts`, modified
+- `apps/riptide-api/src/effects/services/slack/slack.types.ts` is now `apps/openlayer-api/src/effects/services/slack/slack.types.ts`, modified
+- `apps/riptide-api/src/effects/services/task-diff-durable-streams/task-diff-durable-streams.service.ts` is now `apps/openlayer-api/src/effects/services/task-diff-durable-streams/task-diff-durable-streams.service.ts`, modified
+- `apps/riptide-api/src/effects/services/task-intent-classifier/task-intent-classifier.service.test.ts` is now `apps/openlayer-api/src/effects/services/task-intent-classifier/task-intent-classifier.service.test.ts`
+- `apps/riptide-api/src/effects/services/task-intent-classifier/task-intent-classifier.service.ts` is now `apps/openlayer-api/src/effects/services/task-intent-classifier/task-intent-classifier.service.ts`, modified
+- `apps/riptide-api/src/effects/services/task-intent-classifier/task-intent-labels.ts` is now `apps/openlayer-api/src/effects/services/task-intent-classifier/task-intent-labels.ts`, modified
+- `apps/riptide-api/src/effects/services/task-launch/task-launch.errors.ts` is now `apps/openlayer-api/src/effects/services/task-launch/task-launch.errors.ts`, modified
+- `apps/riptide-api/src/effects/services/task-launch/task-launch.live.ts` is now `apps/openlayer-api/src/effects/services/task-launch/task-launch.live.ts`, modified
+- `apps/riptide-api/src/effects/services/task-launch/task-launch.persistence.ts` is now `apps/openlayer-api/src/effects/services/task-launch/task-launch.persistence.ts`, modified
+- `apps/riptide-api/src/effects/services/task-launch/task-launch.service.ts` is now `apps/openlayer-api/src/effects/services/task-launch/task-launch.service.ts`
+- `apps/riptide-api/src/effects/services/task-launch/task-launch.types.ts` is now `apps/openlayer-api/src/effects/services/task-launch/task-launch.types.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.errors.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.errors.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.live.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.live.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.narrowing.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.narrowing.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.persistence.service.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.persistence.service.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.persistence.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.persistence.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.service.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.service.ts`, modified
+- `apps/riptide-api/src/effects/services/workspace-setup/workspace-setup.types.ts` is now `apps/openlayer-api/src/effects/services/workspace-setup/workspace-setup.types.ts`, modified
+- `apps/riptide-api/src/effects/task-owner-reassignment/reassign-task-owner.ts` is now `apps/openlayer-api/src/effects/task-owner-reassignment/reassign-task-owner.ts`, modified
+- `apps/riptide-api/src/effects/task-owner-reassignment/task-owner-reassignment.errors.ts` is now `apps/openlayer-api/src/effects/task-owner-reassignment/task-owner-reassignment.errors.ts`, modified
+- `apps/riptide-api/src/lib/format-linear-ticket.ts` is now `apps/openlayer-api/src/lib/format-linear-ticket.ts`, modified
+- `apps/riptide-api/src/lib/linear-service.ts` is now `apps/openlayer-api/src/lib/linear-service.ts`, modified
+- `apps/riptide-api/src/lib/linear-ticket-artifacts.test.ts` is now `apps/openlayer-api/src/lib/linear-ticket-artifacts.test.ts`
+- `apps/riptide-api/src/lib/linear-ticket-artifacts.ts` is now `apps/openlayer-api/src/lib/linear-ticket-artifacts.ts`, modified
+- `apps/riptide-api/src/lib/normalize-subpath.ts` is now `apps/openlayer-api/src/lib/normalize-subpath.ts`, modified
+- `apps/riptide-api/src/lib/render-conversation-transcript.test.ts` is now `apps/openlayer-api/src/lib/render-conversation-transcript.test.ts`
+- `apps/riptide-api/src/lib/render-conversation-transcript.ts` is now `apps/openlayer-api/src/lib/render-conversation-transcript.ts`, modified
+- `apps/riptide-api/src/lib/request-body-limit.ts` is now `apps/openlayer-api/src/lib/request-body-limit.ts`
+- `apps/riptide-api/src/lib/s3-service.ts` is now `apps/openlayer-api/src/lib/s3-service.ts`, modified
+- `apps/riptide-api/src/lib/session-prompt-attribution.test.ts` is now `apps/openlayer-api/src/lib/session-prompt-attribution.test.ts`
+- `apps/riptide-api/src/lib/session-prompt-attribution.ts` is now `apps/openlayer-api/src/lib/session-prompt-attribution.ts`
+- `apps/riptide-api/src/lib/session-title-generation.ts` is now `apps/openlayer-api/src/lib/session-title-generation.ts`, modified
+- `apps/riptide-api/src/lib/strip-null-bytes.ts` is now `apps/openlayer-api/src/lib/strip-null-bytes.ts`, modified
+- `apps/riptide-api/src/lib/ticket-image-utils.test.ts` is now `apps/openlayer-api/src/lib/ticket-image-utils.test.ts`, modified
+- `apps/riptide-api/src/lib/ticket-image-utils.ts` is now `apps/openlayer-api/src/lib/ticket-image-utils.ts`, modified
+- `apps/riptide-api/src/lib/workspace-setup/resolve-workspace-spec-for-host.ts` is now `apps/openlayer-api/src/lib/workspace-setup/resolve-workspace-spec-for-host.ts`, modified
+- `apps/riptide-api/src/lib/workspace-setup/workspace-setup-ledger.ts` is now `apps/openlayer-api/src/lib/workspace-setup/workspace-setup-ledger.ts`, modified
+- `packages/ai/src/logger.ts` is now `apps/openlayer-api/src/logger.ts`, modified
+- `apps/riptide-api/src/orpc/api/agent-commands/discover-workspace.effect.ts` is now `apps/openlayer-api/src/orpc/api/agent-commands/discover-workspace.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/approvals/resolve.effect.ts` is now `apps/openlayer-api/src/orpc/api/approvals/resolve.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/artifacts/get.effect.ts` is now `apps/openlayer-api/src/orpc/api/artifacts/get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/artifacts/list.effect.ts` is now `apps/openlayer-api/src/orpc/api/artifacts/list.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/artifacts/versions-get.effect.ts` is now `apps/openlayer-api/src/orpc/api/artifacts/versions-get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/auth/admin/users-set-metrics-advanced.ts` is now `apps/openlayer-api/src/orpc/api/auth/admin/users-set-metrics-advanced.ts`, modified
+- `apps/riptide-api/src/orpc/api/comments/create.ts` is now `apps/openlayer-api/src/orpc/api/comments/create.ts`, modified
+- `apps/riptide-api/src/orpc/api/comments/public-comment-guest-identity.effect.ts` is now `apps/openlayer-api/src/orpc/api/comments/public-comment-guest-identity.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/comments/delete.effect.ts` is now `apps/openlayer-api/src/orpc/api/comments/resolve-batch.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/diff-comments/get.effect.ts` is now `apps/openlayer-api/src/orpc/api/diff-comments/create.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/durable-streams/sessions/get-or-hydrate.ts` is now `apps/openlayer-api/src/orpc/api/durable-streams/sessions/get-or-hydrate.ts`, modified
+- `apps/riptide-api/src/orpc/api/durable-streams/sessions/index.ts` is now `apps/openlayer-api/src/orpc/api/durable-streams/sessions/index.ts`
+- `apps/riptide-api/src/orpc/api/hosts/alias-list.effect.ts` is now `apps/openlayer-api/src/orpc/api/hosts/alias-list.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/hosts/delete.effect.ts` is now `apps/openlayer-api/src/orpc/api/hosts/delete.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/github/create-install-url.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/github/create-install-url.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/github/pull-requests/ensure-stream.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/github/pull-requests/ensure-stream.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/github/pull-requests/list-branches.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/github/pull-requests/list-branches.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/github/pull-requests/list-branches.ts` is now `apps/openlayer-api/src/orpc/api/integrations/github/pull-requests/list-branches.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/github/pull-requests/resolve-target.ts` is now `apps/openlayer-api/src/orpc/api/integrations/github/pull-requests/resolve-target.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/linear/disconnect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/linear/disconnect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/linear/get-issue-metadata.ts` is now `apps/openlayer-api/src/orpc/api/integrations/linear/get-issue-metadata.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/linear/get-issue.ts` is now `apps/openlayer-api/src/orpc/api/integrations/linear/get-issue.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/automation-mapper.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/automation-mapper.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/create-automation.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/create-automation.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/create-install-url.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/create-install-url.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/disconnect.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/disconnect.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/list-automations.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/list-automations.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/list-channels.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/list-channels.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/integrations/slack/update-automation.effect.ts` is now `apps/openlayer-api/src/orpc/api/integrations/slack/update-automation.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/metrics/activeUsersCharts.ts` is now `apps/openlayer-api/src/orpc/api/metrics/activeUsersCharts.ts`, modified
+- `apps/riptide-api/src/orpc/api/metrics/sessionsPerDay.ts` is now `apps/openlayer-api/src/orpc/api/metrics/sessionsPerDay.ts`, modified
+- `apps/riptide-api/src/orpc/api/project-workspaces/repository-source-recover.effect.ts` is now `apps/openlayer-api/src/orpc/api/project-workspaces/repository-source-recover.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/project-workspaces/repository-sources-get.effect.ts` is now `apps/openlayer-api/src/orpc/api/project-workspaces/repository-sources-get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/project-workspaces/repository-sources-upsert.effect.ts` is now `apps/openlayer-api/src/orpc/api/project-workspaces/repository-sources-upsert.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/project-workspaces/retry-repository-setup.effect.ts` is now `apps/openlayer-api/src/orpc/api/project-workspaces/retry-repository-setup.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/project-workspaces/skip-repository-setup-step.effect.ts` is now `apps/openlayer-api/src/orpc/api/project-workspaces/skip-repository-setup-step.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/archive.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/archive.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/create.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/create.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/get.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/list.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/list.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/repository-sources-get.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/repository-sources-get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/repository-sources-upsert.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/repository-sources-upsert.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/projects-v2/update.effect.ts` is now `apps/openlayer-api/src/orpc/api/projects-v2/update.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/provider-login/index.ts` is now `apps/openlayer-api/src/orpc/api/provider-login/index.ts`, modified
+- `apps/riptide-api/src/orpc/api/public/artifacts/comment-authors.effect.ts` is now `apps/openlayer-api/src/orpc/api/public/artifacts/comment-authors.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/public/artifacts/create-comment.effect.ts` is now `apps/openlayer-api/src/orpc/api/public/artifacts/create-comment.effect.ts`
+- `apps/riptide-api/src/orpc/api/public/artifacts/public-comments.ts` is now `apps/openlayer-api/src/orpc/api/public/artifacts/public-comments.ts`, modified
+- `apps/riptide-api/src/orpc/api/public/artifacts/resolve.effect.ts` is now `apps/openlayer-api/src/orpc/api/public/artifacts/resolve.effect.ts`
+- `apps/riptide-api/src/orpc/api/public/artifacts/undo-comment.effect.ts` is now `apps/openlayer-api/src/orpc/api/public/artifacts/undo-comment.effect.ts`
+- `apps/riptide-api/src/orpc/api/sessions/fork.ts` is now `apps/openlayer-api/src/orpc/api/sessions/fork.ts`, modified
+- `apps/riptide-api/src/orpc/api/sessions/handoff.ts` is now `apps/openlayer-api/src/orpc/api/sessions/handoff.ts`, modified
+- `apps/riptide-api/src/orpc/api/sessions/list.effect.ts` is now `apps/openlayer-api/src/orpc/api/sessions/list.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/sessions/multiplayer-prompting/update.effect.ts` is now `apps/openlayer-api/src/orpc/api/sessions/multiplayer-prompting/update.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/sessions/v2/create.effect.ts` is now `apps/openlayer-api/src/orpc/api/sessions/v2/create.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/sharing/user/update.effect.ts` is now `apps/openlayer-api/src/orpc/api/sharing/user/update.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/approvals.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/approvals.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/artifact-comments.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/artifact-comments.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/artifacts-metadata.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/artifacts-metadata.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/artifacts.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/artifacts.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/conversation-events.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/conversation-events.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/diff-comments.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/diff-comments.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/online-hosts.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/online-hosts.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/provider-login-requests.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/provider-login-requests.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/queued-messages.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/queued-messages.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/sessions.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/sessions.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/task-organization-acls.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/task-organization-acls.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/task-user-acls.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/task-user-acls.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/task-user-settings.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/task-user-settings.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/task-workspace-setup-for-host.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/task-workspace-setup-for-host.ts`, modified
+- `apps/riptide-api/src/orpc/api/sync/v2/tasks.ts` is now `apps/openlayer-api/src/orpc/api/sync/v2/tasks.ts`, modified
+- `apps/riptide-api/src/orpc/api/tasks/create.ts` is now `apps/openlayer-api/src/orpc/api/tasks/create.ts`, modified
+- `apps/riptide-api/src/orpc/api/tasks/createDraft.effect.ts` is now `apps/openlayer-api/src/orpc/api/tasks/createDraft.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/tasks/launch-draft.ts` is now `apps/openlayer-api/src/orpc/api/tasks/launch-draft.ts`, modified
+- `apps/riptide-api/src/orpc/api/tasks/reassign-owner.ts` is now `apps/openlayer-api/src/orpc/api/tasks/reassign-owner.ts`, modified
+- `apps/riptide-api/src/orpc/api/tasks/saveDraft.ts` is now `apps/openlayer-api/src/orpc/api/tasks/saveDraft.ts`, modified
+- `apps/riptide-api/src/orpc/api/tasks/task-conflict-messages.ts` is now `apps/openlayer-api/src/orpc/api/tasks/task-conflict-messages.ts`
+- `apps/riptide-api/src/orpc/api/tasks/v2/create.effect.ts` is now `apps/openlayer-api/src/orpc/api/tasks/v2/create.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/uploads/create.effect.ts` is now `apps/openlayer-api/src/orpc/api/uploads/create.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/uploads/download-url.effect.ts` is now `apps/openlayer-api/src/orpc/api/uploads/download-url.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/uploads/get-presigned-url.effect.ts` is now `apps/openlayer-api/src/orpc/api/uploads/get-presigned-url.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/uploads/upsert-text.effect.ts` is now `apps/openlayer-api/src/orpc/api/uploads/upsert-text.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/workspace-setup/update-repository-directory.ts` is now `apps/openlayer-api/src/orpc/api/workspace-setup/update-repository-directory.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/artifacts/create-upload.ts` is now `apps/openlayer-api/src/orpc/daemon/artifacts/create-upload.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/artifacts/download-url.ts` is now `apps/openlayer-api/src/orpc/daemon/artifacts/download-url.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/codelayer-state/get.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/codelayer-state/get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/codelayer-state/snapshot-get.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/codelayer-state/snapshot-get.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/comments/get.ts` is now `apps/openlayer-api/src/orpc/daemon/comments/get.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/hosts/heartbeat.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/hosts/heartbeat.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/integrations/github/sync-artifact-backlink.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/integrations/github/sync-artifact-backlink.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/project-workspaces/get-repository-status.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/project-workspaces/get-repository-status.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/project-workspaces/get-session-workspace-setup.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/project-workspaces/get-session-workspace-setup.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/project-workspaces/get-task-workspace-context.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/project-workspaces/get-task-workspace-context.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/project-workspaces/report-repository-result.effect.ts` is now `apps/openlayer-api/src/orpc/daemon/project-workspaces/report-repository-result.effect.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/provider-login/update.ts` is now `apps/openlayer-api/src/orpc/daemon/provider-login/update.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/sessions/check-auto-advance.ts` is now `apps/openlayer-api/src/orpc/daemon/sessions/check-auto-advance.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/sessions/merge-model-usage.test.ts` is now `apps/openlayer-api/src/orpc/daemon/sessions/merge-model-usage.test.ts`
+- `apps/riptide-api/src/orpc/daemon/sessions/merge-model-usage.ts` is now `apps/openlayer-api/src/orpc/daemon/sessions/merge-model-usage.ts`, modified
+- `apps/riptide-api/src/orpc/daemon/workspace-setup/update.ts` is now `apps/openlayer-api/src/orpc/daemon/workspace-setup/update.ts`, modified
+- `apps/riptide-api/src/orpc/effect-errors.ts` is now `apps/openlayer-api/src/orpc/effect-errors.ts`
+- `apps/riptide-api/src/orpc/index.ts` is now `apps/openlayer-api/src/orpc/index.ts`, modified
+- `apps/riptide-api/src/orpc/router.ts` is now `apps/openlayer-api/src/orpc/router.ts`, modified
+- `apps/stale-daemon-sweeper/expired-hosts.ts` is now `apps/openlayer-api/src/scheduled-jobs/expired-hosts.ts`, modified
+- `apps/stale-daemon-sweeper/lost-sessions.ts` is now `apps/openlayer-api/src/scheduled-jobs/lost-sessions.ts`, modified
+- `apps/database-maintenance-function/index.ts` is now `apps/openlayer-api/src/scheduled-jobs/snapshot-retention.ts`, modified
+- `apps/stale-daemon-sweeper/index.ts` is now `apps/openlayer-api/src/scheduled-jobs/stale-daemon-sweep.ts`, modified
+- `apps/stale-daemon-sweeper/stale-daemons.ts` is now `apps/openlayer-api/src/scheduled-jobs/stale-daemons.ts`, modified
+- `apps/riptide-api/src/webhooks/linear.ts` is now `apps/openlayer-api/src/webhooks/linear.ts`, modified
+- `apps/riptide-api/test/api/dual-write.test.ts` is now `apps/openlayer-api/test/api/dual-write.test.ts`, modified
+- `apps/riptide-api/test/body-limit.test.ts` is now `apps/openlayer-api/test/body-limit.test.ts`
+- `apps/riptide-api/test/db/project-workspace-schema.test.ts` is now `apps/openlayer-api/test/db/project-workspace-schema.test.ts`, modified
+- `apps/riptide-api/test/db/sync-filters.test.ts` is now `apps/openlayer-api/test/db/sync-filters.test.ts`, modified
+- `apps/riptide-api/test/db/task-auth-helper.test.ts` is now `apps/openlayer-api/test/db/task-auth-helper.test.ts`, modified
+- `apps/riptide-api/test/effect/artifact-comments.vi.test.ts` is now `apps/openlayer-api/test/effect/artifact-comments.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/backfill-collaboration-command.vi.test.ts` is now `apps/openlayer-api/test/effect/backfill-collaboration-command.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/backfill-collaboration-milestones.vi.test.ts` is now `apps/openlayer-api/test/effect/backfill-collaboration-milestones.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/diff-comments.vi.test.ts` is now `apps/openlayer-api/test/effect/diff-comments.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/durable-streams-concurrency-fixtures.ts` is now `apps/openlayer-api/test/effect/durable-streams-concurrency-fixtures.ts`, modified
+- `apps/riptide-api/test/effect/durable-streams-concurrency.vi.test.ts` is now `apps/openlayer-api/test/effect/durable-streams-concurrency.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/durable-streams-ttl.vi.test.ts` is now `apps/openlayer-api/test/effect/durable-streams-ttl.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/durable-streams.vi.test.ts` is now `apps/openlayer-api/test/effect/durable-streams.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-auth.vi.test.ts` is now `apps/openlayer-api/test/effect/github-auth.vi.test.ts`
+- `apps/riptide-api/test/effect/github-backlink.vi.test.ts` is now `apps/openlayer-api/test/effect/github-backlink.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-connect.vi.test.ts` is now `apps/openlayer-api/test/effect/github-connect.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-deletion.vi.test.ts` is now `apps/openlayer-api/test/effect/github-deletion.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-graphql-documents.vi.test.ts` is now `apps/openlayer-api/test/effect/github-graphql-documents.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-image-import.vi.test.ts` is now `apps/openlayer-api/test/effect/github-image-import.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-issue-preview.vi.test.ts` is now `apps/openlayer-api/test/effect/github-issue-preview.vi.test.ts`
+- `apps/riptide-api/test/effect/github-markdown.vi.test.ts` is now `apps/openlayer-api/test/effect/github-markdown.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-mutate-pull-request.vi.test.ts` is now `apps/openlayer-api/test/effect/github-mutate-pull-request.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-permissions.vi.test.ts` is now `apps/openlayer-api/test/effect/github-permissions.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-pull-requests.vi.test.ts` is now `apps/openlayer-api/test/effect/github-pull-requests.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-reconciliation.vi.test.ts` is now `apps/openlayer-api/test/effect/github-reconciliation.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-repositories.vi.test.ts` is now `apps/openlayer-api/test/effect/github-repositories.vi.test.ts`
+- `apps/riptide-api/test/effect/github-service.vi.test.ts` is now `apps/openlayer-api/test/effect/github-service.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-suspension.vi.test.ts` is now `apps/openlayer-api/test/effect/github-suspension.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/github-webhook-verify.vi.test.ts` is now `apps/openlayer-api/test/effect/github-webhook-verify.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/onboarding-milestones.test.ts` is now `apps/openlayer-api/test/effect/onboarding-milestones.test.ts`
+- `apps/riptide-api/test/effect/pr-status-stream.vi.test.ts` is now `apps/openlayer-api/test/effect/pr-status-stream.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/rust-durable-streams-compatibility.test.ts` is now `apps/openlayer-api/test/effect/rust-durable-streams-compatibility.test.ts`, modified
+- `apps/riptide-api/test/effect/s3-service.vi.test.ts` is now `apps/openlayer-api/test/effect/s3-service.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-channels.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-channels.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-classify.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-classify.vi.test.ts`
+- `apps/riptide-api/test/effect/slack-connect.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-connect.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-dispatch-artifact.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-dispatch-artifact.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-dispatch-mute.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-dispatch-mute.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-dispatch-threading.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-dispatch-threading.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-emulator.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-emulator.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-format.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-format.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/slack-interactions-verify.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-interactions-verify.vi.test.ts`
+- `apps/riptide-api/test/effect/slack-markdown-to-mrkdwn.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-markdown-to-mrkdwn.vi.test.ts`
+- `apps/riptide-api/test/effect/slack-oauth-schema.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-oauth-schema.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/workspace-placement.vi.test.ts` is now `apps/openlayer-api/test/effect/workspace-placement.vi.test.ts`, modified
+- `apps/riptide-api/test/effect/workspace-setup-service.vi.test.ts` is now `apps/openlayer-api/test/effect/workspace-setup-service.vi.test.ts`, modified
+- `apps/riptide-api/test/fixtures/task-archive-diff-streams.ts` is now `apps/openlayer-api/test/fixtures/task-archive-diff-streams.ts`, modified
+- `apps/riptide-api/test/learning/collection-api-surface.test.ts` is now `apps/openlayer-api/test/learning/collection-api-surface.test.ts`, modified
+- `apps/riptide-api/test/learning/optimistic-mutations.test.ts` is now `apps/openlayer-api/test/learning/optimistic-mutations.test.ts`, modified
+- `apps/riptide-api/test/lib/connect-result-url.test.ts` is now `apps/openlayer-api/test/lib/connect-result-url.test.ts`, modified
+- `apps/riptide-api/test/lib/linear-status-progression.test.ts` is now `apps/openlayer-api/test/lib/linear-status-progression.test.ts`
+- `apps/riptide-api/test/lib/normalize-subpath.test.ts` is now `apps/openlayer-api/test/lib/normalize-subpath.test.ts`
+- `apps/riptide-api/test/lib/resolve-workspace-spec-for-host.test.ts` is now `apps/openlayer-api/test/lib/resolve-workspace-spec-for-host.test.ts`, modified
+- `apps/riptide-api/test/lib/strip-null-bytes.test.ts` is now `apps/openlayer-api/test/lib/strip-null-bytes.test.ts`
+- `apps/riptide-api/test/mocks/linear-service.mock.ts` is now `apps/openlayer-api/test/mocks/linear-service.mock.ts`
+- `apps/riptide-api/test/mocks/s3-service.mock.ts` is now `apps/openlayer-api/test/mocks/s3-service.mock.ts`
+- `apps/riptide-api/test/procedures/access-control.test.ts` is now `apps/openlayer-api/test/procedures/access-control.test.ts`, modified
+- `apps/riptide-api/test/procedures/agent-commands-discover-workspace.test.ts` is now `apps/openlayer-api/test/procedures/agent-commands-discover-workspace.test.ts`, modified
+- `apps/riptide-api/test/procedures/agent-commands-report.test.ts` is now `apps/openlayer-api/test/procedures/agent-commands-report.test.ts`, modified
+- `apps/riptide-api/test/procedures/approvals-create-null-bytes.test.ts` is now `apps/openlayer-api/test/procedures/approvals-create-null-bytes.test.ts`, modified
+- `apps/riptide-api/test/procedures/approvals-resolve.test.ts` is now `apps/openlayer-api/test/procedures/approvals-resolve.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifact-operations-log.test.ts` is now `apps/openlayer-api/test/procedures/artifact-operations-log.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifact-sharing.test.ts` is now `apps/openlayer-api/test/procedures/artifact-sharing.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifact-versioning.test.ts` is now `apps/openlayer-api/test/procedures/artifact-versioning.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifact-versions-read.test.ts` is now `apps/openlayer-api/test/procedures/artifact-versions-read.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifacts-delete.test.ts` is now `apps/openlayer-api/test/procedures/artifacts-delete.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifacts-path-traversal.test.ts` is now `apps/openlayer-api/test/procedures/artifacts-path-traversal.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifacts-restore.test.ts` is now `apps/openlayer-api/test/procedures/artifacts-restore.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifacts-upsert-null-bytes.test.ts` is now `apps/openlayer-api/test/procedures/artifacts-upsert-null-bytes.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifacts-upsert-slack.test.ts` is now `apps/openlayer-api/test/procedures/artifacts-upsert-slack.test.ts`, modified
+- `apps/riptide-api/test/procedures/artifacts.test.ts` is now `apps/openlayer-api/test/procedures/artifacts.test.ts`, modified
+- `apps/riptide-api/test/procedures/auto-advance.test.ts` is now `apps/openlayer-api/test/procedures/auto-advance.test.ts`, modified
+- `apps/riptide-api/test/procedures/automation-run-prepare.test.ts` is now `apps/openlayer-api/test/procedures/automation-run-prepare.test.ts`, modified
+- `apps/riptide-api/test/procedures/codelayer-state.test.ts` is now `apps/openlayer-api/test/procedures/codelayer-state.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-create-v2-anchor.test.ts` is now `apps/openlayer-api/test/procedures/comments-create-v2-anchor.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-create-v2-kind.test.ts` is now `apps/openlayer-api/test/procedures/comments-create-v2-kind.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-create.test.ts` is now `apps/openlayer-api/test/procedures/comments-create.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-daemon-get.test.ts` is now `apps/openlayer-api/test/procedures/comments-daemon-get.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-daemon-reply.test.ts` is now `apps/openlayer-api/test/procedures/comments-daemon-reply.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-daemon-update.test.ts` is now `apps/openlayer-api/test/procedures/comments-daemon-update.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-delete.test.ts` is now `apps/openlayer-api/test/procedures/comments-delete.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-edit.test.ts` is now `apps/openlayer-api/test/procedures/comments-edit.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-resolve-batch.test.ts` is now `apps/openlayer-api/test/procedures/comments-resolve-batch.test.ts`, modified
+- `apps/riptide-api/test/procedures/comments-resolve.test.ts` is now `apps/openlayer-api/test/procedures/comments-resolve.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-commits-record-observed.test.ts` is now `apps/openlayer-api/test/procedures/daemon-commits-record-observed.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-heartbeat.test.ts` is now `apps/openlayer-api/test/procedures/daemon-heartbeat.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-session-commits-record.test.ts` is now `apps/openlayer-api/test/procedures/daemon-session-commits-record.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-session-repositories.test.ts` is now `apps/openlayer-api/test/procedures/daemon-session-repositories.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-session-update.test.ts` is now `apps/openlayer-api/test/procedures/daemon-session-update.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-session-usage-record.test.ts` is now `apps/openlayer-api/test/procedures/daemon-session-usage-record.test.ts`, modified
+- `apps/riptide-api/test/procedures/daemon-shutdown.test.ts` is now `apps/openlayer-api/test/procedures/daemon-shutdown.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-create.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-create.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-daemon-get.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-daemon-get.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-daemon-reply.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-daemon-reply.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-daemon-test-harness.ts` is now `apps/openlayer-api/test/procedures/diff-comments-daemon-test-harness.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-daemon-update.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-daemon-update.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-delete.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-delete.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-edit.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-edit.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-reply.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-reply.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-resolve-batch.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-resolve-batch.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-resolve.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-resolve.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-sync.test.ts` is now `apps/openlayer-api/test/procedures/diff-comments-sync.test.ts`, modified
+- `apps/riptide-api/test/procedures/diff-comments-test-harness.ts` is now `apps/openlayer-api/test/procedures/diff-comments-test-harness.ts`, modified
+- `apps/riptide-api/test/procedures/durable-stream-sessions.test.ts` is now `apps/openlayer-api/test/procedures/durable-stream-sessions.test.ts`, modified
+- `apps/riptide-api/test/procedures/events-create-idempotency.test.ts` is now `apps/openlayer-api/test/procedures/events-create-idempotency.test.ts`, modified
+- `apps/riptide-api/test/procedures/events-create-null-bytes.test.ts` is now `apps/openlayer-api/test/procedures/events-create-null-bytes.test.ts`, modified
+- `apps/riptide-api/test/procedures/events-create-status-advance.test.ts` is now `apps/openlayer-api/test/procedures/events-create-status-advance.test.ts`, modified
+- `apps/riptide-api/test/procedures/fold-session-events.test.ts` is now `apps/openlayer-api/test/procedures/fold-session-events.test.ts`, modified
+- `apps/riptide-api/test/procedures/github-ensure-stream.test.ts` is now `apps/openlayer-api/test/procedures/github-ensure-stream.test.ts`, modified
+- `apps/riptide-api/test/procedures/github-fetch-pull-request.test.ts` is now `apps/openlayer-api/test/procedures/github-fetch-pull-request.test.ts`, modified
+- `apps/riptide-api/test/procedures/github-integrations.test.ts` is now `apps/openlayer-api/test/procedures/github-integrations.test.ts`, modified
+- `apps/riptide-api/test/procedures/github-list-branches.test.ts` is now `apps/openlayer-api/test/procedures/github-list-branches.test.ts`, modified
+- `apps/riptide-api/test/procedures/github-mutate-pull-request.test.ts` is now `apps/openlayer-api/test/procedures/github-mutate-pull-request.test.ts`, modified
+- `apps/riptide-api/test/procedures/github-pull-request-sessions.test.ts` is now `apps/openlayer-api/test/procedures/github-pull-request-sessions.test.ts`, modified
+- `apps/riptide-api/test/procedures/hosts-delete.test.ts` is now `apps/openlayer-api/test/procedures/hosts-delete.test.ts`, modified
+- `apps/riptide-api/test/procedures/hosts-update-request.test.ts` is now `apps/openlayer-api/test/procedures/hosts-update-request.test.ts`, modified
+- `apps/riptide-api/test/procedures/inheritance-chain.test.ts` is now `apps/openlayer-api/test/procedures/inheritance-chain.test.ts`, modified
+- `apps/riptide-api/test/procedures/linear-connect.test.ts` is now `apps/openlayer-api/test/procedures/linear-connect.test.ts`, modified
+- `apps/riptide-api/test/procedures/linear-integration.test.ts` is now `apps/openlayer-api/test/procedures/linear-integration.test.ts`, modified
+- `apps/riptide-api/test/procedures/list-effect-procedures.test.ts` is now `apps/openlayer-api/test/procedures/list-effect-procedures.test.ts`, modified
+- `apps/riptide-api/test/procedures/metrics-stage-spend.test.ts` is now `apps/openlayer-api/test/procedures/metrics-stage-spend.test.ts`, modified
+- `apps/riptide-api/test/procedures/metrics-token-use.test.ts` is now `apps/openlayer-api/test/procedures/metrics-token-use.test.ts`, modified
+- `apps/riptide-api/test/procedures/metrics-user-cross-tab.test.ts` is now `apps/openlayer-api/test/procedures/metrics-user-cross-tab.test.ts`, modified
+- `apps/riptide-api/test/procedures/metrics-users-scatter.test.ts` is now `apps/openlayer-api/test/procedures/metrics-users-scatter.test.ts`, modified
+- `apps/riptide-api/test/procedures/metrics.test.ts` is now `apps/openlayer-api/test/procedures/metrics.test.ts`, modified
+- `apps/riptide-api/test/procedures/project-workspace-recovery.test.ts` is now `apps/openlayer-api/test/procedures/project-workspace-recovery.test.ts`, modified
+- `apps/riptide-api/test/procedures/projects-v2.test.ts` is now `apps/openlayer-api/test/procedures/projects-v2.test.ts`, modified
+- `apps/riptide-api/test/procedures/provider-login.test.ts` is now `apps/openlayer-api/test/procedures/provider-login.test.ts`, modified
+- `apps/riptide-api/test/procedures/public-artifacts-download-url.test.ts` is now `apps/openlayer-api/test/procedures/public-artifacts-download-url.test.ts`, modified
+- `apps/riptide-api/test/procedures/queued-messages-send-now.test.ts` is now `apps/openlayer-api/test/procedures/queued-messages-send-now.test.ts`, modified
+- `apps/riptide-api/test/procedures/queued-messages.test.ts` is now `apps/openlayer-api/test/procedures/queued-messages.test.ts`, modified
+- `apps/riptide-api/test/procedures/repository-locations.test.ts` is now `apps/openlayer-api/test/procedures/repository-locations.test.ts`, modified
+- `apps/riptide-api/test/procedures/session-task-ownership.test.ts` is now `apps/openlayer-api/test/procedures/session-task-ownership.test.ts`, modified
+- `apps/riptide-api/test/procedures/session-workspace-launch-readiness.test.ts` is now `apps/openlayer-api/test/procedures/session-workspace-launch-readiness.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions-daemon-update-interrupt-drain.test.ts` is now `apps/openlayer-api/test/procedures/sessions-daemon-update-interrupt-drain.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions-fork.test.ts` is now `apps/openlayer-api/test/procedures/sessions-fork.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions-handoff.test.ts` is now `apps/openlayer-api/test/procedures/sessions-handoff.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions-update.test.ts` is now `apps/openlayer-api/test/procedures/sessions-update.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions-v2-continue.test.ts` is now `apps/openlayer-api/test/procedures/sessions-v2-continue.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions-v2-create.test.ts` is now `apps/openlayer-api/test/procedures/sessions-v2-create.test.ts`, modified
+- `apps/riptide-api/test/procedures/sessions.test.ts` is now `apps/openlayer-api/test/procedures/sessions.test.ts`, modified
+- `apps/riptide-api/test/procedures/settings.test.ts` is now `apps/openlayer-api/test/procedures/settings.test.ts`, modified
+- `apps/riptide-api/test/procedures/shared-artifact-comments.test.ts` is now `apps/openlayer-api/test/procedures/shared-artifact-comments.test.ts`, modified
+- `apps/riptide-api/test/procedures/shared-artifact-resolve.test.ts` is now `apps/openlayer-api/test/procedures/shared-artifact-resolve.test.ts`, modified
+- `apps/riptide-api/test/procedures/sharing.test.ts` is now `apps/openlayer-api/test/procedures/sharing.test.ts`, modified
+- `apps/riptide-api/test/procedures/slack-automations.test.ts` is now `apps/openlayer-api/test/procedures/slack-automations.test.ts`, modified
+- `apps/riptide-api/test/procedures/slack-connect.test.ts` is now `apps/openlayer-api/test/procedures/slack-connect.test.ts`, modified
+- `apps/riptide-api/test/procedures/sub-resource-inheritance.test.ts` is now `apps/openlayer-api/test/procedures/sub-resource-inheritance.test.ts`, modified
+- `apps/riptide-api/test/procedures/task-owner-reassignment-concurrency.test.ts` is now `apps/openlayer-api/test/procedures/task-owner-reassignment-concurrency.test.ts`, modified
+- `apps/riptide-api/test/procedures/task-owner-reassignment.test.ts` is now `apps/openlayer-api/test/procedures/task-owner-reassignment.test.ts`, modified
+- `apps/riptide-api/test/procedures/task-slug.test.ts` is now `apps/openlayer-api/test/procedures/task-slug.test.ts`, modified
+- `apps/riptide-api/test/procedures/task-user-settings.test.ts` is now `apps/openlayer-api/test/procedures/task-user-settings.test.ts`, modified
+- `apps/riptide-api/test/procedures/task-workspace-context.test.ts` is now `apps/openlayer-api/test/procedures/task-workspace-context.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks-archive-diff-streams.test.ts` is now `apps/openlayer-api/test/procedures/tasks-archive-diff-streams.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks-create-github.test.ts` is now `apps/openlayer-api/test/procedures/tasks-create-github.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks-create-title-generation.test.ts` is now `apps/openlayer-api/test/procedures/tasks-create-title-generation.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks-create.test.ts` is now `apps/openlayer-api/test/procedures/tasks-create.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks-launch-draft.test.ts` is now `apps/openlayer-api/test/procedures/tasks-launch-draft.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks-v2-create.test.ts` is now `apps/openlayer-api/test/procedures/tasks-v2-create.test.ts`, modified
+- `apps/riptide-api/test/procedures/tasks.test.ts` is now `apps/openlayer-api/test/procedures/tasks.test.ts`, modified
+- `apps/riptide-api/test/procedures/uploads-v2-get-presigned-url.test.ts` is now `apps/openlayer-api/test/procedures/uploads-v2-get-presigned-url.test.ts`, modified
+- `apps/riptide-api/test/procedures/user-sharing.test.ts` is now `apps/openlayer-api/test/procedures/user-sharing.test.ts`, modified
+- `apps/riptide-api/test/procedures/workspace-repository-progress.test.ts` is now `apps/openlayer-api/test/procedures/workspace-repository-progress.test.ts`, modified
+- `apps/riptide-api/test/procedures/workspace-setup.test.ts` is now `apps/openlayer-api/test/procedures/workspace-setup.test.ts`, modified
+- `apps/stale-daemon-sweeper/test/expired-hosts.test.ts` is now `apps/openlayer-api/test/scheduled-jobs/expired-hosts.test.ts`, modified
+- `apps/stale-daemon-sweeper/test/lost-sessions.test.ts` is now `apps/openlayer-api/test/scheduled-jobs/lost-sessions.test.ts`, modified
+- `apps/database-maintenance-function/test/cleanup.test.ts` is now `apps/openlayer-api/test/scheduled-jobs/snapshot-retention.test.ts`, modified
+- `apps/stale-daemon-sweeper/test/sweep.test.ts` is now `apps/openlayer-api/test/scheduled-jobs/sweep.test.ts`, modified
+- `apps/riptide-api/test/utils/external-test-services.ts` is now `apps/openlayer-api/test/utils/external-test-services.ts`, modified
+- `apps/riptide-api/test/utils/global-setup.ts` is now `apps/openlayer-api/test/utils/global-setup.ts`, modified
+- `apps/riptide-api/test/utils/metrics-range.ts` is now `apps/openlayer-api/test/utils/metrics-range.ts`, modified
+- `apps/riptide-api/test/utils/postgres.ts` is now `apps/openlayer-api/test/utils/postgres.ts`
+- `apps/riptide-api/test/utils/setup-unit.ts` is now `apps/openlayer-api/test/utils/setup-unit.ts`
+- `apps/riptide-api/test/utils/test-db.ts` is now `apps/openlayer-api/test/utils/test-db.ts`, modified
+- `apps/riptide-api/test/webhooks/github-callback.test.ts` is now `apps/openlayer-api/test/webhooks/github-callback.test.ts`, modified
+- `apps/riptide-api/test/webhooks/github-webhooks-merge-refresh.test.ts` is now `apps/openlayer-api/test/webhooks/github-webhooks-merge-refresh.test.ts`, modified
+- `apps/riptide-api/test/webhooks/github-webhooks.test.ts` is now `apps/openlayer-api/test/webhooks/github-webhooks.test.ts`, modified
+- `apps/riptide-api/test/webhooks/slack-interactions.test.ts` is now `apps/openlayer-api/test/webhooks/slack-interactions.test.ts`, modified
+- `apps/riptide-api/tsconfig.json` is now `apps/openlayer-api/tsconfig.json`
+- `apps/riptide-api/vitest.config.ts` is now `apps/openlayer-api/vitest.config.ts`, modified
+- `apps/riptide-claude-code-plugin/.gitignore` is now `apps/openlayer-claude-code-plugin/.gitignore`, modified
+- `apps/riptide-claude-code-plugin/hooks/hooks.json` is now `apps/openlayer-claude-code-plugin/hooks/hooks.json`
+- `apps/riptide-claude-code-plugin/hooks/mod.ts` is now `apps/openlayer-claude-code-plugin/hooks/mod.ts`, modified
+- `apps/riptide-claude-code-plugin/src/host.ts` is now `apps/openlayer-claude-code-plugin/src/host.ts`, modified
+- `apps/riptide-claude-code-plugin/src/mapper.ts` is now `apps/openlayer-claude-code-plugin/src/mapper.ts`, modified
+- `apps/riptide-claude-code-plugin/src/mirror.ts` is now `apps/openlayer-claude-code-plugin/src/mirror.ts`, modified
+- `apps/riptide-claude-code-plugin/src/protocol.ts` is now `apps/openlayer-claude-code-plugin/src/protocol.ts`, modified
+- `apps/riptide-claude-code-plugin/src/server.ts` is now `apps/openlayer-claude-code-plugin/src/server.ts`, modified
+- `apps/riptide-claude-code-plugin/src/transcript.ts` is now `apps/openlayer-claude-code-plugin/src/transcript.ts`
+- `apps/riptide-claude-code-plugin/test/channels.test.ts` is now `apps/openlayer-claude-code-plugin/test/channels.test.ts`, modified
+- `apps/riptide-claude-code-plugin/test/helpers/claude.ts` is now `apps/openlayer-claude-code-plugin/test/helpers/claude.ts`, modified
+- `apps/riptide-pi-extension/test/helpers/contracts.ts` is now `apps/openlayer-claude-code-plugin/test/helpers/contracts.ts`, modified
+- `apps/riptide-pi-extension/test/helpers/mock-cloud.ts` is now `apps/openlayer-claude-code-plugin/test/helpers/mock-cloud.ts`, modified
+- `apps/riptide-pi-extension/test/helpers/mock-streams.ts` is now `apps/openlayer-claude-code-plugin/test/helpers/mock-streams.ts`, modified
+- `apps/riptide-pi-extension/test/rpc.test.ts` is now `apps/openlayer-claude-code-plugin/test/rpc.test.ts`, modified
+- `apps/riptide-claude-code-plugin/test/steer.test.ts` is now `apps/openlayer-claude-code-plugin/test/steer.test.ts`, modified
+- `apps/riptide-claude-code-plugin/test/watch.test.ts` is now `apps/openlayer-claude-code-plugin/test/watch.test.ts`, modified
+- `apps/riptide-claude-code-plugin/tsconfig.json` is now `apps/openlayer-claude-code-plugin/tsconfig.json`
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/SKILL.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/SKILL.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/references/auto-advance.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/references/auto-advance.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/references/launch-session.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/references/launch-session.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/references/launch-task.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/references/launch-task.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/references/list-tasks.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/references/list-tasks.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/references/managing-artifacts-and-files.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/references/managing-artifacts-and-files.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/orchestrate/references/task-prs.md` is now `apps/openlayer-claude-plugin/skills/orchestrate/references/task-prs.md`, modified
+- `apps/riptide-pi-extension/skills/show-me/SKILL.md` is now `apps/openlayer-claude-plugin/skills/show-me/SKILL.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/teleport/SKILL.md` is now `apps/openlayer-claude-plugin/skills/teleport/SKILL.md`, modified
+- `apps/riptide-humanlayer-claude-plugin/skills/teleport/references/secrets.md` is now `apps/openlayer-claude-plugin/skills/teleport/references/secrets.md`, modified
+- `apps/riptide-daemon/CLAUDE.md` is now `apps/openlayer-daemon/CLAUDE.md`, modified
+- `apps/riptide-daemon/package.json` is now `apps/openlayer-daemon/package.json`, modified
+- `apps/riptide-daemon/src/agents/claudecode/agents/codebase-analyzer.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/codebase-analyzer.ts`
+- `apps/riptide-daemon/src/agents/claudecode/agents/codebase-locator.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/codebase-locator.ts`
+- `apps/riptide-daemon/src/agents/claudecode/agents/codebase-pattern-finder.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/codebase-pattern-finder.ts`
+- `apps/riptide-daemon/src/agents/claudecode/agents/implementation-reviewer.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/implementation-reviewer.ts`
+- `apps/riptide-daemon/src/agents/claudecode/agents/implementer-agent.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/implementer-agent.ts`
+- `apps/riptide-daemon/src/agents/claudecode/agents/outline-implementer-agent.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/outline-implementer-agent.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/agents/types.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/types.ts`
+- `apps/riptide-daemon/src/agents/claudecode/agents/web-search-researcher.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/web-search-researcher.ts`
+- `apps/riptide-daemon/src/agents/claudecode/approvals.ts` is now `apps/openlayer-daemon/src/agents/claudecode/approvals.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/bundled-agents.ts` is now `apps/openlayer-daemon/src/agents/claudecode/bundled-agents.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/errors.ts` is now `apps/openlayer-daemon/src/agents/claudecode/errors.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/artifact-bash-sync-hook.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/artifact-bash-sync-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/artifact-read-sync-hook.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/artifact-read-sync-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/artifact-sync-hook.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/artifact-sync-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/skill-task-url-hook.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/skill-task-url-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/task-diff-capture-hook.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/task-diff-capture-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/workflow-routing-hook.test.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/workflow-routing-hook.test.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/hooks/workflow-routing-hook.ts` is now `apps/openlayer-daemon/src/agents/claudecode/hooks/workflow-routing-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/interrupts.ts` is now `apps/openlayer-daemon/src/agents/claudecode/interrupts.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/mcp/humanlayer-server.ts` is now `apps/openlayer-daemon/src/agents/claudecode/mcp/openlayer-server.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/model-changes.ts` is now `apps/openlayer-daemon/src/agents/claudecode/model-changes.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/permission-mode.ts` is now `apps/openlayer-daemon/src/agents/claudecode/permission-mode.ts`, modified
+- `apps/riptide-daemon/src/agents/claudecode/stream-event-handler.ts` is now `apps/openlayer-daemon/src/agents/claudecode/stream-event-handler.ts`
+- `apps/riptide-daemon/src/agents/codelayer/codex-skill-discovery.ts` is now `apps/openlayer-daemon/src/agents/codelayer/codex-skill-discovery.ts`, modified
+- `apps/riptide-daemon/src/agents/codelayer/events.ts` is now `apps/openlayer-daemon/src/agents/codelayer/events.ts`, modified
+- `apps/riptide-daemon/src/agents/codelayer/execute-codelayer.ts` is now `apps/openlayer-daemon/src/agents/codelayer/execute-codelayer.ts`, modified
+- `apps/riptide-daemon/src/agents/codelayer/hooks.ts` is now `apps/openlayer-daemon/src/agents/codelayer/hooks.ts`, modified
+- `apps/riptide-daemon/src/agents/codelayer/hooks/task-diff-capture-hook.ts` is now `apps/openlayer-daemon/src/agents/codelayer/hooks/task-diff-capture-hook.ts`, modified
+- `apps/riptide-daemon/src/agents/codelayer/research-model-routing.ts` is now `apps/openlayer-daemon/src/agents/codelayer/research-model-routing.ts`, modified
+- `apps/riptide-daemon/src/agents/codelayer/stream-event-handler.ts` is now `apps/openlayer-daemon/src/agents/codelayer/stream-event-handler.ts`
+- `apps/riptide-daemon/src/agents/codelayer/token-accounting-wire.test.ts` is now `apps/openlayer-daemon/src/agents/codelayer/token-accounting-wire.test.ts`
+- `apps/riptide-daemon/src/agents/codelayer/token-usage.test.ts` is now `apps/openlayer-daemon/src/agents/codelayer/token-usage.test.ts`
+- `apps/riptide-daemon/src/agents/codelayer/token-usage.ts` is now `apps/openlayer-daemon/src/agents/codelayer/token-usage.ts`, modified
+- `apps/riptide-daemon/src/agents/shared/interrupt-state.service.ts` is now `apps/openlayer-daemon/src/agents/shared/interrupt-state.service.ts`, modified
+- `apps/riptide-daemon/src/agents/shared/humanlayer-tools/codelayer-tools.ts` is now `apps/openlayer-daemon/src/agents/shared/openlayer-tools/codelayer-tools.ts`, modified
+- `apps/riptide-daemon/src/agents/shared/humanlayer-tools/executors.ts` is now `apps/openlayer-daemon/src/agents/shared/openlayer-tools/executors.ts`, modified
+- `apps/riptide-daemon/src/agents/shared/humanlayer-tools/schemas.ts` is now `apps/openlayer-daemon/src/agents/shared/openlayer-tools/schemas.ts`, modified
+- `apps/riptide-daemon/src/agents/shared/streaming-events.ts` is now `apps/openlayer-daemon/src/agents/shared/streaming-events.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/agent-command-discovery-requests.ts` is now `apps/openlayer-daemon/src/collections/electric/agent-command-discovery-requests.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/approvals.ts` is now `apps/openlayer-daemon/src/collections/electric/approvals.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/artifacts.ts` is now `apps/openlayer-daemon/src/collections/electric/artifacts.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/provider-login-requests.ts` is now `apps/openlayer-daemon/src/collections/electric/provider-login-requests.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/sessions.ts` is now `apps/openlayer-daemon/src/collections/electric/sessions.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/tasks.ts` is now `apps/openlayer-daemon/src/collections/electric/tasks.ts`, modified
+- `apps/riptide-daemon/src/collections/electric/workspace-setup.ts` is now `apps/openlayer-daemon/src/collections/electric/workspace-setup.ts`, modified
+- `apps/riptide-daemon/src/collections/parse-session-launch-candidate.ts` is now `apps/openlayer-daemon/src/collections/parse-session-launch-candidate.ts`, modified
+- `apps/riptide-daemon/src/collections/types.ts` is now `apps/openlayer-daemon/src/collections/types.ts`, modified
+- `apps/riptide-daemon/src/effects/check-artifacts-gitignored.ts` is now `apps/openlayer-daemon/src/effects/check-artifacts-gitignored.ts`, modified
+- `apps/riptide-daemon/src/effects/daemon-effect-logger.ts` is now `apps/openlayer-daemon/src/effects/daemon-effect-logger.ts`, modified
+- `apps/riptide-daemon/src/effects/runtime.ts` is now `apps/openlayer-daemon/src/effects/runtime.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-process-environment.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-process-environment.ts`
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-session-environment.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-session-environment.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-session-errors.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-session-errors.ts`
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-session-executor.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-session-executor.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-session-preparation-adapters.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-session-preparation-adapters.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-sessions.live.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-sessions.live.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/claude-sessions.service.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/claude-sessions.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/complete-interrupted-run.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/complete-interrupted-run.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/event-transformations.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/event-transformations.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/multiplayer-message-contract.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/multiplayer-message-contract.ts`
+- `apps/riptide-daemon/src/effects/services/claude-sessions/prepare-claude-session.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/prepare-claude-session.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/process-open-claude-sdk-session.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/process-open-claude-sdk-session.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/query-options.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/query-options.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/sdk/claude-sdk-error.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/sdk/claude-sdk-error.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/sdk/claude-sdk-session.layer.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/sdk/claude-sdk-session.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/sdk/claude-sdk-session.service.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/sdk/claude-sdk-session.service.ts`
+- `apps/riptide-daemon/src/effects/services/claude-sessions/workflows/approvals.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/workflows/approvals.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/workflows/live-controls.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/workflows/live-controls.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/workflows/pair-compact-boundaries-with-summaries.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/workflows/pair-compact-boundaries-with-summaries.ts`, modified
+- `apps/riptide-daemon/src/effects/services/claude-sessions/workflows/process-events.ts` is now `apps/openlayer-daemon/src/effects/services/claude-sessions/workflows/process-events.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-api/daemon-api.errors.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-api/daemon-api.errors.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-api/daemon-api.layer.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-api/daemon-api.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-api/daemon-api.service.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-api/daemon-api.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-collections/daemon-collections.layer.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-collections/daemon-collections.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-collections/daemon-collections.service.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-collections/daemon-collections.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-instance-lock/daemon-instance-lock.layer.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-instance-lock/daemon-instance-lock.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-instance-lock/daemon-instance-lock.service.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-instance-lock/daemon-instance-lock.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-instance-lock/errors.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-instance-lock/errors.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-instance-lock/release-on-process-exit.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-instance-lock/release-on-process-exit.ts`, modified
+- `apps/riptide-daemon/src/effects/services/daemon-task-sync.ts` is now `apps/openlayer-daemon/src/effects/services/daemon-task-sync.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-event-log/fold-event-log-session.ts` is now `apps/openlayer-daemon/src/effects/services/fold-event-log/fold-event-log-session.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-agent-tool.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-agent-tool.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-compatibility-selection.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-compatibility-selection.ts`
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-event-processor.layer.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-event-processor.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-event-processor.service.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-event-processor.service.ts`
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-grok-skill-discovery.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-grok-skill-discovery.ts`
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-host-services.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-host-services.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-model-selection.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-model-selection.ts`
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-product-hooks.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-product-hooks.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-product-tools.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-product-tools.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-prompt-command.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-prompt-command.ts`
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-error-message.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-error-message.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-executor.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-executor.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-fork.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-fork.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-opener.layer.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-opener.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-opener.service.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-opener.service.ts`
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-runner.layer.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-runner.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-session-runner.service.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-session-runner.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-sessions.errors.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-sessions.errors.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-sessions.schemas.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-sessions.schemas.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-skills.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-skills.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-tool-result.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-tool-result.ts`, modified
+- `apps/riptide-daemon/src/effects/services/fold-sessions/fold-usage.ts` is now `apps/openlayer-daemon/src/effects/services/fold-sessions/fold-usage.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-machine-stats/collection-outage.ts` is now `apps/openlayer-daemon/src/effects/services/host-machine-stats/collection-outage.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-machine-stats/host-machine-probe.layer.ts` is now `apps/openlayer-daemon/src/effects/services/host-machine-stats/host-machine-probe.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-machine-stats/host-machine-probe.service.ts` is now `apps/openlayer-daemon/src/effects/services/host-machine-stats/host-machine-probe.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-machine-stats/host-machine-stats.errors.ts` is now `apps/openlayer-daemon/src/effects/services/host-machine-stats/host-machine-stats.errors.ts`
+- `apps/riptide-daemon/src/effects/services/host-machine-stats/host-machine-stats.layer.ts` is now `apps/openlayer-daemon/src/effects/services/host-machine-stats/host-machine-stats.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-model-catalog/host-model-catalog.errors.ts` is now `apps/openlayer-daemon/src/effects/services/host-model-catalog/host-model-catalog.errors.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-model-catalog/host-model-catalog.layer.ts` is now `apps/openlayer-daemon/src/effects/services/host-model-catalog/host-model-catalog.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-model-catalog/probe-claude-models.ts` is now `apps/openlayer-daemon/src/effects/services/host-model-catalog/probe-claude-models.ts`, modified
+- `apps/riptide-daemon/src/effects/services/host-model-catalog/probe-codex-models.ts` is now `apps/openlayer-daemon/src/effects/services/host-model-catalog/probe-codex-models.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/existing-worktree-reuse.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/existing-worktree-reuse.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/managed-repository-cache.layer.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/managed-repository-cache.layer.ts`
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/managed-repository-cache.service.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/managed-repository-cache.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/repository-source-context.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/repository-source-context.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/repository-source-git.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/repository-source-git.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/repository-source-mutations.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/repository-source-mutations.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/repository-source-preparation.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/repository-source-preparation.ts`, modified
+- `apps/riptide-daemon/src/effects/services/managed-repository-cache/safe-repository-remote.ts` is now `apps/openlayer-daemon/src/effects/services/managed-repository-cache/safe-repository-remote.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/drivers/claude-login-driver.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/drivers/claude-login-driver.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/drivers/codex-login-driver.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/drivers/codex-login-driver.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/drivers/until-aborted.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/drivers/until-aborted.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/provider-login.controller.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/provider-login.controller.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/provider-login.layer.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/provider-login.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/provider-login.service.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/provider-login.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/provider-login/provider-login.types.ts` is now `apps/openlayer-daemon/src/effects/services/provider-login/provider-login.types.ts`, modified
+- `apps/riptide-daemon/src/effects/services/session-runs/active-sessions.ts` is now `apps/openlayer-daemon/src/effects/services/session-runs/active-sessions.ts`
+- `apps/riptide-daemon/src/effects/services/session-runs/session-launch-executor.service.ts` is now `apps/openlayer-daemon/src/effects/services/session-runs/session-launch-executor.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/session-runs/session-run-registry.ts` is now `apps/openlayer-daemon/src/effects/services/session-runs/session-run-registry.ts`, modified
+- `apps/riptide-daemon/src/effects/services/stream-producer/durable-stream-fetch.ts` is now `apps/openlayer-daemon/src/effects/services/stream-producer/durable-stream-fetch.ts`, modified
+- `apps/riptide-daemon/src/effects/services/stream-producer/durable-stream-writer.ts` is now `apps/openlayer-daemon/src/effects/services/stream-producer/durable-stream-writer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/stream-producer/stream-producer.service.ts` is now `apps/openlayer-daemon/src/effects/services/stream-producer/stream-producer.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/diff-envelope.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/diff-envelope.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/diff-stream-writer.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/diff-stream-writer.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/diff-stream-writer.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/diff-stream-writer.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/durable-streams-diff-producer.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/durable-streams-diff-producer.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/durable-streams-diff-producer.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/durable-streams-diff-producer.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/errors.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/errors.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/git-command-observability.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/git-command-observability.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/git-command-runner.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/git-command-runner.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/git-command-runner.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/git-command-runner.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/git-diff-parsers.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/git-diff-parsers.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/git-file-system.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/git-file-system.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/git-file-system.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/git-file-system.service.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-collection-lifecycle.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-collection-lifecycle.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-collection-reconciler.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-collection-reconciler.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-lifecycle-observer.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-lifecycle-observer.layer.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-lifecycle-observer.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-lifecycle-observer.service.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-lock-registry.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-lock-registry.layer.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-lock-registry.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-lock-registry.service.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-service-registry.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-service-registry.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-service-registry.service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-service-registry.service.ts`
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-service.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-service.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-service.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/task-diff-workspace.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/task-diff-workspace.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-diff/types.ts` is now `apps/openlayer-daemon/src/effects/services/task-diff/types.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-workspace-context/resolve-session-workspace-view.ts` is now `apps/openlayer-daemon/src/effects/services/task-workspace-context/resolve-session-workspace-view.ts`, modified
+- `apps/riptide-daemon/src/effects/services/task-workspace-context/task-workspace-context.layer.ts` is now `apps/openlayer-daemon/src/effects/services/task-workspace-context/task-workspace-context.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-path-resolver/resolve-workspace-path.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-path-resolver/resolve-workspace-path.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-path-resolver/workspace-copy-path.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-path-resolver/workspace-copy-path.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-path-resolver/workspace-path-resolver.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-path-resolver/workspace-path-resolver.layer.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-path-resolver/workspace-path-resolver.service.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-path-resolver/workspace-path-resolver.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/copy-workspace-repository-files.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/copy-workspace-repository-files.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/repository-source-resolver.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/repository-source-resolver.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/run-workspace-repository-setup-command.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/run-workspace-repository-setup-command.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-actor-observability.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-actor-observability.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-actor-operations.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-actor-operations.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-actor-operations.service.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-actor-operations.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-local-operation-error.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-actor-operations/workspace-repository-local-operation-error.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup-actors.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup-actors.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup-actors.service.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup-actors.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup-changes.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup-changes.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup.machine.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-repository-setup/workspace-repository-setup.machine.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-session-launch/workspace-session-launch-actors.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-session-launch/workspace-session-launch-actors.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-session-launch/workspace-session-launch-actors.service.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-session-launch/workspace-session-launch-actors.service.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-session-launch/workspace-session-launch.machine.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-session-launch/workspace-session-launch.machine.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-session-launch/workspace-session-runner.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-session-launch/workspace-session-runner.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/copy-configured-files.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/copy-configured-files.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/create-or-adopt-worktree.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/create-or-adopt-worktree.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/preflight-repository.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/preflight-repository.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/probe-target-worktree.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/probe-target-worktree.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/run-setup-command.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/run-setup-command.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-git-remote.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-git-remote.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-process-runner.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-process-runner.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.errors.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.errors.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.layer.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.observability.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.observability.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.service.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.service.ts`
+- `apps/riptide-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.types.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup-executor/workspace-setup-executor.types.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup/workspace-setup.layer.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup/workspace-setup.layer.ts`, modified
+- `apps/riptide-daemon/src/effects/services/workspace-setup/workspace-setup.service.ts` is now `apps/openlayer-daemon/src/effects/services/workspace-setup/workspace-setup.service.ts`, modified
+- `apps/riptide-daemon/src/effects/warn-if-effect-exceeds.ts` is now `apps/openlayer-daemon/src/effects/warn-if-effect-exceeds.ts`, modified
+- `apps/riptide-daemon/src/effects/workspace-setup/parse-workspace-setup.ts` is now `apps/openlayer-daemon/src/effects/workspace-setup/parse-workspace-setup.ts`, modified
+- `apps/riptide-daemon/src/effects/workspace-setup/resolve-task-workspace.ts` is now `apps/openlayer-daemon/src/effects/workspace-setup/resolve-task-workspace.ts`, modified
+- `apps/riptide-daemon/src/effects/workspace-setup/workspace-schema.errors.ts` is now `apps/openlayer-daemon/src/effects/workspace-setup/workspace-schema.errors.ts`, modified
+- `apps/riptide-daemon/src/handlers/sessions/on-session-archive.ts` is now `apps/openlayer-daemon/src/handlers/sessions/on-session-archive.ts`, modified
+- `apps/riptide-daemon/src/handlers/sessions/on-session-continue.ts` is now `apps/openlayer-daemon/src/handlers/sessions/on-session-continue.ts`, modified
+- `apps/riptide-daemon/src/handlers/sessions/on-session-launch.ts` is now `apps/openlayer-daemon/src/handlers/sessions/on-session-launch.ts`, modified
+- `apps/riptide-daemon/src/lib/agent-commands/discover.ts` is now `apps/openlayer-daemon/src/lib/agent-commands/discover.ts`, modified
+- `apps/riptide-daemon/src/lib/agent-commands/report.ts` is now `apps/openlayer-daemon/src/lib/agent-commands/report.ts`, modified
+- `apps/riptide-daemon/src/lib/artifact-path-validation.ts` is now `apps/openlayer-daemon/src/lib/artifact-path-validation.ts`, modified
+- `apps/riptide-daemon/src/lib/artifact-paths.ts` is now `apps/openlayer-daemon/src/lib/artifact-paths.ts`, modified
+- `apps/riptide-daemon/src/lib/artifact-subpath.ts` is now `apps/openlayer-daemon/src/lib/artifact-subpath.ts`
+- `apps/riptide-daemon/src/lib/artifact-sync-ledger.ts` is now `apps/openlayer-daemon/src/lib/artifact-sync-ledger.ts`, modified
+- `apps/riptide-daemon/src/lib/artifact-sync-utils.ts` is now `apps/openlayer-daemon/src/lib/artifact-sync-utils.ts`, modified
+- `apps/riptide-daemon/src/lib/artifact-trash.ts` is now `apps/openlayer-daemon/src/lib/artifact-trash.ts`, modified
+- `apps/riptide-daemon/src/lib/configured-repos/errors.ts` is now `apps/openlayer-daemon/src/lib/configured-repos/errors.ts`, modified
+- `apps/riptide-daemon/src/lib/configured-repos/load-configured-repo-context.ts` is now `apps/openlayer-daemon/src/lib/configured-repos/load-configured-repo-context.ts`, modified
+- `apps/riptide-daemon/src/lib/configured-repos/schema.ts` is now `apps/openlayer-daemon/src/lib/configured-repos/schema.ts`
+- `apps/riptide-daemon/src/lib/configured-repos/service.ts` is now `apps/openlayer-daemon/src/lib/configured-repos/service.ts`
+- `apps/riptide-daemon/src/lib/emergency-error-reporter.ts` is now `apps/openlayer-daemon/src/lib/emergency-error-reporter.ts`, modified
+- `apps/riptide-daemon/src/lib/git/change-identity.test.ts` is now `apps/openlayer-daemon/src/lib/git/change-identity.test.ts`, modified
+- `apps/riptide-daemon/src/lib/git/commit-attribution.test.ts` is now `apps/openlayer-daemon/src/lib/git/commit-attribution.test.ts`, modified
+- `apps/riptide-daemon/src/lib/git/commit-tracker.test.ts` is now `apps/openlayer-daemon/src/lib/git/commit-tracker.test.ts`, modified
+- `apps/riptide-daemon/src/lib/git/commit-watcher.test.ts` is now `apps/openlayer-daemon/src/lib/git/commit-watcher.test.ts`, modified
+- `apps/riptide-daemon/src/lib/git/repository-observer.test.ts` is now `apps/openlayer-daemon/src/lib/git/repository-observer.test.ts`, modified
+- `apps/riptide-daemon/src/lib/git/repository-observer.ts` is now `apps/openlayer-daemon/src/lib/git/repository-observer.ts`, modified
+- `apps/riptide-daemon/src/lib/git/session-repo-dirs.ts` is now `apps/openlayer-daemon/src/lib/git/session-repo-dirs.ts`, modified
+- `apps/riptide-daemon/src/lib/github/classify.test.ts` is now `apps/openlayer-daemon/src/lib/github/classify.test.ts`
+- `apps/riptide-daemon/src/lib/github/git-cli.service.test.ts` is now `apps/openlayer-daemon/src/lib/github/git-cli.service.test.ts`, modified
+- `apps/riptide-daemon/src/lib/github/github-access.service.test.ts` is now `apps/openlayer-daemon/src/lib/github/github-access.service.test.ts`
+- `apps/riptide-daemon/src/lib/github/github-access.service.ts` is now `apps/openlayer-daemon/src/lib/github/github-access.service.ts`, modified
+- `apps/riptide-daemon/src/lib/github/github-identity.test.ts` is now `apps/openlayer-daemon/src/lib/github/github-identity.test.ts`
+- `apps/riptide-daemon/src/lib/github/github-identity.ts` is now `apps/openlayer-daemon/src/lib/github/github-identity.ts`, modified
+- `apps/riptide-daemon/src/lib/heartbeat.ts` is now `apps/openlayer-daemon/src/lib/heartbeat.ts`, modified
+- `apps/riptide-daemon/src/lib/log-paths.ts` is now `apps/openlayer-daemon/src/lib/log-paths.ts`, modified
+- `apps/riptide-daemon/src/lib/process-table.test.ts` is now `apps/openlayer-daemon/src/lib/process-table.test.ts`, modified
+- `apps/riptide-daemon/src/lib/process-table.ts` is now `apps/openlayer-daemon/src/lib/process-table.ts`, modified
+- `apps/riptide-daemon/src/lib/safe-error-display.ts` is now `apps/openlayer-daemon/src/lib/safe-error-display.ts`, modified
+- `apps/riptide-daemon/src/lib/session-information.ts` is now `apps/openlayer-daemon/src/lib/session-information.ts`, modified
+- `apps/riptide-daemon/src/lib/sync-service-types.ts` is now `apps/openlayer-daemon/src/lib/sync-service-types.ts`
+- `apps/riptide-daemon/src/lib/sync-service.ts` is now `apps/openlayer-daemon/src/lib/sync-service.ts`, modified
+- `apps/riptide-daemon/src/lib/usage-limits/host-usage-limits.test.ts` is now `apps/openlayer-daemon/src/lib/usage-limits/host-usage-limits.test.ts`
+- `apps/riptide-daemon/src/lib/usage-limits/host-usage-limits.ts` is now `apps/openlayer-daemon/src/lib/usage-limits/host-usage-limits.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/build-workspace-state.ts` is now `apps/openlayer-daemon/src/lib/workspace/build-workspace-state.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/converge.ts` is now `apps/openlayer-daemon/src/lib/workspace/converge.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/detect-worktree.ts` is now `apps/openlayer-daemon/src/lib/workspace/detect-worktree.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/ledger.ts` is now `apps/openlayer-daemon/src/lib/workspace/ledger.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/project-workspace-view.ts` is now `apps/openlayer-daemon/src/lib/workspace/project-workspace-view.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/render-workspace-information.ts` is now `apps/openlayer-daemon/src/lib/workspace/render-workspace-information.ts`, modified
+- `apps/riptide-daemon/src/lib/workspace/workspace-convergence.errors.ts` is now `apps/openlayer-daemon/src/lib/workspace/workspace-convergence.errors.ts`, modified
+- `apps/riptide-daemon/src/lifecycle/graceful-shutdown.ts` is now `apps/openlayer-daemon/src/lifecycle/graceful-shutdown.ts`, modified
+- `apps/riptide-daemon/src/lifecycle/shutdown-deadline.ts` is now `apps/openlayer-daemon/src/lifecycle/shutdown-deadline.ts`, modified
+- `apps/riptide-daemon/src/lifecycle/shutdown-signals.ts` is now `apps/openlayer-daemon/src/lifecycle/shutdown-signals.ts`, modified
+- `apps/riptide-daemon/src/lifecycle/startup-shutdown.ts` is now `apps/openlayer-daemon/src/lifecycle/startup-shutdown.ts`, modified
+- `apps/riptide-daemon/src/logger.ts` is now `apps/openlayer-daemon/src/logger.ts`, modified
+- `apps/riptide-daemon/src/managed-daemon-start.ts` is now `apps/openlayer-daemon/src/managed-daemon-start.ts`, modified
+- `apps/riptide-daemon/src/orpc/retry-policy.test.ts` is now `apps/openlayer-daemon/src/orpc/retry-policy.test.ts`, modified
+- `apps/riptide-daemon/src/orpc/retry-policy.ts` is now `apps/openlayer-daemon/src/orpc/retry-policy.ts`
+- `apps/riptide-daemon/src/start.ts` is now `apps/openlayer-daemon/src/start.ts`, modified
+- `apps/riptide-daemon/src/subscriptions.ts` is now `apps/openlayer-daemon/src/subscriptions.ts`, modified
+- `apps/riptide-daemon/test/agents/claudecode/hooks/artifact-sync-hook.test.ts` is now `apps/openlayer-daemon/test/agents/claudecode/hooks/artifact-sync-hook.test.ts`, modified
+- `apps/riptide-daemon/test/agents/claudecode/permission-mode.test.ts` is now `apps/openlayer-daemon/test/agents/claudecode/permission-mode.test.ts`
+- `apps/riptide-daemon/test/database/workspace-repository-materialization.test.ts` is now `apps/openlayer-daemon/test/database/workspace-repository-materialization.test.ts`, modified
+- `apps/riptide-daemon/test/database/workspace-repository-trigger.test.ts` is now `apps/openlayer-daemon/test/database/workspace-repository-trigger.test.ts`, modified
+- `apps/riptide-daemon/test/diagnostics/capture-matrix.ts` is now `apps/openlayer-daemon/test/diagnostics/capture-matrix.ts`, modified
+- `apps/riptide-daemon/test/diagnostics/landing-methods.ts` is now `apps/openlayer-daemon/test/diagnostics/landing-methods.ts`, modified
+- `apps/riptide-daemon/test/effect/active-sessions.effect.test.ts` is now `apps/openlayer-daemon/test/effect/active-sessions.effect.test.ts`
+- `apps/riptide-daemon/test/effect/check-artifacts-gitignored.vi.test.ts` is now `apps/openlayer-daemon/test/effect/check-artifacts-gitignored.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/claude-basic-session.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-basic-session.vi.test.ts`
+- `apps/riptide-daemon/test/effect/claude-diff-comment-tools.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-diff-comment-tools.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/claude-interactive-session.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-interactive-session.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/claude-interruption-session.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-interruption-session.vi.test.ts`
+- `apps/riptide-daemon/test/effect/claude-login-driver.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-login-driver.vi.test.ts`
+- `apps/riptide-daemon/test/effect/claude-login-url-parse.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-login-url-parse.vi.test.ts`
+- `apps/riptide-daemon/test/effect/claude-long-lived-session.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-long-lived-session.vi.test.ts`
+- `apps/riptide-daemon/test/effect/claude-project-workspace-context.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-project-workspace-context.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/claude-runtime.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-runtime.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/claude-sessions-lifecycle.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-sessions-lifecycle.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/claude-task-diff-capture-hook.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-task-diff-capture-hook.vi.test.ts`
+- `apps/riptide-daemon/test/effect/claude-task-session.vi.test.ts` is now `apps/openlayer-daemon/test/effect/claude-task-session.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/codelayer-diff-comment-tools.vi.test.ts` is now `apps/openlayer-daemon/test/effect/codelayer-diff-comment-tools.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/codelayer-streaming.vi.test.ts` is now `apps/openlayer-daemon/test/effect/codelayer-streaming.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/codelayer-task-diff-capture-hook.vi.test.ts` is now `apps/openlayer-daemon/test/effect/codelayer-task-diff-capture-hook.vi.test.ts`
+- `apps/riptide-daemon/test/effect/codex-login.vi.test.ts` is now `apps/openlayer-daemon/test/effect/codex-login.vi.test.ts`
+- `apps/riptide-daemon/test/effect/configured-repo-context.vi.test.ts` is now `apps/openlayer-daemon/test/effect/configured-repo-context.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/daemon-api-diff-comments.vi.test.ts` is now `apps/openlayer-daemon/test/effect/daemon-api-diff-comments.vi.test.ts`
+- `apps/riptide-daemon/test/effect/daemon-api.vi.test.ts` is now `apps/openlayer-daemon/test/effect/daemon-api.vi.test.ts`
+- `apps/riptide-daemon/test/effect/daemon-collections.vi.test.ts` is now `apps/openlayer-daemon/test/effect/daemon-collections.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/daemon-instance-lock.effect.test.ts` is now `apps/openlayer-daemon/test/effect/daemon-instance-lock.effect.test.ts`, modified
+- `apps/riptide-daemon/test/effect/diff-comment-tools.vi.test.ts` is now `apps/openlayer-daemon/test/effect/diff-comment-tools.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/durable-stream-writer.vi.test.ts` is now `apps/openlayer-daemon/test/effect/durable-stream-writer.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/durable-streams-diff-producer.vi.test.ts` is now `apps/openlayer-daemon/test/effect/durable-streams-diff-producer.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/environment-path.test.ts` is now `apps/openlayer-daemon/test/effect/environment-path.test.ts`
+- `apps/riptide-daemon/test/effect/event-processor.vi.test.ts` is now `apps/openlayer-daemon/test/effect/event-processor.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-agent-tool.test.ts` is now `apps/openlayer-daemon/test/effect/fold-agent-tool.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-compatibility-selection.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-compatibility-selection.vi.test.ts`
+- `apps/riptide-daemon/test/effect/fold-event-log-session.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-event-log-session.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-event-processor.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-event-processor.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-model-selection.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-model-selection.vi.test.ts`
+- `apps/riptide-daemon/test/effect/fold-product-hooks.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-product-hooks.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-product-tools.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-product-tools.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-provider-tool-result-patch.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-provider-tool-result-patch.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-session-error-message.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-session-error-message.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-session-fork.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-session-fork.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-session-opener.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-session-opener.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-session-runner.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-session-runner.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-skills.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-skills.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-task-root-child.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-task-root-child.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/fold-tool-result.test.ts` is now `apps/openlayer-daemon/test/effect/fold-tool-result.test.ts`
+- `apps/riptide-daemon/test/effect/fold-usage.vi.test.ts` is now `apps/openlayer-daemon/test/effect/fold-usage.vi.test.ts`
+- `apps/riptide-daemon/test/effect/git-command-runner-bounds.vi.test.ts` is now `apps/openlayer-daemon/test/effect/git-command-runner-bounds.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/git-command-runner-options.vi.test.ts` is now `apps/openlayer-daemon/test/effect/git-command-runner-options.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/git-diff-parsers.test.ts` is now `apps/openlayer-daemon/test/effect/git-diff-parsers.test.ts`
+- `apps/riptide-daemon/test/effect/git-file-system.vi.test.ts` is now `apps/openlayer-daemon/test/effect/git-file-system.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/github-access.service.vi.test.ts` is now `apps/openlayer-daemon/test/effect/github-access.service.vi.test.ts`
+- `apps/riptide-daemon/test/effect/host-machine-probe.effect.test.ts` is now `apps/openlayer-daemon/test/effect/host-machine-probe.effect.test.ts`, modified
+- `apps/riptide-daemon/test/effect/host-machine-stats.effect.test.ts` is now `apps/openlayer-daemon/test/effect/host-machine-stats.effect.test.ts`, modified
+- `apps/riptide-daemon/test/effect/host-model-catalog.vi.test.ts` is now `apps/openlayer-daemon/test/effect/host-model-catalog.vi.test.ts`
+- `apps/riptide-daemon/test/effect/host-tasks.vi.test.ts` is now `apps/openlayer-daemon/test/effect/host-tasks.vi.test.ts`
+- `apps/riptide-daemon/test/effect/idempotent-producer-continuation.vi.test.ts` is now `apps/openlayer-daemon/test/effect/idempotent-producer-continuation.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/lib/workspace/converge.vi.test.ts` is now `apps/openlayer-daemon/test/effect/lib/workspace/converge.vi.test.ts`
+- `apps/riptide-daemon/test/effect/managed-daemon-start.effect.test.ts` is now `apps/openlayer-daemon/test/effect/managed-daemon-start.effect.test.ts`, modified
+- `apps/riptide-daemon/test/effect/managed-repository-cache-recovery.vi.test.ts` is now `apps/openlayer-daemon/test/effect/managed-repository-cache-recovery.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/managed-repository-cache-safety.vi.test.ts` is now `apps/openlayer-daemon/test/effect/managed-repository-cache-safety.vi.test.ts`
+- `apps/riptide-daemon/test/effect/managed-repository-cache-same-owner-recovery.vi.test.ts` is now `apps/openlayer-daemon/test/effect/managed-repository-cache-same-owner-recovery.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/managed-repository-cache.vi.test.ts` is now `apps/openlayer-daemon/test/effect/managed-repository-cache.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/pair-compact-boundaries-with-summaries.vi.test.ts` is now `apps/openlayer-daemon/test/effect/pair-compact-boundaries-with-summaries.vi.test.ts`
+- `apps/riptide-daemon/test/effect/project-workspace-view.vi.test.ts` is now `apps/openlayer-daemon/test/effect/project-workspace-view.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/provider-login.controller.vi.test.ts` is now `apps/openlayer-daemon/test/effect/provider-login.controller.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/repository-source-resolver.vi.test.ts` is now `apps/openlayer-daemon/test/effect/repository-source-resolver.vi.test.ts`
+- `apps/riptide-daemon/test/effect/resolve-session-workspace-view.vi.test.ts` is now `apps/openlayer-daemon/test/effect/resolve-session-workspace-view.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/resolve-task-workspace.vi.test.ts` is now `apps/openlayer-daemon/test/effect/resolve-task-workspace.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/resolve-workspace-path.vi.test.ts` is now `apps/openlayer-daemon/test/effect/resolve-workspace-path.vi.test.ts`
+- `apps/riptide-daemon/test/effect/stream-producer.service.vi.test.ts` is now `apps/openlayer-daemon/test/effect/stream-producer.service.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/subscriptions.vi.test.ts` is now `apps/openlayer-daemon/test/effect/subscriptions.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/task-diff-collection-reconciler.vi.test.ts` is now `apps/openlayer-daemon/test/effect/task-diff-collection-reconciler.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/task-diff-lifecycle-observer.vi.test.ts` is now `apps/openlayer-daemon/test/effect/task-diff-lifecycle-observer.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/task-diff-lock-registry.vi.test.ts` is now `apps/openlayer-daemon/test/effect/task-diff-lock-registry.vi.test.ts`
+- `apps/riptide-daemon/test/effect/task-diff-service-registry.vi.test.ts` is now `apps/openlayer-daemon/test/effect/task-diff-service-registry.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/task-diff-service.vi.test.ts` is now `apps/openlayer-daemon/test/effect/task-diff-service.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/task-workspace-context.vi.test.ts` is now `apps/openlayer-daemon/test/effect/task-workspace-context.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/usage-limit-release.vi.test.ts` is now `apps/openlayer-daemon/test/effect/usage-limit-release.vi.test.ts`
+- `apps/riptide-daemon/test/effect/workspace-path-resolver.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-path-resolver.vi.test.ts`
+- `apps/riptide-daemon/test/effect/workspace-repository-filesystem-concurrency.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-repository-filesystem-concurrency.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-repository-managed-source.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-repository-managed-source.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-repository-resolve-retry.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-repository-resolve-retry.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-repository-setup-actors.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-repository-setup-actors.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-repository-setup-changes.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-repository-setup-changes.vi.test.ts`
+- `apps/riptide-daemon/test/effect/workspace-repository-setup.machine.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-repository-setup.machine.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-session-launch-actors.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-session-launch-actors.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-session-runner.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-session-runner.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-session-sync-recovery.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-session-sync-recovery.vi.test.ts`, modified
+- `apps/riptide-daemon/test/effect/workspace-setup-executor.service.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-setup-executor.service.vi.test.ts`
+- `apps/riptide-daemon/test/effect/workspace-setup.service.vi.test.ts` is now `apps/openlayer-daemon/test/effect/workspace-setup.service.vi.test.ts`, modified
+- `apps/riptide-daemon/test/fixtures/effect-claude-runtime.ts` is now `apps/openlayer-daemon/test/fixtures/effect-claude-runtime.ts`, modified
+- `apps/riptide-daemon/test/fixtures/instance-lock-signal-child.ts` is now `apps/openlayer-daemon/test/fixtures/instance-lock-signal-child.ts`, modified
+- `apps/riptide-daemon/test/helpers/concurrency.ts` is now `apps/openlayer-daemon/test/helpers/concurrency.ts`
+- `apps/riptide-daemon/test/helpers/create-mock-daemon-services.ts` is now `apps/openlayer-daemon/test/helpers/create-mock-daemon-services.ts`
+- `apps/riptide-daemon/test/helpers/fold-model-history.ts` is now `apps/openlayer-daemon/test/helpers/fold-model-history.ts`
+- `apps/riptide-daemon/test/helpers/host-machine-stats.ts` is now `apps/openlayer-daemon/test/helpers/host-machine-stats.ts`
+- `apps/riptide-daemon/test/helpers/real-claude.ts` is now `apps/openlayer-daemon/test/helpers/real-claude.ts`, modified
+- `apps/riptide-daemon/test/helpers/real-repository-cache.ts` is now `apps/openlayer-daemon/test/helpers/real-repository-cache.ts`, modified
+- `apps/riptide-daemon/test/helpers/run-fold-tool.ts` is now `apps/openlayer-daemon/test/helpers/run-fold-tool.ts`
+- `apps/riptide-daemon/test/helpers/session-fixtures.ts` is now `apps/openlayer-daemon/test/helpers/session-fixtures.ts`, modified
+- `apps/riptide-daemon/test/helpers/task-diff-capture-harness.ts` is now `apps/openlayer-daemon/test/helpers/task-diff-capture-harness.ts`, modified
+- `apps/riptide-daemon/test/helpers/task-workspace-context-fixture.ts` is now `apps/openlayer-daemon/test/helpers/task-workspace-context-fixture.ts`, modified
+- `apps/riptide-daemon/test/helpers/unused-repository-requirements.ts` is now `apps/openlayer-daemon/test/helpers/unused-repository-requirements.ts`
+- `apps/riptide-daemon/test/helpers/unused-workspace-session-launch-actors.ts` is now `apps/openlayer-daemon/test/helpers/unused-workspace-session-launch-actors.ts`
+- `apps/riptide-daemon/test/helpers/workspace-repository-snapshot.ts` is now `apps/openlayer-daemon/test/helpers/workspace-repository-snapshot.ts`, modified
+- `apps/riptide-daemon/test/integration/artifact-sync-integration.test.ts` is now `apps/openlayer-daemon/test/integration/artifact-sync-integration.test.ts`, modified
+- `apps/riptide-daemon/test/integration/claude-subagent-task-diff-capture.test.ts` is now `apps/openlayer-daemon/test/integration/claude-subagent-task-diff-capture.test.ts`
+- `apps/riptide-daemon/test/integration/claude-task-diff-capture.test.ts` is now `apps/openlayer-daemon/test/integration/claude-task-diff-capture.test.ts`, modified
+- `apps/riptide-daemon/test/integration/codelayer-context-management.test.ts` is now `apps/openlayer-daemon/test/integration/codelayer-context-management.test.ts`
+- `apps/riptide-daemon/test/integration/codelayer-subagent-task-diff-capture.test.ts` is now `apps/openlayer-daemon/test/integration/codelayer-subagent-task-diff-capture.test.ts`
+- `apps/riptide-daemon/test/integration/codelayer-task-diff-capture.test.ts` is now `apps/openlayer-daemon/test/integration/codelayer-task-diff-capture.test.ts`
+- `apps/riptide-daemon/test/integration/daemon-launch-matrix.test.ts` is now `apps/openlayer-daemon/test/integration/daemon-launch-matrix.test.ts`, modified
+- `apps/riptide-daemon/test/integration/fold-task-diff-capture.test.ts` is now `apps/openlayer-daemon/test/integration/fold-task-diff-capture.test.ts`, modified
+- `apps/riptide-daemon/test/integration/helpers/claude-task-diff-capture-fixture.ts` is now `apps/openlayer-daemon/test/integration/helpers/claude-task-diff-capture-fixture.ts`, modified
+- `apps/riptide-daemon/test/integration/helpers/codelayer-task-diff-capture-fixture.ts` is now `apps/openlayer-daemon/test/integration/helpers/codelayer-task-diff-capture-fixture.ts`, modified
+- `apps/riptide-daemon/test/integration/helpers/daemon-launch-matrix-child.ts` is now `apps/openlayer-daemon/test/integration/helpers/daemon-launch-matrix-child.ts`, modified
+- `apps/riptide-daemon/test/integration/helpers/task-diff-capture-fixture.ts` is now `apps/openlayer-daemon/test/integration/helpers/task-diff-capture-fixture.ts`, modified
+- `apps/riptide-daemon/test/integration/helpers/task-diff-stream-proxy-test-server.ts` is now `apps/openlayer-daemon/test/integration/helpers/task-diff-stream-proxy-test-server.ts`
+- `apps/riptide-daemon/test/integration/session-runner.test.ts` is now `apps/openlayer-daemon/test/integration/session-runner.test.ts`, modified
+- `apps/riptide-daemon/test/integration/task-diff-archive-lifecycle.test.ts` is now `apps/openlayer-daemon/test/integration/task-diff-archive-lifecycle.test.ts`, modified
+- `apps/riptide-daemon/test/learning/codex-plugin-discovery.test.ts` is now `apps/openlayer-daemon/test/learning/codex-plugin-discovery.test.ts`, modified
+- `apps/riptide-daemon/test/learning/message-attribution-eval.ts` is now `apps/openlayer-daemon/test/learning/message-attribution-eval.ts`, modified
+- `apps/riptide-daemon/test/learning/streaming/accumulated-assistant-blocks.test.ts` is now `apps/openlayer-daemon/test/learning/streaming/accumulated-assistant-blocks.test.ts`
+- `apps/riptide-daemon/test/learning/streaming/nested-subagent-forwarding.test.ts` is now `apps/openlayer-daemon/test/learning/streaming/nested-subagent-forwarding.test.ts`, modified
+- `apps/riptide-daemon/test/learning/streaming/partial-deltas.test.ts` is now `apps/openlayer-daemon/test/learning/streaming/partial-deltas.test.ts`, modified
+- `apps/riptide-daemon/test/learning/streaming/stream-fixtures.ts` is now `apps/openlayer-daemon/test/learning/streaming/stream-fixtures.ts`
+- `apps/riptide-daemon/test/learning/tanstack-join-semantics.test.ts` is now `apps/openlayer-daemon/test/learning/tanstack-join-semantics.test.ts`
+- `apps/riptide-daemon/test/learning/tool-search-2.test.ts` is now `apps/openlayer-daemon/test/learning/tool-search-2.test.ts`
+- `apps/riptide-daemon/test/learning/tool-search.test.ts` is now `apps/openlayer-daemon/test/learning/tool-search.test.ts`
+- `apps/riptide-daemon/test/mocks/daemon-api.mock.ts` is now `apps/openlayer-daemon/test/mocks/daemon-api.mock.ts`, modified
+- `apps/riptide-daemon/test/mocks/daemon-services.mock.ts` is now `apps/openlayer-daemon/test/mocks/daemon-services.mock.ts`
+- `apps/riptide-daemon/test/mocks/orpc-client.mock.ts` is now `apps/openlayer-daemon/test/mocks/orpc-client.mock.ts`, modified
+- `apps/riptide-daemon/test/mocks/task-workspace-context.mock.ts` is now `apps/openlayer-daemon/test/mocks/task-workspace-context.mock.ts`, modified
+- `apps/riptide-daemon/test/plugins/bundled-rpi-plugin.test.ts` is now `apps/openlayer-daemon/test/plugins/bundled-rpi-plugin.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/claudecode/hooks/artifact-bash-sync-hook.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/hooks/artifact-bash-sync-hook.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/claudecode/hooks/artifact-read-sync-hook.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/hooks/artifact-read-sync-hook.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/claudecode/hooks/artifact-sync-hook.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/hooks/artifact-sync-hook.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/claudecode/hooks/skill-task-url-hook.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/hooks/skill-task-url-hook.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/claudecode/hooks/workflow-routing-hook.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/hooks/workflow-routing-hook.test.ts`
+- `apps/riptide-daemon/test/unit/agents/claudecode/token-usage.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/token-usage.test.ts`
+- `apps/riptide-daemon/test/unit/agents/claudecode/whitelist.test.ts` is now `apps/openlayer-daemon/test/unit/agents/claudecode/whitelist.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/codex-skill-discovery.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/codex-skill-discovery.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/execute-codelayer-configured-repos.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/execute-codelayer-configured-repos.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/execute-codelayer-interrupt.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/execute-codelayer-interrupt.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/hooks.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/hooks.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/prompt-cache-key.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/prompt-cache-key.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/research-model-routing.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/research-model-routing.test.ts`, modified
+- `apps/riptide-daemon/test/unit/agents/codelayer/workflow-routing-hook.test.ts` is now `apps/openlayer-daemon/test/unit/agents/codelayer/workflow-routing-hook.test.ts`
+- `apps/riptide-daemon/test/unit/claude-sdk-error.test.ts` is now `apps/openlayer-daemon/test/unit/claude-sdk-error.test.ts`
+- `apps/riptide-daemon/test/unit/claude-session-environment.test.ts` is now `apps/openlayer-daemon/test/unit/claude-session-environment.test.ts`
+- `apps/riptide-daemon/test/unit/codelayer-events.test.ts` is now `apps/openlayer-daemon/test/unit/codelayer-events.test.ts`, modified
+- `apps/riptide-daemon/test/unit/durable-stream-notfound-heal.test.ts` is now `apps/openlayer-daemon/test/unit/durable-stream-notfound-heal.test.ts`
+- `apps/riptide-daemon/test/unit/effects/services/host-model-catalog/catalog-mappers.test.ts` is now `apps/openlayer-daemon/test/unit/effects/services/host-model-catalog/catalog-mappers.test.ts`
+- `apps/riptide-daemon/test/unit/fold-prompt-command.test.ts` is now `apps/openlayer-daemon/test/unit/fold-prompt-command.test.ts`
+- `apps/riptide-daemon/test/unit/fold-session-error-message.test.ts` is now `apps/openlayer-daemon/test/unit/fold-session-error-message.test.ts`, modified
+- `apps/riptide-daemon/test/unit/instance-lock-signal-exit.test.ts` is now `apps/openlayer-daemon/test/unit/instance-lock-signal-exit.test.ts`
+- `apps/riptide-daemon/test/unit/interrupts.test.ts` is now `apps/openlayer-daemon/test/unit/interrupts.test.ts`
+- `apps/riptide-daemon/test/unit/lib/agent-commands-discover.test.ts` is now `apps/openlayer-daemon/test/unit/lib/agent-commands-discover.test.ts`
+- `apps/riptide-daemon/test/unit/lib/agent-commands-discovery-requests.test.ts` is now `apps/openlayer-daemon/test/unit/lib/agent-commands-discovery-requests.test.ts`
+- `apps/riptide-daemon/test/unit/lib/artifact-path-validation.test.ts` is now `apps/openlayer-daemon/test/unit/lib/artifact-path-validation.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/artifact-paths-gitignore.test.ts` is now `apps/openlayer-daemon/test/unit/lib/artifact-paths-gitignore.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/artifact-subpath.test.ts` is now `apps/openlayer-daemon/test/unit/lib/artifact-subpath.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/artifact-sync-utils.test.ts` is now `apps/openlayer-daemon/test/unit/lib/artifact-sync-utils.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/heartbeat.test.ts` is now `apps/openlayer-daemon/test/unit/lib/heartbeat.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/render-workspace-information.test.ts` is now `apps/openlayer-daemon/test/unit/lib/render-workspace-information.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/session-information.test.ts` is now `apps/openlayer-daemon/test/unit/lib/session-information.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/cloud-urls.test.ts` is now `apps/openlayer-daemon/test/unit/lib/task-urls.test.ts`, modified
+- `apps/riptide-daemon/test/unit/lib/workspace/ledger.test.ts` is now `apps/openlayer-daemon/test/unit/lib/workspace/ledger.test.ts`, modified
+- `apps/riptide-daemon/test/unit/multiplayer-message-contract.test.ts` is now `apps/openlayer-daemon/test/unit/multiplayer-message-contract.test.ts`
+- `apps/riptide-daemon/test/unit/session-handlers.test.ts` is now `apps/openlayer-daemon/test/unit/session-handlers.test.ts`, modified
+- `apps/riptide-daemon/test/unit/shutdown-deadline.test.ts` is now `apps/openlayer-daemon/test/unit/shutdown-deadline.test.ts`
+- `apps/riptide-daemon/test/unit/shutdown.test.ts` is now `apps/openlayer-daemon/test/unit/shutdown.test.ts`, modified
+- `apps/riptide-daemon/test/unit/startup-shutdown.test.ts` is now `apps/openlayer-daemon/test/unit/startup-shutdown.test.ts`
+- `apps/riptide-daemon/test/unit/streaming-input.test.ts` is now `apps/openlayer-daemon/test/unit/streaming-input.test.ts`
+- `apps/riptide-daemon/test/unit/subscriptions.test.ts` is now `apps/openlayer-daemon/test/unit/subscriptions.test.ts`, modified
+- `apps/riptide-daemon/test/unit/sync-service.test.ts` is now `apps/openlayer-daemon/test/unit/sync-service.test.ts`, modified
+- `apps/riptide-daemon/test/unit/utils.test.ts` is now `apps/openlayer-daemon/test/unit/utils.test.ts`, modified
+- `apps/riptide-daemon/tsconfig.json` is now `apps/openlayer-daemon/tsconfig.json`
+- `apps/riptide-daemon/vitest.config.ts` is now `apps/openlayer-daemon/vitest.config.ts`, modified
+- `apps/riptide-electric-proxy/.gitignore` is now `apps/openlayer-electric-proxy/.gitignore`
+- `apps/riptide-electric-proxy/src/index.ts` is now `apps/openlayer-electric-proxy/src/index.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/db.ts` is now `apps/openlayer-electric-proxy/src/lib/db.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/connection-metrics.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/connection-metrics.service.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/durable-streams-http-client.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/durable-streams-http-client.service.ts`
+- `apps/riptide-electric-proxy/src/lib/effect/durable-streams-proxy.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/durable-streams-proxy.service.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/electric-http-client.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/electric-http-client.service.ts`
+- `apps/riptide-electric-proxy/src/lib/effect/electric-proxy.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/electric-proxy.service.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/http-client-response.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/http-client-response.ts`
+- `apps/riptide-electric-proxy/src/lib/effect/http-pool-metrics.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/http-pool-metrics.service.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/instrumented-connector.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/instrumented-connector.ts`
+- `apps/riptide-electric-proxy/src/lib/effect/pooled-http-client.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/pooled-http-client.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/process-resource-metrics.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/process-resource-metrics.service.ts`
+- `apps/riptide-electric-proxy/src/lib/effect/proxy-headers.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/proxy-headers.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/proxy-runtime-config.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/proxy-runtime-config.service.ts`
+- `apps/riptide-electric-proxy/src/lib/effect/runtime.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/runtime.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/undici-diagnostics.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/undici-diagnostics.service.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/undici-pool-options.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/undici-pool-options.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/undici-proxy-fetch.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/undici-proxy-fetch.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/effect/yjs-gateway.service.ts` is now `apps/openlayer-electric-proxy/src/lib/effect/yjs-gateway.service.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/logger.ts` is now `apps/openlayer-electric-proxy/src/lib/logger.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/proxy-stream.ts` is now `apps/openlayer-electric-proxy/src/lib/proxy-stream.ts`, modified
+- `apps/riptide-electric-proxy/src/lib/utils.ts` is now `apps/openlayer-electric-proxy/src/lib/utils.ts`
+- `apps/riptide-electric-proxy/src/lib/validation.ts` is now `apps/openlayer-electric-proxy/src/lib/validation.ts`
+- `apps/riptide-electric-proxy/src/routes/electric-origin.ts` is now `apps/openlayer-electric-proxy/src/routes/electric-origin.ts`, modified
+- `apps/riptide-electric-proxy/src/routes/error-handler.ts` is now `apps/openlayer-electric-proxy/src/routes/error-handler.ts`, modified
+- `apps/riptide-electric-proxy/src/routes/response-editor-collaboration.ts` is now `apps/openlayer-electric-proxy/src/routes/response-editor-collaboration.ts`, modified
+- `apps/riptide-electric-proxy/src/routes/streams.ts` is now `apps/openlayer-electric-proxy/src/routes/streams.ts`, modified
+- `apps/riptide-electric-proxy/src/runtime-environment.ts` is now `apps/openlayer-electric-proxy/src/runtime-environment.ts`
+- `apps/riptide-electric-proxy/src/server.ts` is now `apps/openlayer-electric-proxy/src/server.ts`, modified
+- `apps/riptide-electric-proxy/test/effect/app-runtime-hono.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/app-runtime-hono.vi.test.ts`, modified
+- `apps/riptide-electric-proxy/test/effect/connection-metrics.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/connection-metrics.vi.test.ts`
+- `apps/riptide-electric-proxy/test/effect/durable-streams-proxy.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/durable-streams-proxy.vi.test.ts`, modified
+- `apps/riptide-electric-proxy/test/effect/electric-proxy.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/electric-proxy.vi.test.ts`, modified
+- `apps/riptide-electric-proxy/test/effect/http-client-response.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/http-client-response.vi.test.ts`
+- `apps/riptide-electric-proxy/test/effect/instrumented-connector.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/instrumented-connector.vi.test.ts`
+- `apps/riptide-electric-proxy/test/effect/process-resource-metrics.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/process-resource-metrics.vi.test.ts`
+- `apps/riptide-electric-proxy/test/effect/proxy-runtime-config.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/proxy-runtime-config.vi.test.ts`
+- `apps/riptide-electric-proxy/test/effect/undici-diagnostics.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/undici-diagnostics.vi.test.ts`
+- `apps/riptide-electric-proxy/test/effect/undici-proxy-fetch.vi.test.ts` is now `apps/openlayer-electric-proxy/test/effect/undici-proxy-fetch.vi.test.ts`, modified
+- `apps/riptide-electric-proxy/test/fixtures/index.ts` is now `apps/openlayer-electric-proxy/test/fixtures/index.ts`, modified
+- `apps/riptide-electric-proxy/test/on-demand-partial-updates.test.ts` is now `apps/openlayer-electric-proxy/test/on-demand-partial-updates.test.ts`, modified
+- `apps/riptide-electric-proxy/test/path-param-validation.test.ts` is now `apps/openlayer-electric-proxy/test/path-param-validation.test.ts`, modified
+- `apps/riptide-electric-proxy/test/queries.session-access.test.ts` is now `apps/openlayer-electric-proxy/test/queries.session-access.test.ts`, modified
+- `apps/riptide-electric-proxy/test/response-editor-collaboration-access.test.ts` is now `apps/openlayer-electric-proxy/test/response-editor-collaboration-access.test.ts`, modified
+- `apps/riptide-electric-proxy/test/response-editor-collaboration-durable-streams.test.ts` is now `apps/openlayer-electric-proxy/test/response-editor-collaboration-durable-streams.test.ts`, modified
+- `apps/riptide-electric-proxy/test/response-editor-fixtures.ts` is now `apps/openlayer-electric-proxy/test/response-editor-fixtures.ts`, modified
+- `apps/riptide-electric-proxy/test/routing-beta-selection.test.ts` is now `apps/openlayer-electric-proxy/test/routing-beta-selection.test.ts`, modified
+- `apps/riptide-electric-proxy/test/runtime-canary.vi.test.ts` is now `apps/openlayer-electric-proxy/test/runtime-canary.vi.test.ts`
+- `apps/riptide-electric-proxy/test/runtime-environment.test.ts` is now `apps/openlayer-electric-proxy/test/runtime-environment.test.ts`
+- `apps/riptide-electric-proxy/test/rust-durable-streams-compatibility.test.ts` is now `apps/openlayer-electric-proxy/test/rust-durable-streams-compatibility.test.ts`, modified
+- `apps/riptide-electric-proxy/test/server-port.test.ts` is now `apps/openlayer-electric-proxy/test/server-port.test.ts`, modified
+- `apps/riptide-electric-proxy/test/utils/external-test-services.ts` is now `apps/openlayer-electric-proxy/test/utils/external-test-services.ts`, modified
+- `apps/riptide-electric-proxy/test/utils/postgres.ts` is now `apps/openlayer-electric-proxy/test/utils/postgres.ts`
+- `apps/riptide-electric-proxy/test/v1.daemon-approvals.test.ts` is now `apps/openlayer-electric-proxy/test/v1.daemon-approvals.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v1.sessions-by-host.test.ts` is now `apps/openlayer-electric-proxy/test/v1.sessions-by-host.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v1.shared-artifact-comments.test.ts` is now `apps/openlayer-electric-proxy/test/v1.shared-artifact-comments.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v1.shared-artifacts.test.ts` is now `apps/openlayer-electric-proxy/test/v1.shared-artifacts.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v1.tasks.$taskId.artifacts.test.ts` is now `apps/openlayer-electric-proxy/test/v1.tasks.$taskId.artifacts.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v1.tasks.test.ts` is now `apps/openlayer-electric-proxy/test/v1.tasks.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v2.compression.test.ts` is now `apps/openlayer-electric-proxy/test/v2.compression.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v3.agent-slash-commands.test.ts` is now `apps/openlayer-electric-proxy/test/v3.agent-slash-commands.test.ts`, modified
+- `apps/riptide-electric-proxy/test/v3.online-hosts.test.ts` is now `apps/openlayer-electric-proxy/test/v3.online-hosts.test.ts`, modified
+- `apps/riptide-electric-proxy/test/validation.test.ts` is now `apps/openlayer-electric-proxy/test/validation.test.ts`
+- `apps/riptide-electric-proxy/test/workspace-setup-routes.test.ts` is now `apps/openlayer-electric-proxy/test/workspace-setup-routes.test.ts`, modified
+- `apps/riptide-electric-proxy/tsconfig.json` is now `apps/openlayer-electric-proxy/tsconfig.json`
+- `apps/riptide-electric-proxy/vitest.config.ts` is now `apps/openlayer-electric-proxy/vitest.config.ts`, modified
+- `apps/riptide-migrator/package.json` is now `apps/openlayer-migrator/package.json`, modified
+- `apps/riptide-native/Cargo.lock` is now `apps/openlayer-native/Cargo.lock`, modified
+- `apps/riptide-native/Cargo.toml` is now `apps/openlayer-native/Cargo.toml`, modified
+- `apps/riptide-native/Info.plist` is now `apps/openlayer-native/Info.plist`, modified
+- `apps/riptide-native/bin/.gitignore` is now `apps/openlayer-native/bin/.gitignore`, modified
+- `apps/riptide-native/capabilities/default.json` is now `apps/openlayer-native/capabilities/default.json`, modified
+- `apps/riptide-native/capabilities/main-dialog.json` is now `apps/openlayer-native/capabilities/main-dialog.json`
+- `apps/riptide-electron/entitlements.mac.plist` is now `apps/openlayer-native/entitlements.plist`, modified
+- `apps/riptide-native/generate_icons.sh` is now `apps/openlayer-native/generate_icons.sh`, modified
+- `apps/riptide-native/linux/HumanLayer.desktop` is now `apps/openlayer-native/linux/openlayer.desktop`
+- `apps/riptide-native/src/artifact_trace.rs` is now `apps/openlayer-native/src/artifact_trace.rs`, modified
+- `apps/riptide-native/src/claude_diagnostics.rs` is now `apps/openlayer-native/src/claude_diagnostics.rs`, modified
+- `apps/riptide-native/src/daemon.rs` is now `apps/openlayer-native/src/daemon.rs`, modified
+- `apps/riptide-native/src/filescan.rs` is now `apps/openlayer-native/src/filescan.rs`, modified
+- `apps/riptide-native/src/lib.rs` is now `apps/openlayer-native/src/lib.rs`, modified
+- `apps/riptide-native/src/main.rs` is now `apps/openlayer-native/src/main.rs`, modified
+- `apps/riptide-native/src/pty.rs` is now `apps/openlayer-native/src/pty.rs`, modified
+- `apps/riptide-native/src/shell_env.rs` is now `apps/openlayer-native/src/shell_env.rs`, modified
+- `apps/riptide-native/src/workspace_setup.rs` is now `apps/openlayer-native/src/workspace_setup.rs`, modified
+- `apps/riptide-native/tauri.conf.json` is now `apps/openlayer-native/tauri.conf.json`, modified
+- `apps/riptide-rpi-claude-plugin/.claude-plugin/marketplace.json` is now `apps/openlayer-rpi-claude-plugin/.claude-plugin/marketplace.json`, modified
+- `apps/riptide-rpi-claude-plugin/.claude-plugin/plugin.json` is now `apps/openlayer-rpi-claude-plugin/.claude-plugin/plugin.json`, modified
+- `apps/riptide-rpi-claude-plugin/.gitignore` is now `apps/openlayer-rpi-claude-plugin/.gitignore`
+- `apps/riptide-rpi-claude-plugin/LICENSE` is now `apps/openlayer-rpi-claude-plugin/LICENSE`
+- `apps/riptide-rpi-claude-plugin/skills/ci-commit/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/ci-commit/SKILL.md`
+- `apps/riptide-rpi-claude-plugin/skills/configure-workspaces/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/configure-workspaces/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/create-design-discussion/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/create-design-discussion/references/design_discussion_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/references/design_discussion_final_answer.md`
+- `apps/riptide-pi-extension/skills/create-design-discussion/references/design_discussion_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/references/design_discussion_final_answer_resolved.md`
+- `apps/riptide-pi-extension/skills/create-design-discussion/references/design_discussion_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/references/design_discussion_template.md`
+- `apps/riptide-rpi-claude-plugin/skills/create-plan/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-plan/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-plan/references/plan_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-plan/references/plan_final_answer.md`
+- `apps/riptide-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_disabled.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-plan/references/plan_final_answer_disabled.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-plan/references/plan_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-plan/references/plan_final_answer_in_worktree.md`
+- `apps/riptide-rpi-claude-plugin/skills/create-plan/references/plan_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-plan/references/plan_template.md`
+- `apps/riptide-pi-extension/skills/create-prd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-prd/references/prd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/references/prd_final_answer_resolved.md`
+- `apps/riptide-pi-extension/skills/create-prd/references/prd_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/references/prd_template.md`, modified
+- `apps/riptide-pi-extension/skills/create-research-questions/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/create-research-questions/references/research_questions_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/references/research_questions_final_answer.md`
+- `apps/riptide-pi-extension/skills/create-research-questions/references/research_questions_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/references/research_questions_template.md`
+- `apps/riptide-pi-extension/skills/create-research/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/create-research/references/research_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/references/research_final_answer.md`
+- `apps/riptide-pi-extension/skills/create-research/references/research_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/references/research_template.md`
+- `apps/riptide-pi-extension/skills/create-structure-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_final_answer.md`
+- `apps/riptide-pi-extension/skills/create-structure-outline/references/structure_outline_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_final_answer_in_worktree.md`
+- `apps/riptide-pi-extension/skills/create-structure-outline/references/structure_outline_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_template.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-tdd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/create-tech-design/references/artifact_template.html` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/artifact_template.html`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-tdd/references/tdd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/tdd_final_answer_resolved.md`
+- `apps/riptide-rpi-claude-plugin/skills/create-tdd/references/tdd_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/tdd_template.md`
+- `apps/riptide-rpi-claude-plugin/skills/describe-pr/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/describe-pr/references/describe_pr_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/references/describe_pr_final_answer.md`, modified
+- `apps/riptide-pi-extension/skills/describe-pr/references/pr_description_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/references/pr_description_template.md`, modified
+- `apps/riptide-pi-extension/skills/describe-pr/references/pr_walkthrough_example.html` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/references/pr_walkthrough_example.html`, modified
+- `apps/riptide-rpi-claude-plugin/skills/describe-pr/scripts/inject-walkthrough-diffs.sh` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/scripts/inject-walkthrough-diffs.sh`, modified
+- `apps/riptide-rpi-claude-plugin/skills/implement-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-outline/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/implement-outline/references/implement_outline_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-outline/references/implement_outline_final_answer.md`
+- `apps/riptide-pi-extension/skills/implement-plan/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-plan/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/implement-plan/references/implement_plan_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-plan/references/implement_plan_final_answer.md`
+- `apps/riptide-rpi-claude-plugin/skills/iterate-design-discussion/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-design-discussion/references/design_discussion_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/references/design_discussion_final_answer.md`
+- `apps/riptide-pi-extension/skills/iterate-design-discussion/references/design_discussion_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/references/design_discussion_final_answer_resolved.md`
+- `apps/riptide-pi-extension/skills/iterate-implementation/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-implementation/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-implementation/references/iterate_implementation_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-implementation/references/iterate_implementation_final_answer.md`
+- `apps/riptide-rpi-claude-plugin/skills/iterate-plan/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer.md`
+- `apps/riptide-rpi-claude-plugin/skills/create-plan/references/plan_final_answer_disabled.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_disabled.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_in_worktree.md`
+- `apps/riptide-pi-extension/skills/iterate-prd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-prd/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-prd/references/prd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-prd/references/prd_final_answer_resolved.md`
+- `apps/riptide-pi-extension/skills/iterate-research-questions/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research-questions/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-research-questions/references/research_questions_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research-questions/references/research_questions_final_answer.md`
+- `apps/riptide-rpi-claude-plugin/skills/iterate-research/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-research/references/research_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research/references/research_final_answer.md`
+- `apps/riptide-pi-extension/skills/iterate-structure-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-structure-outline/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-structure-outline/references/structure_outline_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-structure-outline/references/structure_outline_final_answer.md`
+- `apps/riptide-pi-extension/skills/iterate-structure-outline/references/structure_outline_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-structure-outline/references/structure_outline_final_answer_in_worktree.md`
+- `apps/riptide-rpi-claude-plugin/skills/iterate-tdd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-tech-design/references/artifact_template.html` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/references/artifact_template.html`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-tdd/references/tdd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/references/tdd_final_answer_resolved.md`
+- `apps/riptide-rpi-claude-plugin/skills/review-artifact-comments/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/review-artifact-comments/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/review-artifact-comments/references/comment_xml_format.md` is now `apps/openlayer-rpi-claude-plugin/skills/review-artifact-comments/references/comment_xml_format.md`
+- `apps/riptide-rpi-claude-plugin/skills/setup-worktree/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/setup-worktree/SKILL.md`, modified
+- `apps/riptide-ui/.gitignore` is now `apps/openlayer-ui/.gitignore`
+- `apps/riptide-ui/.storybook/main.ts` is now `apps/openlayer-ui/.storybook/main.ts`, modified
+- `apps/riptide-ui/.storybook/preview.tsx` is now `apps/openlayer-ui/.storybook/preview.tsx`, modified
+- `apps/riptide-ui/CLAUDE.md` is now `apps/openlayer-ui/CLAUDE.md`, modified
+- `apps/riptide-ui/components.json` is now `apps/openlayer-ui/components.json`
+- `apps/riptide-ui/doctor.config.json` is now `apps/openlayer-ui/doctor.config.json`, modified
+- `apps/riptide-ui/index.html` is now `apps/openlayer-ui/index.html`, modified
+- `apps/docs/public/integrations/slack-automation-diagram.png` is now `apps/openlayer-ui/public/integrations/slack-automation-diagram.png`
+- `apps/riptide-ui/public/sounds/notification.mp3` is now `apps/openlayer-ui/public/sounds/notification.mp3`
+- `apps/riptide-ui/src/actions/approvals.ts` is now `apps/openlayer-ui/src/actions/approvals.ts`, modified
+- `apps/riptide-ui/src/actions/archiveTaskWithCleanup.ts` is now `apps/openlayer-ui/src/actions/archiveTaskWithCleanup.ts`, modified
+- `apps/riptide-ui/src/actions/artifacts.ts` is now `apps/openlayer-ui/src/actions/artifacts.ts`, modified
+- `apps/riptide-ui/src/actions/comments.ts` is now `apps/openlayer-ui/src/actions/comments.ts`, modified
+- `apps/riptide-ui/src/actions/diff-comments.ts` is now `apps/openlayer-ui/src/actions/diff-comments.ts`, modified
+- `apps/riptide-ui/src/actions/multiplayer-prompting.ts` is now `apps/openlayer-ui/src/actions/multiplayer-prompting.ts`, modified
+- `apps/riptide-ui/src/actions/sessions.ts` is now `apps/openlayer-ui/src/actions/sessions.ts`, modified
+- `apps/riptide-ui/src/actions/sharing.ts` is now `apps/openlayer-ui/src/actions/sharing.ts`, modified
+- `apps/riptide-ui/src/actions/tasks.ts` is now `apps/openlayer-ui/src/actions/tasks.ts`, modified
+- `apps/riptide-ui/src/actions/workspace-setup.ts` is now `apps/openlayer-ui/src/actions/workspace-setup.ts`, modified
+- `apps/riptide-ui/src/main.tsx` is now `apps/openlayer-ui/src/app-main.tsx`, modified
+- `apps/riptide-ui/src/collections/electric/agent-slash-commands.ts` is now `apps/openlayer-ui/src/collections/electric/agent-slash-commands.ts`, modified
+- `apps/riptide-ui/src/collections/electric/approvals.ts` is now `apps/openlayer-ui/src/collections/electric/approvals.ts`, modified
+- `apps/riptide-ui/src/collections/electric/artifact-comments.ts` is now `apps/openlayer-ui/src/collections/electric/artifact-comments.ts`, modified
+- `apps/riptide-ui/src/collections/electric/artifacts-metadata.ts` is now `apps/openlayer-ui/src/collections/electric/artifacts-metadata.ts`, modified
+- `apps/riptide-ui/src/collections/electric/artifacts.ts` is now `apps/openlayer-ui/src/collections/electric/artifacts.ts`, modified
+- `apps/riptide-ui/src/collections/electric/conversation-events.ts` is now `apps/openlayer-ui/src/collections/electric/conversation-events.ts`, modified
+- `apps/riptide-ui/src/collections/electric/diff-comments.ts` is now `apps/openlayer-ui/src/collections/electric/diff-comments.ts`, modified
+- `apps/riptide-ui/src/collections/electric/online-hosts.ts` is now `apps/openlayer-ui/src/collections/electric/online-hosts.ts`, modified
+- `apps/riptide-ui/src/collections/electric/queued-messages.ts` is now `apps/openlayer-ui/src/collections/electric/queued-messages.ts`, modified
+- `apps/riptide-ui/src/collections/electric/sessions.ts` is now `apps/openlayer-ui/src/collections/electric/sessions.ts`, modified
+- `apps/riptide-ui/src/collections/electric/task-organization-acls.ts` is now `apps/openlayer-ui/src/collections/electric/task-organization-acls.ts`, modified
+- `apps/riptide-ui/src/collections/electric/task-user-acls.ts` is now `apps/openlayer-ui/src/collections/electric/task-user-acls.ts`, modified
+- `apps/riptide-ui/src/collections/electric/tasks.ts` is now `apps/openlayer-ui/src/collections/electric/tasks.ts`, modified
+- `apps/riptide-ui/src/collections/query/diff-comments.ts` is now `apps/openlayer-ui/src/collections/query/diff-comments.ts`, modified
+- `apps/riptide-ui/src/collections/query/provider-login-requests.ts` is now `apps/openlayer-ui/src/collections/query/provider-login-requests.ts`, modified
+- `apps/riptide-ui/src/collections/query/sessions.ts` is now `apps/openlayer-ui/src/collections/query/sessions.ts`, modified
+- `apps/riptide-ui/src/collections/query/task-workspace-setup-for-host.ts` is now `apps/openlayer-ui/src/collections/query/task-workspace-setup-for-host.ts`, modified
+- `apps/riptide-ui/src/collections/stream/index.ts` is now `apps/openlayer-ui/src/collections/stream/index.ts`, modified
+- `apps/riptide-ui/src/collections/stream/pr-status.ts` is now `apps/openlayer-ui/src/collections/stream/pr-status.ts`, modified
+- `apps/riptide-ui/src/collections/stream/task-diffs.ts` is now `apps/openlayer-ui/src/collections/stream/task-diffs.ts`, modified
+- `apps/riptide-ui/src/components/AppBreadcrumb.tsx` is now `apps/openlayer-ui/src/components/AppBreadcrumb.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactActionTray.tsx` is now `apps/openlayer-ui/src/components/ArtifactActionTray.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactActionTray.types.ts` is now `apps/openlayer-ui/src/components/ArtifactActionTray.types.ts`
+- `apps/riptide-ui/src/components/ArtifactActionsMenuItems.tsx` is now `apps/openlayer-ui/src/components/ArtifactActionsMenuItems.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactContextMenu.tsx` is now `apps/openlayer-ui/src/components/ArtifactContextMenu.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactFullscreenPanel.tsx` is now `apps/openlayer-ui/src/components/ArtifactFullscreenPanel.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactSwitcherPopover.stories.tsx` is now `apps/openlayer-ui/src/components/ArtifactSwitcherPopover.stories.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactSwitcherPopover.tsx` is now `apps/openlayer-ui/src/components/ArtifactSwitcherPopover.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactViewerSurface.tsx` is now `apps/openlayer-ui/src/components/ArtifactViewerSurface.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactViewerVersionToggle.tsx` is now `apps/openlayer-ui/src/components/ArtifactViewerVersionToggle.tsx`, modified
+- `apps/riptide-ui/src/components/ArtifactsListPure.tsx` is now `apps/openlayer-ui/src/components/ArtifactsListPure.tsx`, modified
+- `apps/riptide-ui/src/components/CodeLayerToastButtons.tsx` is now `apps/openlayer-ui/src/components/CodeLayerToastButtons.tsx`, modified
+- `apps/riptide-ui/src/components/CodeLayerToaster.stories.tsx` is now `apps/openlayer-ui/src/components/CodeLayerToaster.stories.tsx`, modified
+- `apps/riptide-ui/src/components/CodelayerDefaultsDisclosure.tsx` is now `apps/openlayer-ui/src/components/CodelayerDefaultsDisclosure.tsx`, modified
+- `apps/riptide-ui/src/components/CodingAgentSetupDialog.tsx` is now `apps/openlayer-ui/src/components/CodingAgentSetupDialog.tsx`, modified
+- `apps/riptide-ui/src/components/CommandPalette.tsx` is now `apps/openlayer-ui/src/components/CommandPalette.tsx`, modified
+- `apps/riptide-ui/src/components/CommentsBulkActionsDropdown.tsx` is now `apps/openlayer-ui/src/components/CommentsBulkActionsDropdown.tsx`, modified
+- `apps/riptide-ui/src/components/ContextWarningBanner.tsx` is now `apps/openlayer-ui/src/components/ContextWarningBanner.tsx`, modified
+- `apps/riptide-ui/src/components/ContinueSessionInput.stories.tsx` is now `apps/openlayer-ui/src/components/ContinueSessionInput.stories.tsx`
+- `apps/riptide-ui/src/components/ContinueSessionInput.threshold.test.ts` is now `apps/openlayer-ui/src/components/ContinueSessionInput.threshold.test.ts`
+- `apps/riptide-ui/src/components/ContinueSessionInput.tsx` is now `apps/openlayer-ui/src/components/ContinueSessionInput.tsx`, modified
+- `apps/riptide-ui/src/components/DaemonUpdateNoticeHandler.tsx` is now `apps/openlayer-ui/src/components/DaemonUpdateNoticeHandler.tsx`
+- `apps/riptide-ui/src/components/DebugInfoModal.tsx` is now `apps/openlayer-ui/src/components/DebugInfoModal.tsx`, modified
+- `apps/riptide-ui/src/components/DeepLinkArtifactApplier.tsx` is now `apps/openlayer-ui/src/components/DeepLinkArtifactApplier.tsx`, modified
+- `apps/riptide-ui/src/components/DeepLinkHandler.tsx` is now `apps/openlayer-ui/src/components/DeepLinkHandler.tsx`, modified
+- `apps/riptide-ui/src/components/DeleteArtifactConfirmDialog.tsx` is now `apps/openlayer-ui/src/components/DeleteArtifactConfirmDialog.tsx`, modified
+- `apps/riptide-ui/src/components/DetailPageStatus.tsx` is now `apps/openlayer-ui/src/components/DetailPageStatus.tsx`, modified
+- `apps/riptide-ui/src/components/DevWarmupNotice.tsx` is now `apps/openlayer-ui/src/components/DevWarmupNotice.tsx`
+- `apps/riptide-ui/src/components/DirectorySearchInputWithFilesystem.tsx` is now `apps/openlayer-ui/src/components/DirectorySearchInputWithFilesystem.tsx`, modified
+- `apps/riptide-ui/src/components/DismissableToastTitle.tsx` is now `apps/openlayer-ui/src/components/DismissableToastTitle.tsx`
+- `apps/riptide-ui/src/components/DraftLauncher.tsx` is now `apps/openlayer-ui/src/components/DraftLauncher.tsx`, modified
+- `apps/riptide-ui/src/components/DynamicDocumentTitle.tsx` is now `apps/openlayer-ui/src/components/DynamicDocumentTitle.tsx`
+- `apps/riptide-ui/src/components/EditorSelector.tsx` is now `apps/openlayer-ui/src/components/EditorSelector.tsx`, modified
+- `apps/riptide-ui/src/components/ErrorDetails.stories.tsx` is now `apps/openlayer-ui/src/components/ErrorDetails.stories.tsx`, modified
+- `apps/riptide-ui/src/components/ErrorDetails.tsx` is now `apps/openlayer-ui/src/components/ErrorDetails.tsx`, modified
+- `apps/riptide-ui/src/components/FastModeWarningDialog.stories.tsx` is now `apps/openlayer-ui/src/components/FastModeWarningDialog.stories.tsx`, modified
+- `apps/riptide-ui/src/components/FastModeWarningDialog.tsx` is now `apps/openlayer-ui/src/components/FastModeWarningDialog.tsx`, modified
+- `apps/riptide-ui/src/components/FastModeWarningDialogPure.tsx` is now `apps/openlayer-ui/src/components/FastModeWarningDialogPure.tsx`, modified
+- `apps/riptide-ui/src/components/FileMentionDropdown.tsx` is now `apps/openlayer-ui/src/components/FileMentionDropdown.tsx`, modified
+- `apps/riptide-ui/src/components/FocusDebugHud.tsx` is now `apps/openlayer-ui/src/components/FocusDebugHud.tsx`
+- `apps/riptide-ui/src/components/FocusSourceHandler.tsx` is now `apps/openlayer-ui/src/components/FocusSourceHandler.tsx`
+- `apps/riptide-ui/src/components/Footer.tsx` is now `apps/openlayer-ui/src/components/Footer.tsx`, modified
+- `apps/riptide-ui/src/components/ForceArchiveConfirmDialog.tsx` is now `apps/openlayer-ui/src/components/ForceArchiveConfirmDialog.tsx`, modified
+- `apps/riptide-ui/src/components/GitHubIssueInput.tsx` is now `apps/openlayer-ui/src/components/GitHubIssueInput.tsx`, modified
+- `apps/riptide-ui/src/components/GitHubIssuePreview.tsx` is now `apps/openlayer-ui/src/components/GitHubIssuePreview.tsx`, modified
+- `apps/riptide-ui/src/components/GitHubRepositoryPicker.tsx` is now `apps/openlayer-ui/src/components/GitHubRepositoryPicker.tsx`, modified
+- `apps/riptide-ui/src/components/GlobalHotkeys.tsx` is now `apps/openlayer-ui/src/components/GlobalHotkeys.tsx`, modified
+- `apps/riptide-ui/src/components/HostOfflineBadge.tsx` is now `apps/openlayer-ui/src/components/HostOfflineBadge.tsx`, modified
+- `apps/riptide-ui/src/components/HostReturningBadge.tsx` is now `apps/openlayer-ui/src/components/HostReturningBadge.tsx`, modified
+- `apps/riptide-ui/src/components/HotkeyHelpModal.tsx` is now `apps/openlayer-ui/src/components/HotkeyHelpModal.tsx`, modified
+- `apps/riptide-ui/src/components/HotkeyScopeBoundary.tsx` is now `apps/openlayer-ui/src/components/HotkeyScopeBoundary.tsx`, modified
+- `apps/riptide-ui/src/components/HotkeyScopeDebugger.tsx` is now `apps/openlayer-ui/src/components/HotkeyScopeDebugger.tsx`, modified
+- `apps/riptide-ui/src/components/IntegrationCTA.tsx` is now `apps/openlayer-ui/src/components/IntegrationCTA.tsx`, modified
+- `apps/riptide-ui/src/components/InterruptConfirmDialog.tsx` is now `apps/openlayer-ui/src/components/InterruptConfirmDialog.tsx`, modified
+- `apps/riptide-ui/src/components/KeyboardAreaArbiter.tsx` is now `apps/openlayer-ui/src/components/KeyboardAreaArbiter.tsx`, modified
+- `apps/riptide-ui/src/components/MarkdownRenderer.tsx` is now `apps/openlayer-ui/src/components/MarkdownRenderer.tsx`, modified
+- `apps/riptide-ui/src/components/MarkdownRendererFull.stories.tsx` is now `apps/openlayer-ui/src/components/MarkdownRendererFull.stories.tsx`, modified
+- `apps/riptide-ui/src/components/MarkdownRendererFull.tsx` is now `apps/openlayer-ui/src/components/MarkdownRendererFull.tsx`, modified
+- `apps/riptide-ui/src/components/NetworkOfflineBanner.tsx` is now `apps/openlayer-ui/src/components/NetworkOfflineBanner.tsx`, modified
+- `apps/riptide-ui/src/components/NextStepIndicator.tsx` is now `apps/openlayer-ui/src/components/NextStepIndicator.tsx`, modified
+- `apps/riptide-ui/src/components/OwnerReassignmentDialog.tsx` is now `apps/openlayer-ui/src/components/OwnerReassignmentDialog.tsx`, modified
+- `apps/riptide-ui/src/components/PendingApprovalIndicator.tsx` is now `apps/openlayer-ui/src/components/PendingApprovalIndicator.tsx`, modified
+- `apps/riptide-ui/src/components/PermissionsDialog.tsx` is now `apps/openlayer-ui/src/components/PermissionsDialog.tsx`, modified
+- `apps/riptide-ui/src/components/PhaseTipModal.stories.tsx` is now `apps/openlayer-ui/src/components/PhaseTipModal.stories.tsx`, modified
+- `apps/riptide-ui/src/components/PhaseTipModal.tsx` is now `apps/openlayer-ui/src/components/PhaseTipModal.tsx`, modified
+- `apps/riptide-ui/src/components/PierreCodeFence.tsx` is now `apps/openlayer-ui/src/components/PierreCodeFence.tsx`, modified
+- `apps/riptide-ui/src/components/ProviderProvider.tsx` is now `apps/openlayer-ui/src/components/ProviderProvider.tsx`, modified
+- `apps/riptide-ui/src/components/QueuedMessageBubble.tsx` is now `apps/openlayer-ui/src/components/QueuedMessageBubble.tsx`, modified
+- `apps/riptide-ui/src/components/QueuedMessagesPane.tsx` is now `apps/openlayer-ui/src/components/QueuedMessagesPane.tsx`, modified
+- `apps/riptide-ui/src/components/RawContentFallback.tsx` is now `apps/openlayer-ui/src/components/RawContentFallback.tsx`, modified
+- `apps/riptide-ui/src/components/ReadyForInputNotificationHandler.tsx` is now `apps/openlayer-ui/src/components/ReadyForInputNotificationHandler.tsx`, modified
+- `apps/riptide-ui/src/components/RenameSessionDialog.tsx` is now `apps/openlayer-ui/src/components/RenameSessionDialog.tsx`, modified
+- `apps/riptide-ui/src/components/RenameTaskDialog.tsx` is now `apps/openlayer-ui/src/components/RenameTaskDialog.tsx`, modified
+- `apps/riptide-ui/src/components/RepositoryDirectoryDialog.tsx` is now `apps/openlayer-ui/src/components/RepositoryDirectoryDialog.tsx`, modified
+- `apps/riptide-ui/src/components/RepositorySourceSetupDialog.tsx` is now `apps/openlayer-ui/src/components/RepositorySourceSetupDialog.tsx`, modified
+- `apps/riptide-ui/src/components/ResourceNotFound.tsx` is now `apps/openlayer-ui/src/components/ResourceNotFound.tsx`, modified
+- `apps/riptide-ui/src/components/RightPaneControllerRegistration.tsx` is now `apps/openlayer-ui/src/components/RightPaneControllerRegistration.tsx`
+- `apps/riptide-ui/src/components/RootScopeHotkeysProvider.tsx` is now `apps/openlayer-ui/src/components/RootScopeHotkeysProvider.tsx`, modified
+- `apps/riptide-ui/src/integrations/sentry/RouterErrorComponent.tsx` is now `apps/openlayer-ui/src/components/RouterErrorComponent.tsx`, modified
+- `apps/riptide-ui/src/components/SendCommentsSplitButton.tsx` is now `apps/openlayer-ui/src/components/SendCommentsSplitButton.tsx`, modified
+- `apps/riptide-ui/src/components/ServerConnectionInfo.tsx` is now `apps/openlayer-ui/src/components/ServerConnectionInfo.tsx`
+- `apps/riptide-ui/src/components/SessionCostBadge.stories.tsx` is now `apps/openlayer-ui/src/components/SessionCostBadge.stories.tsx`
+- `apps/riptide-ui/src/components/SessionCostBadge.tsx` is now `apps/openlayer-ui/src/components/SessionCostBadge.tsx`, modified
+- `apps/riptide-ui/src/components/SessionInfoBar.tsx` is now `apps/openlayer-ui/src/components/SessionInfoBar.tsx`, modified
+- `apps/riptide-ui/src/components/SettingsSyncHandler.tsx` is now `apps/openlayer-ui/src/components/SettingsSyncHandler.tsx`, modified
+- `apps/riptide-ui/src/components/SyncOfflineBanner.tsx` is now `apps/openlayer-ui/src/components/SyncOfflineBanner.tsx`, modified
+- `apps/riptide-ui/src/components/TaskArtifactInline.tsx` is now `apps/openlayer-ui/src/components/TaskArtifactInline.tsx`, modified
+- `apps/riptide-ui/src/components/TaskArtifactMarkdownElement.test.tsx` is now `apps/openlayer-ui/src/components/TaskArtifactMarkdownElement.test.tsx`, modified
+- `apps/riptide-ui/src/components/TaskArtifactViewer.tsx` is now `apps/openlayer-ui/src/components/TaskArtifactViewer.tsx`, modified
+- `apps/riptide-ui/src/components/TaskDiffReviewMarksPruner.tsx` is now `apps/openlayer-ui/src/components/TaskDiffReviewMarksPruner.tsx`, modified
+- `apps/riptide-ui/src/components/TaskSelector.tsx` is now `apps/openlayer-ui/src/components/TaskSelector.tsx`, modified
+- `apps/riptide-ui/src/components/TaskSummary.stories.tsx` is now `apps/openlayer-ui/src/components/TaskSummary.stories.tsx`, modified
+- `apps/riptide-ui/src/components/TaskSummary.tsx` is now `apps/openlayer-ui/src/components/TaskSummary.tsx`, modified
+- `apps/riptide-ui/src/components/Terminal/TerminalPanel.tsx` is now `apps/openlayer-ui/src/components/Terminal/TerminalPanel.tsx`, modified
+- `apps/riptide-ui/src/components/TokenUsageBadge.stories.tsx` is now `apps/openlayer-ui/src/components/TokenUsageBadge.stories.tsx`
+- `apps/riptide-ui/src/components/TokenUsageBadge.tsx` is now `apps/openlayer-ui/src/components/TokenUsageBadge.tsx`, modified
+- `apps/riptide-ui/src/components/TrashDropdown.tsx` is now `apps/openlayer-ui/src/components/TrashDropdown.tsx`, modified
+- `apps/riptide-ui/src/components/UndoNotificationHandler.tsx` is now `apps/openlayer-ui/src/components/UndoNotificationHandler.tsx`, modified
+- `apps/riptide-ui/src/components/UnreadSessionsTracker.tsx` is now `apps/openlayer-ui/src/components/UnreadSessionsTracker.tsx`, modified
+- `apps/riptide-ui/src/components/UserSelector.tsx` is now `apps/openlayer-ui/src/components/UserSelector.tsx`, modified
+- `apps/riptide-ui/src/components/ViewportFileDropOverlay.tsx` is now `apps/openlayer-ui/src/components/ViewportFileDropOverlay.tsx`
+- `apps/riptide-ui/src/components/WindowStateHandler.tsx` is now `apps/openlayer-ui/src/components/WindowStateHandler.tsx`, modified
+- `apps/riptide-ui/src/components/WiredArtifactViewer.tsx` is now `apps/openlayer-ui/src/components/WiredArtifactViewer.tsx`, modified
+- `apps/riptide-ui/src/components/WiredArtifactsList.tsx` is now `apps/openlayer-ui/src/components/WiredArtifactsList.tsx`, modified
+- `apps/riptide-ui/src/components/WiredCommentThread.tsx` is now `apps/openlayer-ui/src/components/WiredCommentThread.tsx`, modified
+- `apps/riptide-ui/src/components/WiredFirstSessionHotkeysGuide.tsx` is now `apps/openlayer-ui/src/components/WiredFirstSessionHotkeysGuide.tsx`, modified
+- `apps/riptide-ui/src/components/WiredNewCommentForm.tsx` is now `apps/openlayer-ui/src/components/WiredNewCommentForm.tsx`, modified
+- `apps/riptide-ui/src/components/WiredPhaseTipModal.tsx` is now `apps/openlayer-ui/src/components/WiredPhaseTipModal.tsx`, modified
+- `apps/riptide-ui/src/components/WiredSessionHostControl.tsx` is now `apps/openlayer-ui/src/components/WiredSessionHostControl.tsx`, modified
+- `apps/riptide-ui/src/components/WiredToolResultModal.tsx` is now `apps/openlayer-ui/src/components/WiredToolResultModal.tsx`, modified
+- `apps/riptide-ui/src/components/WorkspaceDirectorySelector.tsx` is now `apps/openlayer-ui/src/components/WorkspaceDirectorySelector.tsx`, modified
+- `apps/riptide-ui/src/components/ZoomHandler.tsx` is now `apps/openlayer-ui/src/components/ZoomHandler.tsx`, modified
+- `apps/riptide-ui/src/components/administration/UsersSettings.tsx` is now `apps/openlayer-ui/src/components/administration/UsersSettings.tsx`, modified
+- `apps/riptide-ui/src/components/app/AppShell.tsx` is now `apps/openlayer-ui/src/components/app/AppShell.tsx`, modified
+- `apps/riptide-ui/src/components/app/LeftSidebarToggleButton.tsx` is now `apps/openlayer-ui/src/components/app/LeftSidebarToggleButton.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-sharing/ArtifactSharingDialog.tsx` is now `apps/openlayer-ui/src/components/artifact-sharing/ArtifactSharingDialog.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-sharing/ArtifactSharingDialogHost.tsx` is now `apps/openlayer-ui/src/components/artifact-sharing/ArtifactSharingDialogHost.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/ArtifactVersionSelectors.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ArtifactVersionSelectors.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/ArtifactViewerV2.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ArtifactViewerV2.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/ReadonlyArtifactViewerV2.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ReadonlyArtifactViewerV2.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentComposer.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentComposer.tsx`, modified
+- `apps/riptide-cloud/src/components/artifact-viewer-v2/comments/ArtifactCommentDocumentLayer.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentDocumentLayer.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentRail.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentRail.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/comments/ArtifactTargetHotkeyBoundary.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/ArtifactTargetHotkeyBoundary.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/comments/commentActions.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/ArtifactBulkDelivery.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/ArtifactBulkDelivery.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/ArtifactThreadDelivery.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/ArtifactThreadDelivery.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.test.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.test.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/useArtifactFeedbackDelivery.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/useArtifactFeedbackDelivery.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/useBulkArtifactDelivery.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/useBulkArtifactDelivery.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/useCommentSendCommandPaletteActionsAndHotkeys.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/useCommentSendCommandPaletteActionsAndHotkeys.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/delivery/useThreadArtifactDelivery.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/useThreadArtifactDelivery.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/keyboard-ownership.test.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/keyboard-ownership.test.ts`
+- `apps/riptide-ui/src/components/artifact-viewer-v2/keyboard-ownership.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/keyboard-ownership.ts`
+- `apps/riptide-ui/src/components/artifact-viewer-v2/useArtifactVersions.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/useArtifactVersions.ts`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/useCommentDeepLink.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/useCommentDeepLink.tsx`, modified
+- `apps/riptide-ui/src/components/artifact-viewer-v2/useSyncedArtifactReview.ts` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/useSyncedArtifactReview.ts`, modified
+- `apps/riptide-ui/src/components/artifacts-list.stories.tsx` is now `apps/openlayer-ui/src/components/artifacts-list.stories.tsx`
+- `apps/riptide-ui/src/components/comment-delivery/tray-slot.ts` is now `apps/openlayer-ui/src/components/comment-delivery/tray-slot.ts`
+- `apps/riptide-ui/src/components/comment-delivery/useArtifactDeliveryCapability.test.ts` is now `apps/openlayer-ui/src/components/comment-delivery/useArtifactDeliveryCapability.test.ts`, modified
+- `apps/riptide-ui/src/components/comment-delivery/useDeliveryPreference.ts` is now `apps/openlayer-ui/src/components/comment-delivery/useDeliveryPreference.ts`, modified
+- `apps/riptide-ui/src/components/comment-delivery/useSessionDelivery.ts` is now `apps/openlayer-ui/src/components/comment-delivery/useSessionDelivery.ts`, modified
+- `apps/riptide-ui/src/components/comment-delivery/useSessionDeliveryCapability.test.ts` is now `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.test.ts`, modified
+- `apps/riptide-cloud/src/components/stories/ConnectResultView.stories.tsx` is now `apps/openlayer-ui/src/components/connect/ConnectResultView.stories.tsx`, modified
+- `apps/riptide-cloud/src/components/ConnectResultView.tsx` is now `apps/openlayer-ui/src/components/connect/ConnectResultView.tsx`, modified
+- `apps/riptide-ui/src/components/continue-editor-focus-policy.test.ts` is now `apps/openlayer-ui/src/components/continue-editor-focus-policy.test.ts`
+- `apps/riptide-ui/src/components/continue-editor-focus-policy.ts` is now `apps/openlayer-ui/src/components/continue-editor-focus-policy.ts`
+- `apps/riptide-ui/src/components/continue-session-input-utils.ts` is now `apps/openlayer-ui/src/components/continue-session-input-utils.ts`
+- `apps/riptide-ui/src/components/conversation-stream/AgentGroupEventRow.stories.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/AgentGroupEventRow.stories.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/AgentGroupEventRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/AgentGroupEventRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/AssistantMessageContent.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/AssistantMessageContent.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/CompactedHistoryRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/CompactedHistoryRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/ConversationCodeBlockAccentShellDemo.stories.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/ConversationCodeBlockAccentShellDemo.stories.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/ConversationEventErrorFallback.stories.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/ConversationEventErrorFallback.stories.tsx`
+- `apps/riptide-ui/src/components/conversation-stream/ConversationEventErrorFallback.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/ConversationEventErrorFallback.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/ConversationEventRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/ConversationEventRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/ConversationStreamShellDemo.stories.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/ConversationStreamStressHarness.stories.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/ConversationStreamStressHarness.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/ConversationStreamStressHarness.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/NextStepButton.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/NextStepButton.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/StreamingRowsContainer.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/StreamingRowsContainer.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/StreamingTextRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/StreamingTextRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/StreamingThinkingRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/StreamingThinkingRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/UserMessageContent.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/UserMessageContent.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/WiredAgentGroupEventRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/WiredAgentGroupEventRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/WiredContextCompactionRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/WiredContextCompactionRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/WiredConversationEventRow.stories.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/WiredConversationEventRow.stories.tsx`
+- `apps/riptide-ui/src/components/conversation-stream/WiredConversationEventRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/WiredConversationEventRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/WiredConversationStream.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/WiredConversationStream.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/WorkingBlockRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/WorkingBlockRow.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/hooks/useConversationNavigation.ts` is now `apps/openlayer-ui/src/components/conversation-stream/hooks/useConversationNavigation.ts`, modified
+- `apps/riptide-ui/src/components/conversation-stream/hooks/useEventRowApprovalHandlers.ts` is now `apps/openlayer-ui/src/components/conversation-stream/hooks/useEventRowApprovalHandlers.ts`, modified
+- `apps/riptide-ui/src/components/conversation-stream/hooks/useEventRowNextStep.ts` is now `apps/openlayer-ui/src/components/conversation-stream/hooks/useEventRowNextStep.ts`, modified
+- `apps/riptide-ui/src/components/conversation-stream/stickyUserMessage.test.ts` is now `apps/openlayer-ui/src/components/conversation-stream/stickyUserMessage.test.ts`
+- `apps/riptide-ui/src/components/conversation-stream/stickyUserMessage.ts` is now `apps/openlayer-ui/src/components/conversation-stream/stickyUserMessage.ts`
+- `apps/riptide-ui/src/components/conversation-stream/storybook/ConversationCodeBlockAccentShellDemo.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/storybook/ConversationCodeBlockAccentShellDemo.tsx`, modified
+- `apps/riptide-ui/src/components/conversation-stream/streamingHandoffSuppression.test.ts` is now `apps/openlayer-ui/src/components/conversation-stream/streamingHandoffSuppression.test.ts`
+- `apps/riptide-ui/src/components/conversation-stream/streamingHandoffSuppression.ts` is now `apps/openlayer-ui/src/components/conversation-stream/streamingHandoffSuppression.ts`, modified
+- `apps/riptide-ui/src/components/dev/FakeMacTrafficLights.tsx` is now `apps/openlayer-ui/src/components/dev/FakeMacTrafficLights.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/DiffFullscreenReview.tsx` is now `apps/openlayer-ui/src/components/diffs/DiffFullscreenReview.tsx`
+- `apps/riptide-ui/src/components/diffs/SessionDiffReviewSurface.tsx` is now `apps/openlayer-ui/src/components/diffs/SessionDiffReviewSurface.tsx`
+- `apps/riptide-ui/src/components/diffs/SessionDiffSidebarTabs.tsx` is now `apps/openlayer-ui/src/components/diffs/SessionDiffSidebarTabs.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/TaskDiffChangesContent.tsx` is now `apps/openlayer-ui/src/components/diffs/TaskDiffChangesContent.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/TaskDiffDeepLinkApplier.tsx` is now `apps/openlayer-ui/src/components/diffs/TaskDiffDeepLinkApplier.tsx`
+- `apps/riptide-ui/src/components/diffs/TaskDiffReviewWorkspace.tsx` is now `apps/openlayer-ui/src/components/diffs/TaskDiffReviewWorkspace.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/TaskDiffScope.test.tsx` is now `apps/openlayer-ui/src/components/diffs/TaskDiffScope.test.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/TaskDiffScope.tsx` is now `apps/openlayer-ui/src/components/diffs/TaskDiffScope.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/TaskMainDiffReviewSurface.tsx` is now `apps/openlayer-ui/src/components/diffs/TaskMainDiffReviewSurface.tsx`
+- `apps/riptide-ui/src/components/diffs/WiredDiffWorkerPoolProvider.tsx` is now `apps/openlayer-ui/src/components/diffs/WiredDiffWorkerPoolProvider.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/WiredOpenPullRequestBar.tsx` is now `apps/openlayer-ui/src/components/diffs/WiredOpenPullRequestBar.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/WiredTaskDiffCodeViewStack.tsx` is now `apps/openlayer-ui/src/components/diffs/WiredTaskDiffCodeViewStack.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/delivery/DiffFeedbackDelivery.tsx` is now `apps/openlayer-ui/src/components/diffs/delivery/DiffFeedbackDelivery.tsx`, modified
+- `apps/riptide-ui/src/components/diffs/delivery/executeDiffFeedbackDelivery.test.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/executeDiffFeedbackDelivery.test.ts`
+- `apps/riptide-ui/src/components/diffs/delivery/executeDiffFeedbackDelivery.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/executeDiffFeedbackDelivery.ts`, modified
+- `apps/riptide-ui/src/components/diffs/delivery/export-diff-feedback.test.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/export-diff-feedback.test.ts`
+- `apps/riptide-ui/src/components/diffs/delivery/export-diff-feedback.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/export-diff-feedback.ts`, modified
+- `apps/riptide-ui/src/components/diffs/delivery/session-editor-delivery-port.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/session-editor-delivery-port.ts`
+- `apps/riptide-ui/src/components/diffs/delivery/tray-slot.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/tray-slot.ts`
+- `apps/riptide-ui/src/components/diffs/delivery/use-diff-feedback-delivery.ts` is now `apps/openlayer-ui/src/components/diffs/delivery/use-diff-feedback-delivery.ts`, modified
+- `apps/riptide-ui/src/components/diffs/task-diff-context.ts` is now `apps/openlayer-ui/src/components/diffs/task-diff-context.ts`, modified
+- `apps/riptide-ui/src/components/diffs/task-diff-navigation-registry.test.ts` is now `apps/openlayer-ui/src/components/diffs/task-diff-navigation-registry.test.ts`
+- `apps/riptide-ui/src/components/diffs/task-diff-navigation-registry.ts` is now `apps/openlayer-ui/src/components/diffs/task-diff-navigation-registry.ts`
+- `apps/riptide-ui/src/components/documentTitle.ts` is now `apps/openlayer-ui/src/components/documentTitle.ts`, modified
+- `apps/riptide-ui/src/components/github/DaemonTooOldNotice.stories.tsx` is now `apps/openlayer-ui/src/components/github/DaemonTooOldNotice.stories.tsx`
+- `apps/riptide-ui/src/components/github/DaemonTooOldNotice.test.tsx` is now `apps/openlayer-ui/src/components/github/DaemonTooOldNotice.test.tsx`, modified
+- `apps/riptide-ui/src/components/github/DaemonTooOldNotice.tsx` is now `apps/openlayer-ui/src/components/github/DaemonTooOldNotice.tsx`, modified
+- `apps/riptide-ui/src/components/github/EarlierPullRequests.tsx` is now `apps/openlayer-ui/src/components/github/EarlierPullRequests.tsx`, modified
+- `apps/riptide-ui/src/components/github/FailingCheckCountBadge.tsx` is now `apps/openlayer-ui/src/components/github/FailingCheckCountBadge.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubConnectPrompt.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubConnectPrompt.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubConnectPrompt.tsx` is now `apps/openlayer-ui/src/components/github/GitHubConnectPrompt.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubConnectSkeleton.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubConnectSkeleton.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubConnectSkeleton.tsx` is now `apps/openlayer-ui/src/components/github/GitHubConnectSkeleton.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubIssueInput.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubIssueInput.stories.tsx`
+- `apps/riptide-ui/src/components/github/GitHubIssuePreview.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubIssuePreview.stories.tsx`
+- `apps/riptide-ui/src/components/github/GitHubOtherBranchesDivider.tsx` is now `apps/openlayer-ui/src/components/github/GitHubOtherBranchesDivider.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubPermissionPrompt.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubPermissionPrompt.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubPermissionPrompt.tsx` is now `apps/openlayer-ui/src/components/github/GitHubPermissionPrompt.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubRepoSection.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubRepoSection.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubRepoSection.tsx` is now `apps/openlayer-ui/src/components/github/GitHubRepoSection.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubRepositoriesWithoutAppNote.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubRepositoriesWithoutAppNote.stories.tsx`
+- `apps/riptide-ui/src/components/github/GitHubRepositoriesWithoutAppNote.tsx` is now `apps/openlayer-ui/src/components/github/GitHubRepositoriesWithoutAppNote.tsx`, modified
+- `apps/riptide-ui/src/components/github/GitHubRepositoryPicker.stories.tsx` is now `apps/openlayer-ui/src/components/github/GitHubRepositoryPicker.stories.tsx`
+- `apps/riptide-ui/src/components/github/OpenPullRequestRow.stories.tsx` is now `apps/openlayer-ui/src/components/github/OpenPullRequestRow.stories.tsx`
+- `apps/riptide-ui/src/components/github/OpenPullRequestRow.tsx` is now `apps/openlayer-ui/src/components/github/OpenPullRequestRow.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestChecksBlock.stories.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestChecksBlock.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestChecksBlock.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestChecksBlock.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestLifecyclePill.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestLifecyclePill.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestMergeRow.stories.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestMergeRow.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestMergeRow.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestMergeRow.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestReviewBlock.stories.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestReviewBlock.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestReviewBlock.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestReviewBlock.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestStatusBlock.stories.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestStatusBlock.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/PullRequestStatusBlock.tsx` is now `apps/openlayer-ui/src/components/github/PullRequestStatusBlock.tsx`, modified
+- `apps/riptide-ui/src/components/github/SessionGitHubPanel.tsx` is now `apps/openlayer-ui/src/components/github/SessionGitHubPanel.tsx`, modified
+- `apps/riptide-ui/src/components/github/SidebarWidgetGitHub.stories.tsx` is now `apps/openlayer-ui/src/components/github/SidebarWidgetGitHub.stories.tsx`, modified
+- `apps/riptide-ui/src/components/github/SidebarWidgetGitHub.tsx` is now `apps/openlayer-ui/src/components/github/SidebarWidgetGitHub.tsx`, modified
+- `apps/riptide-ui/src/components/github/StatusPill.tsx` is now `apps/openlayer-ui/src/components/github/StatusPill.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredDaemonTooOldNotice.tsx` is now `apps/openlayer-ui/src/components/github/WiredDaemonTooOldNotice.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredGitHubConnectPrompt.tsx` is now `apps/openlayer-ui/src/components/github/WiredGitHubConnectPrompt.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredGitHubPushCard.tsx` is now `apps/openlayer-ui/src/components/github/WiredGitHubPushCard.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredGitHubRepoSection.tsx` is now `apps/openlayer-ui/src/components/github/WiredGitHubRepoSection.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredGitHubRepositoriesWithoutAppNote.tsx` is now `apps/openlayer-ui/src/components/github/WiredGitHubRepositoriesWithoutAppNote.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredGitHubTab.tsx` is now `apps/openlayer-ui/src/components/github/WiredGitHubTab.tsx`, modified
+- `apps/riptide-ui/src/components/github/WiredOpenPullRequestRow.tsx` is now `apps/openlayer-ui/src/components/github/WiredOpenPullRequestRow.tsx`
+- `apps/riptide-ui/src/components/github/WiredPullRequestMergeRow.tsx` is now `apps/openlayer-ui/src/components/github/WiredPullRequestMergeRow.tsx`, modified
+- `apps/riptide-ui/src/components/github/check-groups.test.ts` is now `apps/openlayer-ui/src/components/github/check-groups.test.ts`, modified
+- `apps/riptide-ui/src/components/github/check-groups.ts` is now `apps/openlayer-ui/src/components/github/check-groups.ts`, modified
+- `apps/riptide-ui/src/components/github/merge-row.test.ts` is now `apps/openlayer-ui/src/components/github/merge-row.test.ts`, modified
+- `apps/riptide-ui/src/components/github/merge-row.ts` is now `apps/openlayer-ui/src/components/github/merge-row.ts`, modified
+- `apps/riptide-ui/src/components/github/open-pull-request.test.ts` is now `apps/openlayer-ui/src/components/github/open-pull-request.test.ts`, modified
+- `apps/riptide-ui/src/components/github/open-pull-request.ts` is now `apps/openlayer-ui/src/components/github/open-pull-request.ts`, modified
+- `apps/riptide-ui/src/components/github/panel-state.ts` is now `apps/openlayer-ui/src/components/github/panel-state.ts`
+- `apps/riptide-ui/src/components/github/pull-request-branch.test.ts` is now `apps/openlayer-ui/src/components/github/pull-request-branch.test.ts`, modified
+- `apps/riptide-ui/src/components/github/pull-request-branch.ts` is now `apps/openlayer-ui/src/components/github/pull-request-branch.ts`, modified
+- `apps/riptide-ui/src/components/github/pull-request-lifecycle.ts` is now `apps/openlayer-ui/src/components/github/pull-request-lifecycle.ts`, modified
+- `apps/riptide-ui/src/components/github/push-detection.test.ts` is now `apps/openlayer-ui/src/components/github/push-detection.test.ts`
+- `apps/riptide-ui/src/components/github/push-detection.ts` is now `apps/openlayer-ui/src/components/github/push-detection.ts`, modified
+- `apps/riptide-ui/src/components/github/review-block.ts` is now `apps/openlayer-ui/src/components/github/review-block.ts`, modified
+- `apps/riptide-ui/src/components/github/review-decision.ts` is now `apps/openlayer-ui/src/components/github/review-decision.ts`, modified
+- `apps/riptide-ui/src/components/github/useGitHubPushCardState.ts` is now `apps/openlayer-ui/src/components/github/useGitHubPushCardState.ts`, modified
+- `apps/riptide-ui/src/components/github/useOpenPullRequestDelivery.ts` is now `apps/openlayer-ui/src/components/github/useOpenPullRequestDelivery.ts`, modified
+- `apps/riptide-ui/src/components/github/usePrPromptDelivery.ts` is now `apps/openlayer-ui/src/components/github/usePrPromptDelivery.ts`, modified
+- `apps/riptide-ui/src/components/horizontal-tabs/HorizontalTabChrome.tsx` is now `apps/openlayer-ui/src/components/horizontal-tabs/HorizontalTabChrome.tsx`
+- `apps/riptide-ui/src/components/horizontal-tabs/HorizontalTabStrip.tsx` is now `apps/openlayer-ui/src/components/horizontal-tabs/HorizontalTabStrip.tsx`, modified
+- `apps/riptide-ui/src/components/horizontal-tabs/HorizontalTabsProvider.tsx` is now `apps/openlayer-ui/src/components/horizontal-tabs/HorizontalTabsProvider.tsx`, modified
+- `apps/riptide-ui/src/components/horizontal-tabs/NewHorizontalTabButton.tsx` is now `apps/openlayer-ui/src/components/horizontal-tabs/NewHorizontalTabButton.tsx`, modified
+- `apps/riptide-ui/src/components/horizontal-tabs/horizontalTabNotificationDestination.ts` is now `apps/openlayer-ui/src/components/horizontal-tabs/horizontalTabNotificationDestination.ts`
+- `apps/riptide-ui/src/components/horizontal-tabs/horizontalTabPresentation.test.ts` is now `apps/openlayer-ui/src/components/horizontal-tabs/horizontalTabPresentation.test.ts`, modified
+- `apps/riptide-ui/src/components/horizontal-tabs/horizontalTabPresentation.ts` is now `apps/openlayer-ui/src/components/horizontal-tabs/horizontalTabPresentation.ts`, modified
+- `apps/riptide-ui/src/components/horizontal-tabs/useHorizontalTabPresentation.ts` is now `apps/openlayer-ui/src/components/horizontal-tabs/useHorizontalTabPresentation.ts`
+- `apps/riptide-ui/src/components/host-stats/HostActiveSessions.tsx` is now `apps/openlayer-ui/src/components/host-stats/HostActiveSessions.tsx`, modified
+- `apps/riptide-ui/src/components/host-stats/HostActiveSessionsWired.tsx` is now `apps/openlayer-ui/src/components/host-stats/HostActiveSessionsWired.tsx`
+- `apps/riptide-ui/src/components/host-stats/HostPressureBadge.tsx` is now `apps/openlayer-ui/src/components/host-stats/HostPressureBadge.tsx`, modified
+- `apps/riptide-ui/src/components/host-stats/HostStatsMeters.tsx` is now `apps/openlayer-ui/src/components/host-stats/HostStatsMeters.tsx`, modified
+- `apps/riptide-ui/src/components/host-stats/HostTopProcesses.tsx` is now `apps/openlayer-ui/src/components/host-stats/HostTopProcesses.tsx`, modified
+- `apps/riptide-ui/src/components/host-stats/WiredHostPressureBadge.tsx` is now `apps/openlayer-ui/src/components/host-stats/WiredHostPressureBadge.tsx`
+- `apps/riptide-cloud/src/components/settings/GitHubConnectionRow.stories.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubConnectionRow.stories.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/GitHubConnectionRow.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubConnectionRow.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/GitHubIntegrationCard.stories.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubIntegrationCard.stories.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/GitHubIntegrationCard.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubIntegrationCard.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/GitHubIntegrationCardShellDemo.stories.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubIntegrationCardShellDemo.stories.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/GitHubRepositoryList.stories.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubRepositoryList.stories.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/GitHubRepositoryList.tsx` is now `apps/openlayer-ui/src/components/instance-settings/GitHubRepositoryList.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/IntegrationsSection.tsx` is now `apps/openlayer-ui/src/components/instance-settings/IntegrationsSection.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/SlackIntegrationCard.tsx` is now `apps/openlayer-ui/src/components/instance-settings/SlackIntegrationCard.tsx`, modified
+- `apps/riptide-cloud/src/components/settings/TaskSharingSection.tsx` is now `apps/openlayer-ui/src/components/instance-settings/TaskSharingSection.tsx`, modified
+- `apps/riptide-ui/src/components/keyboard-area-arbitration.ts` is now `apps/openlayer-ui/src/components/keyboard-area-arbitration.ts`, modified
+- `apps/riptide-ui/src/components/keyboard-focus-transfer.ts` is now `apps/openlayer-ui/src/components/keyboard-focus-transfer.ts`, modified
+- `apps/riptide-ui/src/components/launch-daemon/LaunchDaemonEntryPoint.tsx` is now `apps/openlayer-ui/src/components/launch-daemon/LaunchDaemonEntryPoint.tsx`, modified
+- `apps/riptide-ui/src/components/launch-daemon/LaunchDaemonModal.tsx` is now `apps/openlayer-ui/src/components/launch-daemon/LaunchDaemonModal.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/CreateProjectDialog.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/CreateProjectDialog.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/LauncherV3Form.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/LauncherV3Form.tsx`
+- `apps/riptide-ui/src/components/launcher-v3/LauncherV3LaunchWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/LauncherV3LaunchWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/LauncherV3RouteWired.test.ts` is now `apps/openlayer-ui/src/components/launcher-v3/LauncherV3RouteWired.test.ts`
+- `apps/riptide-ui/src/components/launcher-v3/LauncherV3RouteWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/LauncherV3RouteWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/LauncherV3View.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/LauncherV3View.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/chips/LauncherSuggestionChips.stories.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/chips/LauncherSuggestionChips.stories.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/chips/LauncherSuggestionChips.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/chips/LauncherSuggestionChips.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/chips/LauncherSuggestionChipsWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/chips/LauncherSuggestionChipsWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherAgentControl.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherAgentControl.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherAgentControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherAgentControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherAutoAdvanceControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherAutoAdvanceControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherDirectoryControl.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherDirectoryControl.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherDirectoryControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherDirectoryControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherHostControl.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherHostControl.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherHostControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherHostControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherHostPressureNoticeWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherHostPressureNoticeWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherHostStateNotice.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherHostStateNotice.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherHostStateNoticeWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherHostStateNoticeWired.tsx`
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherPermissionControl.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherPermissionControl.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherPermissionControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherPermissionControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherWorkflowControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherWorkflowControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/LauncherWorktreeTimingControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/LauncherWorktreeTimingControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/useLauncherSelectedHost.ts` is now `apps/openlayer-ui/src/components/launcher-v3/controls/useLauncherSelectedHost.ts`, modified
+- `apps/riptide-ui/src/components/launcher-v3/controls/useLauncherV3Project.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/controls/useLauncherV3Project.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/drafts/LauncherRecentDrafts.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/drafts/LauncherRecentDrafts.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/drafts/LauncherRecentDraftsWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/drafts/LauncherRecentDraftsWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/drafts/useLauncherV3DraftController.ts` is now `apps/openlayer-ui/src/components/launcher-v3/drafts/useLauncherV3DraftController.ts`
+- `apps/riptide-ui/src/components/launcher-v3/identity/LauncherIdentity.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/identity/LauncherIdentity.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/identity/LauncherIdentityWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/identity/LauncherIdentityWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/progress/LauncherProgress.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/progress/LauncherProgress.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/progress/LauncherProgressWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/progress/LauncherProgressWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherAttachmentChips.stories.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherAttachmentChips.stories.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherAttachmentChips.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherAttachmentChips.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherAttachmentChipsWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherAttachmentChipsWired.tsx`
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherAttachmentControl.stories.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherAttachmentControl.stories.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherAttachmentControl.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherAttachmentControl.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherAttachmentControlWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherAttachmentControlWired.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherPrompt.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherPrompt.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherPromptWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherPromptWired.tsx`
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherTicketDialog.stories.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherTicketDialog.stories.tsx`
+- `apps/riptide-ui/src/components/launcher-v3/prompt/LauncherTicketDialog.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/LauncherTicketDialog.tsx`, modified
+- `apps/riptide-ui/src/components/launcher-v3/prompt/launcher-attachment-types.ts` is now `apps/openlayer-ui/src/components/launcher-v3/prompt/launcher-attachment-types.ts`, modified
+- `apps/riptide-ui/src/components/launcher-v3/useLauncherV3LaunchAdapter.ts` is now `apps/openlayer-ui/src/components/launcher-v3/useLauncherV3LaunchAdapter.ts`, modified
+- `apps/riptide-ui/src/components/launcher-v3/workflow/LauncherWorkflowGraphWired.tsx` is now `apps/openlayer-ui/src/components/launcher-v3/workflow/LauncherWorkflowGraphWired.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/ActiveUsersChartsCard.tsx` is now `apps/openlayer-ui/src/components/metrics/ActiveUsersChartsCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/AgentCommitsByRepoCard.tsx` is now `apps/openlayer-ui/src/components/metrics/AgentCommitsByRepoCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/AttributionWarmUp.tsx` is now `apps/openlayer-ui/src/components/metrics/AttributionWarmUp.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/ChartInfoPopover.tsx` is now `apps/openlayer-ui/src/components/metrics/ChartInfoPopover.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/CommitTrackingCallout.tsx` is now `apps/openlayer-ui/src/components/metrics/CommitTrackingCallout.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/CostPerKlocByModelCard.tsx` is now `apps/openlayer-ui/src/components/metrics/CostPerKlocByModelCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/FilterDropdown.tsx` is now `apps/openlayer-ui/src/components/metrics/FilterDropdown.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/MetricCardShell.tsx` is now `apps/openlayer-ui/src/components/metrics/MetricCardShell.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/MetricsKpiRow.tsx` is now `apps/openlayer-ui/src/components/metrics/MetricsKpiRow.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/ModeSpendCard.tsx` is now `apps/openlayer-ui/src/components/metrics/ModeSpendCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/ModelSpendCard.tsx` is now `apps/openlayer-ui/src/components/metrics/ModelSpendCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/RangeBrush.tsx` is now `apps/openlayer-ui/src/components/metrics/RangeBrush.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/RangeControls.tsx` is now `apps/openlayer-ui/src/components/metrics/RangeControls.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/RankedSpendChart.stories.tsx` is now `apps/openlayer-ui/src/components/metrics/RankedSpendChart.stories.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/RankedSpendChart.tsx` is now `apps/openlayer-ui/src/components/metrics/RankedSpendChart.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/SampleMetrics.tsx` is now `apps/openlayer-ui/src/components/metrics/SampleMetrics.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/SpendScatterCard.tsx` is now `apps/openlayer-ui/src/components/metrics/SpendScatterCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/StackedShareBars.tsx` is now `apps/openlayer-ui/src/components/metrics/StackedShareBars.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/StageSpendCard.tsx` is now `apps/openlayer-ui/src/components/metrics/StageSpendCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/TokenUseByTaskCard.tsx` is now `apps/openlayer-ui/src/components/metrics/TokenUseByTaskCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/UnitCostTrendCard.tsx` is now `apps/openlayer-ui/src/components/metrics/UnitCostTrendCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/UserModeSpendCard.tsx` is now `apps/openlayer-ui/src/components/metrics/UserModeSpendCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/UserStageSpendCard.tsx` is now `apps/openlayer-ui/src/components/metrics/UserStageSpendCard.tsx`, modified
+- `apps/riptide-cloud/src/components/metrics/bucketStacks.ts` is now `apps/openlayer-ui/src/components/metrics/bucketStacks.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/clientBuckets.test.ts` is now `apps/openlayer-ui/src/components/metrics/clientBuckets.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/clientBuckets.ts` is now `apps/openlayer-ui/src/components/metrics/clientBuckets.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/commitsByRepo.test.ts` is now `apps/openlayer-ui/src/components/metrics/commitsByRepo.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/commitsByRepo.ts` is now `apps/openlayer-ui/src/components/metrics/commitsByRepo.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/filters.ts` is now `apps/openlayer-ui/src/components/metrics/filters.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/kpis.test.ts` is now `apps/openlayer-ui/src/components/metrics/kpis.test.ts`
+- `apps/riptide-cloud/src/components/metrics/kpis.ts` is now `apps/openlayer-ui/src/components/metrics/kpis.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/lenses.test.ts` is now `apps/openlayer-ui/src/components/metrics/lenses.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/lenses.ts` is now `apps/openlayer-ui/src/components/metrics/lenses.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/locks.test.ts` is now `apps/openlayer-ui/src/components/metrics/locks.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/locks.ts` is now `apps/openlayer-ui/src/components/metrics/locks.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/modelEfficiency.test.ts` is now `apps/openlayer-ui/src/components/metrics/modelEfficiency.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/modelEfficiency.ts` is now `apps/openlayer-ui/src/components/metrics/modelEfficiency.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/range.test.ts` is now `apps/openlayer-ui/src/components/metrics/range.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/range.ts` is now `apps/openlayer-ui/src/components/metrics/range.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/scatterViews.test.ts` is now `apps/openlayer-ui/src/components/metrics/scatterViews.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/scatterViews.ts` is now `apps/openlayer-ui/src/components/metrics/scatterViews.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/spendRanking.test.ts` is now `apps/openlayer-ui/src/components/metrics/spendRanking.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/spendRanking.ts` is now `apps/openlayer-ui/src/components/metrics/spendRanking.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/stageAttribution.test.ts` is now `apps/openlayer-ui/src/components/metrics/stageAttribution.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/stageAttribution.ts` is now `apps/openlayer-ui/src/components/metrics/stageAttribution.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/tokenUse.test.ts` is now `apps/openlayer-ui/src/components/metrics/tokenUse.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/tokenUse.ts` is now `apps/openlayer-ui/src/components/metrics/tokenUse.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/trailingRatio.test.ts` is now `apps/openlayer-ui/src/components/metrics/trailingRatio.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/trailingRatio.ts` is now `apps/openlayer-ui/src/components/metrics/trailingRatio.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/unitCostTrend.test.ts` is now `apps/openlayer-ui/src/components/metrics/unitCostTrend.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/unitCostTrend.ts` is now `apps/openlayer-ui/src/components/metrics/unitCostTrend.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useAgentCommitsByRepo.ts` is now `apps/openlayer-ui/src/components/metrics/useAgentCommitsByRepo.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useCostPerKlocByModel.ts` is now `apps/openlayer-ui/src/components/metrics/useCostPerKlocByModel.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useLensTransition.ts` is now `apps/openlayer-ui/src/components/metrics/useLensTransition.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useModeSpendTrend.ts` is now `apps/openlayer-ui/src/components/metrics/useModeSpendTrend.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useModelSpendTrend.ts` is now `apps/openlayer-ui/src/components/metrics/useModelSpendTrend.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useRangeOverview.ts` is now `apps/openlayer-ui/src/components/metrics/useRangeOverview.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useScatterFilterOptions.ts` is now `apps/openlayer-ui/src/components/metrics/useScatterFilterOptions.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useStageSpendTrend.ts` is now `apps/openlayer-ui/src/components/metrics/useStageSpendTrend.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useTaskFanOut.ts` is now `apps/openlayer-ui/src/components/metrics/useTaskFanOut.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useTokenUseByTask.ts` is now `apps/openlayer-ui/src/components/metrics/useTokenUseByTask.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useUnitCostTrend.ts` is now `apps/openlayer-ui/src/components/metrics/useUnitCostTrend.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useUserCrossTab.ts` is now `apps/openlayer-ui/src/components/metrics/useUserCrossTab.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/useUsersScatter.ts` is now `apps/openlayer-ui/src/components/metrics/useUsersScatter.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/userCrossTab.test.ts` is now `apps/openlayer-ui/src/components/metrics/userCrossTab.test.ts`, modified
+- `apps/riptide-cloud/src/components/metrics/userCrossTab.ts` is now `apps/openlayer-ui/src/components/metrics/userCrossTab.ts`, modified
+- `apps/riptide-ui/src/components/notifications/NotificationArrivals.tsx` is now `apps/openlayer-ui/src/components/notifications/NotificationArrivals.tsx`, modified
+- `apps/riptide-ui/src/components/notifications/WiredNotificationBell.tsx` is now `apps/openlayer-ui/src/components/notifications/WiredNotificationBell.tsx`, modified
+- `apps/riptide-ui/src/components/notifications/WiredNotificationList.tsx` is now `apps/openlayer-ui/src/components/notifications/WiredNotificationList.tsx`, modified
+- `apps/riptide-ui/src/components/notifications/notification-row-view.ts` is now `apps/openlayer-ui/src/components/notifications/notification-row-view.ts`, modified
+- `apps/riptide-ui/src/components/onboarding/AgentSetupStep.tsx` is now `apps/openlayer-ui/src/components/onboarding/AgentSetupStep.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/Command.tsx` is now `apps/openlayer-ui/src/components/onboarding/Command.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/ConnectGitHubStep.tsx` is now `apps/openlayer-ui/src/components/onboarding/ConnectGitHubStep.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/CreateFirstProjectStep.tsx` is now `apps/openlayer-ui/src/components/onboarding/CreateFirstProjectStep.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/OnboardingChecklist.tsx` is now `apps/openlayer-ui/src/components/onboarding/OnboardingChecklist.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/OnboardingEmptyState.tsx` is now `apps/openlayer-ui/src/components/onboarding/OnboardingEmptyState.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/PlanDocumentCollaborationStep.tsx` is now `apps/openlayer-ui/src/components/onboarding/PlanDocumentCollaborationStep.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/RecentPlanDocumentRow.tsx` is now `apps/openlayer-ui/src/components/onboarding/RecentPlanDocumentRow.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/SidebarOnboarding.tsx` is now `apps/openlayer-ui/src/components/onboarding/SidebarOnboarding.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/agent-setup/AgentFailureDetails.tsx` is now `apps/openlayer-ui/src/components/onboarding/agent-setup/AgentFailureDetails.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/agent-setup/AgentPanel.tsx` is now `apps/openlayer-ui/src/components/onboarding/agent-setup/AgentPanel.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/agent-setup/AgentReadyDetails.tsx` is now `apps/openlayer-ui/src/components/onboarding/agent-setup/AgentReadyDetails.tsx`, modified
+- `apps/riptide-ui/src/components/onboarding/agent-setup/agent-status.ts` is now `apps/openlayer-ui/src/components/onboarding/agent-setup/agent-status.ts`, modified
+- `apps/riptide-ui/src/components/onboarding/agent-setup/agent-version.ts` is now `apps/openlayer-ui/src/components/onboarding/agent-setup/agent-version.ts`
+- `apps/riptide-ui/src/components/onboarding/agent-setup/useAgentProbes.ts` is now `apps/openlayer-ui/src/components/onboarding/agent-setup/useAgentProbes.ts`
+- `apps/riptide-ui/src/components/onboarding/onboarding-progress.test.ts` is now `apps/openlayer-ui/src/components/onboarding/onboarding-progress.test.ts`
+- `apps/riptide-ui/src/components/onboarding/onboarding-progress.ts` is now `apps/openlayer-ui/src/components/onboarding/onboarding-progress.ts`
+- `apps/riptide-ui/src/components/onboarding/probe-repair.ts` is now `apps/openlayer-ui/src/components/onboarding/probe-repair.ts`, modified
+- `apps/riptide-ui/src/components/onboarding/useGitHubOnboardingProgress.ts` is now `apps/openlayer-ui/src/components/onboarding/useGitHubOnboardingProgress.ts`
+- `apps/riptide-ui/src/components/project-sidebar/CreateProjectPrompt.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/CreateProjectPrompt.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/ProjectSidebarExtras.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/ProjectSidebarExtras.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/ProjectSidebarFocusSync.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/ProjectSidebarFocusSync.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/ProjectSidebarFrame.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/ProjectSidebarFrame.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/ProjectSidebarGroup.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/ProjectSidebarGroup.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/ProjectSidebarOrderSync.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/ProjectSidebarOrderSync.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/ProjectSidebarV2.tsx` is now `apps/openlayer-ui/src/components/project-sidebar/ProjectSidebarV2.tsx`, modified
+- `apps/riptide-ui/src/components/project-sidebar/derive-project-sidebar.ts` is now `apps/openlayer-ui/src/components/project-sidebar/derive-project-sidebar.ts`, modified
+- `apps/riptide-ui/src/components/project-sidebar/project-sidebar-reads.ts` is now `apps/openlayer-ui/src/components/project-sidebar/project-sidebar-reads.ts`
+- `apps/riptide-ui/src/components/project-sidebar/project-task-disclosure.ts` is now `apps/openlayer-ui/src/components/project-sidebar/project-task-disclosure.ts`, modified
+- `apps/riptide-ui/src/components/project-sidebar/useProjectSidebarData.ts` is now `apps/openlayer-ui/src/components/project-sidebar/useProjectSidebarData.ts`, modified
+- `apps/riptide-ui/src/components/project-sidebar/useProjectSidebarNavigation.ts` is now `apps/openlayer-ui/src/components/project-sidebar/useProjectSidebarNavigation.ts`, modified
+- `apps/riptide-ui/src/components/project-sidebar/useProjectSidebarWorkspaces.ts` is now `apps/openlayer-ui/src/components/project-sidebar/useProjectSidebarWorkspaces.ts`, modified
+- `apps/riptide-ui/src/components/project-workspace/ProjectWorkspaceTab.tsx` is now `apps/openlayer-ui/src/components/project-workspace/ProjectWorkspaceTab.tsx`, modified
+- `apps/riptide-ui/src/components/project-workspace/WiredProjectWorkspaceTab.tsx` is now `apps/openlayer-ui/src/components/project-workspace/WiredProjectWorkspaceTab.tsx`, modified
+- `apps/riptide-ui/src/components/projects/AddRepositoriesDialog.tsx` is now `apps/openlayer-ui/src/components/projects/AddRepositoriesDialog.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectArchiveConfirmDialog.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectArchiveConfirmDialog.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectCreatePage.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectCreatePage.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectCreator.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectCreator.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectCreatorWired.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectCreatorWired.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectEditDialog.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectEditDialog.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectExplanation.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectExplanation.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectRepositoryEditor.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectRepositoryEditor.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectRepositoryPicker.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectRepositoryPicker.tsx`, modified
+- `apps/riptide-ui/src/components/projects/ProjectSettingsPage.tsx` is now `apps/openlayer-ui/src/components/projects/ProjectSettingsPage.tsx`, modified
+- `apps/riptide-ui/src/components/projects/RepositorySetupDialog.tsx` is now `apps/openlayer-ui/src/components/projects/RepositorySetupDialog.tsx`, modified
+- `apps/riptide-ui/src/components/projects/RepositorySetupForm.tsx` is now `apps/openlayer-ui/src/components/projects/RepositorySetupForm.tsx`, modified
+- `apps/riptide-ui/src/components/projects/useProjectCreateHotkeys.ts` is now `apps/openlayer-ui/src/components/projects/useProjectCreateHotkeys.ts`
+- `apps/riptide-ui/src/components/projects/useRepositoryDiscovery.ts` is now `apps/openlayer-ui/src/components/projects/useRepositoryDiscovery.ts`, modified
+- `apps/riptide-ui/src/components/provider-sign-in/ProviderSignInCard.stories.tsx` is now `apps/openlayer-ui/src/components/provider-sign-in/ProviderSignInCard.stories.tsx`
+- `apps/riptide-ui/src/components/provider-sign-in/ProviderSignInCard.test.tsx` is now `apps/openlayer-ui/src/components/provider-sign-in/ProviderSignInCard.test.tsx`, modified
+- `apps/riptide-ui/src/components/provider-sign-in/ProviderSignInCard.tsx` is now `apps/openlayer-ui/src/components/provider-sign-in/ProviderSignInCard.tsx`, modified
+- `apps/riptide-ui/src/components/provider-sign-in/ProviderSignInTerminalFallback.tsx` is now `apps/openlayer-ui/src/components/provider-sign-in/ProviderSignInTerminalFallback.tsx`, modified
+- `apps/riptide-ui/src/components/provider-sign-in/SetupCommandList.tsx` is now `apps/openlayer-ui/src/components/provider-sign-in/SetupCommandList.tsx`, modified
+- `apps/riptide-ui/src/components/provider-sign-in/WiredProviderSignInCard.tsx` is now `apps/openlayer-ui/src/components/provider-sign-in/WiredProviderSignInCard.tsx`
+- `apps/riptide-ui/src/components/provider-sign-in/provider-sign-in-labels.ts` is now `apps/openlayer-ui/src/components/provider-sign-in/provider-sign-in-labels.ts`, modified
+- `apps/riptide-ui/src/components/providers/SyncContext.ts` is now `apps/openlayer-ui/src/components/providers/SyncContext.ts`
+- `apps/riptide-ui/src/components/providers/SyncProvider.tsx` is now `apps/openlayer-ui/src/components/providers/SyncProvider.tsx`, modified
+- `apps/riptide-ui/src/components/right-pane-controller.test.ts` is now `apps/openlayer-ui/src/components/right-pane-controller.test.ts`
+- `apps/riptide-ui/src/components/right-pane-controller.ts` is now `apps/openlayer-ui/src/components/right-pane-controller.ts`
+- `apps/riptide-ui/src/components/session-detail/HarnessHandoffDialog.tsx` is now `apps/openlayer-ui/src/components/session-detail/HarnessHandoffDialog.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/MultiplayerPromptingControl.tsx` is now `apps/openlayer-ui/src/components/session-detail/MultiplayerPromptingControl.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/MultiplayerPromptingDialog.tsx` is now `apps/openlayer-ui/src/components/session-detail/MultiplayerPromptingDialog.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/MultiplayerPromptingStatus.stories.tsx` is now `apps/openlayer-ui/src/components/session-detail/MultiplayerPromptingStatus.stories.tsx`
+- `apps/riptide-ui/src/components/session-detail/MultiplayerPromptingStatus.tsx` is now `apps/openlayer-ui/src/components/session-detail/MultiplayerPromptingStatus.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionConversationPanel.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionConversationPanel.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionDetailBindings.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionDetailBindings.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionDetailProvider.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionDetailProvider.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionFocusSync.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionFocusSync.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionNextStepIndicator.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionNextStepIndicator.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionOverlays.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionOverlays.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionPromptArea.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionPromptArea.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionQueuedMessages.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionQueuedMessages.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionSidebarPanel.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionSidebarPanel.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/SessionTaskAssignmentDialog.tsx` is now `apps/openlayer-ui/src/components/session-detail/SessionTaskAssignmentDialog.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/WiredSessionMainColumn.tsx` is now `apps/openlayer-ui/src/components/session-detail/WiredSessionMainColumn.tsx`, modified
+- `apps/riptide-ui/src/components/session-detail/response-editor-presence-context.ts` is now `apps/openlayer-ui/src/components/session-detail/response-editor-presence-context.ts`
+- `apps/riptide-ui/src/components/session-detail/session-artifact-host.ts` is now `apps/openlayer-ui/src/components/session-detail/session-artifact-host.ts`, modified
+- `apps/riptide-ui/src/components/session-detail/session-detail-context.ts` is now `apps/openlayer-ui/src/components/session-detail/session-detail-context.ts`
+- `apps/riptide-ui/src/components/session-detail/session-diff-context.ts` is now `apps/openlayer-ui/src/components/session-detail/session-diff-context.ts`
+- `apps/riptide-ui/src/components/session-model-usage.ts` is now `apps/openlayer-ui/src/components/session-model-usage.ts`, modified
+- `apps/riptide-ui/src/components/session-table/ArchivedSessionsEmptyState.tsx` is now `apps/openlayer-ui/src/components/session-table/ArchivedSessionsEmptyState.tsx`, modified
+- `apps/riptide-ui/src/components/session-table/SessionTable.tsx` is now `apps/openlayer-ui/src/components/session-table/SessionTable.tsx`, modified
+- `apps/riptide-ui/src/components/session-table/SessionTableRow.tsx` is now `apps/openlayer-ui/src/components/session-table/SessionTableRow.tsx`, modified
+- `apps/riptide-ui/src/components/session-table/SessionsEmptyState.tsx` is now `apps/openlayer-ui/src/components/session-table/SessionsEmptyState.tsx`, modified
+- `apps/riptide-ui/src/components/session-table/WiredSessionTableRow.tsx` is now `apps/openlayer-ui/src/components/session-table/WiredSessionTableRow.tsx`, modified
+- `apps/riptide-ui/src/components/session-table/types.ts` is now `apps/openlayer-ui/src/components/session-table/types.ts`, modified
+- `apps/riptide-ui/src/components/sessions-page/ActiveSessionsTab.tsx` is now `apps/openlayer-ui/src/components/sessions-page/ActiveSessionsTab.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/ArchivedTasksTab.tsx` is now `apps/openlayer-ui/src/components/sessions-page/ArchivedTasksTab.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/DraftsTab.tsx` is now `apps/openlayer-ui/src/components/sessions-page/DraftsTab.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/SessionsPage.tsx` is now `apps/openlayer-ui/src/components/sessions-page/SessionsPage.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/SessionsRoutePage.tsx` is now `apps/openlayer-ui/src/components/sessions-page/SessionsRoutePage.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/TasksTab.tsx` is now `apps/openlayer-ui/src/components/sessions-page/TasksTab.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/WiredBoardTasksView.tsx` is now `apps/openlayer-ui/src/components/sessions-page/WiredBoardTasksView.tsx`, modified
+- `apps/riptide-ui/src/components/sessions-page/WiredListTasksView.tsx` is now `apps/openlayer-ui/src/components/sessions-page/WiredListTasksView.tsx`, modified
+- `apps/riptide-ui/src/components/settings/AgentSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/AgentSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/AgentSignInSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/AgentSignInSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/DaemonsSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/DaemonsSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/DiagnosticsSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/DiagnosticsSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/ExperimentsSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/ExperimentsSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/GeneralSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/GeneralSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/HostDeleteDialog.tsx` is now `apps/openlayer-ui/src/components/settings/HostConfirmDialog.tsx`, modified
+- `apps/riptide-ui/src/components/settings/HostUpdateConfirmDialog.tsx` is now `apps/openlayer-ui/src/components/settings/HostUpdateConfirmDialog.tsx`, modified
+- `apps/riptide-ui/src/components/settings/HostUpdateControl.tsx` is now `apps/openlayer-ui/src/components/settings/HostUpdateControl.tsx`, modified
+- `apps/riptide-ui/src/components/settings/KeybindingsSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/KeybindingsSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/LocalDaemonSetting.test.tsx` is now `apps/openlayer-ui/src/components/settings/LocalDaemonSetting.test.tsx`
+- `apps/riptide-ui/src/components/settings/LocalDaemonSetting.tsx` is now `apps/openlayer-ui/src/components/settings/LocalDaemonSetting.tsx`, modified
+- `apps/riptide-ui/src/components/settings/LocalDaemonStopDialog.tsx` is now `apps/openlayer-ui/src/components/settings/LocalDaemonStopDialog.tsx`, modified
+- `apps/riptide-ui/src/components/settings/PersonalAccessTokenRevokeDialog.tsx` is now `apps/openlayer-ui/src/components/settings/PersonalAccessTokenRevokeDialog.tsx`, modified
+- `apps/riptide-ui/src/components/settings/PersonalAccessTokensSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/PersonalAccessTokensSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/SettingsBreadcrumb.tsx` is now `apps/openlayer-ui/src/components/settings/SettingsBreadcrumb.tsx`, modified
+- `apps/riptide-ui/src/components/settings/SettingsSectionNav.tsx` is now `apps/openlayer-ui/src/components/settings/SettingsSectionNav.tsx`, modified
+- `apps/riptide-ui/src/components/settings/SyncSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/SyncSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/TipsSettingsSection.tsx` is now `apps/openlayer-ui/src/components/settings/TipsSettingsSection.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/CheckButton.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/CheckButton.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/SignInHost.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/SignInHost.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/UpdateCliPopover.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/UpdateCliPopover.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredHostAgentSignInRow.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredHostAgentSignInRow.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredHostSignInHeader.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredHostSignInHeader.tsx`
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredLocalAgentRow.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredLocalAgentRow.tsx`
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredLocalAgentStatus.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredLocalAgentStatus.tsx`
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredOtherHostsSignIn.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredOtherHostsSignIn.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredProviderSignInCells.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredProviderSignInCells.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/WiredThisComputerSignIn.tsx` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/WiredThisComputerSignIn.tsx`, modified
+- `apps/riptide-ui/src/components/settings/agent-sign-in/sign-in-status.ts` is now `apps/openlayer-ui/src/components/settings/agent-sign-in/sign-in-status.ts`
+- `apps/riptide-ui/src/components/settings/daemon-launch-command.test.ts` is now `apps/openlayer-ui/src/components/settings/daemon-launch-command.test.ts`, modified
+- `apps/riptide-ui/src/components/shared-artifact/GuestCommentIdentityDialog.tsx` is now `apps/openlayer-ui/src/components/shared-artifact/GuestCommentIdentityDialog.tsx`, modified
+- `apps/riptide-ui/src/components/shared-artifact/SharedArtifactProviders.tsx` is now `apps/openlayer-ui/src/components/shared-artifact/SharedArtifactProviders.tsx`
+- `apps/riptide-ui/src/components/shared-artifact/SharedArtifactRoute.test.tsx` is now `apps/openlayer-ui/src/components/shared-artifact/SharedArtifactRoute.test.tsx`, modified
+- `apps/riptide-ui/src/components/shared-artifact/SharedArtifactRoute.tsx` is now `apps/openlayer-ui/src/components/shared-artifact/SharedArtifactRoute.tsx`, modified
+- `apps/riptide-ui/src/components/shared-artifact/SharedArtifactShell.tsx` is now `apps/openlayer-ui/src/components/shared-artifact/SharedArtifactShell.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-task-tree/WiredSessionRow.tsx` is now `apps/openlayer-ui/src/components/sidebar-task-tree/WiredSessionRow.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-task-tree/WiredSidebarTaskTree.tsx` is now `apps/openlayer-ui/src/components/sidebar-task-tree/WiredSidebarTaskTree.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-task-tree/WiredTaskRow.tsx` is now `apps/openlayer-ui/src/components/sidebar-task-tree/WiredTaskRow.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-task-tree/useSidebarNavigation.ts` is now `apps/openlayer-ui/src/components/sidebar-task-tree/useSidebarNavigation.ts`, modified
+- `apps/riptide-ui/src/components/sidebar-task-tree/useSidebarTaskTreeQuery.ts` is now `apps/openlayer-ui/src/components/sidebar-task-tree/useSidebarTaskTreeQuery.ts`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/ForkSelectorPanel.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/ForkSelectorPanel.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/RightSidebarToggleButton.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/RightSidebarToggleButton.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarArtifactFocusSurface.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarArtifactFocusSurface.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidget.stories.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidget.stories.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidget.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidget.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidgetArtifactViewer.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidgetArtifactViewer.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidgetAutoAdvance.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidgetAutoAdvance.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidgetHeaderStrip.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidgetHeaderStrip.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidgetScratchPad.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidgetScratchPad.tsx`
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidgetTabsNav.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidgetTabsNav.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/SidebarWidgetWorkspace.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/SidebarWidgetWorkspace.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/WiredSidebarWidget.tsx` is now `apps/openlayer-ui/src/components/sidebar-widget/WiredSidebarWidget.tsx`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/sidebar-tab-state.test.ts` is now `apps/openlayer-ui/src/components/sidebar-widget/sidebar-tab-state.test.ts`
+- `apps/riptide-ui/src/components/sidebar-widget/sidebar-tab-state.ts` is now `apps/openlayer-ui/src/components/sidebar-widget/sidebar-tab-state.ts`, modified
+- `apps/riptide-ui/src/components/sidebar-widget/sidebar-tabs.test.ts` is now `apps/openlayer-ui/src/components/sidebar-widget/sidebar-tabs.test.ts`
+- `apps/riptide-ui/src/components/sidebar-widget/sidebar-tabs.ts` is now `apps/openlayer-ui/src/components/sidebar-widget/sidebar-tabs.ts`, modified
+- `apps/riptide-ui/src/components/storybook/archived-sessions-empty-state.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/archived-sessions-empty-state.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/artifact-list-fixtures.ts` is now `apps/openlayer-ui/src/components/storybook/artifact-list-fixtures.ts`, modified
+- `apps/riptide-ui/src/components/storybook/artifact-list-shell-demo.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/artifact-list-shell-demo.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/artifact-list-shell-demo.tsx` is now `apps/openlayer-ui/src/components/storybook/artifact-list-shell-demo.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/command-palette-harness.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/command-palette-harness.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/command-palette-harness.tsx` is now `apps/openlayer-ui/src/components/storybook/command-palette-harness.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/draft-launcher-form.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/draft-launcher-form.stories.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/draft-launcher-form.tsx` is now `apps/openlayer-ui/src/components/storybook/draft-launcher-form.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/hooks/use-session-table-hotkeys.ts` is now `apps/openlayer-ui/src/components/storybook/hooks/use-session-table-hotkeys.ts`, modified
+- `apps/riptide-ui/src/components/storybook/launcher-v3-width-matrix-shell-demo.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/launcher-v3-width-matrix-shell-demo.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/launcher-v3-width-matrix-shell-demo.tsx` is now `apps/openlayer-ui/src/components/storybook/launcher-v3-width-matrix-shell-demo.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/next-step-indicator-shell-demo.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/next-step-indicator-shell-demo.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/next-step-indicator-shell-demo.tsx` is now `apps/openlayer-ui/src/components/storybook/next-step-indicator-shell-demo.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/queued-messages-pane.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/queued-messages-pane.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/session-queue-composite.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/session-queue-composite.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/session-table-row.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/session-table-row.stories.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/session-table.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/session-table.stories.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/session-table.tsx` is now `apps/openlayer-ui/src/components/storybook/session-table.tsx`, modified
+- `apps/riptide-ui/src/components/storybook/sessions-empty-state.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/sessions-empty-state.stories.tsx`
+- `apps/riptide-ui/src/components/storybook/task-table.stories.tsx` is now `apps/openlayer-ui/src/components/storybook/task-table.stories.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/DesktopTaskDetailPage.tsx` is now `apps/openlayer-ui/src/components/task-detail/DesktopTaskDetailPage.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/TaskDetailPlaceholders.tsx` is now `apps/openlayer-ui/src/components/task-detail/TaskDetailPlaceholders.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/TaskSessionsArea.tsx` is now `apps/openlayer-ui/src/components/task-detail/TaskSessionsArea.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/TaskSidebarPanel.tsx` is now `apps/openlayer-ui/src/components/task-detail/TaskSidebarPanel.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/TaskSummaryCard.tsx` is now `apps/openlayer-ui/src/components/task-detail/TaskSummaryCard.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/WiredWorkspaceSetupStatus.tsx` is now `apps/openlayer-ui/src/components/task-detail/WiredWorkspaceSetupStatus.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/WorkspaceSetupCard.stories.tsx` is now `apps/openlayer-ui/src/components/task-detail/WorkspaceSetupCard.stories.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/WorkspaceSetupCard.tsx` is now `apps/openlayer-ui/src/components/task-detail/WorkspaceSetupCard.tsx`, modified
+- `apps/riptide-ui/src/components/task-detail/useWorkspaceSetupActions.ts` is now `apps/openlayer-ui/src/components/task-detail/useWorkspaceSetupActions.ts`, modified
+- `apps/riptide-ui/src/components/task-detail/workspace-focus-request.ts` is now `apps/openlayer-ui/src/components/task-detail/workspace-focus-request.ts`
+- `apps/riptide-ui/src/components/task-table/TaskLabelCell.tsx` is now `apps/openlayer-ui/src/components/task-table/TaskLabelCell.tsx`, modified
+- `apps/riptide-ui/src/components/task-table/TaskStatusIndicator.tsx` is now `apps/openlayer-ui/src/components/task-table/TaskStatusIndicator.tsx`, modified
+- `apps/riptide-ui/src/components/task-table/TaskTable.tsx` is now `apps/openlayer-ui/src/components/task-table/TaskTable.tsx`, modified
+- `apps/riptide-ui/src/components/task-table/TasksEmptyState.tsx` is now `apps/openlayer-ui/src/components/task-table/TasksEmptyState.tsx`, modified
+- `apps/riptide-ui/src/components/usage-limits/UsageLimitBadge.tsx` is now `apps/openlayer-ui/src/components/usage-limits/UsageLimitBadge.tsx`, modified
+- `apps/riptide-ui/src/components/usage-limits/UsageLimitBars.tsx` is now `apps/openlayer-ui/src/components/usage-limits/UsageLimitBars.tsx`, modified
+- `apps/riptide-ui/src/components/usage-limits/UsageLimitNotice.tsx` is now `apps/openlayer-ui/src/components/usage-limits/UsageLimitNotice.tsx`, modified
+- `apps/riptide-ui/src/components/usage-limits/format-usage-reset.ts` is now `apps/openlayer-ui/src/components/usage-limits/format-usage-reset.ts`
+- `apps/riptide-ui/src/components/usage-limits/usage-limit-presentation.ts` is now `apps/openlayer-ui/src/components/usage-limits/usage-limit-presentation.ts`, modified
+- `apps/riptide-ui/src/components/usage-limits/use-usage-limit-notice.test.ts` is now `apps/openlayer-ui/src/components/usage-limits/use-usage-limit-notice.test.ts`, modified
+- `apps/riptide-ui/src/components/usage-limits/use-usage-limit-notice.ts` is now `apps/openlayer-ui/src/components/usage-limits/use-usage-limit-notice.ts`, modified
+- `apps/riptide-ui/src/components/workspace-owner-display.ts` is now `apps/openlayer-ui/src/components/workspace-owner-display.ts`
+- `apps/riptide-ui/src/constants/response-slash-commands.ts` is now `apps/openlayer-ui/src/constants/response-slash-commands.ts`, modified
+- `apps/riptide-ui/src/domains/deep-links/handler.test.ts` is now `apps/openlayer-ui/src/domains/deep-links/handler.test.ts`, modified
+- `apps/riptide-ui/src/domains/deep-links/handler.ts` is now `apps/openlayer-ui/src/domains/deep-links/handler.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/sort-task-diff-files.ts` is now `apps/openlayer-ui/src/hooks/diffs/sort-task-diff-files.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useDiffCommentActions.ts` is now `apps/openlayer-ui/src/hooks/diffs/useDiffCommentActions.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useFittedDiffStyle.ts` is now `apps/openlayer-ui/src/hooks/diffs/useFittedDiffStyle.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useFullscreenDiffPaneNavigation.ts` is now `apps/openlayer-ui/src/hooks/diffs/useFullscreenDiffPaneNavigation.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffComments.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffComments.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffComparisons.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffComparisons.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffDeepLinkTarget.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffDeepLinkTarget.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffFileVisibility.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffFileVisibility.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffFiles.test.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffFiles.test.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffFiles.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffFiles.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffNavigationController.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffNavigationController.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffReviewModel.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffReviewModel.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffReviewedState.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffReviewedState.ts`, modified
+- `apps/riptide-ui/src/hooks/diffs/useTaskDiffVersions.ts` is now `apps/openlayer-ui/src/hooks/diffs/useTaskDiffVersions.ts`, modified
+- `apps/riptide-ui/src/hooks/hotkeys/artifact-fullscreen-hotkeys.test.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/artifact-fullscreen-hotkeys.test.ts`
+- `apps/riptide-ui/src/hooks/hotkeys/artifact-fullscreen-hotkeys.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/artifact-fullscreen-hotkeys.ts`
+- `apps/riptide-ui/src/hooks/hotkeys/editable-focus.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/editable-focus.ts`, modified
+- `apps/riptide-ui/src/hooks/hotkeys/focus-debug.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/focus-debug.ts`
+- `apps/riptide-ui/src/hooks/hotkeys/platform-hotkeys.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/platform-hotkeys.ts`, modified
+- `apps/riptide-cloud/src/hooks/hotkeys/scopeManager.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/scopeManager.ts`, modified
+- `apps/riptide-ui/src/hooks/hotkeys/scopes.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/scopes.ts`, modified
+- `apps/riptide-ui/src/hooks/hotkeys/useAppHotkeys.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/useAppHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/hotkeys/useArchiveHotkey.tsx` is now `apps/openlayer-ui/src/hooks/hotkeys/useArchiveHotkey.tsx`, modified
+- `apps/riptide-ui/src/hooks/hotkeys/useFormFieldSubmitHotkey.ts` is now `apps/openlayer-ui/src/hooks/hotkeys/useFormFieldSubmitHotkey.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/artifact-download-url-query.ts` is now `apps/openlayer-ui/src/hooks/live-queries/artifact-download-url-query.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/use-agent-slash-commands.ts` is now `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/use-host-usage-limits.ts` is now `apps/openlayer-ui/src/hooks/live-queries/use-host-usage-limits.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/use-is-host-online.ts` is now `apps/openlayer-ui/src/hooks/live-queries/use-is-host-online.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/use-model-registry.ts` is now `apps/openlayer-ui/src/hooks/live-queries/use-model-registry.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/use-outdated-hosts.ts` is now `apps/openlayer-ui/src/hooks/live-queries/use-outdated-hosts.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/use-session-host-state.ts` is now `apps/openlayer-ui/src/hooks/live-queries/use-session-host-state.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useActiveSessions.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useActiveSessions.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useActiveSessionsCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useActiveSessionsCount.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useArchivedSessions.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useArchivedSessions.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useArtifactCommentCounts.test.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useArtifactCommentCounts.test.ts`
+- `apps/riptide-ui/src/hooks/live-queries/useArtifactCommentCounts.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useArtifactCommentCounts.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useArtifactContent.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useArtifactContent.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useArtifactDownloadUrls.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useArtifactDownloadUrls.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useDraftSessions.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftSessions.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useDraftSessionsCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftSessionsCount.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useDraftTasks.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftTasks.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useDraftTasksCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftTasksCount.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useExistingSessionForNextStep.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useExistingSessionForNextStep.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useFilteredTasksCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useFilteredTasksCount.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useFirstOnlineHostId.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useFirstOnlineHostId.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useHtmlArtifactDocument.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useHtmlArtifactDocument.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useLaunchedSessionsCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useLaunchedSessionsCount.ts`
+- `apps/riptide-ui/src/hooks/live-queries/useRecentDirectories.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useRecentDirectories.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useRecentPlanDocuments.test.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useRecentPlanDocuments.test.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useRecentPlanDocuments.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useRecentPlanDocuments.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskArtifacts.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskArtifacts.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskArtifactsPrefetch.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskArtifactsPrefetch.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskHasNextStep.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskHasNextStep.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskLastUsedHost.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskLastUsedHost.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskMostProgressedLabel.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskMostProgressedLabel.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskStatuses.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskStatuses.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskTicket.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskTicket.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskWorkspaceSetup.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskWorkspaceSetup.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useTaskWorkspaceView.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useTaskWorkspaceView.ts`, modified
+- `apps/riptide-ui/src/hooks/live-queries/useUnreadTaskIds.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useUnreadTaskIds.ts`, modified
+- `apps/riptide-ui/src/hooks/selectSmartEntryTarget.ts` is now `apps/openlayer-ui/src/hooks/selectSmartEntryTarget.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/response-editor-presence.ts` is now `apps/openlayer-ui/src/hooks/session-detail/response-editor-presence.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/use-response-editor-collaboration.ts` is now `apps/openlayer-ui/src/hooks/session-detail/use-response-editor-collaboration.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useHarnessHandoff.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useHarnessHandoff.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/usePrStatusStream.ts` is now `apps/openlayer-ui/src/hooks/session-detail/usePrStatusStream.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionArchiveAndTask.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionArchiveAndTask.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionArtifactPanel.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionArtifactPanel.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionArtifactPanelHotkeys.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionArtifactPanelHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionAutoAdvance.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionAutoAdvance.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionDetailData.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionDetailData.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionForkHotkeys.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionForkHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionForkMode.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionHostStatus.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionHostStatus.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionNextStep.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionNextStep.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionPermissionControls.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionSendControls.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionSidebarState.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionSidebarState.ts`
+- `apps/riptide-ui/src/hooks/session-detail/useSessionSubmitWithApprovalCheck.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionSubmitWithApprovalCheck.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useSessionTaskAssignment.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useSessionTaskAssignment.ts`, modified
+- `apps/riptide-ui/src/hooks/session-detail/useWorkspaceBaseDirectory.ts` is now `apps/openlayer-ui/src/hooks/session-detail/useWorkspaceBaseDirectory.ts`, modified
+- `apps/riptide-ui/src/hooks/shared-artifact/useGuestArtifactIdentity.ts` is now `apps/openlayer-ui/src/hooks/shared-artifact/useGuestArtifactIdentity.ts`, modified
+- `apps/riptide-ui/src/hooks/shared-artifact/usePublicArtifactCommentMutations.ts` is now `apps/openlayer-ui/src/hooks/shared-artifact/usePublicArtifactCommentMutations.ts`, modified
+- `apps/riptide-ui/src/hooks/shared-artifact/useShareLinkArtifactReview.ts` is now `apps/openlayer-ui/src/hooks/shared-artifact/useShareLinkArtifactReview.ts`, modified
+- `apps/riptide-ui/src/hooks/shared-artifact/useSharedArtifactCollection.ts` is now `apps/openlayer-ui/src/hooks/shared-artifact/useSharedArtifactCollection.ts`, modified
+- `apps/riptide-ui/src/hooks/shared-artifact/useSharedArtifactCommentsCollection.ts` is now `apps/openlayer-ui/src/hooks/shared-artifact/useSharedArtifactCommentsCollection.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/SessionUiStoreProvider.tsx` is now `apps/openlayer-ui/src/hooks/stores/SessionUiStoreProvider.tsx`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/artifactListFocusStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/artifactListFocusStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/__tests__/artifactViewerStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/artifactViewerStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/focusStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/focusStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/kanbanFocusStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/kanbanFocusStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/rightSidebarSizeStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/rightSidebarSizeStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/__tests__/settingsStore.migration.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/settingsStore.migration.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/sidebarStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/sidebarStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/taskDiffFocusStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/taskDiffFocusStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/__tests__/taskDiffReviewMarksStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/taskDiffReviewMarksStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/taskDiffReviewStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/taskDiffReviewStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/taskDiffVisibilityStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/taskDiffVisibilityStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/__tests__/workspacePreferencesStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/__tests__/workspacePreferencesStore.test.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/agentConnectionsStore.ts` is now `apps/openlayer-ui/src/hooks/stores/agentConnectionsStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/approvalStore.ts` is now `apps/openlayer-ui/src/hooks/stores/approvalStore.ts`
+- `apps/riptide-ui/src/hooks/stores/artifactListFocusStore.ts` is now `apps/openlayer-ui/src/hooks/stores/artifactListFocusStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/artifactSharingDialogStore.ts` is now `apps/openlayer-ui/src/hooks/stores/artifactSharingDialogStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/artifactViewerStore.ts` is now `apps/openlayer-ui/src/hooks/stores/artifactViewerStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/bypassNudgeStore.ts` is now `apps/openlayer-ui/src/hooks/stores/bypassNudgeStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/codingAgentSetupStore.ts` is now `apps/openlayer-ui/src/hooks/stores/codingAgentSetupStore.ts`
+- `apps/riptide-ui/src/hooks/stores/commandPaletteStore.ts` is now `apps/openlayer-ui/src/hooks/stores/commandPaletteStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/diagnosticStore.ts` is now `apps/openlayer-ui/src/hooks/stores/diagnosticStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/dismissedNextStepStore.ts` is now `apps/openlayer-ui/src/hooks/stores/dismissedNextStepStore.ts`
+- `apps/riptide-ui/src/hooks/stores/draftsStore.ts` is now `apps/openlayer-ui/src/hooks/stores/draftsStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/expansionStore.ts` is now `apps/openlayer-ui/src/hooks/stores/expansionStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/focus-areas.ts` is now `apps/openlayer-ui/src/hooks/stores/focus-areas.ts`
+- `apps/riptide-ui/src/hooks/stores/focusStore.ts` is now `apps/openlayer-ui/src/hooks/stores/focusStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/githubPanelStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/githubPanelStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/githubPanelStore.ts` is now `apps/openlayer-ui/src/hooks/stores/githubPanelStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/githubPushCardStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/githubPushCardStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/githubPushCardStore.ts` is now `apps/openlayer-ui/src/hooks/stores/githubPushCardStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/horizontalTabsStore.ts` is now `apps/openlayer-ui/src/hooks/stores/horizontalTabsStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/hotkeyHelpStore.ts` is now `apps/openlayer-ui/src/hooks/stores/hotkeyHelpStore.ts`
+- `apps/riptide-ui/src/hooks/stores/hoverCardStore.ts` is now `apps/openlayer-ui/src/hooks/stores/hoverCardStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/kanbanFocusStore.ts` is now `apps/openlayer-ui/src/hooks/stores/kanbanFocusStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/localDaemonLaunchStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/localDaemonLaunchStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/localDaemonLaunchStore.ts` is now `apps/openlayer-ui/src/hooks/stores/localDaemonLaunchStore.ts`
+- `apps/riptide-ui/src/hooks/stores/localDaemonPolicyStore.test.ts` is now `apps/openlayer-ui/src/hooks/stores/localDaemonPolicyStore.test.ts`
+- `apps/riptide-ui/src/hooks/stores/localDaemonPolicyStore.ts` is now `apps/openlayer-ui/src/hooks/stores/localDaemonPolicyStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/navigationHistoryStore.ts` is now `apps/openlayer-ui/src/hooks/stores/navigationHistoryStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/newTaskFormStore.ts` is now `apps/openlayer-ui/src/hooks/stores/newTaskFormStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/notificationInboxStore.ts` is now `apps/openlayer-ui/src/hooks/stores/notificationInboxStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/openPullRequestBarStore.ts` is now `apps/openlayer-ui/src/hooks/stores/openPullRequestBarStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/projectSidebarStore.ts` is now `apps/openlayer-ui/src/hooks/stores/projectSidebarStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/rightSidebarSizeStore.ts` is now `apps/openlayer-ui/src/hooks/stores/rightSidebarSizeStore.ts`
+- `apps/riptide-ui/src/hooks/stores/sessionInputStore.ts` is now `apps/openlayer-ui/src/hooks/stores/sessionInputStore.ts`
+- `apps/riptide-ui/src/hooks/stores/sessionOnboardingStore.ts` is now `apps/openlayer-ui/src/hooks/stores/sessionOnboardingStore.ts`
+- `apps/riptide-ui/src/hooks/stores/sessionUiStore.ts` is now `apps/openlayer-ui/src/hooks/stores/sessionUiStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/settingsStore.ts` is now `apps/openlayer-ui/src/hooks/stores/settingsStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/shared-response-retention-store.ts` is now `apps/openlayer-ui/src/hooks/stores/shared-response-retention-store.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/sidebarStore.ts` is now `apps/openlayer-ui/src/hooks/stores/sidebarStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/taskDiffFocusStore.ts` is now `apps/openlayer-ui/src/hooks/stores/taskDiffFocusStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/taskDiffReviewMarksStore.ts` is now `apps/openlayer-ui/src/hooks/stores/taskDiffReviewMarksStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/taskDiffReviewStore.ts` is now `apps/openlayer-ui/src/hooks/stores/taskDiffReviewStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/taskDiffVisibilityStore.tsx` is now `apps/openlayer-ui/src/hooks/stores/taskDiffVisibilityStore.tsx`, modified
+- `apps/riptide-ui/src/hooks/stores/taskFormV3SuggestionsStore.ts` is now `apps/openlayer-ui/src/hooks/stores/taskFormV3SuggestionsStore.ts`
+- `apps/riptide-ui/src/hooks/stores/taskSettingsStore.ts` is now `apps/openlayer-ui/src/hooks/stores/taskSettingsStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/taskViewPreferencesStore.ts` is now `apps/openlayer-ui/src/hooks/stores/taskViewPreferencesStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/terminalRuntimeStore.ts` is now `apps/openlayer-ui/src/hooks/stores/terminalRuntimeStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/terminalStore.ts` is now `apps/openlayer-ui/src/hooks/stores/terminalStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/undoStore.ts` is now `apps/openlayer-ui/src/hooks/stores/undoStore.ts`, modified
+- `apps/riptide-ui/src/hooks/stores/unreadStore.ts` is now `apps/openlayer-ui/src/hooks/stores/unreadStore.ts`
+- `apps/riptide-ui/src/hooks/stores/workspacePreferencesStore.ts` is now `apps/openlayer-ui/src/hooks/stores/workspacePreferencesStore.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskArchive.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskArchive.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskArchiveAction.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskArchiveAction.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskArtifactPanel.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskArtifactPanel.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskAutoAdvanceToggles.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskAutoAdvanceToggles.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskCopyUrlAction.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskCopyUrlAction.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskCreateSessionAction.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskCreateSessionAction.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskDetailData.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskDetailData.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskDetailHotkeys.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskDetailHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskDetailPageState.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskDetailPageState.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskEditActions.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskEditActions.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskNextStep.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskNextStep.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskOwnerDisplay.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskOwnerDisplay.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskSessionsTable.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskSessionsTable.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskTerminal.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskTerminal.ts`, modified
+- `apps/riptide-ui/src/hooks/task-detail/useTaskWorkflowInfo.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskWorkflowInfo.ts`, modified
+- `apps/riptide-ui/src/hooks/terminal/useTerminalSession.test.tsx` is now `apps/openlayer-ui/src/hooks/terminal/useTerminalSession.test.tsx`, modified
+- `apps/riptide-ui/src/hooks/terminal/useTerminalSession.ts` is now `apps/openlayer-ui/src/hooks/terminal/useTerminalSession.ts`, modified
+- `apps/riptide-ui/src/hooks/use-coding-agent-auth.test.tsx` is now `apps/openlayer-ui/src/hooks/use-coding-agent-auth.test.tsx`, modified
+- `apps/riptide-ui/src/hooks/use-coding-agent-auth.ts` is now `apps/openlayer-ui/src/hooks/use-coding-agent-auth.ts`, modified
+- `apps/riptide-ui/src/hooks/use-coding-agent-setup-guard.test.tsx` is now `apps/openlayer-ui/src/hooks/use-coding-agent-setup-guard.test.tsx`, modified
+- `apps/riptide-ui/src/hooks/use-coding-agent-setup-guard.ts` is now `apps/openlayer-ui/src/hooks/use-coding-agent-setup-guard.ts`, modified
+- `apps/riptide-ui/src/hooks/use-coding-agent-setup-host.ts` is now `apps/openlayer-ui/src/hooks/use-coding-agent-setup-host.ts`, modified
+- `apps/riptide-ui/src/hooks/use-colocated.test.ts` is now `apps/openlayer-ui/src/hooks/use-colocated.test.ts`
+- `apps/riptide-ui/src/hooks/use-colocated.ts` is now `apps/openlayer-ui/src/hooks/use-colocated.ts`, modified
+- `apps/riptide-ui/src/hooks/use-daemon-manager.test.tsx` is now `apps/openlayer-ui/src/hooks/use-daemon-manager.test.tsx`, modified
+- `apps/riptide-ui/src/hooks/use-daemon-manager.tsx` is now `apps/openlayer-ui/src/hooks/use-daemon-manager.tsx`, modified
+- `apps/riptide-ui/src/hooks/use-delete-host.ts` is now `apps/openlayer-ui/src/hooks/use-delete-host.ts`, modified
+- `apps/riptide-ui/src/hooks/use-effective-host.test.ts` is now `apps/openlayer-ui/src/hooks/use-effective-host.test.ts`
+- `apps/riptide-ui/src/hooks/use-effective-host.ts` is now `apps/openlayer-ui/src/hooks/use-effective-host.ts`, modified
+- `apps/riptide-ui/src/hooks/use-home-directory.ts` is now `apps/openlayer-ui/src/hooks/use-home-directory.ts`, modified
+- `apps/riptide-ui/src/hooks/use-host-aliases.ts` is now `apps/openlayer-ui/src/hooks/use-host-aliases.ts`, modified
+- `apps/riptide-ui/src/hooks/use-launch-daemon.ts` is now `apps/openlayer-ui/src/hooks/use-launch-daemon.ts`, modified
+- `apps/riptide-ui/src/hooks/use-request-host-update.ts` is now `apps/openlayer-ui/src/hooks/use-request-host-update.ts`, modified
+- `apps/riptide-ui/src/hooks/use-response-editor-content-port.ts` is now `apps/openlayer-ui/src/hooks/use-response-editor-content-port.ts`, modified
+- `apps/riptide-ui/src/hooks/useAppVersion.ts` is now `apps/openlayer-ui/src/hooks/useAppVersion.ts`
+- `apps/riptide-ui/src/hooks/useApprovalActions.ts` is now `apps/openlayer-ui/src/hooks/useApprovalActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useArchiveActions.ts` is now `apps/openlayer-ui/src/hooks/useArchiveActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useArtifactActions.ts` is now `apps/openlayer-ui/src/hooks/useArtifactActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useArtifactPublicPermissionMutation.ts` is now `apps/openlayer-ui/src/hooks/useArtifactPublicPermissionMutation.ts`
+- `apps/riptide-ui/src/hooks/useAutoScrollOnNewEvents.ts` is now `apps/openlayer-ui/src/hooks/useAutoScrollOnNewEvents.ts`, modified
+- `apps/riptide-ui/src/hooks/useCodelayerSetupGuard.ts` is now `apps/openlayer-ui/src/hooks/useCodelayerSetupGuard.ts`, modified
+- `apps/riptide-ui/src/hooks/useCommandPaletteAction.ts` is now `apps/openlayer-ui/src/hooks/useCommandPaletteAction.ts`, modified
+- `apps/riptide-ui/src/hooks/useCommentActions.ts` is now `apps/openlayer-ui/src/hooks/useCommentActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useDeepLinkHandoff.ts` is now `apps/openlayer-ui/src/hooks/useDeepLinkHandoff.ts`, modified
+- `apps/riptide-ui/src/hooks/useDismissOnboardingAction.ts` is now `apps/openlayer-ui/src/hooks/useDismissOnboardingAction.ts`, modified
+- `apps/riptide-ui/src/hooks/useDraftSaveActions.ts` is now `apps/openlayer-ui/src/hooks/useDraftSaveActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useEditableTasks.ts` is now `apps/openlayer-ui/src/hooks/useEditableTasks.ts`, modified
+- `apps/riptide-ui/src/hooks/useEventInViewport.ts` is now `apps/openlayer-ui/src/hooks/useEventInViewport.ts`, modified
+- `apps/riptide-ui/src/hooks/useFastModeToggleGuard.ts` is now `apps/openlayer-ui/src/hooks/useFastModeToggleGuard.ts`, modified
+- `apps/riptide-ui/src/hooks/useFileMentionSuggestion.ts` is now `apps/openlayer-ui/src/hooks/useFileMentionSuggestion.ts`, modified
+- `apps/riptide-ui/src/hooks/useFileUpload.ts` is now `apps/openlayer-ui/src/hooks/useFileUpload.ts`, modified
+- `apps/riptide-ui/src/hooks/useFocusSidebarFromRoute.ts` is now `apps/openlayer-ui/src/hooks/useFocusSidebarFromRoute.ts`, modified
+- `apps/riptide-ui/src/hooks/useGitHubIssuePreviewSource.ts` is now `apps/openlayer-ui/src/hooks/useGitHubIssuePreviewSource.ts`, modified
+- `apps/riptide-ui/src/hooks/useHotkeyPlayground.ts` is now `apps/openlayer-ui/src/hooks/useHotkeyPlayground.ts`, modified
+- `apps/riptide-ui/src/hooks/useInAppSignIn.ts` is now `apps/openlayer-ui/src/hooks/useInAppSignIn.ts`, modified
+- `apps/riptide-ui/src/hooks/useInProgressTextBlocks.ts` is now `apps/openlayer-ui/src/hooks/useInProgressTextBlocks.ts`, modified
+- `apps/riptide-ui/src/hooks/useInProgressThinkingBlocks.ts` is now `apps/openlayer-ui/src/hooks/useInProgressThinkingBlocks.ts`, modified
+- `apps/riptide-ui/src/hooks/useIsAtBottom.ts` is now `apps/openlayer-ui/src/hooks/useIsAtBottom.ts`, modified
+- `apps/riptide-ui/src/hooks/useIsNarrow.ts` is now `apps/openlayer-ui/src/hooks/useIsNarrow.ts`, modified
+- `apps/riptide-ui/src/hooks/useIsSyncing.ts` is now `apps/openlayer-ui/src/hooks/useIsSyncing.ts`, modified
+- `apps/riptide-ui/src/hooks/useKanbanColumns.ts` is now `apps/openlayer-ui/src/hooks/useKanbanColumns.ts`, modified
+- `apps/riptide-ui/src/hooks/useKanbanHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useKanbanHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useKeybindingDisplays.ts` is now `apps/openlayer-ui/src/hooks/useKeybindingDisplays.ts`, modified
+- `apps/riptide-ui/src/hooks/useLeftNavHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useLeftNavHotkeys.ts`
+- `apps/riptide-ui/src/hooks/useLocalTaskArtifactDirectory.ts` is now `apps/openlayer-ui/src/hooks/useLocalTaskArtifactDirectory.ts`, modified
+- `apps/riptide-ui/src/hooks/useMinuteClock.ts` is now `apps/openlayer-ui/src/hooks/useMinuteClock.ts`
+- `apps/riptide-cloud/src/hooks/useMountEffect.ts` is now `apps/openlayer-ui/src/hooks/useMountEffect.ts`, modified
+- `apps/riptide-ui/src/hooks/useMultiplayerPromptingActions.ts` is now `apps/openlayer-ui/src/hooks/useMultiplayerPromptingActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useMultiplayerPromptingNow.ts` is now `apps/openlayer-ui/src/hooks/useMultiplayerPromptingNow.ts`, modified
+- `apps/riptide-ui/src/hooks/useNetworkStatus.ts` is now `apps/openlayer-ui/src/hooks/useNetworkStatus.ts`
+- `apps/riptide-ui/src/hooks/useNextStepIndicatorVisible.ts` is now `apps/openlayer-ui/src/hooks/useNextStepIndicatorVisible.ts`, modified
+- `apps/riptide-ui/src/hooks/useNotificationDestinationNavigation.ts` is now `apps/openlayer-ui/src/hooks/useNotificationDestinationNavigation.ts`
+- `apps/riptide-ui/src/hooks/useNotificationRows.ts` is now `apps/openlayer-ui/src/hooks/useNotificationRows.ts`, modified
+- `apps/riptide-ui/src/hooks/useOpenNotification.ts` is now `apps/openlayer-ui/src/hooks/useOpenNotification.ts`
+- `apps/riptide-ui/src/hooks/useOptimisticMutation.ts` is now `apps/openlayer-ui/src/hooks/useOptimisticMutation.ts`
+- `apps/riptide-cloud/src/hooks/useOrgMembers.ts` is now `apps/openlayer-ui/src/hooks/useOrgMembers.ts`, modified
+- `apps/riptide-ui/src/hooks/usePermissionNudge.ts` is now `apps/openlayer-ui/src/hooks/usePermissionNudge.ts`
+- `apps/riptide-ui/src/hooks/useProjectWorkspaceLaunch.ts` is now `apps/openlayer-ui/src/hooks/useProjectWorkspaceLaunch.ts`, modified
+- `apps/riptide-ui/src/hooks/useProviderLogin.ts` is now `apps/openlayer-ui/src/hooks/useProviderLogin.ts`, modified
+- `apps/riptide-ui/src/hooks/useProviderSignIn.ts` is now `apps/openlayer-ui/src/hooks/useProviderSignIn.ts`, modified
+- `apps/riptide-ui/src/hooks/useRecordNavigationVisit.ts` is now `apps/openlayer-ui/src/hooks/useRecordNavigationVisit.ts`
+- `apps/riptide-ui/src/hooks/useRepositorySourceLaunchGuard.tsx` is now `apps/openlayer-ui/src/hooks/useRepositorySourceLaunchGuard.tsx`, modified
+- `apps/riptide-ui/src/hooks/useSelectedArtifactCommentActions.ts` is now `apps/openlayer-ui/src/hooks/useSelectedArtifactCommentActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useSelectedArtifactComments.ts` is now `apps/openlayer-ui/src/hooks/useSelectedArtifactComments.ts`, modified
+- `apps/riptide-ui/src/hooks/useSessionActions.ts` is now `apps/openlayer-ui/src/hooks/useSessionActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useSessionCommandPaletteActions.tsx` is now `apps/openlayer-ui/src/hooks/useSessionCommandPaletteActions.tsx`, modified
+- `apps/riptide-ui/src/hooks/useSessionEvents.ts` is now `apps/openlayer-ui/src/hooks/useSessionEvents.ts`, modified
+- `apps/riptide-ui/src/hooks/useSessionHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useSessionHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useSessionQueuedMessages.ts` is now `apps/openlayer-ui/src/hooks/useSessionQueuedMessages.ts`
+- `apps/riptide-ui/src/hooks/useSessionRowActions.ts` is now `apps/openlayer-ui/src/hooks/useSessionRowActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useSessionTableHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useSessionTableHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useSessionsPageHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useSessionsPageHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useSharingActions.ts` is now `apps/openlayer-ui/src/hooks/useSharingActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useSidebarCycleHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useSidebarCycleHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useSmartSessionEntryScroll.ts` is now `apps/openlayer-ui/src/hooks/useSmartSessionEntryScroll.ts`, modified
+- `apps/riptide-ui/src/hooks/useSmoothAccumulatedTextContent.ts` is now `apps/openlayer-ui/src/hooks/useSmoothAccumulatedTextContent.ts`, modified
+- `apps/riptide-ui/src/hooks/useStandaloneSessions.ts` is now `apps/openlayer-ui/src/hooks/useStandaloneSessions.ts`, modified
+- `apps/riptide-ui/src/hooks/useStreamDB.ts` is now `apps/openlayer-ui/src/hooks/useStreamDB.ts`, modified
+- `apps/riptide-ui/src/hooks/useStreamLiveness.test.ts` is now `apps/openlayer-ui/src/hooks/useStreamLiveness.test.ts`, modified
+- `apps/riptide-ui/src/hooks/useStreamLiveness.ts` is now `apps/openlayer-ui/src/hooks/useStreamLiveness.ts`, modified
+- `apps/riptide-ui/src/hooks/useKeyboardNavigationProtection.ts` is now `apps/openlayer-ui/src/hooks/useSuppressHoverDuringKeyboardScroll.ts`, modified
+- `apps/riptide-ui/src/hooks/useTaskActions.ts` is now `apps/openlayer-ui/src/hooks/useTaskActions.ts`, modified
+- `apps/riptide-ui/src/hooks/useTaskArtifactUrl.ts` is now `apps/openlayer-ui/src/hooks/useTaskArtifactUrl.ts`, modified
+- `apps/riptide-ui/src/hooks/useTaskDetailSessionsHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useTaskDetailSessionsHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useTaskIdFromRouteParams.ts` is now `apps/openlayer-ui/src/hooks/useTaskIdFromRouteParams.ts`, modified
+- `apps/riptide-ui/src/hooks/useTaskSettings.ts` is now `apps/openlayer-ui/src/hooks/useTaskSettings.ts`, modified
+- `apps/riptide-ui/src/hooks/useTaskTableHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useTaskTableHotkeys.ts`, modified
+- `apps/riptide-ui/src/hooks/useTasksByRecency.ts` is now `apps/openlayer-ui/src/hooks/useTasksByRecency.ts`, modified
+- `apps/riptide-ui/src/hooks/useTitleAutoGenerate.ts` is now `apps/openlayer-ui/src/hooks/useTitleAutoGenerate.ts`, modified
+- `apps/riptide-ui/src/hooks/useViewportFileDropTarget.ts` is now `apps/openlayer-ui/src/hooks/useViewportFileDropTarget.ts`, modified
+- `apps/riptide-ui/src/hotkeysCatalog.test.ts` is now `apps/openlayer-ui/src/hotkeysCatalog.test.ts`
+- `apps/riptide-ui/src/hotkeysCatalog.ts` is now `apps/openlayer-ui/src/hotkeysCatalog.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/app-version.ts` is now `apps/openlayer-ui/src/integrations/desktop/app-version.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/deep-links.ts` is now `apps/openlayer-ui/src/integrations/desktop/deep-links.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/directory-picker.ts` is now `apps/openlayer-ui/src/integrations/desktop/directory-picker.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/editor.ts` is now `apps/openlayer-ui/src/integrations/desktop/editor.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/external-url.ts` is now `apps/openlayer-ui/src/integrations/desktop/external-url.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/file-drop.ts` is now `apps/openlayer-ui/src/integrations/desktop/file-drop.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/filesystem.test.ts` is now `apps/openlayer-ui/src/integrations/desktop/filesystem.test.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/filesystem.ts` is now `apps/openlayer-ui/src/integrations/desktop/filesystem.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/host-logging.ts` is now `apps/openlayer-ui/src/integrations/desktop/host-logging.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/host.ts` is now `apps/openlayer-ui/src/integrations/desktop/host.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/pty.ts` is now `apps/openlayer-ui/src/integrations/desktop/pty.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/repository-discovery.ts` is now `apps/openlayer-ui/src/integrations/desktop/repository-discovery.ts`, modified
+- `apps/riptide-ui/src/integrations/desktop/zoom.ts` is now `apps/openlayer-ui/src/integrations/desktop/zoom.ts`, modified
+- `apps/riptide-ui/src/integrations/tanstack-query/root-provider.tsx` is now `apps/openlayer-ui/src/integrations/tanstack-query/root-provider.tsx`
+- `apps/riptide-ui/src/integrations/tauri/artifact-trace.ts` is now `apps/openlayer-ui/src/integrations/tauri/artifact-trace.ts`
+- `apps/riptide-ui/src/integrations/tauri/daemon.ts` is now `apps/openlayer-ui/src/integrations/tauri/daemon.ts`, modified
+- `apps/riptide-ui/src/integrations/tauri/deep-links.ts` is now `apps/openlayer-ui/src/integrations/tauri/deep-links.ts`
+- `apps/riptide-ui/src/integrations/tauri/directory-picker.ts` is now `apps/openlayer-ui/src/integrations/tauri/directory-picker.ts`
+- `apps/riptide-ui/src/integrations/tauri/editor.ts` is now `apps/openlayer-ui/src/integrations/tauri/editor.ts`
+- `apps/riptide-ui/src/integrations/tauri/file-drop.ts` is now `apps/openlayer-ui/src/integrations/tauri/file-drop.ts`
+- `apps/riptide-ui/src/integrations/tauri/filesystem.test.ts` is now `apps/openlayer-ui/src/integrations/tauri/filesystem.test.ts`
+- `apps/riptide-ui/src/integrations/tauri/filesystem.ts` is now `apps/openlayer-ui/src/integrations/tauri/filesystem.ts`, modified
+- `apps/riptide-ui/src/integrations/tauri/pty.ts` is now `apps/openlayer-ui/src/integrations/tauri/pty.ts`, modified
+- `apps/riptide-ui/src/integrations/tauri/repository-discovery.ts` is now `apps/openlayer-ui/src/integrations/tauri/repository-discovery.ts`, modified
+- `apps/riptide-ui/src/integrations/tauri/theme.ts` is now `apps/openlayer-ui/src/integrations/tauri/theme.ts`, modified
+- `apps/riptide-ui/src/integrations/tauri/window.ts` is now `apps/openlayer-ui/src/integrations/tauri/window.ts`, modified
+- `apps/riptide-ui/src/integrations/tauri/zoom.ts` is now `apps/openlayer-ui/src/integrations/tauri/zoom.ts`, modified
+- `apps/riptide-ui/src/lib/activitySorting.test.ts` is now `apps/openlayer-ui/src/lib/activitySorting.test.ts`, modified
+- `apps/riptide-ui/src/lib/activitySorting.ts` is now `apps/openlayer-ui/src/lib/activitySorting.ts`, modified
+- `apps/riptide-ui/src/lib/artifact-heading-link.test.ts` is now `apps/openlayer-ui/src/lib/artifact-heading-link.test.ts`
+- `apps/riptide-ui/src/lib/artifact-heading-link.ts` is now `apps/openlayer-ui/src/lib/artifact-heading-link.ts`
+- `apps/riptide-ui/src/lib/artifact-side-panel-trace.test.ts` is now `apps/openlayer-ui/src/lib/artifact-side-panel-trace.test.ts`
+- `apps/riptide-ui/src/lib/artifact-side-panel-trace.ts` is now `apps/openlayer-ui/src/lib/artifact-side-panel-trace.ts`, modified
+- `apps/riptide-ui/src/lib/artifact-viewer-mode.test.ts` is now `apps/openlayer-ui/src/lib/artifact-viewer-mode.test.ts`, modified
+- `apps/riptide-ui/src/lib/artifact-viewer-mode.ts` is now `apps/openlayer-ui/src/lib/artifact-viewer-mode.ts`, modified
+- `apps/riptide-ui/src/lib/auth-routing.test.ts` is now `apps/openlayer-ui/src/lib/auth-routing.test.ts`, modified
+- `apps/riptide-ui/src/lib/auto-advance-policy.ts` is now `apps/openlayer-ui/src/lib/auto-advance-policy.ts`, modified
+- `apps/riptide-ui/src/lib/auto-advance.ts` is now `apps/openlayer-ui/src/lib/auto-advance.ts`, modified
+- `apps/riptide-ui/src/lib/clipboard.test.ts` is now `apps/openlayer-ui/src/lib/clipboard.test.ts`, modified
+- `apps/riptide-ui/src/lib/clipboard.ts` is now `apps/openlayer-ui/src/lib/clipboard.ts`, modified
+- `apps/riptide-ui/src/lib/coding-agent-setup.test.ts` is now `apps/openlayer-ui/src/lib/coding-agent-setup.test.ts`, modified
+- `apps/riptide-ui/src/lib/coding-agent-setup.ts` is now `apps/openlayer-ui/src/lib/coding-agent-setup.ts`, modified
+- `apps/riptide-ui/src/lib/comment-notification-sound.test.ts` is now `apps/openlayer-ui/src/lib/comment-notification-sound.test.ts`
+- `apps/riptide-ui/src/lib/comment-notification-sound.ts` is now `apps/openlayer-ui/src/lib/comment-notification-sound.ts`, modified
+- `apps/riptide-ui/src/lib/context-warning.test.ts` is now `apps/openlayer-ui/src/lib/context-warning.test.ts`
+- `apps/riptide-ui/src/lib/current-artifact-resolver.test.ts` is now `apps/openlayer-ui/src/lib/current-artifact-resolver.test.ts`, modified
+- `apps/riptide-ui/src/lib/current-artifact-resolver.ts` is now `apps/openlayer-ui/src/lib/current-artifact-resolver.ts`, modified
+- `apps/riptide-ui/src/lib/document-root-scroll-guard.test.ts` is now `apps/openlayer-ui/src/lib/document-root-scroll-guard.test.ts`
+- `apps/riptide-ui/src/lib/document-root-scroll-guard.ts` is now `apps/openlayer-ui/src/lib/document-root-scroll-guard.ts`
+- `apps/riptide-ui/src/lib/draft-working-directory.ts` is now `apps/openlayer-ui/src/lib/draft-working-directory.ts`, modified
+- `apps/riptide-ui/src/lib/file-drop-navigation-guard.test.ts` is now `apps/openlayer-ui/src/lib/file-drop-navigation-guard.test.ts`
+- `apps/riptide-ui/src/lib/file-drop-navigation-guard.ts` is now `apps/openlayer-ui/src/lib/file-drop-navigation-guard.ts`
+- `apps/riptide-ui/src/lib/file-opener.ts` is now `apps/openlayer-ui/src/lib/file-opener.ts`, modified
+- `apps/riptide-ui/src/lib/format-duration.test.ts` is now `apps/openlayer-ui/src/lib/format-duration.test.ts`
+- `apps/riptide-ui/src/lib/format-duration.ts` is now `apps/openlayer-ui/src/lib/format-duration.ts`
+- `apps/riptide-ui/src/lib/github-issue-input.test.ts` is now `apps/openlayer-ui/src/lib/github-issue-input.test.ts`
+- `apps/riptide-ui/src/lib/github-issue-input.ts` is now `apps/openlayer-ui/src/lib/github-issue-input.ts`
+- `apps/riptide-ui/src/lib/github-panel-error.test.ts` is now `apps/openlayer-ui/src/lib/github-panel-error.test.ts`, modified
+- `apps/riptide-ui/src/lib/github-panel-error.ts` is now `apps/openlayer-ui/src/lib/github-panel-error.ts`, modified
+- `apps/riptide-ui/src/lib/harness-handoff.test.ts` is now `apps/openlayer-ui/src/lib/harness-handoff.test.ts`
+- `apps/riptide-ui/src/lib/harness-handoff.ts` is now `apps/openlayer-ui/src/lib/harness-handoff.ts`, modified
+- `apps/riptide-ui/src/lib/horizontal-tab-history.test.ts` is now `apps/openlayer-ui/src/lib/horizontal-tab-history.test.ts`
+- `apps/riptide-ui/src/lib/horizontal-tab-history.ts` is now `apps/openlayer-ui/src/lib/horizontal-tab-history.ts`
+- `apps/riptide-ui/src/lib/host-state.test.ts` is now `apps/openlayer-ui/src/lib/host-state.test.ts`
+- `apps/riptide-ui/src/lib/host-state.ts` is now `apps/openlayer-ui/src/lib/host-state.ts`, modified
+- `apps/riptide-ui/src/lib/host-stats.ts` is now `apps/openlayer-ui/src/lib/host-stats.ts`, modified
+- `apps/riptide-ui/src/lib/host-status.test.ts` is now `apps/openlayer-ui/src/lib/host-status.test.ts`, modified
+- `apps/riptide-ui/src/lib/host-status.ts` is now `apps/openlayer-ui/src/lib/host-status.ts`, modified
+- `apps/riptide-ui/src/lib/host-update.ts` is now `apps/openlayer-ui/src/lib/host-update.ts`, modified
+- `apps/riptide-ui/src/lib/kanban/columnEngine.test.ts` is now `apps/openlayer-ui/src/lib/kanban/columnEngine.test.ts`, modified
+- `apps/riptide-ui/src/lib/kanban/columnEngine.ts` is now `apps/openlayer-ui/src/lib/kanban/columnEngine.ts`, modified
+- `apps/riptide-ui/src/lib/kanban/summarizeTaskComments.test.ts` is now `apps/openlayer-ui/src/lib/kanban/summarizeTaskComments.test.ts`
+- `apps/riptide-ui/src/lib/launcher-task-slug.test.ts` is now `apps/openlayer-ui/src/lib/launcher-task-slug.test.ts`
+- `apps/riptide-ui/src/lib/launcher-task-slug.ts` is now `apps/openlayer-ui/src/lib/launcher-task-slug.ts`
+- `apps/riptide-ui/src/lib/linear-issue-input.ts` is now `apps/openlayer-ui/src/lib/linear-issue-input.ts`, modified
+- `apps/riptide-ui/src/lib/logger.ts` is now `apps/openlayer-ui/src/lib/logger.ts`, modified
+- `apps/riptide-ui/src/lib/model-permissions.test.ts` is now `apps/openlayer-ui/src/lib/model-permissions.test.ts`
+- `apps/riptide-ui/src/lib/model-permissions.ts` is now `apps/openlayer-ui/src/lib/model-permissions.ts`, modified
+- `apps/riptide-ui/src/lib/model-registry.test.ts` is now `apps/openlayer-ui/src/lib/model-registry.test.ts`, modified
+- `apps/riptide-ui/src/lib/model-registry.ts` is now `apps/openlayer-ui/src/lib/model-registry.ts`, modified
+- `apps/riptide-ui/src/lib/mouse-move-handler.ts` is now `apps/openlayer-ui/src/lib/mouse-move-handler.ts`, modified
+- `apps/riptide-ui/src/lib/native-log-transport.ts` is now `apps/openlayer-ui/src/lib/native-log-transport.ts`, modified
+- `apps/riptide-ui/src/lib/navigation-page-metadata.ts` is now `apps/openlayer-ui/src/lib/navigation-page-metadata.ts`, modified
+- `apps/riptide-ui/src/lib/new-task-form-helpers.ts` is now `apps/openlayer-ui/src/lib/new-task-form-helpers.ts`, modified
+- `apps/riptide-ui/src/lib/notifications/next-jump-row.ts` is now `apps/openlayer-ui/src/lib/notifications/next-jump-row.ts`
+- `apps/riptide-ui/src/lib/notifications/notification-row.ts` is now `apps/openlayer-ui/src/lib/notifications/notification-row.ts`
+- `apps/riptide-ui/src/lib/notifications/notification-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/notification-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/notification-sources.ts` is now `apps/openlayer-ui/src/lib/notifications/notification-sources.ts`, modified
+- `apps/riptide-ui/src/lib/notifications/rows/approval-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/approval-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/artifact-comment-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/artifact-comment-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/comment-groups.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/comment-groups.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/diff-comment-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/diff-comment-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/failure-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/failure-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/prompt-invite-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/prompt-invite-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/ready-for-input-rows.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/ready-for-input-rows.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/row-context.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/row-context.ts`
+- `apps/riptide-ui/src/lib/notifications/rows/row-text.ts` is now `apps/openlayer-ui/src/lib/notifications/rows/row-text.ts`
+- `apps/riptide-ui/src/lib/preferences.test.ts` is now `apps/openlayer-ui/src/lib/preferences.test.ts`, modified
+- `apps/riptide-ui/src/lib/project-workspace-launch.test.ts` is now `apps/openlayer-ui/src/lib/project-workspace-launch.test.ts`, modified
+- `apps/riptide-ui/src/lib/project-workspace-launch.ts` is now `apps/openlayer-ui/src/lib/project-workspace-launch.ts`, modified
+- `apps/riptide-ui/src/lib/query-retry.test.ts` is now `apps/openlayer-ui/src/lib/query-retry.test.ts`
+- `apps/riptide-ui/src/lib/query-retry.ts` is now `apps/openlayer-ui/src/lib/query-retry.ts`
+- `apps/riptide-ui/src/lib/repository-sources.test.ts` is now `apps/openlayer-ui/src/lib/repository-sources.test.ts`
+- `apps/riptide-ui/src/lib/repository-sources.ts` is now `apps/openlayer-ui/src/lib/repository-sources.ts`, modified
+- `apps/riptide-ui/src/lib/resolve-new-codex-backend.test.ts` is now `apps/openlayer-ui/src/lib/resolve-new-codex-backend.test.ts`
+- `apps/riptide-ui/src/lib/resolve-new-codex-backend.ts` is now `apps/openlayer-ui/src/lib/resolve-new-codex-backend.ts`, modified
+- `apps/riptide-ui/src/lib/search-params.test.ts` is now `apps/openlayer-ui/src/lib/search-params.test.ts`
+- `apps/riptide-ui/src/lib/search-params.ts` is now `apps/openlayer-ui/src/lib/search-params.ts`
+- `apps/riptide-ui/src/lib/send-scroll-diagnostics.ts` is now `apps/openlayer-ui/src/lib/send-scroll-diagnostics.ts`
+- `apps/riptide-ui/src/lib/sender-presentation.ts` is now `apps/openlayer-ui/src/lib/sender-presentation.ts`, modified
+- `apps/riptide-ui/src/lib/session-host-identity.ts` is now `apps/openlayer-ui/src/lib/session-host-identity.ts`, modified
+- `apps/riptide-ui/src/lib/session-host-state.test.ts` is now `apps/openlayer-ui/src/lib/session-host-state.test.ts`
+- `apps/riptide-ui/src/lib/session-host-state.ts` is now `apps/openlayer-ui/src/lib/session-host-state.ts`
+- `apps/riptide-ui/src/lib/session-status-label.test.ts` is now `apps/openlayer-ui/src/lib/session-status-label.test.ts`, modified
+- `apps/riptide-ui/src/lib/session-status-label.ts` is now `apps/openlayer-ui/src/lib/session-status-label.ts`, modified
+- `apps/riptide-ui/src/lib/settings-navigation.test.ts` is now `apps/openlayer-ui/src/lib/settings-navigation.test.ts`, modified
+- `apps/riptide-ui/src/lib/settings-navigation.ts` is now `apps/openlayer-ui/src/lib/settings-navigation.ts`, modified
+- `apps/riptide-ui/src/lib/shouldMarkSessionUnread.ts` is now `apps/openlayer-ui/src/lib/shouldMarkSessionUnread.ts`, modified
+- `apps/riptide-ui/src/lib/stream-liveness-probe.test.ts` is now `apps/openlayer-ui/src/lib/stream-liveness-probe.test.ts`, modified
+- `apps/riptide-ui/src/lib/stream-liveness-probe.ts` is now `apps/openlayer-ui/src/lib/stream-liveness-probe.ts`, modified
+- `apps/riptide-ui/src/lib/task-artifact-path.test.ts` is now `apps/openlayer-ui/src/lib/task-artifact-path.test.ts`, modified
+- `apps/riptide-ui/src/lib/task-artifact-path.ts` is now `apps/openlayer-ui/src/lib/task-artifact-path.ts`, modified
+- `apps/riptide-ui/src/lib/task-artifact-remark.ts` is now `apps/openlayer-ui/src/lib/task-artifact-remark.ts`, modified
+- `apps/riptide-ui/src/lib/task-creation-error.test.ts` is now `apps/openlayer-ui/src/lib/task-creation-error.test.ts`, modified
+- `apps/riptide-ui/src/lib/task-creation-error.ts` is now `apps/openlayer-ui/src/lib/task-creation-error.ts`, modified
+- `apps/riptide-ui/src/lib/task-slug.ts` is now `apps/openlayer-ui/src/lib/task-slug.ts`
+- `apps/riptide-ui/src/lib/taskStatus.test.ts` is now `apps/openlayer-ui/src/lib/taskStatus.test.ts`
+- `apps/riptide-ui/src/lib/taskStatus.ts` is now `apps/openlayer-ui/src/lib/taskStatus.ts`, modified
+- `apps/riptide-ui/src/lib/tasks/groupTasksByWorkflow.test.ts` is now `apps/openlayer-ui/src/lib/tasks/groupTasksByWorkflow.test.ts`
+- `apps/riptide-ui/src/lib/tasks/project-task-people.test.ts` is now `apps/openlayer-ui/src/lib/tasks/project-task-people.test.ts`
+- `apps/riptide-ui/src/lib/tasks/project-task-people.ts` is now `apps/openlayer-ui/src/lib/tasks/project-task-people.ts`
+- `apps/riptide-ui/src/lib/tasks/taskScope.test.ts` is now `apps/openlayer-ui/src/lib/tasks/taskScope.test.ts`
+- `apps/riptide-ui/src/lib/tasks/taskScope.ts` is now `apps/openlayer-ui/src/lib/tasks/taskScope.ts`, modified
+- `apps/riptide-ui/src/lib/tauri-chrome.ts` is now `apps/openlayer-ui/src/lib/tauri-chrome.ts`, modified
+- `apps/riptide-ui/src/lib/terminal/__tests__/terminal-runtime-store.test.ts` is now `apps/openlayer-ui/src/lib/terminal/__tests__/terminal-runtime-store.test.ts`
+- `apps/riptide-ui/src/lib/ticket-lookup-error.ts` is now `apps/openlayer-ui/src/lib/ticket-lookup-error.ts`, modified
+- `apps/riptide-ui/src/lib/unique-upload-file-names.test.ts` is now `apps/openlayer-ui/src/lib/unique-upload-file-names.test.ts`
+- `apps/riptide-ui/src/lib/unique-upload-file-names.ts` is now `apps/openlayer-ui/src/lib/unique-upload-file-names.ts`
+- `apps/riptide-ui/src/lib/viewport-file-drop.test.ts` is now `apps/openlayer-ui/src/lib/viewport-file-drop.test.ts`
+- `apps/riptide-ui/src/lib/viewport-file-drop.ts` is now `apps/openlayer-ui/src/lib/viewport-file-drop.ts`, modified
+- `apps/riptide-ui/src/lib/workflow-auto-advance.test.ts` is now `apps/openlayer-ui/src/lib/workflow-auto-advance.test.ts`, modified
+- `apps/riptide-ui/src/lib/workflow-auto-advance.ts` is now `apps/openlayer-ui/src/lib/workflow-auto-advance.ts`, modified
+- `apps/riptide-ui/src/lib/workflow-phases.test.ts` is now `apps/openlayer-ui/src/lib/workflow-phases.test.ts`
+- `apps/riptide-ui/src/lib/workflow-phases.ts` is now `apps/openlayer-ui/src/lib/workflow-phases.ts`, modified
+- `apps/riptide-ui/src/lib/workspace-config-schema.ts` is now `apps/openlayer-ui/src/lib/workspace-config-schema.ts`, modified
+- `apps/riptide-ui/src/lib/workspace-config.test.ts` is now `apps/openlayer-ui/src/lib/workspace-config.test.ts`
+- `apps/riptide-ui/src/lib/workspace-config.ts` is now `apps/openlayer-ui/src/lib/workspace-config.ts`, modified
+- `apps/riptide-ui/src/lib/workspace-host-groups.ts` is now `apps/openlayer-ui/src/lib/workspace-host-groups.ts`, modified
+- `apps/riptide-ui/src/lib/workspace-launch.ts` is now `apps/openlayer-ui/src/lib/workspace-launch.ts`, modified
+- `apps/riptide-ui/src/lib/workspace-setup.ts` is now `apps/openlayer-ui/src/lib/workspace-setup.ts`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileArtifactSheet.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileArtifactSheet.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileArtifactSheet.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileArtifactSheet.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileBreadcrumb.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileBreadcrumb.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileBreadcrumb.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileBreadcrumb.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileCommentComposer.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileCommentComposer.stories.tsx`
+- `apps/riptide-ui/src/mobile/components/pure/MobileCommentComposer.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileCommentComposer.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileCommentThread.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileCommentThread.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileCommentThread.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileCommentThread.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileEffortSelector.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileEffortSelector.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileHostSelector.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileHostSelector.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileInput.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileInput.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileInput.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileInput.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileMessageRow.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileMessageRow.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileMessageRow.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileMessageRow.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileModelSelector.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileModelSelector.stories.tsx`
+- `apps/riptide-ui/src/mobile/components/pure/MobileModelSelector.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileModelSelector.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileQueuedMessages.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileQueuedMessages.stories.tsx`
+- `apps/riptide-ui/src/mobile/components/pure/MobileQueuedMessages.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileQueuedMessages.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileSessionRow.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileSessionRow.stories.tsx`
+- `apps/riptide-ui/src/mobile/components/pure/MobileSessionRow.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileSessionRow.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileTaskRow.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileTaskRow.stories.tsx`
+- `apps/riptide-ui/src/mobile/components/pure/MobileTaskRow.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileTaskRow.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileThinkingRow.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileThinkingRow.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileThinkingRow.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileThinkingRow.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileToolGroup.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileToolGroup.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileToolGroup.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileToolGroup.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/pure/MobileWorkspaceSetupSummary.stories.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileWorkspaceSetupSummary.stories.tsx`
+- `apps/riptide-ui/src/mobile/components/pure/MobileWorkspaceSetupSummary.tsx` is now `apps/openlayer-ui/src/mobile/components/pure/MobileWorkspaceSetupSummary.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/wired/WiredMobileArtifactSheet.tsx` is now `apps/openlayer-ui/src/mobile/components/wired/WiredMobileArtifactSheet.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/wired/WiredMobileArtifactsController.tsx` is now `apps/openlayer-ui/src/mobile/components/wired/WiredMobileArtifactsController.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/wired/WiredMobileSessionComposer.tsx` is now `apps/openlayer-ui/src/mobile/components/wired/WiredMobileSessionComposer.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/wired/WiredMobileTaskOwnerControl.tsx` is now `apps/openlayer-ui/src/mobile/components/wired/WiredMobileTaskOwnerControl.tsx`, modified
+- `apps/riptide-ui/src/mobile/components/wired/mobile-artifact-comment-v2-actions.test.ts` is now `apps/openlayer-ui/src/mobile/components/wired/mobile-artifact-comment-v2-actions.test.ts`, modified
+- `apps/riptide-ui/src/mobile/components/wired/mobile-artifact-comment-v2-actions.ts` is now `apps/openlayer-ui/src/mobile/components/wired/mobile-artifact-comment-v2-actions.ts`, modified
+- `apps/riptide-ui/src/mobile/components/wired/mobile-artifact-comment-v2-threads.test.ts` is now `apps/openlayer-ui/src/mobile/components/wired/mobile-artifact-comment-v2-threads.test.ts`, modified
+- `apps/riptide-ui/src/mobile/components/wired/mobile-artifact-comment-v2-threads.ts` is now `apps/openlayer-ui/src/mobile/components/wired/mobile-artifact-comment-v2-threads.ts`, modified
+- `apps/riptide-ui/src/mobile/hooks/commentSeenStore.test.ts` is now `apps/openlayer-ui/src/mobile/hooks/commentSeenStore.test.ts`, modified
+- `apps/riptide-ui/src/mobile/hooks/commentSeenStore.ts` is now `apps/openlayer-ui/src/mobile/hooks/commentSeenStore.ts`, modified
+- `apps/riptide-ui/src/mobile/hooks/useMobileApprovalFlow.ts` is now `apps/openlayer-ui/src/mobile/hooks/useMobileApprovalFlow.ts`, modified
+- `apps/riptide-ui/src/mobile/hooks/useMobileSessionControls.tsx` is now `apps/openlayer-ui/src/mobile/hooks/useMobileSessionControls.tsx`, modified
+- `apps/riptide-ui/src/mobile/hooks/useMobileStickToBottom.ts` is now `apps/openlayer-ui/src/mobile/hooks/useMobileStickToBottom.ts`, modified
+- `apps/riptide-ui/src/mobile/hooks/useMobileTaskComments.ts` is now `apps/openlayer-ui/src/mobile/hooks/useMobileTaskComments.ts`, modified
+- `apps/riptide-ui/src/mobile/hooks/useVirtualKeyboardInset.ts` is now `apps/openlayer-ui/src/mobile/hooks/useVirtualKeyboardInset.ts`
+- `apps/riptide-ui/src/mobile/layouts/MobileAppLayout.tsx` is now `apps/openlayer-ui/src/mobile/layouts/MobileAppLayout.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/pure/MobileSessionDetailPage.stories.tsx` is now `apps/openlayer-ui/src/mobile/pages/pure/MobileSessionDetailPage.stories.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/pure/MobileSessionDetailPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/pure/MobileSessionDetailPage.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/pure/MobileTaskDetailPage.stories.tsx` is now `apps/openlayer-ui/src/mobile/pages/pure/MobileTaskDetailPage.stories.tsx`
+- `apps/riptide-ui/src/mobile/pages/pure/MobileTaskDetailPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/pure/MobileTaskDetailPage.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/pure/MobileTasksListPage.stories.tsx` is now `apps/openlayer-ui/src/mobile/pages/pure/MobileTasksListPage.stories.tsx`
+- `apps/riptide-ui/src/mobile/pages/pure/MobileTasksListPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/pure/MobileTasksListPage.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/wired/WiredMobileNewTaskPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/wired/WiredMobileNewTaskPage.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/wired/WiredMobileSessionDetailPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/wired/WiredMobileSessionDetailPage.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/wired/WiredMobileTaskDetailPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/wired/WiredMobileTaskDetailPage.tsx`, modified
+- `apps/riptide-ui/src/mobile/pages/wired/WiredMobileTasksListPage.tsx` is now `apps/openlayer-ui/src/mobile/pages/wired/WiredMobileTasksListPage.tsx`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-drafts.test.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-drafts.test.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-drafts.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-drafts.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-form.test.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-form.test.ts`
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-form.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-form.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-launch.test.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-launch.test.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-launch.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-launch.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-project.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-project.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-test-fixtures.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-test-fixtures.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-workflow.test.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow.test.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-workflow.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-workspace.test.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workspace.test.ts`
+- `apps/riptide-ui/src/modules/launcher-v3/launcher-v3-workspace.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workspace.ts`, modified
+- `apps/riptide-ui/src/modules/launcher-v3/persist-agent-defaults.ts` is now `apps/openlayer-ui/src/modules/launcher-v3/persist-agent-defaults.ts`, modified
+- `apps/riptide-ui/src/queries/projects-v2.ts` is now `apps/openlayer-ui/src/queries/projects-v2.ts`, modified
+- `apps/riptide-ui/src/reportWebVitals.ts` is now `apps/openlayer-ui/src/reportWebVitals.ts`
+- `apps/riptide-ui/src/routeTree.gen.ts` is now `apps/openlayer-ui/src/routeTree.gen.ts`, modified
+- `apps/riptide-ui/src/routes/__root.tsx` is now `apps/openlayer-ui/src/routes/__root.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/archive/route.tsx` is now `apps/openlayer-ui/src/routes/_app/archive/route.tsx`
+- `apps/riptide-ui/src/routes/_app/archive/sessions.tsx` is now `apps/openlayer-ui/src/routes/_app/archive/sessions.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/archive/tasks.tsx` is now `apps/openlayer-ui/src/routes/_app/archive/tasks.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/route.tsx` is now `apps/openlayer-ui/src/routes/_app/route.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/sessions/$sessionId.tsx` is now `apps/openlayer-ui/src/routes/_app/sessions/$sessionId.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/sessions/draft.tsx` is now `apps/openlayer-ui/src/routes/_app/sessions/draft.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/sessions/index.tsx` is now `apps/openlayer-ui/src/routes/_app/sessions/index.tsx`
+- `apps/riptide-ui/src/routes/_app/sessions/route.tsx` is now `apps/openlayer-ui/src/routes/_app/sessions/route.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/tasks/$taskId.tsx` is now `apps/openlayer-ui/src/routes/_app/tasks/$taskId.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/tasks/new.tsx` is now `apps/openlayer-ui/src/routes/_app/tasks/new.tsx`, modified
+- `apps/riptide-ui/src/routes/_app/tasks/route.tsx` is now `apps/openlayer-ui/src/routes/_app/tasks/route.tsx`
+- `apps/riptide-ui/src/routes/hosts.tsx` is now `apps/openlayer-ui/src/routes/hosts.tsx`
+- `apps/riptide-cloud/src/routes/admin/advanced-metrics.tsx` is now `apps/openlayer-ui/src/routes/settings/advanced-metrics.tsx`, modified
+- `apps/riptide-ui/src/routes/settings/agent-sign-in.tsx` is now `apps/openlayer-ui/src/routes/settings/agent-sign-in.tsx`
+- `apps/riptide-ui/src/routes/settings/agent.tsx` is now `apps/openlayer-ui/src/routes/settings/agent.tsx`, modified
+- `apps/riptide-ui/src/routes/settings/daemons.tsx` is now `apps/openlayer-ui/src/routes/settings/daemons.tsx`
+- `apps/riptide-ui/src/routes/settings/device-setup.tsx` is now `apps/openlayer-ui/src/routes/settings/device-setup.tsx`
+- `apps/riptide-ui/src/routes/settings/diagnostics.tsx` is now `apps/openlayer-ui/src/routes/settings/diagnostics.tsx`
+- `apps/riptide-ui/src/routes/settings/experiments.tsx` is now `apps/openlayer-ui/src/routes/settings/experiments.tsx`
+- `apps/riptide-ui/src/routes/settings/general.tsx` is now `apps/openlayer-ui/src/routes/settings/general.tsx`
+- `apps/riptide-ui/src/routes/settings/index.tsx` is now `apps/openlayer-ui/src/routes/settings/index.tsx`
+- `apps/riptide-ui/src/routes/settings/keybindings.tsx` is now `apps/openlayer-ui/src/routes/settings/keybindings.tsx`
+- `apps/riptide-ui/src/routes/settings/personal-access-tokens.tsx` is now `apps/openlayer-ui/src/routes/settings/personal-access-tokens.tsx`
+- `apps/riptide-ui/src/routes/settings/projects.tsx` is now `apps/openlayer-ui/src/routes/settings/projects.tsx`
+- `apps/riptide-ui/src/routes/settings/projects_.new.tsx` is now `apps/openlayer-ui/src/routes/settings/projects_.new.tsx`
+- `apps/riptide-ui/src/routes/settings/route.tsx` is now `apps/openlayer-ui/src/routes/settings/route.tsx`, modified
+- `apps/riptide-ui/src/routes/settings/sync.tsx` is now `apps/openlayer-ui/src/routes/settings/sync.tsx`
+- `apps/riptide-ui/src/routes/settings/tips.tsx` is now `apps/openlayer-ui/src/routes/settings/tips.tsx`
+- `apps/riptide-ui/src/routes/settings/users.tsx` is now `apps/openlayer-ui/src/routes/settings/users.tsx`, modified
+- `apps/riptide-ui/src/routes/shared/artifacts/$artifactId.tsx` is now `apps/openlayer-ui/src/routes/shared/artifacts/$artifactId.tsx`, modified
+- `apps/riptide-ui/src/services/coding-agent-auth.test.ts` is now `apps/openlayer-ui/src/services/coding-agent-auth.test.ts`, modified
+- `apps/riptide-ui/src/services/coding-agent-auth.ts` is now `apps/openlayer-ui/src/services/coding-agent-auth.ts`, modified
+- `apps/riptide-ui/src/services/preload-service.ts` is now `apps/openlayer-ui/src/services/preload-service.ts`, modified
+- `apps/riptide-ui/src/services/tracker.ts` is now `apps/openlayer-ui/src/services/tracker.ts`, modified
+- `apps/riptide-ui/src/styles.css` is now `apps/openlayer-ui/src/styles.css`, modified
+- `apps/riptide-ui/src/utils/__tests__/sharing-links.test.ts` is now `apps/openlayer-ui/src/utils/__tests__/sharing-links.test.ts`
+- `apps/riptide-ui/src/utils/artifact-categorization.ts` is now `apps/openlayer-ui/src/utils/artifact-categorization.ts`, modified
+- `apps/riptide-ui/src/utils/artifact-document-type.test.ts` is now `apps/openlayer-ui/src/utils/artifact-document-type.test.ts`, modified
+- `apps/riptide-ui/src/utils/artifact-document-type.ts` is now `apps/openlayer-ui/src/utils/artifact-document-type.ts`, modified
+- `apps/riptide-ui/src/utils/artifact-icon.tsx` is now `apps/openlayer-ui/src/utils/artifact-icon.tsx`, modified
+- `apps/riptide-ui/src/utils/artifact-links.test.ts` is now `apps/openlayer-ui/src/utils/artifact-links.test.ts`, modified
+- `apps/riptide-ui/src/utils/auth-route-state.ts` is now `apps/openlayer-ui/src/utils/auth-route-state.ts`, modified
+- `apps/riptide-ui/src/utils/compacted-history.test.ts` is now `apps/openlayer-ui/src/utils/compacted-history.test.ts`, modified
+- `apps/riptide-ui/src/utils/compacted-history.ts` is now `apps/openlayer-ui/src/utils/compacted-history.ts`, modified
+- `apps/riptide-ui/src/utils/current-turn.ts` is now `apps/openlayer-ui/src/utils/current-turn.ts`, modified
+- `apps/riptide-ui/src/utils/formatting.ts` is now `apps/openlayer-ui/src/utils/formatting.ts`, modified
+- `apps/riptide-ui/src/utils/mobile-comment-doc.ts` is now `apps/openlayer-ui/src/utils/mobile-comment-doc.ts`, modified
+- `apps/riptide-ui/src/utils/mobile-conversation-events.ts` is now `apps/openlayer-ui/src/utils/mobile-conversation-events.ts`, modified
+- `apps/riptide-ui/src/utils/phase-tips.test.ts` is now `apps/openlayer-ui/src/utils/phase-tips.test.ts`, modified
+- `apps/riptide-ui/src/utils/phase-tips.ts` is now `apps/openlayer-ui/src/utils/phase-tips.ts`, modified
+- `apps/riptide-ui/src/utils/session-error-messages.test.ts` is now `apps/openlayer-ui/src/utils/session-error-messages.test.ts`
+- `apps/riptide-ui/src/utils/session-error-messages.ts` is now `apps/openlayer-ui/src/utils/session-error-messages.ts`, modified
+- `apps/riptide-ui/src/utils/session-transforms.ts` is now `apps/openlayer-ui/src/utils/session-transforms.ts`, modified
+- `apps/riptide-ui/src/utils/sharing-links.ts` is now `apps/openlayer-ui/src/utils/sharing-links.ts`, modified
+- `apps/riptide-ui/src/utils/sidebar-transforms.test.ts` is now `apps/openlayer-ui/src/utils/sidebar-transforms.test.ts`, modified
+- `apps/riptide-ui/src/utils/sidebar-transforms.ts` is now `apps/openlayer-ui/src/utils/sidebar-transforms.ts`, modified
+- `apps/riptide-ui/src/utils/text-sanitization.ts` is now `apps/openlayer-ui/src/utils/text-sanitization.ts`, modified
+- `apps/riptide-ui/src/utils/tiptap-content.test.ts` is now `apps/openlayer-ui/src/utils/tiptap-content.test.ts`
+- `apps/riptide-ui/src/utils/tiptap-content.ts` is now `apps/openlayer-ui/src/utils/tiptap-content.ts`, modified
+- `apps/riptide-ui/src/utils/undoToast.tsx` is now `apps/openlayer-ui/src/utils/undoToast.tsx`, modified
+- `apps/riptide-ui/test/actions/archiveTaskWithCleanup.test.ts` is now `apps/openlayer-ui/test/actions/archiveTaskWithCleanup.test.ts`
+- `apps/riptide-ui/test/actions/diff-comments.test.ts` is now `apps/openlayer-ui/test/actions/diff-comments.test.ts`, modified
+- `apps/riptide-ui/test/actions/sessions.test.ts` is now `apps/openlayer-ui/test/actions/sessions.test.ts`, modified
+- `apps/riptide-ui/test/actions/sharing.test.ts` is now `apps/openlayer-ui/test/actions/sharing.test.ts`, modified
+- `apps/riptide-ui/test/actions/tasks.test.ts` is now `apps/openlayer-ui/test/actions/tasks.test.ts`, modified
+- `apps/riptide-ui/test/actions/workspace-setup.test.ts` is now `apps/openlayer-ui/test/actions/workspace-setup.test.ts`, modified
+- `apps/riptide-ui/test/collections/diff-comments.test.ts` is now `apps/openlayer-ui/test/collections/diff-comments.test.ts`, modified
+- `apps/riptide-ui/test/collections/online-hosts.test.ts` is now `apps/openlayer-ui/test/collections/online-hosts.test.ts`, modified
+- `apps/riptide-ui/test/components/DeepLinkHandler.test.ts` is now `apps/openlayer-ui/test/components/DeepLinkHandler.test.ts`, modified
+- `apps/riptide-ui/test/components/MarkdownRendererFull.task-artifacts.test.tsx` is now `apps/openlayer-ui/test/components/MarkdownRendererFull.task-artifacts.test.tsx`, modified
+- `apps/riptide-ui/test/components/UnreadSessionsTracker.test.ts` is now `apps/openlayer-ui/test/components/UnreadSessionsTracker.test.ts`
+- `apps/riptide-ui/test/components/project-sidebar/derive-project-sidebar.test.ts` is now `apps/openlayer-ui/test/components/project-sidebar/derive-project-sidebar.test.ts`, modified
+- `apps/riptide-ui/test/components/project-sidebar/mine-visibility.test.ts` is now `apps/openlayer-ui/test/components/project-sidebar/mine-visibility.test.ts`
+- `apps/riptide-ui/test/components/project-sidebar/project-sidebar-reads.test.ts` is now `apps/openlayer-ui/test/components/project-sidebar/project-sidebar-reads.test.ts`, modified
+- `apps/riptide-ui/test/components/sidebar-task-tree/buildSidebarTasks.test.ts` is now `apps/openlayer-ui/test/components/sidebar-task-tree/buildSidebarTasks.test.ts`
+- `apps/riptide-ui/test/hooks/diffs/useTaskDiffComparisons.test.ts` is now `apps/openlayer-ui/test/hooks/diffs/useTaskDiffComparisons.test.ts`, modified
+- `apps/riptide-ui/test/hooks/diffs/useTaskDiffFileVisibility.test.ts` is now `apps/openlayer-ui/test/hooks/diffs/useTaskDiffFileVisibility.test.ts`
+- `apps/riptide-ui/test/hooks/selectSmartEntryTarget.test.ts` is now `apps/openlayer-ui/test/hooks/selectSmartEntryTarget.test.ts`
+- `apps/riptide-ui/test/hooks/stores/agentConnectionsStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/agentConnectionsStore.test.ts`, modified
+- `apps/riptide-ui/test/hooks/stores/draftsStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/draftsStore.test.ts`
+- `apps/riptide-ui/test/hooks/stores/horizontalTabsStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/horizontalTabsStore.test.ts`, modified
+- `apps/riptide-ui/test/hooks/stores/projectSidebarStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/projectSidebarStore.test.ts`, modified
+- `apps/riptide-ui/test/hooks/stores/settingsStore.sync.test.ts` is now `apps/openlayer-ui/test/hooks/stores/settingsStore.sync.test.ts`, modified
+- `apps/riptide-ui/test/hooks/stores/taskFormV3SuggestionsStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/taskFormV3SuggestionsStore.test.ts`, modified
+- `apps/riptide-ui/test/hooks/stores/unreadStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/unreadStore.test.ts`
+- `apps/riptide-ui/test/hooks/stores/workspacePreferencesStore.test.ts` is now `apps/openlayer-ui/test/hooks/stores/workspacePreferencesStore.test.ts`, modified
+- `apps/riptide-ui/test/hooks/task-detail/useTaskOwnerDisplay.test.ts` is now `apps/openlayer-ui/test/hooks/task-detail/useTaskOwnerDisplay.test.ts`
+- `apps/riptide-ui/test/hooks/use-launch-daemon.test.ts` is now `apps/openlayer-ui/test/hooks/use-launch-daemon.test.ts`, modified
+- `apps/riptide-ui/test/hooks/use-response-editor-collaboration.test.ts` is now `apps/openlayer-ui/test/hooks/use-response-editor-collaboration.test.ts`, modified
+- `apps/riptide-ui/test/hooks/useSessionPermissions.test.ts` is now `apps/openlayer-ui/test/hooks/useSessionPermissions.test.ts`, modified
+- `apps/riptide-ui/test/hooks/useSmartSessionEntryScroll.test.ts` is now `apps/openlayer-ui/test/hooks/useSmartSessionEntryScroll.test.ts`, modified
+- `apps/riptide-ui/test/integrations/desktop/app-version.test.ts` is now `apps/openlayer-ui/test/integrations/desktop/app-version.test.ts`, modified
+- `apps/riptide-ui/test/integrations/desktop/editor.test.ts` is now `apps/openlayer-ui/test/integrations/desktop/editor.test.ts`, modified
+- `apps/riptide-ui/test/integrations/desktop/external-url.test.ts` is now `apps/openlayer-ui/test/integrations/desktop/external-url.test.ts`, modified
+- `apps/riptide-ui/test/integrations/desktop/pty.test.ts` is now `apps/openlayer-ui/test/integrations/desktop/pty.test.ts`, modified
+- `apps/riptide-ui/test/integrations/desktop/workspace-config.test.ts` is now `apps/openlayer-ui/test/integrations/desktop/workspace-config.test.ts`, modified
+- `apps/riptide-ui/test/lib/file-opener.test.ts` is now `apps/openlayer-ui/test/lib/file-opener.test.ts`, modified
+- `apps/riptide-ui/test/lib/host-status.test.ts` is now `apps/openlayer-ui/test/lib/host-status.test.ts`
+- `apps/riptide-ui/test/lib/host-update.test.ts` is now `apps/openlayer-ui/test/lib/host-update.test.ts`, modified
+- `apps/riptide-ui/test/lib/linear-issue-input.test.ts` is now `apps/openlayer-ui/test/lib/linear-issue-input.test.ts`
+- `apps/riptide-ui/test/lib/new-task-form-helpers.test.ts` is now `apps/openlayer-ui/test/lib/new-task-form-helpers.test.ts`, modified
+- `apps/riptide-ui/test/lib/next-jump-row.test.ts` is now `apps/openlayer-ui/test/lib/next-jump-row.test.ts`
+- `apps/riptide-ui/test/lib/notification-rows.test.ts` is now `apps/openlayer-ui/test/lib/notification-rows.test.ts`
+- `apps/riptide-ui/test/lib/session-host-identity.test.ts` is now `apps/openlayer-ui/test/lib/session-host-identity.test.ts`, modified
+- `apps/riptide-ui/test/lib/task-slug.test.ts` is now `apps/openlayer-ui/test/lib/task-slug.test.ts`, modified
+- `apps/riptide-ui/test/lib/workspace-config.test.ts` is now `apps/openlayer-ui/test/lib/workspace-config.test.ts`, modified
+- `apps/riptide-ui/test/lib/workspace-host-groups.test.ts` is now `apps/openlayer-ui/test/lib/workspace-host-groups.test.ts`, modified
+- `apps/riptide-ui/test/lib/workspace-launch.test.ts` is now `apps/openlayer-ui/test/lib/workspace-launch.test.ts`, modified
+- `apps/riptide-ui/test/lib/workspace-setup.test.ts` is now `apps/openlayer-ui/test/lib/workspace-setup.test.ts`, modified
+- `apps/riptide-ui/test/modules/launcher-v3/launcher-v3-form.test.ts` is now `apps/openlayer-ui/test/modules/launcher-v3/launcher-v3-form.test.ts`, modified
+- `apps/riptide-ui/test/modules/launcher-v3/launcher-v3-project.test.ts` is now `apps/openlayer-ui/test/modules/launcher-v3/launcher-v3-project.test.ts`, modified
+- `apps/riptide-ui/test/routes/draft-working-directory.test.ts` is now `apps/openlayer-ui/test/routes/draft-working-directory.test.ts`, modified
+- `apps/riptide-ui/test/setup/vitest.ts` is now `apps/openlayer-ui/test/setup/vitest.ts`
+- `apps/riptide-ui/test/utils/artifact-categorization.test.ts` is now `apps/openlayer-ui/test/utils/artifact-categorization.test.ts`, modified
+- `apps/riptide-ui/test/utils/sidebar-transforms.test.ts` is now `apps/openlayer-ui/test/utils/sidebar-transforms.test.ts`, modified
+- `apps/riptide-ui/test/utils/text-sanitization.test.ts` is now `apps/openlayer-ui/test/utils/text-sanitization.test.ts`
+- `apps/riptide-ui/tsconfig.json` is now `apps/openlayer-ui/tsconfig.json`
+- `apps/riptide-ui/vitest.config.ts` is now `apps/openlayer-ui/vitest.config.ts`, modified
+- `contracts/riptide-api-contract/src/api/agent-commands/discover-workspace.ts` is now `contracts/openlayer-api-contract/src/api/agent-commands/discover-workspace.ts`
+- `contracts/riptide-api-contract/src/api/ai/generate-title.ts` is now `contracts/openlayer-api-contract/src/api/ai/generate-title.ts`, modified
+- `contracts/riptide-api-contract/src/api/approvals/resolve.ts` is now `contracts/openlayer-api-contract/src/api/approvals/resolve.ts`, modified
+- `contracts/riptide-api-contract/src/api/artifacts/get.ts` is now `contracts/openlayer-api-contract/src/api/artifacts/get.ts`, modified
+- `contracts/riptide-api-contract/src/api/artifacts/list.ts` is now `contracts/openlayer-api-contract/src/api/artifacts/list.ts`, modified
+- `contracts/riptide-api-contract/src/api/artifacts/update-deletion-status.ts` is now `contracts/openlayer-api-contract/src/api/artifacts/update-deletion-status.ts`, modified
+- `contracts/riptide-api-contract/src/api/artifacts/versions.ts` is now `contracts/openlayer-api-contract/src/api/artifacts/versions.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/invitations-create.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/invitations-create.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/invitations-list.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/invitations-list.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/invitations-revoke.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/invitations-revoke.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/organizations-settings-get.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/organizations-settings-get.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/organizations-settings-set.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/organizations-settings-set.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/users-deactivate.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/users-deactivate.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/users-list.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/users-list.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/users-reactivate.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/users-reactivate.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/users-remove.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/users-remove.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/users-set-metrics-advanced.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/users-set-metrics-advanced.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/admin/users-update-role.ts` is now `contracts/openlayer-api-contract/src/api/auth/admin/users-update-role.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/daemon/launch-token-create.ts` is now `contracts/openlayer-api-contract/src/api/auth/daemon/launch-token-create.ts`
+- `contracts/riptide-api-contract/src/api/auth/daemon/token-create.ts` is now `contracts/openlayer-api-contract/src/api/auth/daemon/token-create.ts`
+- `contracts/riptide-api-contract/src/api/auth/daemon/token-exchange.ts` is now `contracts/openlayer-api-contract/src/api/auth/daemon/token-exchange.ts`
+- `contracts/riptide-api-contract/src/api/auth/user/info.ts` is now `contracts/openlayer-api-contract/src/api/auth/user/info.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/user/personal-access-tokens.ts` is now `contracts/openlayer-api-contract/src/api/auth/user/personal-access-tokens.ts`
+- `contracts/riptide-api-contract/src/api/auth/user/settings-get.ts` is now `contracts/openlayer-api-contract/src/api/auth/user/settings-get.ts`, modified
+- `contracts/riptide-api-contract/src/api/auth/user/settings-update.ts` is now `contracts/openlayer-api-contract/src/api/auth/user/settings-update.ts`, modified
+- `contracts/riptide-api-contract/src/api/automation/run-prepare.ts` is now `contracts/openlayer-api-contract/src/api/automation/run-prepare.ts`
+- `contracts/riptide-api-contract/src/api/comments/create.ts` is now `contracts/openlayer-api-contract/src/api/comments/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/comments/delete.ts` is now `contracts/openlayer-api-contract/src/api/comments/delete.ts`, modified
+- `contracts/riptide-api-contract/src/api/comments/edit.ts` is now `contracts/openlayer-api-contract/src/api/comments/edit.ts`, modified
+- `contracts/riptide-api-contract/src/api/comments/public-comment-guest-identity.ts` is now `contracts/openlayer-api-contract/src/api/comments/public-comment-guest-identity.ts`
+- `contracts/riptide-api-contract/src/api/comments/resolve-all.ts` is now `contracts/openlayer-api-contract/src/api/comments/resolve-all.ts`, modified
+- `contracts/riptide-api-contract/src/api/comments/resolve-batch.ts` is now `contracts/openlayer-api-contract/src/api/comments/resolve-batch.ts`, modified
+- `contracts/riptide-api-contract/src/api/comments/resolve.ts` is now `contracts/openlayer-api-contract/src/api/comments/resolve.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/create.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/delete.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/delete.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/edit.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/edit.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/reply.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/reply.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/resolve-batch.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/resolve-batch.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/resolve.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/resolve.ts`, modified
+- `contracts/riptide-api-contract/src/api/diff-comments/shared.ts` is now `contracts/openlayer-api-contract/src/api/diff-comments/shared.ts`, modified
+- `contracts/riptide-api-contract/src/api/durable-streams/index.ts` is now `contracts/openlayer-api-contract/src/api/durable-streams/index.ts`
+- `contracts/riptide-api-contract/src/api/durable-streams/sessions/get-or-hydrate.ts` is now `contracts/openlayer-api-contract/src/api/durable-streams/sessions/get-or-hydrate.ts`, modified
+- `contracts/riptide-api-contract/src/api/durable-streams/sessions/index.ts` is now `contracts/openlayer-api-contract/src/api/durable-streams/sessions/index.ts`
+- `contracts/riptide-api-contract/src/api/hosts/alias-list.ts` is now `contracts/openlayer-api-contract/src/api/hosts/alias-list.ts`, modified
+- `contracts/riptide-api-contract/src/api/hosts/alias-upsert.ts` is now `contracts/openlayer-api-contract/src/api/hosts/alias-upsert.ts`, modified
+- `contracts/riptide-api-contract/src/api/hosts/delete.ts` is now `contracts/openlayer-api-contract/src/api/hosts/delete.ts`
+- `contracts/riptide-api-contract/src/api/hosts/update-request.ts` is now `contracts/openlayer-api-contract/src/api/hosts/update-request.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/github/create-install-url.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/create-install-url.ts`
+- `contracts/riptide-api-contract/src/api/integrations/github/disconnect.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/disconnect.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/github/get-connection.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/get-connection.ts`
+- `contracts/riptide-api-contract/src/api/integrations/github/get-issue-preview.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/get-issue-preview.ts`
+- `contracts/riptide-api-contract/src/api/integrations/github/get-status.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/get-status.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/github/list-connections.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/list-connections.ts`
+- `contracts/riptide-api-contract/src/api/integrations/github/list-repositories.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/list-repositories.ts`
+- `contracts/riptide-api-contract/src/api/integrations/github/pull-requests/ensure-stream.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/pull-requests/ensure-stream.ts`
+- `contracts/riptide-api-contract/src/api/integrations/github/pull-requests/list-branches.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/pull-requests/list-branches.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/github/pull-requests/mutate.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/pull-requests/mutate.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/github/refresh-connection.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/refresh-connection.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/github/schemas.ts` is now `contracts/openlayer-api-contract/src/api/integrations/github/schemas.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/linear/create-install-url.ts` is now `contracts/openlayer-api-contract/src/api/integrations/linear/create-install-url.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/linear/disconnect.ts` is now `contracts/openlayer-api-contract/src/api/integrations/linear/disconnect.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/linear/get-issue-metadata.ts` is now `contracts/openlayer-api-contract/src/api/integrations/linear/get-issue-metadata.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/linear/get-issue.ts` is now `contracts/openlayer-api-contract/src/api/integrations/linear/get-issue.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/linear/get-status.ts` is now `contracts/openlayer-api-contract/src/api/integrations/linear/get-status.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/slack/create-automation.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/create-automation.ts`
+- `contracts/riptide-api-contract/src/api/integrations/slack/create-install-url.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/create-install-url.ts`
+- `contracts/riptide-api-contract/src/api/integrations/slack/delete-automation.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/delete-automation.ts`
+- `contracts/riptide-api-contract/src/api/integrations/slack/disconnect.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/disconnect.ts`
+- `contracts/riptide-api-contract/src/api/integrations/slack/get-status.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/get-status.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/slack/list-automations.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/list-automations.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/slack/list-channels.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/list-channels.ts`, modified
+- `contracts/riptide-api-contract/src/api/integrations/slack/schemas.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/schemas.ts`
+- `contracts/riptide-api-contract/src/api/integrations/slack/update-automation.ts` is now `contracts/openlayer-api-contract/src/api/integrations/slack/update-automation.ts`
+- `contracts/riptide-api-contract/src/api/metrics/activeUsersCharts.ts` is now `contracts/openlayer-api-contract/src/api/metrics/activeUsersCharts.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/agentCommitsByRepo.ts` is now `contracts/openlayer-api-contract/src/api/metrics/agentCommitsByRepo.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/costPerKlocByModel.ts` is now `contracts/openlayer-api-contract/src/api/metrics/costPerKlocByModel.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/dailyActiveUsers.ts` is now `contracts/openlayer-api-contract/src/api/metrics/dailyActiveUsers.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/modeSpendTrend.ts` is now `contracts/openlayer-api-contract/src/api/metrics/modeSpendTrend.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/modelSpendTrend.ts` is now `contracts/openlayer-api-contract/src/api/metrics/modelSpendTrend.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/range.ts` is now `contracts/openlayer-api-contract/src/api/metrics/range.ts`
+- `contracts/riptide-api-contract/src/api/metrics/rangeOverview.ts` is now `contracts/openlayer-api-contract/src/api/metrics/rangeOverview.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/scatterFilterOptions.ts` is now `contracts/openlayer-api-contract/src/api/metrics/scatterFilterOptions.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/sessionsPerDay.ts` is now `contracts/openlayer-api-contract/src/api/metrics/sessionsPerDay.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/sessionsPerWeek.ts` is now `contracts/openlayer-api-contract/src/api/metrics/sessionsPerWeek.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/stageSpendTrend.ts` is now `contracts/openlayer-api-contract/src/api/metrics/stageSpendTrend.ts`
+- `contracts/riptide-api-contract/src/api/metrics/taskFanOut.ts` is now `contracts/openlayer-api-contract/src/api/metrics/taskFanOut.ts`
+- `contracts/riptide-api-contract/src/api/metrics/tokenUseByTask.ts` is now `contracts/openlayer-api-contract/src/api/metrics/tokenUseByTask.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/unitCostTrend.ts` is now `contracts/openlayer-api-contract/src/api/metrics/unitCostTrend.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/userModeSpend.ts` is now `contracts/openlayer-api-contract/src/api/metrics/userModeSpend.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/userStageSpend.ts` is now `contracts/openlayer-api-contract/src/api/metrics/userStageSpend.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/usersScatter.ts` is now `contracts/openlayer-api-contract/src/api/metrics/usersScatter.ts`, modified
+- `contracts/riptide-api-contract/src/api/metrics/weeklyActiveUsers.ts` is now `contracts/openlayer-api-contract/src/api/metrics/weeklyActiveUsers.ts`, modified
+- `contracts/riptide-api-contract/src/api/org/members-list.ts` is now `contracts/openlayer-api-contract/src/api/org/members-list.ts`, modified
+- `contracts/riptide-api-contract/src/api/project-workspaces/get-status.ts` is now `contracts/openlayer-api-contract/src/api/project-workspaces/get-status.ts`, modified
+- `contracts/riptide-api-contract/src/api/project-workspaces/repository-sources.ts` is now `contracts/openlayer-api-contract/src/api/project-workspaces/repository-sources.ts`, modified
+- `contracts/riptide-api-contract/src/api/project-workspaces/retry-repository-setup.ts` is now `contracts/openlayer-api-contract/src/api/project-workspaces/retry-repository-setup.ts`, modified
+- `contracts/riptide-api-contract/src/api/project-workspaces/skip-repository-setup-step.ts` is now `contracts/openlayer-api-contract/src/api/project-workspaces/skip-repository-setup-step.ts`, modified
+- `contracts/riptide-api-contract/src/api/projects-v2/archive.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/archive.ts`
+- `contracts/riptide-api-contract/src/api/projects-v2/create.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/projects-v2/get.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/get.ts`
+- `contracts/riptide-api-contract/src/api/projects-v2/list.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/list.ts`
+- `contracts/riptide-api-contract/src/api/projects-v2/location-upsert.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/location-upsert.ts`, modified
+- `contracts/riptide-api-contract/src/api/projects-v2/repository-sources.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/repository-sources.ts`, modified
+- `contracts/riptide-api-contract/src/api/projects-v2/schemas.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/schemas.ts`, modified
+- `contracts/riptide-api-contract/src/api/projects-v2/update.ts` is now `contracts/openlayer-api-contract/src/api/projects-v2/update.ts`
+- `contracts/riptide-api-contract/src/api/provider-login/index.ts` is now `contracts/openlayer-api-contract/src/api/provider-login/index.ts`, modified
+- `contracts/riptide-api-contract/src/api/public/artifacts/comment-authors.ts` is now `contracts/openlayer-api-contract/src/api/public/artifacts/comment-authors.ts`, modified
+- `contracts/riptide-api-contract/src/api/public/artifacts/create-comment.ts` is now `contracts/openlayer-api-contract/src/api/public/artifacts/create-comment.ts`, modified
+- `contracts/riptide-api-contract/src/api/public/artifacts/download-url.ts` is now `contracts/openlayer-api-contract/src/api/public/artifacts/download-url.ts`, modified
+- `contracts/riptide-api-contract/src/api/public/artifacts/resolve.ts` is now `contracts/openlayer-api-contract/src/api/public/artifacts/resolve.ts`, modified
+- `contracts/riptide-api-contract/src/api/public/artifacts/undo-comment.ts` is now `contracts/openlayer-api-contract/src/api/public/artifacts/undo-comment.ts`
+- `contracts/riptide-api-contract/src/api/sessions/continue.ts` is now `contracts/openlayer-api-contract/src/api/sessions/continue.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/create.ts` is now `contracts/openlayer-api-contract/src/api/sessions/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/events/list.ts` is now `contracts/openlayer-api-contract/src/api/sessions/events/list.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/fork.ts` is now `contracts/openlayer-api-contract/src/api/sessions/fork.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/handoff.ts` is now `contracts/openlayer-api-contract/src/api/sessions/handoff.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/interrupt.ts` is now `contracts/openlayer-api-contract/src/api/sessions/interrupt.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/launch.ts` is now `contracts/openlayer-api-contract/src/api/sessions/launch.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/list.ts` is now `contracts/openlayer-api-contract/src/api/sessions/list.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/multiplayer-prompting/update.ts` is now `contracts/openlayer-api-contract/src/api/sessions/multiplayer-prompting/update.ts`
+- `contracts/riptide-api-contract/src/api/sessions/queued-messages.ts` is now `contracts/openlayer-api-contract/src/api/sessions/queued-messages.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/update.ts` is now `contracts/openlayer-api-contract/src/api/sessions/update.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/v2/continue.ts` is now `contracts/openlayer-api-contract/src/api/sessions/v2/continue.ts`, modified
+- `contracts/riptide-api-contract/src/api/sessions/v2/create.ts` is now `contracts/openlayer-api-contract/src/api/sessions/v2/create.ts`
+- `contracts/riptide-api-contract/src/api/sharing/artifact/update.ts` is now `contracts/openlayer-api-contract/src/api/sharing/artifact/update.ts`, modified
+- `contracts/riptide-api-contract/src/api/sharing/organization/update.ts` is now `contracts/openlayer-api-contract/src/api/sharing/organization/update.ts`, modified
+- `contracts/riptide-api-contract/src/api/sharing/user/update.ts` is now `contracts/openlayer-api-contract/src/api/sharing/user/update.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/shared-schemas.ts` is now `contracts/openlayer-api-contract/src/api/sync/shared-schemas.ts`
+- `contracts/riptide-api-contract/src/api/sync/v2/agent-slash-commands.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/agent-slash-commands.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/approvals.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/approvals.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/artifact-comments.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/artifact-comments.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/artifacts-metadata.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/artifacts-metadata.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/artifacts.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/artifacts.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/conversation-events.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/conversation-events.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/diff-comments.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/diff-comments.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/online-hosts.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/online-hosts.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/provider-login-requests.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/provider-login-requests.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/queued-messages.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/queued-messages.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/sessions.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/sessions.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/task-organization-acls.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/task-organization-acls.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/task-user-acls.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/task-user-acls.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/task-user-settings.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/task-user-settings.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/task-workspace-setup-for-host.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/task-workspace-setup-for-host.ts`, modified
+- `contracts/riptide-api-contract/src/api/sync/v2/tasks.ts` is now `contracts/openlayer-api-contract/src/api/sync/v2/tasks.ts`, modified
+- `contracts/riptide-api-contract/src/api/task-user-settings/upsert.ts` is now `contracts/openlayer-api-contract/src/api/task-user-settings/upsert.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/archive.ts` is now `contracts/openlayer-api-contract/src/api/tasks/archive.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/create.ts` is now `contracts/openlayer-api-contract/src/api/tasks/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/createDraft.ts` is now `contracts/openlayer-api-contract/src/api/tasks/createDraft.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/launch-draft.ts` is now `contracts/openlayer-api-contract/src/api/tasks/launch-draft.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/list.ts` is now `contracts/openlayer-api-contract/src/api/tasks/list.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/reassign-owner.ts` is now `contracts/openlayer-api-contract/src/api/tasks/reassign-owner.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/saveDraft.ts` is now `contracts/openlayer-api-contract/src/api/tasks/saveDraft.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/update.ts` is now `contracts/openlayer-api-contract/src/api/tasks/update.ts`, modified
+- `contracts/riptide-api-contract/src/api/tasks/v2/create.ts` is now `contracts/openlayer-api-contract/src/api/tasks/v2/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/uploads/create.ts` is now `contracts/openlayer-api-contract/src/api/uploads/create.ts`, modified
+- `contracts/riptide-api-contract/src/api/uploads/download-url.ts` is now `contracts/openlayer-api-contract/src/api/uploads/download-url.ts`, modified
+- `contracts/riptide-api-contract/src/api/uploads/get-presigned-url.ts` is now `contracts/openlayer-api-contract/src/api/uploads/get-presigned-url.ts`, modified
+- `contracts/riptide-api-contract/src/api/uploads/upsert-text.ts` is now `contracts/openlayer-api-contract/src/api/uploads/upsert-text.ts`, modified
+- `contracts/riptide-api-contract/src/api/uploads/v2/get-presigned-url.ts` is now `contracts/openlayer-api-contract/src/api/uploads/v2/get-presigned-url.ts`, modified
+- `contracts/riptide-api-contract/src/api/workspace-setup/retry-step.ts` is now `contracts/openlayer-api-contract/src/api/workspace-setup/retry-step.ts`, modified
+- `contracts/riptide-api-contract/src/api/workspace-setup/skip-step.ts` is now `contracts/openlayer-api-contract/src/api/workspace-setup/skip-step.ts`
+- `contracts/riptide-api-contract/src/api/workspace-setup/update-repository-directory.ts` is now `contracts/openlayer-api-contract/src/api/workspace-setup/update-repository-directory.ts`
+- `contracts/riptide-api-contract/src/contract-builder.ts` is now `contracts/openlayer-api-contract/src/contract-builder.ts`, modified
+- `contracts/riptide-api-contract/src/contract-router.ts` is now `contracts/openlayer-api-contract/src/contract-router.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/agent-commands/report.ts` is now `contracts/openlayer-api-contract/src/daemon/agent-commands/report.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/agents/research.ts` is now `contracts/openlayer-api-contract/src/daemon/agents/research.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/approvals/create.ts` is now `contracts/openlayer-api-contract/src/daemon/approvals/create.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/artifacts/create-upload.ts` is now `contracts/openlayer-api-contract/src/daemon/artifacts/create-upload.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/artifacts/download-url.ts` is now `contracts/openlayer-api-contract/src/daemon/artifacts/download-url.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/artifacts/upsert.ts` is now `contracts/openlayer-api-contract/src/daemon/artifacts/upsert.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/codelayer-state/index.ts` is now `contracts/openlayer-api-contract/src/daemon/codelayer-state/index.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/comments/get.ts` is now `contracts/openlayer-api-contract/src/daemon/comments/get.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/comments/reply.ts` is now `contracts/openlayer-api-contract/src/daemon/comments/reply.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/comments/update.ts` is now `contracts/openlayer-api-contract/src/daemon/comments/update.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/commits/record-observed.ts` is now `contracts/openlayer-api-contract/src/daemon/commits/record-observed.ts`
+- `contracts/riptide-api-contract/src/daemon/commits/watermark.ts` is now `contracts/openlayer-api-contract/src/daemon/commits/watermark.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/diff-comments/get.ts` is now `contracts/openlayer-api-contract/src/daemon/diff-comments/get.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/diff-comments/reply.ts` is now `contracts/openlayer-api-contract/src/daemon/diff-comments/reply.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/diff-comments/update.ts` is now `contracts/openlayer-api-contract/src/daemon/diff-comments/update.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/events/create.ts` is now `contracts/openlayer-api-contract/src/daemon/events/create.ts`
+- `contracts/riptide-api-contract/src/daemon/fold-session-events.ts` is now `contracts/openlayer-api-contract/src/daemon/fold-session-events.ts`
+- `contracts/riptide-api-contract/src/daemon/heartbeat.ts` is now `contracts/openlayer-api-contract/src/daemon/heartbeat.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/hosts/shutdown.ts` is now `contracts/openlayer-api-contract/src/daemon/hosts/shutdown.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/integrations/github/sync-artifact-backlink.ts` is now `contracts/openlayer-api-contract/src/daemon/integrations/github/sync-artifact-backlink.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/integrations/linear/create-attachment.ts` is now `contracts/openlayer-api-contract/src/daemon/integrations/linear/create-attachment.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/integrations/linear/update-issue-status.ts` is now `contracts/openlayer-api-contract/src/daemon/integrations/linear/update-issue-status.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/project-workspaces/get-repository-status.ts` is now `contracts/openlayer-api-contract/src/daemon/project-workspaces/get-repository-status.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/project-workspaces/get-session-workspace-setup.ts` is now `contracts/openlayer-api-contract/src/daemon/project-workspaces/get-session-workspace-setup.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/project-workspaces/get-task-workspace-context.ts` is now `contracts/openlayer-api-contract/src/daemon/project-workspaces/get-task-workspace-context.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/project-workspaces/report-repository-result.ts` is now `contracts/openlayer-api-contract/src/daemon/project-workspaces/report-repository-result.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/provider-login/update.ts` is now `contracts/openlayer-api-contract/src/daemon/provider-login/update.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/sessions/commits/record.ts` is now `contracts/openlayer-api-contract/src/daemon/sessions/commits/record.ts`
+- `contracts/riptide-api-contract/src/daemon/sessions/ensure-stream-hydrated.ts` is now `contracts/openlayer-api-contract/src/daemon/sessions/ensure-stream-hydrated.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/sessions/repositories/report.ts` is now `contracts/openlayer-api-contract/src/daemon/sessions/repositories/report.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/sessions/usage-record.ts` is now `contracts/openlayer-api-contract/src/daemon/sessions/usage-record.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/settings/get.ts` is now `contracts/openlayer-api-contract/src/daemon/settings/get.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/users/set-github-identity.ts` is now `contracts/openlayer-api-contract/src/daemon/users/set-github-identity.ts`, modified
+- `contracts/riptide-api-contract/src/daemon/workspace-setup/update.ts` is now `contracts/openlayer-api-contract/src/daemon/workspace-setup/update.ts`, modified
+- `contracts/riptide-api-contract/src/lib/filename-validation.ts` is now `contracts/openlayer-api-contract/src/lib/filename-validation.ts`
+- `contracts/riptide-api-contract/src/lib/task-workspace-path.ts` is now `contracts/openlayer-api-contract/src/lib/task-workspace-path.ts`, modified
+- `contracts/riptide-api-contract/test/create-task-v2-slug.test.ts` is now `contracts/openlayer-api-contract/test/create-task-v2-slug.test.ts`
+- `contracts/riptide-api-contract/test/diff-comments-contracts.test.ts` is now `contracts/openlayer-api-contract/test/diff-comments-contracts.test.ts`, modified
+- `contracts/riptide-api-contract/test/filename-validation.test.ts` is now `contracts/openlayer-api-contract/test/filename-validation.test.ts`
+- `contracts/riptide-api-contract/test/heartbeat-usage-limits.test.ts` is now `contracts/openlayer-api-contract/test/heartbeat-usage-limits.test.ts`
+- `contracts/riptide-api-contract/test/metrics-range.test.ts` is now `contracts/openlayer-api-contract/test/metrics-range.test.ts`
+- `contracts/riptide-api-contract/test/model-usage-contract.test.ts` is now `contracts/openlayer-api-contract/test/model-usage-contract.test.ts`, modified
+- `contracts/riptide-api-contract/test/project-repository-credentials.test.ts` is now `contracts/openlayer-api-contract/test/project-repository-credentials.test.ts`
+- `contracts/riptide-api-contract/test/user-settings-model.test.ts` is now `contracts/openlayer-api-contract/test/user-settings-model.test.ts`
+- `contracts/riptide-api-contract/tsconfig.json` is now `contracts/openlayer-api-contract/tsconfig.json`
+- `apps/database-maintenance-function/vitest.config.ts` is now `contracts/openlayer-api-contract/vitest.config.ts`, modified
+- `contracts/riptide-electron-rpc/test/pty.test.ts` is now `contracts/openlayer-electron-rpc/test/pty.test.ts`, modified
+- `contracts/riptide-electron-rpc/tsconfig.json` is now `contracts/openlayer-electron-rpc/tsconfig.json`, modified
+- `contracts/riptide-electron-rpc/vitest.config.ts` is now `contracts/openlayer-electron-rpc/vitest.config.ts`
+- `docker/durable-streams-server/Dockerfile` is now `deploy/docker/durable-streams.Dockerfile`
+- `apps/docs/explanation/tasks.md` is now `docs/explanation/tasks.md`, modified
+- `golden/api-testing-guidelines.md` is now `docs/golden/api-testing-guidelines.md`, modified
+- `golden/de-purification-patterns.md` is now `docs/golden/de-purification-patterns.md`, modified
+- `golden/session_state_machine.md` is now `docs/golden/session_state_machine.md`, modified
+- `golden/sync_architecture.md` is now `docs/golden/sync_architecture.md`, modified
+- `packages/ai/src/config/index.test.ts` is now `packages/ai/src/config/index.vi.test.ts`, modified
+- `packages/schemas/src/zod/model-catalog.test.ts` is now `packages/schemas/test/model-catalog.test.ts`, modified
+- `packages/ui/src/constants/humanlayer-skills.test.ts` is now `packages/ui/src/constants/openlayer-skills.test.ts`, modified
+- `packages/ui/src/constants/humanlayer-skills.ts` is now `packages/ui/src/constants/openlayer-skills.ts`, modified
+- `packages/ui/src/lib/historical-riptide-themes.test.ts` is now `packages/ui/src/lib/historical-openlayer-themes.test.ts`, modified
+- `packages/ui/src/styles/historical-riptide-themes.css` is now `packages/ui/src/styles/historical-openlayer-themes.css`, modified
+- `ci-scripts/bun-binary-entitlements.plist` is now `scripts/bun-binary-entitlements.plist`
+- `ci-scripts/embed-photon-wasm.test.ts` is now `scripts/bun-build-plugins/embed-photon-wasm.test.ts`, modified
+- `ci-scripts/service-test-concurrency.test.ts` is now `scripts/service-test-concurrency.test.ts`
+- `ci-scripts/service-test-concurrency.ts` is now `scripts/service-test-concurrency.ts`

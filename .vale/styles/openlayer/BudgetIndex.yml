@@ -1,0 +1,5 @@
+extends: metric
+message: "This page has %s words of prose. The index budget is 400."
+level: error
+formula: words
+condition: "> 400"

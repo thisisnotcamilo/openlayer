@@ -1,0 +1,22 @@
+{
+  "disabled": false,
+  "pathTemplate": "~/.openlayer/workspaces/{{ TASKSLUG }}/{{ REPOBASENAME }}",
+  "branchTemplate": "{{ TASKSLUG }}",
+  "sourceRef": "origin/main",
+  "repos": [
+    {
+      "localPath": ".",
+      "description": "openlayer repo",
+      "setupCommand": "bun install --frozen-lockfile",
+      "primary": true,
+      "copyGlobs": [
+        ".env",
+        "packages/db/.env",
+        "CLAUDE.local.md",
+        ".claude/settings.local.json",
+        ".openlayer/workspace.json",
+        ".openlayer/workspace.local.json"
+      ]
+    }
+  ]
+}

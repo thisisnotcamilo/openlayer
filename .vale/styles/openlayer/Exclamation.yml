@@ -1,0 +1,6 @@
+extends: existence
+message: "Remove the exclamation mark."
+level: error
+nonword: true
+raw:
+  - '[\p{L}\p{N})]!(?:\s|$)'

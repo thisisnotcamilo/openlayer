@@ -1,0 +1,205 @@
+name: "${DEVSTACK_COMPOSE_PROJECT:-electric_quickstart}"
+
+# Dev environment with:
+# - Postgres, Electric
+# - Minio for S3 emulation
+# - Zitadel (API and Login UI v2) for sign-in, in its own database on the same Postgres
+
+services:
+  postgres:
+    image: docker.io/postgres:18
+    environment:
+      POSTGRES_DB: electric
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEVSTACK_POSTGRES_PASSWORD:-password}
+    ports:
+      - "${DEVSTACK_POSTGRES_PORT:-54321}:5432"
+    command:
+      - -c
+      - listen_addresses=*
+      - -c
+      - wal_level=logical
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgresql_data:/var/lib/postgresql
+
+  electric:
+    image: docker.io/electricsql/electric:1.7.12
+    environment:
+      DATABASE_URL: postgresql://postgres:${DEVSTACK_POSTGRES_PASSWORD:-password}@postgres:5432/electric?sslmode=disable
+      ELECTRIC_SECRET: ${DEVSTACK_ELECTRIC_SECRET:-}
+      # Unique replication stream ID for the local Electric service
+      ELECTRIC_REPLICATION_STREAM_ID: ${DEVSTACK_ELECTRIC_REPLICATION_STREAM_ID:-stable}
+    ports:
+      - "${DEVSTACK_ELECTRIC_PORT:-3030}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  minio:
+    # MinIO stopped publishing images to Docker Hub and quay.io; Chainguard's build is the same server.
+    image: cgr.dev/chainguard/minio:latest
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+      - "${DEVSTACK_MINIO_API_PORT:-9000}:9000"
+      - "${DEVSTACK_MINIO_CONSOLE_PORT:-9001}:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio-setup:
+    # The server image, not chainguard/minio-client: the client image has no shell for the entrypoint below.
+    image: cgr.dev/chainguard/minio:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${S3_ACCESS_KEY_ID:-minioadmin} ${S3_SECRET_ACCESS_KEY:-minioadmin};
+      mc mb --ignore-existing local/${S3_ARTIFACTS_BUCKET:-openlayer-artifacts};
+      exit 0;
+      "
+
+  durable-streams:
+    image: openlayer/durable-streams:0.3.0-cebb50e
+    build:
+      context: ./deploy/docker
+      dockerfile: durable-streams.Dockerfile
+      args:
+        DURABLE_STREAMS_SOURCE_COMMIT: cebb50e49c62c534dd714ef84a8a4572e66724b2
+    ports:
+      # Keep using the already-allocated Durable Streams port in existing manifests.
+      - "${DEVSTACK_DURABLE_STREAMS_PORT:-8642}:4437"
+    environment:
+      DS_SERVER__BIND_ADDRESS: 0.0.0.0:4437
+      DS_STORAGE__MODE: file-fast
+      DS_STORAGE__DATA_DIR: /var/lib/durable-streams
+      DS_LIMITS__MAX_MEMORY_BYTES: "187904819200"
+      DS_LIMITS__MAX_STREAM_BYTES: "104857600"
+      DS_LIMITS__MAX_STREAM_NAME_SEGMENTS: "256"
+      DS_HTTP__ALLOW_WILDCARD_CORS: "true"
+    volumes:
+      - durable-streams-data:/var/lib/durable-streams
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:4437/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Zitadel gets its own database and a role without superuser, createdb or createrole.
+  # Idempotent, so stacks whose Postgres volume predates Zitadel gain them on the next start.
+  zitadel-database:
+    image: docker.io/postgres:18
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${DEVSTACK_POSTGRES_PASSWORD:-password}
+      ZITADEL_DATABASE_PASSWORD: ${DEVSTACK_ZITADEL_DATABASE_PASSWORD:-zitadel}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        psql -v ON_ERROR_STOP=1 -v password="$$ZITADEL_DATABASE_PASSWORD" -d postgres <<'SQL'
+        SELECT 'CREATE ROLE zitadel LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'zitadel') \gexec
+        ALTER ROLE zitadel PASSWORD :'password';
+        SELECT 'CREATE DATABASE zitadel OWNER zitadel' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'zitadel') \gexec
+        REVOKE CONNECT ON DATABASE zitadel FROM PUBLIC;
+        SQL
+
+  zitadel-api:
+    image: ghcr.io/zitadel/zitadel:v4.20.2@sha256:d7ffdecfe037940beeae24c8bb32a420b2adc67fab7bc51554bdae58f9624ef3
+    # The bootstrap volume is created root-owned; FirstInstance writes the two PATs into it.
+    user: "0"
+    command: start-from-init --masterkeyFromEnv
+    depends_on:
+      zitadel-database:
+        condition: service_completed_successfully
+    environment:
+      ZITADEL_MASTERKEY: ${DEVSTACK_ZITADEL_MASTERKEY:-MasterkeyNeedsToHave32Characters}
+      ZITADEL_PORT: 8080
+      # The issuer is derived from these and the request Host, and the Login V2 base URI is persisted
+      # at first init, so the external URL is fixed before the first start.
+      ZITADEL_EXTERNALDOMAIN: ${DEVSTACK_ZITADEL_EXTERNAL_DOMAIN:-auth.localhost}
+      ZITADEL_EXTERNALPORT: 443
+      ZITADEL_EXTERNALSECURE: "true"
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${DEVSTACK_ZITADEL_DATABASE_PASSWORD:-zitadel}@postgres:5432/zitadel?sslmode=disable
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: openlayer
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: admin
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${DEVSTACK_ZITADEL_ADMIN_PASSWORD:-Ol-change-me-1}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: openlayer-provisioner
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: openlayer provisioner (IAM_OWNER)
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/provisioner.pat
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Automatically Initialized IAM_LOGIN_CLIENT
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://${DEVSTACK_ZITADEL_EXTERNAL_DOMAIN:-auth.localhost}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://${DEVSTACK_ZITADEL_EXTERNAL_DOMAIN:-auth.localhost}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://${DEVSTACK_ZITADEL_EXTERNAL_DOMAIN:-auth.localhost}/ui/v2/login/logout?post_logout_redirect=
+      # Off from the first init: Login UI v2 caches login settings, so a later change shows only after it restarts.
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: "false"
+      # No call-home: telemetry is off by default, and the GCP metadata identification webhook is a fallback.
+      ZITADEL_TELEMETRY_ENABLED: "false"
+      ZITADEL_MACHINE_IDENTIFICATION_WEBHOOK_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${DEVSTACK_ZITADEL_API_PORT:-8090}:8080"
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 5s
+      timeout: 30s
+      retries: 40
+      start_period: 20s
+
+  zitadel-login:
+    image: ghcr.io/zitadel/zitadel-login:v4.20.2@sha256:09c1a6ea523818401f0740cca0991fc09166e5c2f15c6999f2806d2b5f4845eb
+    user: "0"
+    depends_on:
+      zitadel-api:
+        condition: service_healthy
+    environment:
+      ZITADEL_API_URL: http://zitadel-api:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${DEVSTACK_ZITADEL_LOGIN_COOKIE_SECRET:-LoginSessionCookieSecretOf32Chars}
+      CUSTOM_REQUEST_HEADERS: Host:${DEVSTACK_ZITADEL_EXTERNAL_DOMAIN:-auth.localhost},X-Forwarded-Proto:https
+      # The bundled OpenTelemetry SDK hard-codes the GCP resource detector, which probes metadata.google.internal at boot.
+      OTEL_SDK_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${DEVSTACK_ZITADEL_LOGIN_PORT:-3090}:3000"
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
+      interval: 5s
+      timeout: 30s
+      retries: 40
+      start_period: 20s
+
+volumes:
+  postgresql_data:
+    name: ${DEVSTACK_POSTGRES_VOLUME:-electric_quickstart_postgresql_data}
+  minio_data:
+    name: ${DEVSTACK_MINIO_VOLUME:-electric_quickstart_minio_data}
+  durable-streams-data:
+    name: ${DEVSTACK_DURABLE_STREAMS_VOLUME:-electric_quickstart_durable-streams-data}
+  zitadel-bootstrap:

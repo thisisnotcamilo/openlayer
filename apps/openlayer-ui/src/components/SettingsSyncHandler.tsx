@@ -1,0 +1,39 @@
+import { useAuth } from '@openlayer/auth-client/react'
+import { useQuery } from '@tanstack/react-query'
+
+import { useSettingsStore } from '@/hooks/stores/settingsStore'
+import { useMountEffect } from '@/hooks/useMountEffect'
+import { useOpenlayerApi } from '@/orpc/client'
+
+type ServerSettings = Parameters<ReturnType<typeof useSettingsStore.getState>['applyServerSettings']>[0]
+
+interface SettingsStoreSyncProps {
+	scope: string | null
+	data: ServerSettings | undefined
+}
+
+function SettingsStoreSync({ scope, data }: SettingsStoreSyncProps) {
+	useMountEffect(() => {
+		const settings = useSettingsStore.getState()
+		settings.setServerSettingsScope(scope)
+		if (data && scope) settings.applyServerSettings(data, scope)
+	})
+
+	return null
+}
+
+export function SettingsSyncHandler() {
+	const { queryClient: api, authScope } = useOpenlayerApi()
+	const { user } = useAuth()
+	const scope = user?.id ?? null
+
+	const options = api.auth.user.settings.get.queryOptions({ input: {} })
+	const { data, dataUpdatedAt } = useQuery({
+		...options,
+		queryKey: [...options.queryKey, authScope],
+		refetchInterval: 10_000,
+		enabled: scope !== null,
+	})
+
+	return <SettingsStoreSync key={`${scope ?? 'signed-out'}:${dataUpdatedAt}`} scope={scope} data={data} />
+}

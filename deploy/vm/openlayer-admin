@@ -1,0 +1,6 @@
+#!/bin/sh
+# The operator commands (make-admin, password-link, import-members, revoke-all), run in the API container.
+# The VM installs this into /usr/local/bin and openlayer-compose into /usr/local/sbin; a checkout keeps both in deploy/vm.
+compose=$(dirname "$0")/openlayer-compose
+[ -x "$compose" ] || compose=/usr/local/sbin/openlayer-compose
+exec "$compose" exec -T api openlayer-admin "$@"

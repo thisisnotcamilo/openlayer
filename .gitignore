@@ -1,0 +1,72 @@
+/thoughts/
+/rpi/
+.claude/settings.local.json
+.claude/worktrees/
+.openlayer/workspace.local.json
+CLAUDE.local.md
+.vscode/
+
+# Agent tool output
+teach-*/
+.claude/skills/teach
+.agents/skills/
+.agents/artifacts/
+skills-lock.json
+CLAUDE_OUTPUT.md
+.playwright-mcp
+.gstack/
+REACT_DOCTOR_ISSUES.json
+
+# Dependencies
+node_modules
+
+# Local env files
+.devstack.json
+.env*
+
+# Testing
+coverage
+
+# Turbo
+.turbo
+
+# Build Outputs
+out/
+build
+dist
+*.tsbuildinfo
+*.bun-build
+**/bin/*
+# A marketplace install copies the Claude Code plugin's folder from git, bundle included
+!apps/openlayer-claude-code-plugin/dist
+!apps/openlayer-claude-code-plugin/dist/**
+
+# Misc
+.DS_Store
+*.pem
+
+# Storybook
+*storybook.log
+storybook-static
+
+# Logs
+.logs
+logs/
+**/~
+
+# Local browser/session dumps
+/openlayer-local*
+
+# openlayer artifacts (cloud-synced)
+.openlayer/tasks/
+.shadow/
+
+# Values of this instance (deploy/instance.env.example is the template)
+/deploy/instance*.env
+# A single-host install's origins, release, secrets and build outputs (deploy/README.md)
+/deploy/origins.env
+/deploy/release.env
+/deploy/openlayer.env
+/deploy/cli/
+# Per-instance runbooks, instance files and the private denylist (scripts/check-denylist.sh)
+/deploy/instances/

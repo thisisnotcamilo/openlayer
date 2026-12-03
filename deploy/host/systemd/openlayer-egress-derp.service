@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the Tailscale DERP relay addresses the openlayer VM may reach
+Requisite=openlayer-egress.service
+After=openlayer-egress.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openlayer-egress refresh-derp

@@ -1,0 +1,15 @@
+[Unit]
+Description=openlayer VM egress filter: nft table that rejects lxdbr0 traffic to unlisted destinations
+# Before LXD starts the bridge and the VM, so the VM never runs unfiltered after a reboot.
+Before=snap.lxd.daemon.service snap.lxd.activate.service
+DefaultDependencies=no
+After=local-fs.target
+Wants=openlayer-egress-derp.timer
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/openlayer-egress apply
+
+[Install]
+WantedBy=multi-user.target

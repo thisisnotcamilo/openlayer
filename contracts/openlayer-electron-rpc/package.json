@@ -1,0 +1,22 @@
+{
+	"name": "@openlayer/openlayer-electron-rpc",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/desktop-rpc.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --singleThreaded --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@openlayer/schemas": "workspace:*",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@openlayer/typescript-config": "workspace:*",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

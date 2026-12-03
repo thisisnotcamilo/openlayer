@@ -1,0 +1,19 @@
+{
+	"name": "@openlayer/session-sdk-tools",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Session-side client: the openlayer tools openlayer-daemon gives its agents (artifact and diff comments, library research), as agent-neutral specs",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --singleThreaded --noEmit"
+	},
+	"dependencies": {
+		"@openlayer/session-sdk-base": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0"
+	}
+}

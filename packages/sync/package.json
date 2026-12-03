@@ -1,0 +1,34 @@
+{
+  "name": "@openlayer/sync",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "bun vitest run",
+    "typecheck": "tsc --singleThreaded --noEmit",
+    "test:watch": "bun vitest"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@openlayer/db": "workspace:*",
+    "@openlayer/logger": "workspace:*",
+    "@openlayer/schemas": "workspace:*",
+    "@tanstack/db": "catalog:",
+    "@tanstack/electric-db-collection": "catalog:",
+    "@tanstack/query-core": "catalog:",
+    "@tanstack/query-db-collection": "catalog:",
+    "@tanstack/react-db": "catalog:",
+    "effect": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@openlayer/vitest-config": "workspace:*",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "typescript": "catalog:"
+  }
+}

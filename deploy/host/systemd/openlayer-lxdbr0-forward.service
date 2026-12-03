@@ -1,0 +1,15 @@
+[Unit]
+Description=Allow LXD bridge lxdbr0 forwarding past Docker FORWARD DROP policy
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "iptables -C DOCKER-USER -i lxdbr0 -o ${OPENLAYER_UPLINK_INTERFACE} -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -i lxdbr0 -o ${OPENLAYER_UPLINK_INTERFACE} -j ACCEPT"
+ExecStart=/bin/sh -c "iptables -C DOCKER-USER -i ${OPENLAYER_UPLINK_INTERFACE} -o lxdbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER -i ${OPENLAYER_UPLINK_INTERFACE} -o lxdbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
+ExecStop=-/usr/sbin/iptables -D DOCKER-USER -i lxdbr0 -o ${OPENLAYER_UPLINK_INTERFACE} -j ACCEPT
+ExecStop=-/usr/sbin/iptables -D DOCKER-USER -i ${OPENLAYER_UPLINK_INTERFACE} -o lxdbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+
+[Install]
+WantedBy=docker.service

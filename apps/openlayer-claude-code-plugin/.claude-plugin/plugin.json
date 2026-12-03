@@ -1,0 +1,21 @@
+{
+	"name": "openlayer",
+	"description": "Mirror your Claude Code sessions to openlayer, and reply, stop and approve from the web app.",
+	"author": { "name": "openlayer" },
+	"repository": "https://github.com/thisisnotcamilo/openlayer",
+	"license": "Apache-2.0",
+	"userConfig": {
+		"server_url": {
+			"type": "string",
+			"title": "openlayer URL",
+			"description": "Your openlayer server's web app address, such as https://openlayer.example.com"
+		}
+	},
+	"mcpServers": {
+		"mirror": {
+			"command": "node",
+			"args": ["${CLAUDE_PLUGIN_ROOT}/dist/server.js"],
+			"env": { "OPENLAYER_URL": "${user_config.server_url}" }
+		}
+	}
+}

@@ -1,0 +1,10 @@
+# Unlike the root .dockerignore, keeps Markdown: the daemon embeds the rpi and hl plugin skills.
+**/node_modules
+**/dist
+**/.turbo
+**/target
+.git
+**/.env*
+deploy/*.env
+deploy/cli
+deploy/web-bundles

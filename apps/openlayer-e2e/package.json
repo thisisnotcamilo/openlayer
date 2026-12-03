@@ -1,0 +1,28 @@
+{
+  "name": "@openlayer/openlayer-e2e",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "e2e": "playwright install chromium && NODE_EXTRA_CA_CERTS=\"$(caddy environ | sed -n 's/^caddy.AppDataDir=//p')/pki/authorities/local/root.crt\" playwright test",
+    "typecheck": "tsc --singleThreaded --noEmit"
+  },
+  "dependencies": {
+    "@openlayer/identity": "workspace:*",
+    "@openlayer/openlayer-api-contract": "workspace:*",
+    "@openlayer/test-fixtures": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi-client": "catalog:",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:",
+    "postgres": "^3.4.8",
+    "uuidv7": "1.2.1"
+  },
+  "peerDependencies": {
+    "typescript": "catalog:"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "catalog:"
+  }
+}

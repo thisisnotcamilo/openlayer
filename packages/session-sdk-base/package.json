@@ -1,0 +1,21 @@
+{
+	"name": "@openlayer/session-sdk-base",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Session-side client base: channels, daemon route types, the RPC call, its error rules and the outbox",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --singleThreaded --noEmit",
+		"test": "node --test \"test/**/*.test.ts\""
+	},
+	"dependencies": {
+		"@openlayer/openlayer-api-contract": "workspace:*",
+		"@orpc/contract": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0"
+	}
+}

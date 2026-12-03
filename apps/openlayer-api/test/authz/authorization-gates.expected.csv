@@ -1,0 +1,221 @@
+plane,procedure,http,auth_level,pat_accepted
+api,public.artifacts.info,POST /rpc/api/v1/public/artifacts/info,public,optional
+api,public.artifacts.downloadUrl,POST /rpc/api/v1/public/artifacts/downloadUrl,public,optional
+api,public.artifacts.resolve,POST /rpc/api/v1/public/artifacts/resolve,public,optional
+api,public.artifacts.commentAuthors,POST /rpc/api/v1/public/artifacts/commentAuthors,public,optional
+api,public.artifacts.createComment,POST /rpc/api/v1/public/artifacts/createComment,public,optional
+api,public.artifacts.undoComment,POST /rpc/api/v1/public/artifacts/undoComment,public,optional
+api,metrics.activeUsersCollaborationInbound,POST /rpc/api/v1/metrics/activeUsersCollaborationInbound,member,yes
+api,metrics.activeUsersCollaborationOutbound,POST /rpc/api/v1/metrics/activeUsersCollaborationOutbound,member,yes
+api,metrics.activeUsersComments,POST /rpc/api/v1/metrics/activeUsersComments,member,yes
+api,metrics.activeUsersSessions,POST /rpc/api/v1/metrics/activeUsersSessions,member,yes
+api,metrics.agentCommitsByRepo,POST /rpc/api/v1/metrics/agentCommitsByRepo,member + metrics audience,yes
+api,metrics.costPerKlocByModel,POST /rpc/api/v1/metrics/costPerKlocByModel,member + metrics audience,yes
+api,metrics.modeSpendTrend,POST /rpc/api/v1/metrics/modeSpendTrend,member + metrics audience,yes
+api,metrics.modelSpendTrend,POST /rpc/api/v1/metrics/modelSpendTrend,member + metrics audience,yes
+api,metrics.unitCostTrend,POST /rpc/api/v1/metrics/unitCostTrend,member + metrics audience,yes
+api,metrics.dailyActiveUsers,POST /rpc/api/v1/metrics/dailyActiveUsers,member,yes
+api,metrics.rangeOverview,POST /rpc/api/v1/metrics/rangeOverview,member + metrics audience,yes
+api,metrics.scatterFilterOptions,POST /rpc/api/v1/metrics/scatterFilterOptions,member + metrics audience,yes
+api,metrics.sessionsPerDay,POST /rpc/api/v1/metrics/sessionsPerDay,member,yes
+api,metrics.sessionsPerWeek,POST /rpc/api/v1/metrics/sessionsPerWeek,member,yes
+api,metrics.stageSpendTrend,POST /rpc/api/v1/metrics/stageSpendTrend,member + metrics audience,yes
+api,metrics.taskFanOut,POST /rpc/api/v1/metrics/taskFanOut,member + metrics audience,yes
+api,metrics.tokenUseByTask,POST /rpc/api/v1/metrics/tokenUseByTask,member + metrics audience,yes
+api,metrics.usersScatter,POST /rpc/api/v1/metrics/usersScatter,member + metrics audience,yes
+api,metrics.userStageSpend,POST /rpc/api/v1/metrics/userStageSpend,member + metrics audience,yes
+api,metrics.userModeSpend,POST /rpc/api/v1/metrics/userModeSpend,member + metrics audience,yes
+api,metrics.weeklyActiveUsers,POST /rpc/api/v1/metrics/weeklyActiveUsers,member,yes
+api,automation.run.prepare,POST /rpc/api/v1/automation/run/prepare,member,yes
+api,auth.user.info,POST /rpc/api/v1/auth/user/info,member,yes
+api,auth.user.personalAccessTokens.create,POST /rpc/api/v1/auth/user/personalAccessTokens/create,member,yes
+api,auth.user.personalAccessTokens.list,POST /rpc/api/v1/auth/user/personalAccessTokens/list,member,yes
+api,auth.user.personalAccessTokens.revoke,POST /rpc/api/v1/auth/user/personalAccessTokens/revoke,member,yes
+api,auth.user.settings.get,POST /rpc/api/v1/auth/user/settings/get,member,yes
+api,auth.user.settings.update,POST /rpc/api/v1/auth/user/settings/update,member,yes
+api,auth.admin.invitations.list,POST /rpc/api/v1/auth/admin/invitations/list,admin,no (PAT role=member)
+api,auth.admin.invitations.create,POST /rpc/api/v1/auth/admin/invitations/create,admin,no (PAT role=member)
+api,auth.admin.invitations.revoke,POST /rpc/api/v1/auth/admin/invitations/revoke,admin,no (PAT role=member)
+api,auth.admin.invitations.reissueSetupLink,POST /rpc/api/v1/auth/admin/invitations/reissueSetupLink,admin,no (PAT role=member)
+api,auth.admin.users.list,POST /rpc/api/v1/auth/admin/users/list,admin,no (PAT role=member)
+api,auth.admin.users.updateRole,POST /rpc/api/v1/auth/admin/users/updateRole,admin,no (PAT role=member)
+api,auth.admin.users.remove,POST /rpc/api/v1/auth/admin/users/remove,admin,no (PAT role=member)
+api,auth.admin.users.deactivate,POST /rpc/api/v1/auth/admin/users/deactivate,admin,no (PAT role=member)
+api,auth.admin.users.reactivate,POST /rpc/api/v1/auth/admin/users/reactivate,admin,no (PAT role=member)
+api,auth.admin.users.setMetricsAdvancedEnabled,POST /rpc/api/v1/auth/admin/users/setMetricsAdvancedEnabled,admin,no (PAT role=member)
+api,auth.admin.organizations.settings.get,POST /rpc/api/v1/auth/admin/organizations/settings/get,admin,no (PAT role=member)
+api,auth.admin.organizations.settings.set,POST /rpc/api/v1/auth/admin/organizations/settings/set,admin,no (PAT role=member)
+api,auth.daemon.token.create,POST /rpc/api/v1/auth/daemon/token/create,member,yes
+api,auth.daemon.token.exchange,POST /rpc/api/v1/auth/daemon/token/exchange,launch token,no
+api,auth.daemon.launchToken.create,POST /rpc/api/v1/auth/daemon/launchToken/create,member,yes
+api,auth.daemon.hosts.revoke,POST /rpc/api/v1/auth/daemon/hosts/revoke,member,yes
+api,auth.login.begin,POST /rpc/api/v1/auth/login/begin,public,optional
+api,auth.login.complete,POST /rpc/api/v1/auth/login/complete,public,optional
+api,auth.device.begin,POST /rpc/api/v1/auth/device/begin,public,optional
+api,auth.device.poll,POST /rpc/api/v1/auth/device/poll,public,optional
+api,auth.session.me,POST /rpc/api/v1/auth/session/me,member,yes
+api,auth.session.list,POST /rpc/api/v1/auth/session/list,member,yes
+api,auth.session.end,POST /rpc/api/v1/auth/session/end,member,yes
+api,sessions.create,POST /rpc/api/v1/sessions/create,member,yes
+api,sessions.fork,POST /rpc/api/v1/sessions/fork,member,yes
+api,sessions.handoff,POST /rpc/api/v1/sessions/handoff,member,yes
+api,sessions.v2.fork,POST /rpc/api/v1/sessions/v2/fork,member,yes
+api,sessions.v2.continue,POST /rpc/api/v1/sessions/v2/continue,member,yes
+api,sessions.v2.create,POST /rpc/api/v1/sessions/v2/create,member,yes
+api,sessions.launch,POST /rpc/api/v1/sessions/launch,member,yes
+api,sessions.update,POST /rpc/api/v1/sessions/update,member,yes
+api,sessions.continue,POST /rpc/api/v1/sessions/continue,member,yes
+api,sessions.interrupt,POST /rpc/api/v1/sessions/interrupt,member,yes
+api,sessions.list,POST /rpc/api/v1/sessions/list,member,yes
+api,sessions.multiplayerPrompting.update,POST /rpc/api/v1/sessions/multiplayerPrompting/update,member,yes
+api,sessions.events.list,POST /rpc/api/v1/sessions/events/list,member,yes
+api,sessions.queuedMessages.update,POST /rpc/api/v1/sessions/queuedMessages/update,member,yes
+api,sessions.queuedMessages.delete,POST /rpc/api/v1/sessions/queuedMessages/delete,member,yes
+api,sessions.queuedMessages.sendNow,POST /rpc/api/v1/sessions/queuedMessages/sendNow,member,yes
+api,tasks.create,POST /rpc/api/v1/tasks/create,member,yes
+api,tasks.createDraft,POST /rpc/api/v1/tasks/createDraft,member,yes
+api,tasks.launchDraft,POST /rpc/api/v1/tasks/launchDraft,member,yes
+api,tasks.saveDraft,POST /rpc/api/v1/tasks/saveDraft,member,yes
+api,tasks.update,POST /rpc/api/v1/tasks/update,member,yes
+api,tasks.reassignOwner,POST /rpc/api/v1/tasks/reassignOwner,member,yes
+api,tasks.archive,POST /rpc/api/v1/tasks/archive,member,yes
+api,tasks.list,POST /rpc/api/v1/tasks/list,member,yes
+api,tasks.v2.create,POST /rpc/api/v1/tasks/v2/create,member,yes
+api,projects.v2.list,POST /rpc/api/v1/projects/v2/list,member,yes
+api,projects.v2.get,POST /rpc/api/v1/projects/v2/get,member,yes
+api,projects.v2.create,POST /rpc/api/v1/projects/v2/create,member,yes
+api,projects.v2.update,POST /rpc/api/v1/projects/v2/update,member,yes
+api,projects.v2.archive,POST /rpc/api/v1/projects/v2/archive,member,yes
+api,projects.v2.locations.upsert,POST /rpc/api/v1/projects/v2/locations/upsert,member,yes
+api,projects.v2.repositorySources.get,POST /rpc/api/v1/projects/v2/repositorySources/get,member,yes
+api,projects.v2.repositorySources.upsert,POST /rpc/api/v1/projects/v2/repositorySources/upsert,member,yes
+api,projectWorkspaces.getStatus,POST /rpc/api/v1/projectWorkspaces/getStatus,member,yes
+api,projectWorkspaces.repositorySources.get,POST /rpc/api/v1/projectWorkspaces/repositorySources/get,member,yes
+api,projectWorkspaces.repositorySources.upsert,POST /rpc/api/v1/projectWorkspaces/repositorySources/upsert,member,yes
+api,projectWorkspaces.repositorySources.recover,POST /rpc/api/v1/projectWorkspaces/repositorySources/recover,member,yes
+api,projectWorkspaces.retryRepositorySetup,POST /rpc/api/v1/projectWorkspaces/retryRepositorySetup,member,yes
+api,projectWorkspaces.skipRepositorySetupStep,POST /rpc/api/v1/projectWorkspaces/skipRepositorySetupStep,member,yes
+api,organization.members.list,POST /rpc/api/v1/organization/members/list,member,yes
+api,organization.members.listActive,POST /rpc/api/v1/organization/members/listActive,member,yes
+api,sharing.organization.update,POST /rpc/api/v1/sharing/organization/update,member,yes
+api,sharing.user.update,POST /rpc/api/v1/sharing/user/update,member,yes
+api,sharing.artifact.update,POST /rpc/api/v1/sharing/artifact/update,member,yes
+api,approvals.resolve,POST /rpc/api/v1/approvals/resolve,member,yes
+api,durableStreams.sessions.getOrHydrate,POST /rpc/api/v1/durableStreams/sessions/getOrHydrate,member,yes
+api,comments.create,POST /rpc/api/v1/comments/create,member,yes
+api,comments.resolve,POST /rpc/api/v1/comments/resolve,member,yes
+api,comments.resolveAll,POST /rpc/api/v1/comments/resolveAll,member,yes
+api,comments.resolveBatch,POST /rpc/api/v1/comments/resolveBatch,member,yes
+api,comments.delete,POST /rpc/api/v1/comments/delete,member,yes
+api,comments.edit,POST /rpc/api/v1/comments/edit,member,yes
+api,comments.publicCommentGuestIdentity,POST /rpc/api/v1/comments/publicCommentGuestIdentity,member,yes
+api,diffComments.create,POST /rpc/api/v1/diffComments/create,member,yes
+api,diffComments.reply,POST /rpc/api/v1/diffComments/reply,member,yes
+api,diffComments.edit,POST /rpc/api/v1/diffComments/edit,member,yes
+api,diffComments.delete,POST /rpc/api/v1/diffComments/delete,member,yes
+api,diffComments.resolve,POST /rpc/api/v1/diffComments/resolve,member,yes
+api,diffComments.resolveBatch,POST /rpc/api/v1/diffComments/resolveBatch,member,yes
+api,artifacts.list,POST /rpc/api/v1/artifacts/list,member,yes
+api,artifacts.get,POST /rpc/api/v1/artifacts/get,member,yes
+api,artifacts.versions.list,POST /rpc/api/v1/artifacts/versions/list,member,yes
+api,artifacts.versions.get,POST /rpc/api/v1/artifacts/versions/get,member,yes
+api,artifacts.updateDeletionStatus,POST /rpc/api/v1/artifacts/updateDeletionStatus,member,yes
+api,taskUserSettings.upsert,POST /rpc/api/v1/taskUserSettings/upsert,member,yes
+api,workspaceSetup.retryStep,POST /rpc/api/v1/workspaceSetup/retryStep,member,yes
+api,workspaceSetup.skipStep,POST /rpc/api/v1/workspaceSetup/skipStep,member,yes
+api,workspaceSetup.updateRepositoryDirectory,POST /rpc/api/v1/workspaceSetup/updateRepositoryDirectory,member,yes
+api,providerLogin.create,POST /rpc/api/v1/providerLogin/create,member,yes
+api,providerLogin.submitCode,POST /rpc/api/v1/providerLogin/submitCode,member,yes
+api,providerLogin.cancel,POST /rpc/api/v1/providerLogin/cancel,member,yes
+api,providerLogin.list,POST /rpc/api/v1/providerLogin/list,member,yes
+api,agentCommands.discoverWorkspace,POST /rpc/api/v1/agentCommands/discoverWorkspace,member,yes
+api,ai.generateTitle,POST /rpc/api/v1/ai/generateTitle,member,yes
+api,sync.v2.sessions,POST /rpc/api/v1/sync/v2/sessions,member,yes
+api,sync.v2.tasks,POST /rpc/api/v1/sync/v2/tasks,member,yes
+api,sync.v2.conversationEvents,POST /rpc/api/v1/sync/v2/conversationEvents,member,yes
+api,sync.v2.approvals,POST /rpc/api/v1/sync/v2/approvals,member,yes
+api,sync.v2.artifactComments,POST /rpc/api/v1/sync/v2/artifactComments,member,yes
+api,sync.v2.diffComments,POST /rpc/api/v1/sync/v2/diffComments,member,yes
+api,sync.v2.artifacts,POST /rpc/api/v1/sync/v2/artifacts,member,yes
+api,sync.v2.artifactsMetadata,POST /rpc/api/v1/sync/v2/artifactsMetadata,member,yes
+api,sync.v2.queuedMessages,POST /rpc/api/v1/sync/v2/queuedMessages,member,yes
+api,sync.v2.taskOrganizationAcls,POST /rpc/api/v1/sync/v2/taskOrganizationAcls,member,yes
+api,sync.v2.taskUserAcls,POST /rpc/api/v1/sync/v2/taskUserAcls,member,yes
+api,sync.v2.taskUserSettings,POST /rpc/api/v1/sync/v2/taskUserSettings,member,yes
+api,sync.v2.taskWorkspaceSetupForHost,POST /rpc/api/v1/sync/v2/taskWorkspaceSetupForHost,member,yes
+api,sync.v2.onlineHosts,POST /rpc/api/v1/sync/v2/onlineHosts,member,yes
+api,sync.v2.sessionHosts,POST /rpc/api/v1/sync/v2/sessionHosts,member,yes
+api,sync.v2.agentSlashCommands,POST /rpc/api/v1/sync/v2/agentSlashCommands,member,yes
+api,sync.v2.providerLoginRequests,POST /rpc/api/v1/sync/v2/providerLoginRequests,member,yes
+api,uploads.create,POST /rpc/api/v1/uploads/create,member,yes
+api,uploads.getPresignedUrl,POST /rpc/api/v1/uploads/getPresignedUrl,member,yes
+api,uploads.downloadUrl,POST /rpc/api/v1/uploads/downloadUrl,member,yes
+api,uploads.upsertText,POST /rpc/api/v1/uploads/upsertText,member,yes
+api,uploads.v2.getPresignedUrl,POST /rpc/api/v1/uploads/v2/getPresignedUrl,member,yes
+api,integrations.github.createInstallUrl,POST /rpc/api/v1/integrations/github/createInstallUrl,admin,no (PAT role=member)
+api,integrations.github.getStatus,POST /rpc/api/v1/integrations/github/getStatus,member,yes
+api,integrations.github.listConnections,POST /rpc/api/v1/integrations/github/listConnections,member,yes
+api,integrations.github.getConnection,POST /rpc/api/v1/integrations/github/getConnection,member,yes
+api,integrations.github.getIssuePreview,POST /rpc/api/v1/integrations/github/getIssuePreview,member,yes
+api,integrations.github.listRepositories,POST /rpc/api/v1/integrations/github/listRepositories,member,yes
+api,integrations.github.refreshConnection,POST /rpc/api/v1/integrations/github/refreshConnection,admin,no (PAT role=member)
+api,integrations.github.disconnect,POST /rpc/api/v1/integrations/github/disconnect,admin,no (PAT role=member)
+api,integrations.github.pullRequests.ensureStream,POST /rpc/api/v1/integrations/github/pullRequests/ensureStream,member,yes
+api,integrations.github.pullRequests.listPullRequestBranches,POST /rpc/api/v1/integrations/github/pullRequests/listPullRequestBranches,member,yes
+api,integrations.github.pullRequests.mutate,POST /rpc/api/v1/integrations/github/pullRequests/mutate,member,yes
+api,integrations.linear.createInstallUrl,POST /rpc/api/v1/integrations/linear/createInstallUrl,admin,no (PAT role=member)
+api,integrations.linear.getStatus,POST /rpc/api/v1/integrations/linear/getStatus,member,yes
+api,integrations.linear.getIssue,POST /rpc/api/v1/integrations/linear/getIssue,member,yes
+api,integrations.linear.getIssueMetadata,POST /rpc/api/v1/integrations/linear/getIssueMetadata,member,yes
+api,integrations.linear.disconnect,POST /rpc/api/v1/integrations/linear/disconnect,admin,no (PAT role=member)
+api,integrations.slack.createInstallUrl,POST /rpc/api/v1/integrations/slack/createInstallUrl,admin,no (PAT role=member)
+api,integrations.slack.getStatus,POST /rpc/api/v1/integrations/slack/getStatus,member,yes
+api,integrations.slack.disconnect,POST /rpc/api/v1/integrations/slack/disconnect,admin,no (PAT role=member)
+api,integrations.slack.listChannels,POST /rpc/api/v1/integrations/slack/listChannels,admin,no (PAT role=member)
+api,integrations.slack.listAutomations,POST /rpc/api/v1/integrations/slack/listAutomations,admin,no (PAT role=member)
+api,integrations.slack.createAutomation,POST /rpc/api/v1/integrations/slack/createAutomation,admin,no (PAT role=member)
+api,integrations.slack.updateAutomation,POST /rpc/api/v1/integrations/slack/updateAutomation,admin,no (PAT role=member)
+api,integrations.slack.deleteAutomation,POST /rpc/api/v1/integrations/slack/deleteAutomation,admin,no (PAT role=member)
+api,hosts.delete,POST /rpc/api/v1/hosts/delete,member,yes
+api,hosts.alias.upsert,POST /rpc/api/v1/hosts/alias/upsert,member,yes
+api,hosts.alias.list,POST /rpc/api/v1/hosts/alias/list,member,yes
+api,hosts.update.request,POST /rpc/api/v1/hosts/update/request,member,yes
+daemon,workspaceSetup.update,POST /rpc/daemon/v1/workspaceSetup/update,daemon token,no
+daemon,providerLogin.update,POST /rpc/daemon/v1/providerLogin/update,daemon token,no
+daemon,hosts.heartbeat,POST /rpc/daemon/v1/hosts/heartbeat,daemon token,no
+daemon,hosts.shutdown,POST /rpc/daemon/v1/hosts/shutdown,daemon token,no
+daemon,comments.get,POST /rpc/daemon/v1/comments/get,daemon token,no
+daemon,comments.update,POST /rpc/daemon/v1/comments/update,daemon token,no
+daemon,comments.reply,POST /rpc/daemon/v1/comments/reply,daemon token,no
+daemon,diffComments.get,POST /rpc/daemon/v1/diffComments/get,daemon token,no
+daemon,diffComments.update,POST /rpc/daemon/v1/diffComments/update,daemon token,no
+daemon,diffComments.reply,POST /rpc/daemon/v1/diffComments/reply,daemon token,no
+daemon,sessions.events.create,POST /rpc/daemon/v1/sessions/events/create,daemon token,no
+daemon,sessions.commits.record,POST /rpc/daemon/v1/sessions/commits/record,daemon token,no
+daemon,sessions.usage.record,POST /rpc/daemon/v1/sessions/usage/record,daemon token,no
+daemon,sessions.repositories.report,POST /rpc/daemon/v1/sessions/repositories/report,daemon token,no
+daemon,sessions.update,POST /rpc/daemon/v1/sessions/update,daemon token,no
+daemon,sessions.ensureStreamHydrated,POST /rpc/daemon/v1/sessions/ensureStreamHydrated,daemon token,no
+daemon,commits.recordObserved,POST /rpc/daemon/v1/commits/recordObserved,daemon token,no
+daemon,commits.watermark.get,POST /rpc/daemon/v1/commits/watermark/get,daemon token,no
+daemon,commits.watermark.set,POST /rpc/daemon/v1/commits/watermark/set,daemon token,no
+daemon,projectWorkspaces.getRepositoryStatus,POST /rpc/daemon/v1/projectWorkspaces/getRepositoryStatus,daemon token,no
+daemon,projectWorkspaces.getSessionWorkspaceSetup,POST /rpc/daemon/v1/projectWorkspaces/getSessionWorkspaceSetup,daemon token,no
+daemon,projectWorkspaces.getTaskWorkspaceContext,POST /rpc/daemon/v1/projectWorkspaces/getTaskWorkspaceContext,daemon token,no
+daemon,projectWorkspaces.reportRepositoryResult,POST /rpc/daemon/v1/projectWorkspaces/reportRepositoryResult,daemon token,no
+daemon,users.setGithubIdentity,POST /rpc/daemon/v1/users/setGithubIdentity,daemon token,no
+daemon,approvals.create,POST /rpc/daemon/v1/approvals/create,daemon token,no
+daemon,agents.research,POST /rpc/daemon/v1/agents/research,daemon token,no
+daemon,agentCommands.report,POST /rpc/daemon/v1/agentCommands/report,daemon token,no
+daemon,codelayerState.get,POST /rpc/daemon/v1/codelayerState/get,daemon token,no
+daemon,codelayerState.snapshot.get,POST /rpc/daemon/v1/codelayerState/snapshot/get,daemon token,no
+daemon,codelayerState.upsert,POST /rpc/daemon/v1/codelayerState/upsert,daemon token,no
+daemon,foldSessionEvents.append,POST /rpc/daemon/v1/foldSessionEvents/append,daemon token,no
+daemon,foldSessionEvents.list,POST /rpc/daemon/v1/foldSessionEvents/list,daemon token,no
+daemon,artifacts.upsert,POST /rpc/daemon/v1/artifacts/upsert,daemon token,no
+daemon,artifacts.downloadUrl,POST /rpc/daemon/v1/artifacts/downloadUrl,daemon token,no
+daemon,artifacts.createUpload,POST /rpc/daemon/v1/artifacts/createUpload,daemon token,no
+daemon,settings.get,POST /rpc/daemon/v1/settings/get,daemon token,no
+daemon,integrations.github.syncArtifactBacklink,POST /rpc/daemon/v1/integrations/github/syncArtifactBacklink,daemon token,no
+daemon,integrations.linear.updateIssueStatus,POST /rpc/daemon/v1/integrations/linear/updateIssueStatus,daemon token,no
+daemon,integrations.linear.createAttachment,POST /rpc/daemon/v1/integrations/linear/createAttachment,daemon token,no

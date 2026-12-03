@@ -1,0 +1,43 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    // Code generators write these; they change with their inputs, not by hand.
+    "**/generated/**",
+    // Build output, including the committed Claude Code plugin bundle.
+    "**/dist/**"
+  ],
+  // System binaries the scripts call (Caddy for the devstack, coreutils install for the daemon binary,
+  // libsecret's secret-tool for clearing Linux e2e sessions, awk for check:ignored-tracked).
+  "ignoreBinaries": ["awk", "caddy", "install", "secret-tool"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.ts", "deploy/**/*.{ts,mjs}", "tools/**/*.ts", "doctor.config.ts"],
+      "ignoreDependencies": [
+        // tsconfig.json names this plugin; @effect/tsgo reads its options under that name.
+        "@effect/language-service",
+        // bunfig.toml's install scanner, commented out during a Socket outage and due back.
+        "@socketsecurity/bun-security-scanner",
+        // CLIs agents run from the skills in .claude/skills.
+        "agent-browser",
+        "@durable-streams/cli"
+      ]
+    },
+    "apps/openlayer-api": { "entry": ["src/openlayer-admin.ts", "scripts/*.ts"] },
+    // hooks/hooks.json lists the mod; Claude Code loads it and supplies the type-only claude-code module.
+    "apps/openlayer-claude-code-plugin": { "entry": ["hooks/mod.ts"], "ignoreDependencies": ["claude-code"] },
+    "apps/openlayer-daemon": {
+      // Run by hand (diagnostics, evals) or spawned by path from tests (child fixtures).
+      "entry": ["test/diagnostics/*.ts", "test/learning/*-eval.ts", "test/**/*-child.ts"]
+    },
+    "apps/openlayer-native": {
+      "entry": ["e2e/*.e2e.ts"],
+      "webdriver-io": { "config": ["e2e/wdio.conf.ts"] }
+    },
+    // Peer dependency of @tailwindcss/vite; the CSS imports it from packages/ui.
+    "apps/openlayer-ui": { "ignoreDependencies": ["tailwindcss"] },
+    "apps/*": {},
+    "packages/*": {},
+    "contracts/*": {},
+    "vendor/*": {}
+  }
+}

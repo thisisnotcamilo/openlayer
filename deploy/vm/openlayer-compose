@@ -1,0 +1,27 @@
+#!/bin/sh
+# Every compose call goes through here, so the project, files and env files never differ.
+# Installed in a VM (/usr/local/sbin) it runs /opt/openlayer with the secrets in /etc/openlayer. Run
+# from a checkout (deploy/vm/openlayer-compose) it runs that checkout's deploy/ directory, with the
+# secrets in deploy/openlayer.env: the single-host install in deploy/README.md.
+deploy=$(cd "$(dirname "$0")/.." && pwd)
+# /opt/openlayer/vm holds a copy of this script too, which must still use the VM's secrets file.
+if [ -f "$deploy/compose.yaml" ] && [ "$deploy" != /opt/openlayer ]; then
+	secrets=$deploy/openlayer.env
+	project=${COMPOSE_PROJECT_NAME:-openlayer}
+else
+	deploy=/opt/openlayer
+	secrets=/etc/openlayer/openlayer.env
+	project=openlayer
+	# A VM has every image preloaded and may have no egress filter, so a missing image must fail, not pull.
+	export OPENLAYER_PULL_POLICY=never
+fi
+files="--file $deploy/compose.yaml"
+if grep -qx 'OPENLAYER_TLS=acme-dns' "$deploy/origins.env"; then
+	files="$files --file $deploy/compose.acme-dns.yaml"
+fi
+# shellcheck disable=SC2086 # one option or path per word
+exec docker compose --project-name "$project" --project-directory "$deploy" $files \
+	--env-file "$deploy/origins.env" \
+	--env-file "$deploy/release.env" \
+	--env-file "$secrets" \
+	"$@"

@@ -1,0 +1,35 @@
+{
+  "name": "@openlayer/test-fixtures",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+	"scripts": {
+		"test": "bun --env-file=../../.env vitest run",
+		"test:watch": "bun vitest"
+	},
+  "exports": {
+    ".": "./src/index.ts",
+    "./collections": "./src/collection-factories.ts",
+    "./external-test-services": "./src/external-test-services.ts",
+    "./project-workspaces": "./src/project-workspace.ts",
+    "./row-seeders": "./src/row-seeders.ts",
+    "./task-access-world": "./src/task-access-world.ts"
+  },
+  "dependencies": {
+    "@openlayer/db": "workspace:*",
+    "@openlayer/schemas": "workspace:*",
+    "@tanstack/db": "catalog:",
+    "@tanstack/electric-db-collection": "catalog:",
+    "drizzle-orm": "catalog:",
+    "ohash": "^2.0.11",
+    "postgres": "^3.4.8"
+  },
+	"devDependencies": {
+		"@openlayer/vitest-config": "workspace:*",
+		"@types/bun": "latest",
+		"vitest": "catalog:"
+	},
+  "peerDependencies": {
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,18 @@
+[Unit]
+Description=openlayer stack (Docker Compose in /opt/openlayer)
+Requires=docker.service
+After=docker.service network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Compose runs the db-init and migrate one-shots before it starts the API.
+ExecStart=/usr/local/sbin/openlayer-compose up --detach --wait --remove-orphans
+ExecReload=/usr/local/sbin/openlayer-compose up --detach --wait --remove-orphans
+ExecStop=/usr/local/sbin/openlayer-compose stop
+TimeoutStartSec=15min
+TimeoutStopSec=3min
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=openlayer VM snapshot and export
+Wants=snap.lxd.daemon.service
+After=snap.lxd.daemon.service
+RequiresMountsFor=${OPENLAYER_BACKUP_MOUNT} ${OPENLAYER_DATA_MOUNT}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/openlayer-backup
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,22 @@
+{
+	"name": "rpi",
+	"description": "Research-Plan-Implement workflow for Linear and Jira tickets.",
+	"version": "0.50.0",
+	"author": {
+		"name": "openlayer"
+	},
+	"repository": "https://github.com/thisisnotcamilo/openlayer",
+	"license": "Apache-2.0",
+	"keywords": [
+		"linear",
+		"jira",
+		"planning",
+		"rpi",
+		"thoughts",
+		"openlayer",
+		"research",
+		"codelayer",
+		"plan",
+		"implement"
+	]
+}

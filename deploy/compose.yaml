@@ -1,0 +1,354 @@
+# Production stack of one openlayer instance. Run it through openlayer-compose (deploy/vm/openlayer-compose),
+# which adds origins.env, the secrets file and release.env. The openlayer/* images are built from this
+# repository (openlayer-compose build on a single host, deploy/host/build-images.sh for a VM) and never
+# pulled, so a registry image of the same name cannot stand in. The third-party images are pinned by
+# digest: a single host pulls them on first start, deploy-to-vm.sh loads them into a VM, where
+# openlayer-compose sets OPENLAYER_PULL_POLICY=never.
+name: openlayer
+
+x-service: &service
+  restart: unless-stopped
+  pull_policy: ${OPENLAYER_PULL_POLICY:-missing}
+  logging:
+    driver: local
+
+x-tools: &tools
+  <<: *service
+  image: openlayer/tools:${OPENLAYER_RELEASE:?}
+  pull_policy: never
+  build:
+    context: ..
+    dockerfile: deploy/docker/tools.Dockerfile
+  user: "1001"
+  environment:
+    DATABASE_URL: &app-database-url postgresql://openlayer_app:${OPENLAYER_APP_DATABASE_PASSWORD:?}@postgres:5432/openlayer?sslmode=disable
+
+x-node-health: &node-health
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 20s
+
+services:
+  postgres:
+    <<: *service
+    image: docker.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+    command:
+      - -c
+      - wal_level=logical
+      - -c
+      - shared_buffers=512MB
+      # Electric's replication slot holds WAL while Electric is down; past this the slot is dropped
+      # and Electric resyncs, instead of WAL filling the disk under Postgres.
+      - -c
+      - max_slot_wal_keep_size=20GB
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+  # Converges roles and databases on every start, so a password change in the secrets file applies.
+  db-init:
+    <<: *service
+    image: docker.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+      OPENLAYER_APP_DATABASE_PASSWORD: ${OPENLAYER_APP_DATABASE_PASSWORD:?}
+      ZITADEL_DATABASE_PASSWORD: ${ZITADEL_DATABASE_PASSWORD:?}
+      ELECTRIC_DATABASE_PASSWORD: ${ELECTRIC_DATABASE_PASSWORD:?}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        exec psql -X -v ON_ERROR_STOP=1 -d postgres
+        -v app_password="$$OPENLAYER_APP_DATABASE_PASSWORD"
+        -v zitadel_password="$$ZITADEL_DATABASE_PASSWORD"
+        -v electric_password="$$ELECTRIC_DATABASE_PASSWORD"
+        -f /init-roles.sql
+    volumes:
+      - ./postgres/init-roles.sql:/init-roles.sql:ro
+
+  migrate:
+    <<: *tools
+    restart: "no"
+    command: ["openlayer-migrator.js", "drizzle"]
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+
+  electric:
+    <<: *service
+    image: docker.io/electricsql/electric:1.7.12@sha256:adb17f9a7ea893fb001b4f791d57ab4cd0cac0887d286869384c6afe1258f8e1
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://electric:${ELECTRIC_DATABASE_PASSWORD:?}@postgres:5432/openlayer?sslmode=disable
+      ELECTRIC_SECRET: ${ELECTRIC_SECRET:?}
+      ELECTRIC_REPLICATION_STREAM_ID: openlayer
+      ELECTRIC_STORAGE_DIR: /var/lib/electric
+      ELECTRIC_USAGE_REPORTING: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/v1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    volumes:
+      - electric-data:/var/lib/electric
+
+  durable-streams:
+    <<: *service
+    image: openlayer/durable-streams:${OPENLAYER_RELEASE:?}
+    pull_policy: never
+    build:
+      context: ./docker
+      dockerfile: durable-streams.Dockerfile
+    environment:
+      DS_SERVER__BIND_ADDRESS: 0.0.0.0:4437
+      DS_STORAGE__MODE: file-fast
+      DS_STORAGE__DATA_DIR: /var/lib/durable-streams
+      # In file mode this caps the payload bytes stored on disk across all streams, not memory
+      # (storage/file.rs); mem_limit below is what bounds memory.
+      DS_LIMITS__MAX_MEMORY_BYTES: "34359738368"
+      DS_LIMITS__MAX_STREAM_BYTES: "104857600"
+      DS_LIMITS__MAX_STREAM_NAME_SEGMENTS: "256"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:4437/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - durable-streams-data:/var/lib/durable-streams
+
+  garage:
+    <<: *service
+    image: docker.io/dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?}
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+
+  zitadel-api:
+    <<: *service
+    image: ghcr.io/zitadel/zitadel:v4.20.2@sha256:d7ffdecfe037940beeae24c8bb32a420b2adc67fab7bc51554bdae58f9624ef3
+    # The bootstrap volume is created root-owned; FirstInstance writes the two PATs into it.
+    user: "0"
+    command: start-from-init --masterkeyFromEnv
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:?}
+      ZITADEL_PORT: 8080
+      # The issuer is derived from these and the request Host, and the Login V2 base URI is
+      # persisted at first init, so the external URL is fixed before the first start.
+      ZITADEL_EXTERNALDOMAIN: ${OPENLAYER_HOSTNAME:?}
+      ZITADEL_EXTERNALPORT: ${OPENLAYER_AUTH_PORT:?}
+      ZITADEL_EXTERNALSECURE: "true"
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${ZITADEL_DATABASE_PASSWORD:?}@postgres:5432/zitadel?sslmode=disable
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: openlayer
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: zitadel-admin
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:?}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: openlayer-provisioner
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: openlayer provisioner (IAM_OWNER)
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/provisioner.pat
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Automatically Initialized IAM_LOGIN_CLIENT
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: ${OPENLAYER_AUTH_ORIGIN:?}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: ${OPENLAYER_AUTH_ORIGIN:?}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: ${OPENLAYER_AUTH_ORIGIN:?}/ui/v2/login/logout?post_logout_redirect=
+      # Off from the first init: Login UI v2 caches login settings, so a later change shows only after it restarts.
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: "false"
+      # No call-home: telemetry is off by default, and the GCP metadata identification webhook is a fallback.
+      ZITADEL_TELEMETRY_ENABLED: "false"
+      ZITADEL_MACHINE_IDENTIFICATION_WEBHOOK_ENABLED: "false"
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 5s
+      timeout: 30s
+      retries: 40
+      start_period: 20s
+
+  zitadel-login:
+    <<: *service
+    image: ghcr.io/zitadel/zitadel-login:v4.20.2@sha256:09c1a6ea523818401f0740cca0991fc09166e5c2f15c6999f2806d2b5f4845eb
+    user: "0"
+    depends_on:
+      zitadel-api:
+        condition: service_healthy
+    environment:
+      ZITADEL_API_URL: http://zitadel-api:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${ZITADEL_LOGIN_COOKIE_SECRET:?}
+      CUSTOM_REQUEST_HEADERS: Host:${OPENLAYER_HOSTNAME:?}:${OPENLAYER_AUTH_PORT:?},X-Forwarded-Proto:https
+      # The bundled OpenTelemetry SDK hard-codes the GCP resource detector, which probes metadata.google.internal at boot.
+      OTEL_SDK_DISABLED: "true"
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
+      interval: 5s
+      timeout: 30s
+      retries: 40
+      start_period: 20s
+
+  api:
+    <<: *service
+    image: openlayer/api:${OPENLAYER_RELEASE:?}
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: apps/openlayer-api/Dockerfile
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      durable-streams:
+        condition: service_healthy
+      # The API runs Zitadel discovery once at startup and answers 503 on sign-in until restarted if it fails.
+      zitadel-api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      DATABASE_URL: *app-database-url
+      APP_ORIGIN: ${OPENLAYER_APP_ORIGIN:?}
+      OPENLAYER_ALLOWED_ORIGINS: tauri://localhost
+      OPENLAYER_API_ORIGIN: ${OPENLAYER_API_ORIGIN:?}
+      OPENLAYER_SYNC_ORIGIN: ${OPENLAYER_SYNC_ORIGIN:?}
+      DURABLE_STREAMS_ORIGIN: http://durable-streams:4437
+      S3_ARTIFACTS_BUCKET: openlayer-artifacts
+      S3_ARTIFACTS_REGION: garage
+      # Presigned URLs carry this host, so browsers, the desktop app and remote daemons must reach it.
+      S3_ARTIFACTS_ENDPOINT: ${OPENLAYER_S3_ORIGIN:?}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      ZITADEL_ISSUER: ${OPENLAYER_AUTH_ORIGIN:?}
+      ZITADEL_INTERNAL_URL: http://zitadel-api:8080
+      ZITADEL_PROVISIONING_FILE: /var/lib/openlayer/zitadel/provisioning.json
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LINEAR_CLIENT_ID: ${LINEAR_CLIENT_ID:-}
+      LINEAR_CLIENT_SECRET: ${LINEAR_CLIENT_SECRET:-}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+      GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET:-}
+      SLACK_APP_ID: ${SLACK_APP_ID:-}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+    volumes:
+      - zitadel-provisioning:/var/lib/openlayer/zitadel:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8700/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      <<: *node-health
+
+  electric-proxy:
+    <<: *service
+    image: openlayer/electric-proxy:${OPENLAYER_RELEASE:?}
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: apps/openlayer-electric-proxy/Dockerfile
+    depends_on:
+      electric:
+        condition: service_healthy
+      durable-streams:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: info
+      DATABASE_URL: *app-database-url
+      ELECTRIC_SHAPE_URL: http://electric:3000/v1/shape
+      ELECTRIC_SECRET: ${ELECTRIC_SECRET:?}
+      DURABLE_STREAMS_ORIGIN: http://durable-streams:4437
+      APP_ORIGIN: ${OPENLAYER_APP_ORIGIN:?}
+      OPENLAYER_ALLOWED_ORIGINS: tauri://localhost
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8888/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      <<: *node-health
+
+  # Caddy: the static web build plus one plain-HTTP listener per public port, each
+  # published on host loopback for tailscale serve (deploy/README.md) to terminate TLS.
+  # compose.acme-dns.yaml replaces the listeners when Caddy terminates TLS itself.
+  web:
+    <<: *service
+    image: openlayer/web:${OPENLAYER_RELEASE:?}
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: deploy/docker/web.Dockerfile
+      args:
+        OPENLAYER_RELEASE: ${OPENLAYER_RELEASE:?}
+        OPENLAYER_APP_ORIGIN: ${OPENLAYER_APP_ORIGIN:?}
+        OPENLAYER_API_ORIGIN: ${OPENLAYER_API_ORIGIN:?}
+        OPENLAYER_SYNC_ORIGIN: ${OPENLAYER_SYNC_ORIGIN:?}
+    ports:
+      - 127.0.0.1:10443:10443
+      - 127.0.0.1:18443:18443
+      - 127.0.0.1:18445:18445
+      - 127.0.0.1:18446:18446
+      - 127.0.0.1:18447:18447
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile.routes:/etc/caddy/Caddyfile.routes:ro
+
+  # One-shot commands (jobs, provisioning): openlayer-compose run --rm tools <script> [args].
+  tools:
+    <<: *tools
+    restart: "no"
+    profiles: ["tools"]
+    environment:
+      DATABASE_URL: *app-database-url
+      ZITADEL_ISSUER: ${OPENLAYER_AUTH_ORIGIN:?}
+      ZITADEL_INTERNAL_URL: http://zitadel-api:8080
+      ZITADEL_PROVISIONER_PAT_FILE: /zitadel/bootstrap/provisioner.pat
+      ZITADEL_PROVISIONING_FILE: /var/lib/openlayer/zitadel/provisioning.json
+      OPENLAYER_APP_ORIGIN: ${OPENLAYER_APP_ORIGIN:?}
+      VITE_PUBLIC_DEEP_LINK_SCHEME: openlayer
+      S3_ENDPOINT: http://garage:3900
+      S3_REGION: garage
+      S3_BUCKET: openlayer-artifacts
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      S3_CORS_ORIGINS: ${OPENLAYER_APP_ORIGIN:?} tauri://localhost
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+      - zitadel-provisioning:/var/lib/openlayer/zitadel
+
+volumes:
+  postgres-data:
+  electric-data:
+  durable-streams-data:
+  garage-meta:
+  garage-data:
+  zitadel-bootstrap:
+  zitadel-provisioning:

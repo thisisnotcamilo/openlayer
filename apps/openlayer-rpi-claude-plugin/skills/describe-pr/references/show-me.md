@@ -1,0 +1,1 @@
+../../../../openlayer-claude-plugin/skills/show-me/SKILL.md

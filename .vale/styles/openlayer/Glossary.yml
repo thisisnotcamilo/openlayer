@@ -1,0 +1,17 @@
+extends: substitution
+message: "Use '%s', not '%s' (ui-copy glossary)."
+level: error
+ignorecase: true
+swap:
+  sub-agents?: subagent
+  folders?: directory
+  the AI: the agent
+  reasoning effort: effort
+  merge requests?: pull request
+  un-archive: unarchive
+  administrators?: admin
+  machines?: host
+  worker hosts?: host
+  daemon hosts?: host
+  YOLO: bypass permissions
+  CodeLayer: Codex

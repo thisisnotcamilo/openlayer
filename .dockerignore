@@ -1,0 +1,19 @@
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+**/storybook-static
+**/target
+
+.git
+.gitignore
+.openlayer
+*.md
+**/.env*
+# A single-host install keeps its secrets and origins here, next to the build context.
+deploy/*.env
+deploy/cli
+**/*.log
+**/.DS_Store

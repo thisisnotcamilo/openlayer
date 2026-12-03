@@ -1,0 +1,189 @@
+#!/usr/bin/env bun
+// A Claude Code stand-in for end-to-end checks: the daemon runs it through OPENLAYER_CLAUDE_PATH, so a session
+// costs no model tokens. It speaks the Agent SDK's stream-json protocol in both directions: it answers the SDK's
+// control requests and sends its own (can_use_tool, hook_callback), whose answers arrive on stdin while a step
+// awaits them. A prompt's [[agent:<scenario> <token>]] marker picks a scripted turn from
+// stub-claude-code-scenarios.ts; a prompt with no marker gets "stub reply: <prompt>", which
+// scripts/verify-multiplayer.ts expects. STUB_CLAUDE_CODE_LOG, when set, receives every line read and written.
+import { appendFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+
+import * as wire from './stub-claude-code-protocol'
+import { parseScenarioPrompt, SCENARIOS } from './stub-claude-code-scenarios'
+
+const args = process.argv.slice(2)
+if (args.includes('--version') || args.includes('-v')) {
+	console.log('2.1.200 (Claude Code)')
+	process.exit(0)
+}
+
+const log = (direction: string, line: string) => {
+	if (process.env.STUB_CLAUDE_CODE_LOG) appendFileSync(process.env.STUB_CLAUDE_CODE_LOG, `${direction} ${line}\n`)
+}
+const send = (message: unknown) => {
+	const line = JSON.stringify(message)
+	log('>', line)
+	process.stdout.write(`${line}\n`)
+}
+const argValue = (flag: string) => {
+	const index = args.indexOf(flag)
+	if (index >= 0) return args[index + 1]
+	return args.find((arg) => arg.startsWith(`${flag}=`))?.slice(flag.length + 1)
+}
+
+log('argv', JSON.stringify(args))
+const session: wire.WireSession = {
+	sessionId: argValue('--session-id') ?? argValue('--resume') ?? crypto.randomUUID(),
+	model: argValue('--model') ?? 'claude-stub',
+	cwd: process.cwd(),
+	permissionMode: argValue('--permission-mode') ?? 'default',
+}
+let postToolUseHooks: ReadonlyArray<wire.HookMatcher> = []
+let artifactDirectory = ''
+let initialized = false
+
+class TurnAborted extends Error {}
+
+/** Control requests this process sent and still awaits, by request id. */
+const awaitingResponse = new Map<string, { resolve: (body: Record<string, unknown>) => void; reject: (error: Error) => void }>()
+let requestCount = 0
+let currentTurn: AbortController | undefined
+
+function request(build: (requestId: string) => unknown): Promise<Record<string, unknown>> {
+	const requestId = `stub-request-${++requestCount}`
+	const signal = currentTurn?.signal
+	if (signal?.aborted) return Promise.reject(new TurnAborted())
+	return new Promise((resolvePromise, reject) => {
+		awaitingResponse.set(requestId, { resolve: resolvePromise, reject })
+		signal?.addEventListener('abort', () => reject(new TurnAborted()), { once: true })
+		send(build(requestId))
+	})
+}
+
+function say(text: string) {
+	const messageId = `msg_${crypto.randomUUID()}`
+	for (const event of wire.streamTextOpen(session, messageId, text)) send(event)
+	for (const event of wire.streamTextClose(session)) send(event)
+	send(wire.assistantMessage(session, messageId, [wire.textBlock(text)]))
+}
+
+const hookMatches = (matcher: string | undefined, toolName: string) =>
+	matcher === undefined || matcher === '' || new RegExp(`^(?:${matcher})$`).test(toolName)
+
+// The real CLI asks no permission for edits in these modes.
+const EDITS_ALLOWED_WITHOUT_ASKING = new Set(['acceptEdits', 'bypassPermissions'])
+
+async function write(path: string, content: string, streamWhilePending: string | undefined) {
+	const toolName = 'Write'
+	const toolUseId = `toolu_${crypto.randomUUID()}`
+	const input = { file_path: resolve(session.cwd, path), content }
+	send(wire.assistantMessage(session, `msg_${crypto.randomUUID()}`, [wire.toolUseBlock(toolUseId, toolName, input)]))
+	const narrationId = `msg_${crypto.randomUUID()}`
+	if (streamWhilePending) for (const event of wire.streamTextOpen(session, narrationId, streamWhilePending)) send(event)
+	const decision = EDITS_ALLOWED_WITHOUT_ASKING.has(session.permissionMode)
+		? { behavior: 'allow' }
+		: await request((requestId) => wire.canUseToolRequest(requestId, toolUseId, toolName, input))
+	if (streamWhilePending) {
+		for (const event of wire.streamTextClose(session)) send(event)
+		send(wire.assistantMessage(session, narrationId, [wire.textBlock(streamWhilePending)]))
+	}
+	if (decision.behavior !== 'allow') {
+		send(wire.toolResult(session, toolUseId, String(decision.message ?? 'Permission denied'), true))
+		return
+	}
+	await mkdir(dirname(input.file_path), { recursive: true })
+	await writeFile(input.file_path, content)
+	const response = { type: 'create', filePath: input.file_path, content, structuredPatch: [] }
+	send(wire.toolResult(session, toolUseId, `File created successfully at: ${input.file_path}`, false))
+	for (const hook of postToolUseHooks.filter((entry) => hookMatches(entry.matcher, toolName))) {
+		for (const callbackId of hook.hookCallbackIds) {
+			await request((requestId) =>
+				wire.hookCallbackRequest(requestId, callbackId, session, { toolUseId, toolName, input, response }),
+			)
+		}
+	}
+}
+
+async function runTurn(prompt: string) {
+	const { name, token } = parseScenarioPrompt(prompt)
+	const fill = (template: string) =>
+		template
+			.replaceAll('{token}', token)
+			.replaceAll('{prompt}', prompt)
+			.replaceAll('{artifactDirectory}', artifactDirectory)
+	let lastText = ''
+	for (const step of SCENARIOS[name].steps) {
+		switch (step.kind) {
+			case 'say':
+				lastText = fill(step.text)
+				say(lastText)
+				break
+			case 'write':
+				await write(fill(step.path), fill(step.content), step.streamWhilePending && fill(step.streamWhilePending))
+				break
+			case 'fail':
+				send(wire.result(session, { ok: false, message: fill(step.message) }))
+				return
+			case 'crash':
+				log('exit', String(step.exitCode))
+				process.exit(step.exitCode)
+		}
+	}
+	send(wire.result(session, { ok: true, text: lastText }))
+}
+
+let turns = Promise.resolve()
+
+function queueTurn(prompt: string) {
+	turns = turns.then(async () => {
+		currentTurn = new AbortController()
+		try {
+			await runTurn(prompt)
+		} catch (error) {
+			if (!(error instanceof TurnAborted)) throw error
+			send(wire.result(session, { ok: false, message: 'interrupted' }))
+		} finally {
+			currentTurn = undefined
+		}
+	})
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+	if (!line.trim()) continue
+	log('<', line)
+	const message = wire.parseInbound(line)
+	switch (message.type) {
+		case 'initialize': {
+			postToolUseHooks = message.postToolUse
+			artifactDirectory = /Your task artifacts directory is: (\S+)/.exec(message.appendSystemPrompt)?.[1] ?? ''
+			send(wire.initializeResponse(message.requestId))
+			break
+		}
+		case 'interrupt':
+			currentTurn?.abort()
+			send(wire.controlSuccess(message.requestId))
+			break
+		case 'other-control-request':
+			send(wire.controlSuccess(message.requestId))
+			break
+		case 'control-response': {
+			const awaiting = awaitingResponse.get(message.requestId)
+			awaitingResponse.delete(message.requestId)
+			if (!awaiting) break
+			if (message.ok) awaiting.resolve(message.body)
+			else awaiting.reject(new Error(`control request ${message.requestId} failed: ${JSON.stringify(message.body)}`))
+			break
+		}
+		case 'user':
+			if (!initialized) {
+				initialized = true
+				send(wire.systemInit(session))
+			}
+			queueTurn(message.text)
+			break
+	}
+}
+currentTurn?.abort()
+await turns

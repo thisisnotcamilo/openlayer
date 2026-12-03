@@ -1,0 +1,41 @@
+{
+  "name": "@humanlayer/effect-orpc",
+  "version": "0.2.2",
+  "keywords": [
+    "effect",
+    "orpc",
+    "utopy",
+    "utopyin"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/utopyin/effect-orpc.git"
+  },
+  "files": [
+    "LICENSE",
+    "src"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -b --singleThreaded",
+    "test": "bun vitest run ./src/tests"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "effect": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "@orpc/client": ">=1.13.0",
+    "@orpc/contract": ">=1.13.0",
+    "@orpc/server": ">=1.13.0",
+    "@orpc/shared": ">=1.13.0",
+    "effect": ">=4.0.0-beta.0"
+  }
+}
