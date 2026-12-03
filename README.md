@@ -82,15 +82,23 @@ A workspace config tells openlayer which repositories a task checks out and how 
 
 [Connect Linear](docs/guide/linear-integration.md)
 
-## About this fork
+## How openlayer differs from HumanLayer
 
-openlayer is an unofficial fork of [HumanLayer](https://github.com/humanlayer/humanlayer), taken at commit `f9bd73534a9f`. HumanLayer does not maintain or endorse it.
+openlayer is a fork of [HumanLayer](https://github.com/humanlayer/humanlayer) at commit `f9bd73534a9f`, changed so one team can run it on its own server. HumanLayer does not maintain or endorse it. [CHANGES.md](CHANGES.md) lists every upstream file it changed.
 
-The fork renames the project and changes it to run on your own infrastructure:
+**Added**
 
-- Sign-in runs through your own Zitadel instead of WorkOS.
-- Billing is removed.
-- Telemetry and other calls to vendors are switched off.
+- **One-host install.** One Docker Compose stack runs everything: Postgres, Electric, Garage, Zitadel, the API, the sync proxy and the web app. TLS comes from `tailscale serve`, or from Let's Encrypt with a DNS-01 challenge sent as an RFC 2136 update. Upstream's Compose file starts only a development database stack. See [deploy/README.md](deploy/README.md).
+- **One desktop app for several servers.** The macOS and Linux app stores a list of servers and switches between them. Each server keeps its own keychain entry, daemon state and content security policy, and the app refuses a server whose API contract does not match. Upstream builds one fixed environment into each app.
+- **Sign-in on your own server.** Zitadel runs inside the stack with registration off. An operator creates the first admin with `openlayer-admin make-admin`, and admins invite everyone else.
+
+**Removed**
+
+- **Telemetry and error reporting.** The app has no Sentry, no PostHog and no updater that calls a vendor. Outbound requests go only to integrations you configure, such as GitHub, Linear, Slack or a model provider.
+- **Hosted service parts.** WorkOS sign-in, Stripe billing, organizations (a server runs one team) and the hosted cloud app are gone.
+- **Integrations this fork does not maintain.** The Jira integration, the Electron app, the opencode plugin, the pi extension and automation runs.
+
+Coming from HumanLayer? Accounts and tokens do not carry over: sign in again and mint new daemon credentials.
 
 ## License
 
