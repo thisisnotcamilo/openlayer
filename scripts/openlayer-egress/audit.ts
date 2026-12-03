@@ -47,6 +47,11 @@ export const HOST_POLICY: Record<string, Rule> = {
 	'.ts.net': { verdict: 'allowed', reason: 'own infrastructure on the tailnet' },
 	'.tailscale.com': { verdict: 'allowed', reason: 'Tailscale coordination' },
 	'api.anthropic.com': { verdict: 'allowed', reason: 'model provider for agent hosts; never from the VM' },
+	'api.fireworks.ai': {
+		verdict: 'allowed',
+		reason: 'model provider for the codelayer agent, only with a key the user adds; agent hosts only',
+	},
+	'slack.com': { verdict: 'allowed', reason: 'Slack, only when the operator configures the Slack app' },
 	'github.com': { verdict: 'allowed', reason: 'GitHub' },
 	'.github.com': { verdict: 'allowed', reason: 'GitHub' },
 	'.githubusercontent.com': { verdict: 'allowed', reason: 'GitHub' },
@@ -59,6 +64,14 @@ export const HOST_POLICY: Record<string, Rule> = {
 	'.example.com': { verdict: 'inert', reason: 'reserved example domain (RFC 2606)' },
 	'example.org': { verdict: 'inert', reason: 'reserved example domain (RFC 2606)' },
 	'www.w3.org': { verdict: 'inert', reason: 'XML and SVG namespace identifiers' },
+	'claude.ai': {
+		verdict: 'inert',
+		reason: 'Claude Code install command shown for the user to copy; never requested',
+	},
+	'code.claude.com': {
+		verdict: 'inert',
+		reason: 'Claude Code docs links in UI text and error messages; never requested',
+	},
 	'react.dev': {
 		verdict: 'inert',
 		reason: 'Links in library error messages, license headers and doc comments; never requested',
