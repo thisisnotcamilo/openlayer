@@ -26,25 +26,25 @@ Client-readable routes mounted in `apps/openlayer-electric-proxy/src/server.ts`.
 | `/v2/tasks` | shape | tasks | user | yes | yes | yes | covered (A) | Home: the task list. |
 | `/v2/events` | shape | conversation_events | user | yes | yes |  | excluded | The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/events. |
 | `/v2/approvals` | shape | approvals | user | yes | yes |  | excluded | The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/approvals. |
-| `/v2/artifact-comments` | shape | artifact_comments | user | yes | yes | yes | covered (B) | Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments. |
+| `/v2/artifact-comments` | shape | artifact_comments | user | yes | yes |  | covered (B) | Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments. |
 | `/v2/diff-comments` | shape | diff_comments | user | yes | yes |  | deferred | Diff review comments. Review of diffs is on the developer loop but after A+B. |
 | `/v2/artifacts` | shape | artifacts | user | yes | yes |  | excluded | The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/tasks/:taskId/artifacts. |
-| `/v2/hosts` | shape | online_hosts | user | yes |  | yes | excluded | Kept for released clients; /v3/hosts superseded it. The prototype still reads v2 for launch defaults and should move to v3. |
+| `/v2/hosts` | shape | online_hosts | user | yes |  |  | excluded | Kept for released clients; /v3/hosts superseded it. The prototype still reads v2 for launch defaults and should move to v3. |
 | `/v2/queued-messages` | shape | queued_messages | user | yes | yes |  | excluded | The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/queued-messages. |
 | `/v2/task-organization-acls` | shape | task_organization_acl | user | yes | yes |  | deferred | Sharing grants that feed the web's permission gates up front. Until then the TUI shows the API's 403 reason (ADR-26). |
 | `/v2/task-user-acls` | shape | task_user_acl | user | yes | yes |  | deferred | Same as task-organization-acls: per-user grants for shared tasks. |
-| `/v2/task-user-settings` | shape | task_user_settings | user | yes | yes | yes | deferred | A non-owner's auto-advance switches (ADR-58). Auto-advance comes after A+B. |
+| `/v2/task-user-settings` | shape | task_user_settings | user | yes | yes |  | deferred | A non-owner's auto-advance switches (ADR-58). Auto-advance comes after A+B. |
 | `/v2/task-workspace-setup-for-host` | shape | task_workspace_setup_for_host | user | yes | yes |  | deferred | Workspace setup progress shown before a new session's first event. Needed with launch, after A+B. |
 | `/v2/provider-login-requests` | shape | provider_login_requests | user | yes | yes |  | web-only | Signing a host in to an agent provider is onboarding. |
 | `/v2/artifacts/metadata` | shape (column subset) | artifacts | user | yes | yes |  | excluded | Metadata of every visible artifact for the web sidebar and search. The TUI lists one task's artifacts through /v2/tasks/:taskId/artifacts. |
-| `/v2/tasks/:taskId/artifacts` | shape | artifacts | user | yes |  | yes | covered (B) | The task's artifact list and bodies. On main. |
+| `/v2/tasks/:taskId/artifacts` | shape | artifacts | user | yes |  |  | covered (B) | The task's artifact list and bodies. On main. |
 | `/v2/tasks/:taskId/sessions` | shape | sessions | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v2/sessions/:sessionId/events` | shape | conversation_events | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v2/sessions/:sessionId/queued-messages` | shape | queued_messages | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v2/sessions/:sessionId/approvals` | shape | approvals | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v3/hosts` | shape (column subset) | online_hosts | user | yes | yes |  | deferred | The caller's own hosts: launch defaults and host checks. Launch comes after A+B. |
 | `/v3/session-hosts` | shape (column subset) | online_hosts | user | yes | yes |  | covered (A) | Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet. |
-| `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes | yes | covered (A) | The composer's slash command list; the send rewrite must match the web (slash-command parity). |
+| `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes |  | covered (A) | The composer's slash command list; the send rewrite must match the web (slash-command parity). |
 | `/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status` | stream |  | user | yes |  |  | deferred | PR checks and the merge row. Part of review, after A+B. The web builds this URL from a computed streamPath. |
 | `/v2/streams/tasks/:taskId/diff-files` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
 | `/v2/streams/tasks/:taskId/diff-patches` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |

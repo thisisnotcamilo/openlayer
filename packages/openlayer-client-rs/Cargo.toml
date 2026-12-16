@@ -1,6 +1,6 @@
 [package]
 name = "openlayer-client"
-description = "UI-free openlayer client core: auth, sync, API, document model"
+description = "UI-free openlayer client core: sync engine, session follow, write ledger, auth"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -19,12 +19,21 @@ regress = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "gzip", "rustls"] }
 sha2 = "0.10"
 uuid = { version = "1", features = ["serde", "v7"] }
-# document
+# document (slice B, pure)
 pulldown-cmark = { version = "0.13", default-features = false }
 serde_yaml = "0.9"
 regex = "1"
 
+[features]
+# Exposes the pure modules to the parity tests and the render bench. The shell never sets it.
+parity = []
+# A builder that feeds synthetic deltas through the real store, for the shell's insta view
+# tests. Dev-dependency only; resolver 3 keeps it out of the shipped binary.
+fixtures = []
+
 [dev-dependencies]
+# The crate's own tests and the parity goldens see the pure modules through `parity`.
+openlayer-client = { path = ".", features = ["parity"] }
 http = "1"
 tempfile = "3"
 tokio = { workspace = true, features = ["net", "io-util"] }

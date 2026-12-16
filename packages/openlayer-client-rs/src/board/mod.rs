@@ -212,7 +212,7 @@ fn sessions_by_task(sessions: &[Session]) -> HashMap<&str, Vec<&Session>> {
     let mut by_task: HashMap<&str, Vec<&Session>> = HashMap::new();
     for session in sessions {
         if let Some(task) = &session.task_id {
-            by_task.entry(task).or_default().push(session);
+            by_task.entry(task.as_str()).or_default().push(session);
         }
     }
     by_task

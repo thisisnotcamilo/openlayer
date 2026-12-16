@@ -39,11 +39,18 @@
 //! Measure a run's peak with `/usr/bin/time -l`: maximum resident set size and peak memory
 //! footprint.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "raster math converts between f32 CSS px and u32 device px and 8-bit channels, bounded by the 8192 px cap"
+)]
+
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use openlayer_client::document::{Document, Embed};
+use openlayer_client::parity::document::{Document, Embed};
 use openlayer_render::{
     MeasureOutcome, PageLayout, RenderOutcome, RenderRequest, RenderService, RenderSource, Theme,
 };

@@ -63,16 +63,13 @@ impl RasterCache {
 
     pub fn get(&mut self, key: &RasterKey) -> Option<Raster> {
         self.clock += 1;
-        match self.entries.get_mut(key) {
-            Some((raster, used)) => {
-                *used = self.clock;
-                self.stats.hits += 1;
-                Some(raster.clone())
-            }
-            None => {
-                self.stats.misses += 1;
-                None
-            }
+        if let Some((raster, used)) = self.entries.get_mut(key) {
+            *used = self.clock;
+            self.stats.hits += 1;
+            Some(raster.clone())
+        } else {
+            self.stats.misses += 1;
+            None
         }
     }
 

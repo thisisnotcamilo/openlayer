@@ -92,7 +92,7 @@ pub(super) fn preload_fonts() {
 fn html_font_context() -> blitz_dom::FontContext {
     HTML_FONTS
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
 }
 
@@ -232,7 +232,7 @@ impl Drop for DecodeProbe {
 fn render_image(bytes: &[u8], target: &Target) -> Result<Raster, String> {
     let _decoding = IMAGE_DECODE
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     #[cfg(test)]
     let _probe = DecodeProbe::enter();
     let mut reader = ImageReader::new(Cursor::new(bytes))

@@ -3,13 +3,19 @@
 //! same directory re-dumps the goldens and runs this test. Run with `--nocapture` to read the
 //! per-file summary.
 
+#![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "the goldens' positions are small JSON numbers, block indexes and UTF-16 offsets"
+)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use openlayer_client::document::{AnchorPlacement, AnchorV2, Document, Edge, Utf16Offset};
-use openlayer_client::domain::{Comment, CommentKind};
-use openlayer_client::feedback::{ExportMode, export};
+use openlayer_client::parity::document::{AnchorPlacement, AnchorV2, Document, Edge, Utf16Offset};
+use openlayer_client::parity::domain::{Comment, CommentKind};
+use openlayer_client::parity::feedback::{ExportMode, export};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -413,9 +419,6 @@ fn od97_blocks_match_web_goldens() {
 
 #[test]
 fn od97_comment_anchors_resolve_like_the_web() {
-    let Some((task, goldens)) = od97() else {
-        return;
-    };
     #[derive(Deserialize)]
     struct Artifact {
         id: String,
@@ -427,6 +430,9 @@ fn od97_comment_anchors_resolve_like_the_web() {
         artifact_id: String,
         anchor_json: Option<Value>,
     }
+    let Some((task, goldens)) = od97() else {
+        return;
+    };
     let artifacts: Vec<Artifact> = read_json(&task.join("artifacts.json"));
     let rows: Vec<Row> = read_json(&task.join("artifact_comments.json"));
     let web: BTreeMap<String, Value> = read_json(&goldens.join("od-97-placements.json"));

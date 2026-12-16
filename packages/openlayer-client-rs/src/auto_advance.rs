@@ -19,7 +19,7 @@ pub enum Step {
 }
 
 impl Step {
-    pub fn is_on(self, flags: &AutoAdvanceFlags) -> bool {
+    pub fn is_on(self, flags: AutoAdvanceFlags) -> bool {
         match self {
             Self::QuestionsToResearch => flags.questions_to_research,
             Self::ResearchToDesign => flags.research_to_design,
@@ -233,7 +233,7 @@ mod tests {
     }
 
     /// Collects every mismatch, so one run shows all the answers that drifted.
-    fn assert_all(mismatches: Vec<String>) {
+    fn assert_all(mismatches: &[String]) {
         assert!(
             mismatches.is_empty(),
             "{} answers differ from the web:\n{}",
@@ -272,7 +272,7 @@ mod tests {
                 ));
             }
         }
-        assert_all(mismatches);
+        assert_all(&mismatches);
     }
 
     #[test]
@@ -285,14 +285,14 @@ mod tests {
                 continue;
             };
             let mut task = task("", (&task_golden.flags).into());
-            task.id = task_golden.id.clone();
+            task.id = task_golden.id.clone().into();
             task.resource_owner_user_id = task_golden.owner.clone();
             let rows: Vec<_> = golden
                 .rows
                 .iter()
                 .map(|row| TaskUserSettings {
                     id: format!("{}-{}", row.task_id, row.user_id),
-                    task_id: row.task_id.clone(),
+                    task_id: row.task_id.clone().into(),
                     user_id: row.user_id.clone(),
                     auto_advance: (&row.flags).into(),
                 })
@@ -302,17 +302,17 @@ mod tests {
             let flags = effective_flags(&task, user, &rows);
             for step in ALL_STEPS {
                 let expected = golden.flags.get(step.api_field()).copied();
-                if Some(step.is_on(&flags)) != expected {
+                if Some(step.is_on(flags)) != expected {
                     mismatches.push(format!(
                         "user {:?}, rows {:?}, {step:?}: {} != {expected:?}",
                         golden.user_id,
                         rows.iter().map(|row| &row.id).collect::<Vec<_>>(),
-                        step.is_on(&flags)
+                        step.is_on(flags)
                     ));
                 }
             }
         }
-        assert_all(mismatches);
+        assert_all(&mismatches);
     }
 
     #[test]
@@ -338,7 +338,7 @@ mod tests {
                 ));
             }
         }
-        assert_all(mismatches);
+        assert_all(&mismatches);
     }
 
     fn label(name: &str) -> SessionLabel {

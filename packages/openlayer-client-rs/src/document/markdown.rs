@@ -451,6 +451,10 @@ impl<'a> Mapper<'a> {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one arm per pulldown-cmark event, mirroring the web's tokenizer walk for parity review"
+    )]
     fn event(&mut self, event: Event<'_>, range: Range<usize>) {
         if !matches!(event, Event::Text(_)) {
             self.flush_pending_text();
@@ -615,6 +619,11 @@ impl<'a> Mapper<'a> {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        clippy::match_same_arms,
+        reason = "one arm per tag, mirroring the web's node types for parity review"
+    )]
     fn start(&mut self, tag: Tag<'_>, range: Range<usize>) {
         if self.depth == 0 {
             self.on_top_level_start(&range);
@@ -870,7 +879,11 @@ fn is_word(b: u8) -> bool {
 }
 
 /// Length of an HTML open or close tag at the start of `s` under marked's inline `tag` rule, which
-/// accepts more tag names than CommonMark (`[\w-]`, so `<term_end>` is a tag).
+/// accepts more tag names than `CommonMark` (`[\w-]`, so `<term_end>` is a tag).
+#[allow(
+    clippy::many_single_char_names,
+    reason = "a byte scanner ported from marked's regex, named as there"
+)]
 fn marked_tag_len(s: &str) -> Option<usize> {
     let b = s.as_bytes();
     let mut i = 1;
@@ -891,7 +904,7 @@ fn marked_tag_len(s: &str) -> Option<usize> {
         // Attributes: \s+[a-zA-Z:_][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?
         loop {
             let mut j = i;
-            while b.get(j).is_some_and(|c| c.is_ascii_whitespace()) {
+            while b.get(j).is_some_and(u8::is_ascii_whitespace) {
                 j += 1;
             }
             if j == i
@@ -909,12 +922,12 @@ fn marked_tag_len(s: &str) -> Option<usize> {
                 j += 1;
             }
             let mut k = j;
-            while b.get(k).is_some_and(|c| c.is_ascii_whitespace()) {
+            while b.get(k).is_some_and(u8::is_ascii_whitespace) {
                 k += 1;
             }
             if b.get(k) == Some(&b'=') {
                 k += 1;
-                while b.get(k).is_some_and(|c| c.is_ascii_whitespace()) {
+                while b.get(k).is_some_and(u8::is_ascii_whitespace) {
                     k += 1;
                 }
                 match b.get(k) {
@@ -940,7 +953,7 @@ fn marked_tag_len(s: &str) -> Option<usize> {
             i = j;
         }
     }
-    while b.get(i).is_some_and(|c| c.is_ascii_whitespace()) {
+    while b.get(i).is_some_and(u8::is_ascii_whitespace) {
         i += 1;
     }
     if !closing && b.get(i) == Some(&b'/') {
@@ -960,17 +973,14 @@ fn drop_marked_only_tags(text: &str) -> std::borrow::Cow<'_, str> {
     while let Some(lt) = rest.find('<') {
         out.push_str(&rest[..lt]);
         rest = &rest[lt..];
-        match marked_tag_len(rest) {
-            Some(len) => {
-                if rest[..len].to_ascii_lowercase().starts_with("<br") {
-                    out.push('\n');
-                }
-                rest = &rest[len..];
+        if let Some(len) = marked_tag_len(rest) {
+            if rest[..len].to_ascii_lowercase().starts_with("<br") {
+                out.push('\n');
             }
-            None => {
-                out.push('<');
-                rest = &rest[1..];
-            }
+            rest = &rest[len..];
+        } else {
+            out.push('<');
+            rest = &rest[1..];
         }
     }
     out.push_str(rest);

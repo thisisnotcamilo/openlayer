@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
 use super::*;
+use crate::domain::{AutoAdvanceFlags, PermissionsMode};
 
 /// Dumped from the web's own functions by
 /// `apps/openlayer-tui/scripts/board-parity/dump-goldens.ts`;
@@ -157,7 +158,7 @@ fn session(id: &str, status_name: &str, last_activity_at_ms: Option<i64>) -> Ses
         summary: None,
         prompt: None,
         status: status(status_name),
-        permissions_mode: Default::default(),
+        permissions_mode: PermissionsMode::default(),
         error_message: None,
         created_at_ms: 0,
         last_activity_at_ms,
@@ -181,7 +182,7 @@ fn rows(goldens: &Goldens) -> (Vec<Task>, Vec<Session>) {
         .tasks
         .iter()
         .map(|task| Task {
-            id: task.id.clone(),
+            id: task.id.clone().into(),
             name: task.name.clone(),
             slug: task.slug.clone(),
             archived: task.archived,
@@ -195,14 +196,14 @@ fn rows(goldens: &Goldens) -> (Vec<Task>, Vec<Session>) {
             ticket_provider: task.ticket_provider.clone(),
             workflow_type: None,
             worktree_timing: None,
-            auto_advance: Default::default(),
+            auto_advance: AutoAdvanceFlags::default(),
         })
         .collect();
     let sessions = goldens
         .sessions
         .iter()
         .map(|fixture| Session {
-            task_id: fixture.task_id.clone(),
+            task_id: fixture.task_id.clone().map(Into::into),
             labels: fixture.labels.clone().unwrap_or_default(),
             archived: fixture.archived,
             created_by: fixture.created_by.clone(),

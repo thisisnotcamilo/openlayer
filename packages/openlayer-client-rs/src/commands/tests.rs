@@ -81,9 +81,9 @@ fn reports_for_another_host_or_agent_are_ignored() {
     // Given the golden's richest case reported by another host
     let golden = goldens().merges.into_iter().nth(1).unwrap();
     let mut other = rows(&golden.rows);
-    other
-        .iter_mut()
-        .for_each(|row| row.host_id = "other".into());
+    for row in &mut other {
+        row.host_id = "other".into();
+    }
     // Then the fallback list shows, as for a host with no report
     let merged = available(
         &other,

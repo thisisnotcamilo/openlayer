@@ -83,7 +83,7 @@ fn registries(goldens: &Goldens) -> HashMap<&str, ModelRegistry> {
 }
 
 /// Collects every mismatch, so one run shows all the answers that drifted.
-fn assert_all(mismatches: Vec<String>) {
+fn assert_all(mismatches: &[String]) {
     assert!(
         mismatches.is_empty(),
         "{} answers differ from the web:\n{}",
@@ -96,7 +96,7 @@ fn assert_all(mismatches: Vec<String>) {
 fn picker_rows_match_the_web_for_every_catalog_agent_and_provider() {
     let goldens = goldens();
     let registries = registries(&goldens);
-    let mismatches = goldens
+    let mismatches: Vec<String> = goldens
         .options
         .iter()
         .filter_map(|golden| {
@@ -118,7 +118,7 @@ fn picker_rows_match_the_web_for_every_catalog_agent_and_provider() {
             })
         })
         .collect();
-    assert_all(mismatches);
+    assert_all(&mismatches);
 }
 
 #[test]
@@ -154,12 +154,12 @@ fn labels_slugs_and_capabilities_match_the_web() {
             ));
         }
     }
-    assert_all(mismatches);
+    assert_all(&mismatches);
 }
 
 #[test]
 fn context_windows_and_warning_thresholds_match_the_web() {
-    let mismatches = goldens()
+    let mismatches: Vec<String> = goldens()
         .context
         .iter()
         .filter_map(|golden| {
@@ -177,12 +177,12 @@ fn context_windows_and_warning_thresholds_match_the_web() {
             })
         })
         .collect();
-    assert_all(mismatches);
+    assert_all(&mismatches);
 }
 
 #[test]
 fn usage_percentages_and_levels_match_the_web() {
-    let mismatches = goldens()
+    let mismatches: Vec<String> = goldens()
         .usage
         .iter()
         .filter_map(|golden| {
@@ -201,12 +201,12 @@ fn usage_percentages_and_levels_match_the_web() {
             })
         })
         .collect();
-    assert_all(mismatches);
+    assert_all(&mismatches);
 }
 
 #[test]
 fn condensed_token_counts_match_the_web() {
-    let mismatches = goldens()
+    let mismatches: Vec<String> = goldens()
         .condensed
         .iter()
         .filter_map(|golden| {
@@ -215,5 +215,5 @@ fn condensed_token_counts_match_the_web() {
                 .then(|| format!("{}: {text:?} != {:?}", golden.count, golden.text))
         })
         .collect();
-    assert_all(mismatches);
+    assert_all(&mismatches);
 }

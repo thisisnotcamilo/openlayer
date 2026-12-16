@@ -5,13 +5,15 @@
 //! Real sessions captured with `--capture` are checked too when
 //! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory; they stay out of git (ADR-12).
 
+#![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
+
 use std::path::{Path, PathBuf};
 
-use openlayer_client::domain::{
+use openlayer_client::parity::domain::{
     Approval, ApprovalStatus, Artifact, ArtifactBody, ArtifactKind, ConversationEvent, EventType,
     Role,
 };
-use openlayer_client::sessions::{
+use openlayer_client::parity::transcript::{
     ArtifactChange, FoldInput, ToolCall, ToolOutcome, Transcript, TranscriptItem, artifact_groups,
     fold,
 };
@@ -47,7 +49,7 @@ fn decode(fixture: &Value) -> Rows {
         .iter()
         .map(|row| ConversationEvent {
             id: text(row, "id").expect("event id"),
-            session_id: text(row, "session_id").unwrap_or_default(),
+            session_id: text(row, "session_id").unwrap_or_default().into(),
             event_type: match row["event_type"].as_str() {
                 Some("message") => EventType::Message,
                 Some("tool_call") => EventType::ToolCall,
@@ -69,7 +71,7 @@ fn decode(fixture: &Value) -> Rows {
             parent_tool_use_id: text(row, "parent_tool_use_id"),
             tool_result_for_id: text(row, "tool_result_for_id"),
             tool_result_content: text(row, "tool_result_content"),
-            approval_id: text(row, "approval_id"),
+            approval_id: text(row, "approval_id").map(Into::into),
             user_name: text(row, "user_name"),
             created_at_ms: int(row, "created_at"),
         })
@@ -77,8 +79,8 @@ fn decode(fixture: &Value) -> Rows {
     let approvals = rows(fixture, "approvals")
         .iter()
         .map(|row| Approval {
-            id: text(row, "id").expect("approval id"),
-            session_id: text(row, "session_id").unwrap_or_default(),
+            id: text(row, "id").expect("approval id").into(),
+            session_id: text(row, "session_id").unwrap_or_default().into(),
             tool_use_id: text(row, "tool_use_id"),
             tool_name: None,
             tool_input: None,

@@ -1,23 +1,105 @@
 //! openlayer rows as the client sees them, decoded from shape values.
+//!
+//! Ids that name a write target or a shape route are newtypes over a validated UUID string,
+//! so a `TaskId` cannot stand where a `SessionId` belongs and a scoped route can never get
+//! the proxy's non-UUID 400. Join keys used only inside the fold stay `String`.
 
 use serde::{Deserialize, Serialize};
 
+/// The id was not a UUID. Raised at the boundary that parses it (shape row, CLI argument).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{kind} is not a UUID: {value:?}")]
+pub struct IdError {
+    pub kind: &'static str,
+    pub value: String,
+}
+
+macro_rules! uuid_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+        #[serde(transparent)]
+        pub struct $name(String);
+
+        impl $name {
+            /// Parses at a boundary; the stored form is the lowercase hyphenated UUID.
+            pub fn parse(value: &str) -> Result<Self, IdError> {
+                uuid::Uuid::parse_str(value)
+                    .map(|id| Self(id.hyphenated().to_string()))
+                    .map_err(|_| IdError { kind: stringify!($name), value: value.to_owned() })
+            }
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl From<uuid::Uuid> for $name {
+            fn from(id: uuid::Uuid) -> Self {
+                Self(id.hyphenated().to_string())
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+
+        /// Fixtures name rows `"s1"`; production code parses.
+        #[cfg(any(test, feature = "parity"))]
+        impl From<&str> for $name {
+            fn from(value: &str) -> Self {
+                Self(value.to_owned())
+            }
+        }
+
+        #[cfg(any(test, feature = "parity"))]
+        impl From<String> for $name {
+            fn from(value: String) -> Self {
+                Self(value)
+            }
+        }
+
+        /// Goldens list ids as strings.
+        #[cfg(any(test, feature = "parity"))]
+        impl PartialEq<String> for $name {
+            fn eq(&self, other: &String) -> bool {
+                &self.0 == other
+            }
+        }
+    };
+}
+
+uuid_id!(
+    /// `tasks.id`.
+    TaskId
+);
+uuid_id!(
+    /// `sessions.id`.
+    SessionId
+);
+uuid_id!(
+    /// `approvals.id`.
+    ApprovalId
+);
+
 pub type ArtifactId = String;
 pub type CommentId = String;
-pub type TaskId = String;
-pub type SessionId = String;
 
 /// A Postgres transaction id (`xid8`), returned by writes and echoed in shape messages.
+/// Kept as `u64`: the web's `Number()` loses precision above 2^53.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct TxId(pub u64);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TaskRef {
-    Id(TaskId),
-    Slug(String),
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub enum ArtifactKind {
     Markdown,
     Html,
@@ -28,12 +110,26 @@ pub enum ArtifactKind {
 /// Where the bytes live. Binary artifacts and HTML mockups sit in S3 with an empty
 /// `content` column and are fetched through a presigned URL from the API.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub enum ArtifactBody {
     Inline(String),
     Remote,
 }
 
 #[derive(Debug, Clone)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub struct Artifact {
     pub id: ArtifactId,
     pub task_id: Option<TaskId>,
@@ -55,6 +151,13 @@ pub enum CommentKind {
 }
 
 #[derive(Debug, Clone)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub struct Comment {
     pub id: CommentId,
     pub artifact_id: ArtifactId,
@@ -76,7 +179,6 @@ pub struct Comment {
 
 pub type EventId = String;
 pub type QueuedMessageId = String;
-pub type ApprovalId = String;
 /// The daemon's host id, a UUID kept as text in `online_hosts.host_id`.
 pub type HostId = String;
 
@@ -227,6 +329,13 @@ pub struct TaskUserSettings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub enum EventType {
     Message,
     ToolCall,
@@ -236,6 +345,13 @@ pub enum EventType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub enum Role {
     User,
     Assistant,
@@ -244,6 +360,13 @@ pub enum Role {
 
 /// One saved `conversation_events` row: a whole content block (S8 section 2).
 #[derive(Debug, Clone)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub struct ConversationEvent {
     pub id: EventId,
     pub session_id: SessionId,
@@ -284,6 +407,13 @@ pub enum ApprovalStatus {
     Denied,
 }
 
+/// The answer to a tool approval (`approvals.resolve`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decision {
+    Approve,
+    Deny,
+}
+
 #[derive(Debug, Clone)]
 pub struct Approval {
     pub id: ApprovalId,
@@ -311,6 +441,13 @@ impl Approval {
 
 /// One `online_hosts` row the user can see.
 #[derive(Debug, Clone)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub struct Host {
     pub host_id: HostId,
     pub host_name: Option<String>,

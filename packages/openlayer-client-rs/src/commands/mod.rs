@@ -106,15 +106,15 @@ fn source(scope: Option<&str>) -> CommandSource {
     }
 }
 
-fn nonempty(text: &Option<String>) -> Option<String> {
-    text.clone().filter(|text| !text.is_empty())
+fn nonempty(text: Option<&String>) -> Option<String> {
+    text.filter(|text| !text.is_empty()).cloned()
 }
 
 fn from_skill(skill: &Reported) -> SlashCommand {
     SlashCommand {
         name: format!("/{}", without_slash(&skill.name)),
         source: source(skill.scope.as_deref()),
-        description: nonempty(&skill.description),
+        description: nonempty(skill.description.as_ref()),
         insert_text: None,
         start_of_message_only: false,
     }
@@ -125,7 +125,7 @@ fn from_command(command: &Reported) -> SlashCommand {
     SlashCommand {
         name: format!("/{name}"),
         source: source(command.scope.as_deref()),
-        description: nonempty(&command.description),
+        description: nonempty(command.description.as_ref()),
         insert_text: None,
         start_of_message_only: START_OF_MESSAGE_ONLY.contains(&name.to_lowercase().as_str()),
     }
@@ -245,7 +245,9 @@ pub fn message_text(draft: &str) -> String {
     let mut token_start = None;
     let flush = |out: &mut String, token: &str| {
         if token.starts_with("/rpi:") || token.starts_with("/hl:") {
-            out.push_str(&format!("use the {} skill\n\n", &token[1..]));
+            out.push_str("use the ");
+            out.push_str(&token[1..]);
+            out.push_str(" skill\n\n");
         } else if token == FALLBACKS.restate.command {
             out.push_str(&FALLBACKS.restate.prompt);
             out.push_str("\n\n");

@@ -7,6 +7,19 @@
 //! Slice B only. The slice A binary does not depend on this crate, so Blitz, vello, merman,
 //! and resvg stay out of it (rubric: 60 MB binary budget belongs to slice B).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    reason = "raster math converts between f32 CSS px and u32 device px and 8-bit channels, bounded by the 8192 px cap"
+)]
+#![allow(
+    clippy::needless_pass_by_value,
+    clippy::unnecessary_wraps,
+    clippy::format_collect,
+    reason = "moved as is from the prototype (ADR 0009); slice B owns this crate and triages them"
+)]
+
 mod cache;
 mod renderers;
 
@@ -223,7 +236,9 @@ struct Shared {
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
         // A panicking callback cannot leave the state half-updated: callbacks run unlocked.
-        self.state.lock().unwrap_or_else(|p| p.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -417,7 +432,10 @@ fn work(shared: &Shared, worker: usize, make_render: &(dyn Fn() -> Render + Send
                 if let Some(job) = state.take(worker) {
                     break job;
                 }
-                state = shared.work.wait(state).unwrap_or_else(|p| p.into_inner());
+                state = shared
+                    .work
+                    .wait(state)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
             }
         };
         let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -655,7 +673,7 @@ mod tests {
         script.open();
         // Then band 1 and the diagram render, and bands 0 and 2 are dropped unfired
         let mut fired: Vec<&str> = rx.iter().collect();
-        fired.sort();
+        fired.sort_unstable();
         assert_eq!(fired, ["band 1", "diagram"]);
         assert!(matches!(
             service.request(band("page", 0), || {}),
@@ -803,7 +821,7 @@ mod tests {
         let decoding = renderers::IMAGE_DECODE.lock().unwrap();
         let (image_tx, image_rx) = mpsc::channel();
         service.request(png_request("waits", 400), move || {
-            image_tx.send(()).unwrap()
+            image_tx.send(()).unwrap();
         });
         // When a diagram and a page are requested
         let svg = RenderRequest {

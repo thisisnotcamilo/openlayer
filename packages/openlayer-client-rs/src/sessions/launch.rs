@@ -3,12 +3,11 @@
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use uuid::Uuid;
 
-use crate::api::{ForkSession, LaunchDraft, LaunchSession};
 use crate::domain::{EventId, Host, HostId, SessionId, TaskId};
-use crate::sessions::{CONFIRM_TIMEOUT, SessionsClient};
-use crate::{Error, Result};
+use crate::error::DecodeError;
+
+type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
 /// No launch procedure checks it, so the client does (S11).
 pub const DAEMON_VERSION_FLOOR: &str = "0.41.0";
@@ -29,6 +28,10 @@ pub enum Workflow {
 /// `projectTaskAutoAdvanceFlags` with timing `later`, the browser's default for a directory
 /// task (`now` needs a workspace spec only the desktop app builds). The launch parity golden
 /// checks it against the web's own function.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "carried launch body; becomes a generated type when the launch slice moves launches onto the client"
+)]
 pub fn auto_advance_flags(workflow: Workflow) -> Value {
     let (auto_advance, guided) = match workflow {
         Workflow::Freeform => (false, false),
@@ -122,7 +125,21 @@ pub fn first_session(workflow: Workflow, slug: &str, prompt: &str) -> FirstSessi
 }
 
 const TASK_SLUG_MAX_LENGTH: usize = 100;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 const SLUG_SUFFIX_LENGTH: usize = 6;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 const SLUG_SUFFIX_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
 /// The web's task slug for a title. Pure; checked by the same golden.
@@ -151,6 +168,13 @@ fn is_js_space(c: char) -> bool {
 }
 
 /// The web launcher's slug: the task slug cut to leave room for `-<suffix>`.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn launcher_slug(title: &str, suffix: &str) -> String {
     let base = task_slug(title);
     let prefix = base[..base
@@ -164,8 +188,15 @@ fn launcher_slug(title: &str, suffix: &str) -> String {
     }
 }
 
-/// The web's `generateLauncherSlugSuffix`. The bytes come from std's randomly keyed SipHash, so
-/// the crate needs no random-number dependency; a UUIDv7's tail holds a counter, not randomness.
+/// The web's `generateLauncherSlugSuffix`. The bytes come from std's randomly keyed `SipHash`, so
+/// the crate needs no random-number dependency; a `UUIDv7`'s tail holds a counter, not randomness.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn slug_suffix() -> String {
     use std::hash::{BuildHasher, RandomState};
     let mut suffix = String::new();
@@ -185,6 +216,13 @@ fn slug_suffix() -> String {
 
 /// shortcut: the first line of the prompt, where the web asks `ai.generateTitle`; upgrade when
 /// the TUI generates titles or the server titles launches.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn task_title(prompt: &str) -> String {
     const MAX_CHARS: usize = 80;
     let line = prompt
@@ -218,7 +256,7 @@ fn this_host_with(var: impl Fn(&str) -> Option<String>) -> Result<Option<HostId>
         // The CLI treats an empty file as missing and writes a new id over it.
         Ok(id) => Ok(Some(id.trim().to_owned()).filter(|id| !id.is_empty())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Error::Decode {
+        Err(error) => Err(DecodeError {
             what: "the host id file",
             detail: format!("{}: {error}", path.display()),
         }),
@@ -261,121 +299,8 @@ fn cli_version(version: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(found)
 }
 
-fn new_id() -> String {
-    Uuid::now_v7().to_string()
-}
-
-impl SessionsClient {
-    /// The server's stored agent and model when the caller gave none.
-    async fn agent_and_model(
-        &self,
-        coding_agent: Option<String>,
-        model: Option<String>,
-    ) -> Result<(String, Option<String>)> {
-        if let (Some(agent), Some(_)) = (&coding_agent, &model) {
-            return Ok((agent.clone(), model));
-        }
-        let stored = self.api.user_launch_settings().await?;
-        // The launch contract requires an agent; `claude` is the web's own default agent.
-        let agent = coding_agent
-            .or(stored.coding_agent)
-            .unwrap_or_else(|| "claude".to_owned());
-        Ok((agent, model.or(stored.model)))
-    }
-
-    /// Launches a directory task and returns once its session row has synced.
-    pub async fn launch_task(&self, task: NewTask) -> Result<Launched> {
-        let prompt = task.prompt.trim();
-        let title = task_title(prompt);
-        let suffix = slug_suffix();
-        let mut slug = launcher_slug(&title, &suffix);
-        // The web blocks a title with no slug characters until the user types a slug; the TUI
-        // has no slug field, so it falls back to a generic one.
-        if slug.is_empty() {
-            slug = launcher_slug("task", &suffix);
-        }
-        let first = first_session(task.workflow, &slug, prompt);
-        let (coding_agent, model) = self.agent_and_model(task.coding_agent, task.model).await?;
-        let launch = LaunchDraft {
-            task_id: task.draft.clone().unwrap_or_else(new_id),
-            session_id: new_id(),
-            event_id: new_id(),
-            title,
-            slug,
-            task_prompt: prompt.to_owned(),
-            first_message: first.message,
-            workflow: task.workflow,
-            // The TUI has no permissions setting, so a freeform session asks before tools run (S11).
-            permissions_mode: first
-                .permissions_mode
-                .or_else(|| Some("default".to_owned())),
-            host_id: task.host,
-            working_directory: task.directory,
-            coding_agent,
-            model,
-        };
-        let launched = Launched {
-            task: launch.task_id.clone(),
-            session: launch.session_id.clone(),
-            slug: Some(launch.slug.clone()),
-        };
-        let txid = self.api.launch_draft(launch).await?;
-        self.sync
-            .sessions(launched.task.clone())
-            .await_txid(txid, CONFIRM_TIMEOUT)
-            .await?;
-        Ok(launched)
-    }
-
-    /// Forks `fork.source` and returns once the new session's row has synced on `task`.
-    pub async fn fork_session(&self, task: TaskId, fork: NewFork) -> Result<Launched> {
-        let fork = ForkSession {
-            session_id: new_id(),
-            event_id: new_id(),
-            source: fork.source,
-            fork_at_event: fork.at,
-            text: fork.text.trim().to_owned(),
-            archive_source: fork.archive_source,
-        };
-        let launched = Launched {
-            task,
-            session: fork.session_id.clone(),
-            slug: None,
-        };
-        let txid = self.api.fork_session(fork).await?;
-        self.sync
-            .sessions(launched.task.clone())
-            .await_txid(txid, CONFIRM_TIMEOUT)
-            .await?;
-        Ok(launched)
-    }
-
-    /// Launches a new session on an existing directory task.
-    pub async fn launch_session(&self, session: NewSession) -> Result<Launched> {
-        let (coding_agent, model) = self.agent_and_model(None, None).await?;
-        let launch = LaunchSession {
-            task_id: session.task,
-            session_id: new_id(),
-            event_id: new_id(),
-            prompt: session.prompt.trim().to_owned(),
-            host_id: session.host,
-            working_directory: session.directory,
-            coding_agent,
-            model,
-        };
-        let launched = Launched {
-            task: launch.task_id.clone(),
-            session: launch.session_id.clone(),
-            slug: None,
-        };
-        let txid = self.api.launch_session(launch).await?;
-        self.sync
-            .sessions(launched.task.clone())
-            .await_txid(txid, CONFIRM_TIMEOUT)
-            .await?;
-        Ok(launched)
-    }
-}
+// TODO(launch slice): the three async launches move onto `Client` as writes in the ledger,
+// confirmed by row presence like a send; they are out of slices A and B.
 
 #[cfg(test)]
 mod tests {

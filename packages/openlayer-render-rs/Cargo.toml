@@ -28,8 +28,8 @@ data-url = "0.3"
 regex = "1"
 
 [dev-dependencies]
-# render_bench lays documents out with the core's document parser.
-openlayer-client.workspace = true
+# render_bench lays documents out with the core's parser; the parity feature exposes it.
+openlayer-client = { workspace = true, features = ["parity"] }
 image-compare = "0.5"
 
 [lints]

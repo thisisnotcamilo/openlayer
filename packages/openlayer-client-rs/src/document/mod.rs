@@ -22,7 +22,7 @@ pub enum Embed {
     Mermaid {
         source: String,
     },
-    /// A ```task-artifact fence naming another artifact (an HTML mockup).
+    /// A `task-artifact` code fence naming another artifact (an HTML mockup).
     TaskArtifact {
         file_name: String,
     },
@@ -160,6 +160,10 @@ impl Document {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "test fixtures build rows and wire values as JSON"
+)]
 mod tests {
     use super::*;
 

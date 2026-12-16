@@ -32,6 +32,10 @@ const OPERATIONS = new Set([
 	'tasks.archive',
 	'tasks.update',
 	'organization.members.list',
+	// The TUI's own sign-in (ADR 0013).
+	'auth.device.begin',
+	'auth.device.poll',
+	'auth.session.end',
 ])
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }

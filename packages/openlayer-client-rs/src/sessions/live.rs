@@ -1,28 +1,79 @@
-//! In-progress text from the session's durable stream (ADR-37, stage two).
+//! In-progress text from the session's durable stream (ADR-37, stage two): the pure block
+//! state. The reader that feeds it is `driver::read_live`.
 //!
 //! The stream is best effort: it expires after an hour, stops at the daemon's first failed
 //! append, and is refilled through the API (S8 section 2). Nothing here is the source of truth.
 //!
-//! The reader uses `live=long-poll`, not SSE: the server answers a waiting poll as soon as a
-//! value is appended, so latency is one round trip, and each reply is a plain JSON array with
-//! the next offset in headers, the same request loop as the shape sync. SSE would need a frame
-//! parser and `control` events for no lower latency at typing speed.
+//! Growth is bounded: a block leaves when its saved row arrives on
+//! the events shape (`handoff`) or when a newer saved row passes it (`suppress_passed`), the
+//! key index leaves with it, and at most `MAX_LIVE_BLOCKS` are held. A delta appends to its
+//! block in place; nothing republishes a copy of the text.
 
 use std::collections::HashMap;
-use std::future::Future;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::sync::watch;
-use url::Url;
 
-use crate::Result;
 use crate::domain::{EventId, SessionId};
-use crate::environment::Credential;
+use crate::error::LiveFault;
+
+/// Blocks held at most. A daemon that never saves its blocks cannot grow memory past this;
+/// the oldest finished block goes first.
+#[expect(
+    dead_code,
+    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+)]
+pub(crate) const MAX_LIVE_BLOCKS: usize = 64;
+
+/// Deltas held at most behind a missing `delta_seq`. Past this the reader reports
+/// `LiveFault::Gap` and re-hydrates, so a lost delta cannot grow memory (ADR 0011).
+#[expect(
+    dead_code,
+    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+)]
+pub(crate) const MAX_HELD_DELTAS: usize = 1_024;
+
+/// The durable stream of one session, relative to the sync origin. The driver's reader
+/// long-polls it, and the HEAD liveness probe asks it.
+#[expect(
+    dead_code,
+    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+)]
+pub(crate) fn stream_path(session: &SessionId) -> String {
+    format!("streams/sessions/{session}")
+}
+
+/// The reader's state as the session's health line shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveStatus {
+    /// Waiting for the events shape to be live first (ADR-44: hydrating in parallel halves the
+    /// bandwidth of both).
+    Waiting,
+    Hydrating,
+    Live,
+    /// Reconnecting with backoff; never confused with `Gone`.
+    Retrying {
+        attempt: u32,
+        since: Instant,
+        fault: LiveFault,
+    },
+    /// The stream expired (404 on a read or on the 30 s liveness HEAD); re-hydrating.
+    Gone {
+        since: Instant,
+    },
+    /// 401: parked until a new credential.
+    WaitingForSignIn,
+}
 
 #[derive(Debug, Clone, Default)]
+#[cfg_attr(
+    not(feature = "parity"),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub struct LiveText {
     /// Blocks in stream order, keyed by the `conversation_event_id` their saved row will use.
     pub blocks: Vec<LiveBlock>,
@@ -37,6 +88,10 @@ pub struct LiveBlock {
     pub text: String,
     /// `text_block_stop` or `thinking_block_stop` arrived; the saved row is next.
     pub finished: bool,
+    // TODO: `message_seq` and `block_seq` for the web's order (message_seq, block_seq, id), and
+    // `next_delta_seq` plus a held map for deltas that arrive ahead of a gap: release in
+    // delta_seq order, stall on a gap (useSmoothAccumulatedTextContent), and past
+    // MAX_HELD_DELTAS report LiveFault::Gap and re-hydrate.
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +102,13 @@ pub enum LiveBlockKind {
 
 /// One Durable State change as the daemon appends it: `{type, key, value, headers}`.
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub(crate) struct StreamValue {
     #[serde(rename = "type")]
     kind: String,
@@ -57,11 +119,25 @@ pub(crate) struct StreamValue {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 struct ChangeHeaders {
     operation: String,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 struct BlockValue {
     conversation_event_id: EventId,
     #[serde(default)]
@@ -71,13 +147,49 @@ struct BlockValue {
 /// `LiveText` plus the stream keys behind each block, because a `delete` names the
 /// stream row's key, not the block's `conversation_event_id`.
 #[derive(Debug, Default)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub(crate) struct LiveTextState {
     pub(crate) text: LiveText,
     block_of_key: HashMap<String, EventId>,
 }
 
 impl LiveTextState {
+    /// The saved row for `event` arrived on the events shape: its live block leaves, with
+    /// its key index entries (in-progress-text-blocks rule).
+    #[expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )]
+    pub(crate) fn handoff(&mut self, event: &str) -> bool {
+        let _ = event;
+        todo!()
+    }
+
+    /// Drops blocks a newer saved row has passed, which will never be saved themselves
+    /// (stream-handoff-suppression rule, `streamingHandoffSuppression.ts`).
+    #[expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )]
+    pub(crate) fn suppress_passed(&mut self, newest_saved_created_at_ms: i64) -> bool {
+        let _ = newest_saved_created_at_ms;
+        todo!()
+    }
+
     /// Applies one change; returns whether `text` changed.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
+    )]
     pub(crate) fn apply(&mut self, change: StreamValue) -> bool {
         let (kind, part) = match change.kind.as_str() {
             "text_block_start" => (LiveBlockKind::Text, Part::Start),
@@ -111,22 +223,21 @@ impl LiveTextState {
         };
         self.block_of_key
             .insert(change.key, value.conversation_event_id.clone());
-        let index = match self
+        let index = if let Some(index) = self
             .text
             .blocks
             .iter()
             .position(|block| block.conversation_event_id == value.conversation_event_id)
         {
-            Some(index) => index,
-            None => {
-                self.text.blocks.push(LiveBlock {
-                    conversation_event_id: value.conversation_event_id,
-                    kind,
-                    text: String::new(),
-                    finished: false,
-                });
-                self.text.blocks.len() - 1
-            }
+            index
+        } else {
+            self.text.blocks.push(LiveBlock {
+                conversation_event_id: value.conversation_event_id,
+                kind,
+                text: String::new(),
+                finished: false,
+            });
+            self.text.blocks.len() - 1
         };
         let block = &mut self.text.blocks[index];
         match part {
@@ -138,149 +249,26 @@ impl LiveTextState {
     }
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 enum Part {
     Start,
     Delta,
     Stop,
 }
 
-const RETRY_START: Duration = Duration::from_secs(1);
-const RETRY_MAX: Duration = Duration::from_secs(30);
-
-/// Hydrates, then follows `${sync_origin}/streams/sessions/<id>` until the stream is closed,
-/// gone, refused, or every receiver is dropped. `hydrate` is `ApiClient::hydrate_session_stream`
-/// in production; a failed hydration still tries the read, since the stream may exist anyway.
-/// Must be called inside a tokio runtime.
-pub(crate) fn follow_live_text(
-    sync_origin: Url,
-    credential: Credential,
-    session: SessionId,
-    hydrate: impl Future<Output = Result<()>> + Send + 'static,
-) -> watch::Receiver<Arc<LiveText>> {
-    let (tx, rx) = watch::channel(Arc::new(LiveText::default()));
-    tokio::spawn(async move {
-        tokio::select! {
-            () = read_stream(&tx, sync_origin, credential, session, hydrate) => {},
-            () = tx.closed() => {},
-        }
-    });
-    rx
-}
-
-async fn read_stream(
-    tx: &watch::Sender<Arc<LiveText>>,
-    mut sync_origin: Url,
-    credential: Credential,
-    session: SessionId,
-    hydrate: impl Future<Output = Result<()>>,
-) {
-    let _ = hydrate.await;
-    // Joining relative paths keeps an origin's path prefix only when it ends in a slash.
-    if !sync_origin.path().ends_with('/') {
-        sync_origin.set_path(&format!("{}/", sync_origin.path()));
-    }
-    let Ok(url) = sync_origin.join(&format!("streams/sessions/{session}")) else {
-        return;
-    };
-    let Ok(http) = reqwest::Client::builder()
-        // The server holds an idle long-poll for about 30 s; leave headroom before giving up on it.
-        .timeout(Duration::from_secs(60))
-        .build()
-    else {
-        return;
-    };
-    let mut state = LiveTextState::default();
-    let mut offset = "-1".to_owned();
-    let mut cursor: Option<String> = None;
-    let mut retry = RETRY_START;
-    loop {
-        let mut request = url.clone();
-        {
-            let mut query = request.query_pairs_mut();
-            query.append_pair("offset", &offset);
-            query.append_pair("live", "long-poll");
-            if let Some(cursor) = &cursor {
-                query.append_pair("cursor", cursor);
-            }
-        }
-        let reply = match http
-            .get(request)
-            .bearer_auth(credential.bearer())
-            .send()
-            .await
-        {
-            Ok(response) if response.status().is_client_error() => return,
-            Ok(response) if response.status().is_success() => read_reply(response).await,
-            _ => None,
-        };
-        let Some(reply) = reply else {
-            tokio::time::sleep(retry).await;
-            retry = (retry * 2).min(RETRY_MAX);
-            continue;
-        };
-        retry = RETRY_START;
-        let mut changed = false;
-        for value in reply.values {
-            if let Ok(change) = serde_json::from_value::<StreamValue>(value) {
-                changed |= state.apply(change);
-            }
-        }
-        if changed {
-            state.text.received_at = Some(Instant::now());
-            tx.send_replace(Arc::new(state.text.clone()));
-        }
-        // Without a next offset the same read would repeat forever.
-        let Some(next) = reply.next_offset else {
-            return;
-        };
-        if reply.closed {
-            return;
-        }
-        offset = next;
-        cursor = reply.cursor.or(cursor);
-    }
-}
-
-struct Reply {
-    values: Vec<Value>,
-    next_offset: Option<String>,
-    cursor: Option<String>,
-    closed: bool,
-}
-
-/// `None` means retry: the body broke off or did not decode.
-async fn read_reply(response: reqwest::Response) -> Option<Reply> {
-    let header = |name: &str| {
-        response
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
-    let next_offset = header("stream-next-offset");
-    let cursor = header("stream-cursor");
-    let closed = header("stream-closed").as_deref() == Some("true");
-    let no_content = response.status() == reqwest::StatusCode::NO_CONTENT;
-    let values = if no_content {
-        Vec::new()
-    } else {
-        serde_json::from_slice(&response.bytes().await.ok()?).ok()?
-    };
-    Some(Reply {
-        values,
-        next_offset,
-        cursor,
-        closed,
-    })
-}
-
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "test fixtures build rows and wire values as JSON"
+)]
 mod tests {
-    use std::sync::Mutex;
-
     use serde_json::json;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
 
     use super::*;
 
@@ -374,140 +362,5 @@ mod tests {
         // Then only the second block is left
         assert_eq!(text.blocks.len(), 1);
         assert_eq!(text.blocks[0].conversation_event_id, OTHER);
-    }
-
-    /// One scripted reply: status, extra headers, body.
-    type Reply = (u16, Vec<(&'static str, &'static str)>, String);
-
-    /// Answers requests in order from `replies`, then refuses with 404. Returns the origin
-    /// and each request's head.
-    async fn scripted_server(replies: Vec<Reply>) -> (Url, Arc<Mutex<Vec<String>>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let log = seen.clone();
-        tokio::spawn(async move {
-            let mut replies = replies.into_iter();
-            loop {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let mut request = Vec::new();
-                let mut buffer = [0_u8; 4096];
-                while !request.windows(4).any(|window| window == b"\r\n\r\n") {
-                    let read = socket.read(&mut buffer).await.unwrap();
-                    if read == 0 {
-                        break;
-                    }
-                    request.extend_from_slice(&buffer[..read]);
-                }
-                log.lock()
-                    .unwrap()
-                    .push(String::from_utf8_lossy(&request).into_owned());
-                let (status, headers, body) =
-                    replies.next().unwrap_or((404, Vec::new(), String::new()));
-                let mut head = format!(
-                    "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n",
-                    body.len()
-                );
-                for (name, value) in headers {
-                    head.push_str(&format!("{name}: {value}\r\n"));
-                }
-                socket
-                    .write_all(format!("{head}\r\n{body}").as_bytes())
-                    .await
-                    .unwrap();
-            }
-        });
-        (origin, seen)
-    }
-
-    #[tokio::test]
-    async fn the_reader_resumes_from_each_offset_with_the_bearer_and_stops_when_closed() {
-        // Given a catch-up reply, an idle long-poll timeout (204), then a reply that closes the stream
-        let (origin, seen) = scripted_server(vec![
-            (
-                200,
-                vec![("stream-next-offset", "0_10"), ("stream-cursor", "c1")],
-                json!([
-                    insert("text_block_start", "k1", BLOCK, None),
-                    insert("text_delta", "k2", BLOCK, Some("Hi"))
-                ])
-                .to_string(),
-            ),
-            (
-                204,
-                vec![("stream-next-offset", "0_10"), ("stream-cursor", "c2")],
-                String::new(),
-            ),
-            (
-                200,
-                vec![("stream-next-offset", "0_20"), ("stream-closed", "true")],
-                json!([insert("text_block_stop", "k3", BLOCK, None)]).to_string(),
-            ),
-        ])
-        .await;
-        let hydrated = Arc::new(Mutex::new(false));
-        let mark = hydrated.clone();
-        let mut rx = follow_live_text(
-            origin,
-            Credential("test-session".into()),
-            "s1".into(),
-            async move {
-                *mark.lock().unwrap() = true;
-                Ok(())
-            },
-        );
-
-        // Then the channel ends with the finished block, and closes once the reader stops
-        let mut last = rx.borrow().clone();
-        while tokio::time::timeout(Duration::from_secs(5), rx.changed())
-            .await
-            .unwrap()
-            .is_ok()
-        {
-            last = rx.borrow_and_update().clone();
-        }
-        assert_eq!(last.blocks.len(), 1);
-        assert_eq!(last.blocks[0].text, "Hi");
-        assert!(last.blocks[0].finished);
-        assert!(*hydrated.lock().unwrap());
-
-        // And each request carried the bearer and the previous reply's offset and cursor
-        let seen = seen.lock().unwrap();
-        let targets: Vec<&str> = seen
-            .iter()
-            .map(|head| head.split(' ').nth(1).unwrap())
-            .collect();
-        assert_eq!(
-            targets,
-            vec![
-                "/streams/sessions/s1?offset=-1&live=long-poll",
-                "/streams/sessions/s1?offset=0_10&live=long-poll&cursor=c1",
-                "/streams/sessions/s1?offset=0_10&live=long-poll&cursor=c2",
-            ]
-        );
-        assert!(seen.iter().all(|head| {
-            head.to_ascii_lowercase()
-                .contains("authorization: bearer test-session")
-        }));
-    }
-
-    #[tokio::test]
-    async fn a_missing_stream_stops_the_reader_quietly() {
-        // Given a server with no stream for the session, and a hydration that failed
-        let (origin, seen) = scripted_server(Vec::new()).await;
-        let mut rx = follow_live_text(
-            origin,
-            Credential("test-session".into()),
-            "s1".into(),
-            async { Err(crate::Error::Transport("hydration failed".into())) },
-        );
-
-        // Then the reader still tries once, gets 404, and ends with no text
-        let ended = tokio::time::timeout(Duration::from_secs(5), rx.changed())
-            .await
-            .unwrap();
-        assert!(ended.is_err());
-        assert!(rx.borrow().blocks.is_empty());
-        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 }

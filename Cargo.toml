@@ -25,8 +25,25 @@ url = "2"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# Pedantic where it fits. Each allow below names why it does not fit these crates.
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Most public functions are queries whose results their one caller always uses; marking each
+# adds noise without catching a dropped result.
+must_use_candidate = "allow"
+# These are workspace-internal crates. Every error is a typed enum whose variants document
+# their own cause, which an `# Errors` section would only repeat.
+missing_errors_doc = "allow"
+# Synced rows and terminal capabilities mirror independent flag columns and replies; folding
+# them into enums would invent states the wire does not have.
+struct_excessive_bools = "allow"
+# Docs name products and the web's identifiers as prose (ImageMagick, ProseMirror, OpenAPI);
+# backticking each turns sentences into code spans.
+doc_markdown = "allow"
+# Rows keep their table's column names (`hosts.host_id`, `hosts.host_name`), so a field read
+# matches the column the server writes.
+struct_field_names = "allow"
 
 [profile.release]
 lto = "thin"

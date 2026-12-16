@@ -3,6 +3,11 @@
 //! zod `.refine()` rules never reach the OpenAPI document, so the offset bounds the
 //! server enforces are mirrored by `AnchorV2::validate`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "UTF-16 offsets index one document's text, far below u32::MAX, as JavaScript numbers do"
+)]
+
 use serde::{Deserialize, Serialize};
 
 use super::BlockIndex;

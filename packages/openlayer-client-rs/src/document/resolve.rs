@@ -7,6 +7,11 @@
 //! `(block, offset)` pairs: within the block list they order the same way, and an offset past
 //! the end of a block's text clamps to its length as `blockOffsetToPos` does.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "UTF-16 offsets index one document's text, far below u32::MAX, as JavaScript numbers do"
+)]
+
 use super::{
     AnchorPlacement, AnchorPoint, AnchorScope, AnchorV2, Block, BlockIndex, Edge, Utf16Offset,
 };
@@ -388,6 +393,10 @@ impl Blocks<'_> {
     }
 
     /// `resolveApproximateAnchor`: where an outdated anchor was, from its surviving neighbors.
+    #[allow(
+        clippy::match_same_arms,
+        reason = "arms mirror resolveApproximateAnchor case by case for parity review"
+    )]
     fn resolve_approximate(&self, anchor: &AnchorV2) -> Option<(BlockIndex, Edge)> {
         let previous = self.match_neighbor(anchor.start.previous_block_text.as_deref());
         let next = self.match_neighbor(anchor.end.next_block_text.as_deref());

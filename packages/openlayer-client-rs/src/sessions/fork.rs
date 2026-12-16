@@ -3,7 +3,7 @@
 
 use crate::domain::EventId;
 use crate::sessions::transcript::is_synthetic_skill_prompt;
-use crate::sessions::{Transcript, TranscriptItem};
+use crate::sessions::transcript::{Transcript, TranscriptItem};
 
 /// The agents the daemon launches, the only ones `sessions.fork` accepts
 /// (`LAUNCHABLE_CODING_AGENT_VALUES`).

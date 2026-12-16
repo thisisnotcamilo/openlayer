@@ -2559,6 +2559,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "http",
+ "openlayer-client",
  "progenitor-client",
  "pulldown-cmark",
  "regex",

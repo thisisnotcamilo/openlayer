@@ -236,6 +236,270 @@ pub mod types {
         #[serde(rename = "transactionId")]
         pub transaction_id: ::std::string::String,
     }
+    ///`AuthDeviceBeginBody`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthDeviceBeginBody {
+        pub client: AuthDeviceBeginBodyClient,
+    }
+    ///`AuthDeviceBeginBodyClient`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum AuthDeviceBeginBodyClient {
+        #[serde(rename = "cli")]
+        Cli,
+        #[serde(rename = "plugin")]
+        Plugin,
+        #[serde(rename = "tui")]
+        Tui,
+    }
+    impl ::std::fmt::Display for AuthDeviceBeginBodyClient {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Cli => f.write_str("cli"),
+                Self::Plugin => f.write_str("plugin"),
+                Self::Tui => f.write_str("tui"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for AuthDeviceBeginBodyClient {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "cli" => Ok(Self::Cli),
+                "plugin" => Ok(Self::Plugin),
+                "tui" => Ok(Self::Tui),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for AuthDeviceBeginBodyClient {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for AuthDeviceBeginBodyClient {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`AuthDeviceBeginResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthDeviceBeginResponse {
+        #[serde(rename = "deviceCode")]
+        pub device_code: ::std::string::String,
+        #[serde(rename = "expiresAt")]
+        pub expires_at: f64,
+        #[serde(rename = "intervalSeconds")]
+        pub interval_seconds: f64,
+        #[serde(rename = "userCode")]
+        pub user_code: ::std::string::String,
+        #[serde(rename = "verificationUriComplete")]
+        pub verification_uri_complete: ::std::string::String,
+    }
+    ///`AuthDevicePollBody`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthDevicePollBody {
+        pub client: AuthDevicePollBodyClient,
+        #[serde(rename = "deviceCode")]
+        pub device_code: ::std::string::String,
+    }
+    ///`AuthDevicePollBodyClient`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum AuthDevicePollBodyClient {
+        #[serde(rename = "cli")]
+        Cli,
+        #[serde(rename = "plugin")]
+        Plugin,
+        #[serde(rename = "tui")]
+        Tui,
+    }
+    impl ::std::fmt::Display for AuthDevicePollBodyClient {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Cli => f.write_str("cli"),
+                Self::Plugin => f.write_str("plugin"),
+                Self::Tui => f.write_str("tui"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for AuthDevicePollBodyClient {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "cli" => Ok(Self::Cli),
+                "plugin" => Ok(Self::Plugin),
+                "tui" => Ok(Self::Tui),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for AuthDevicePollBodyClient {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for AuthDevicePollBodyClient {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`AuthDevicePollResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(tag = "status")]
+    pub enum AuthDevicePollResponse {
+        #[serde(rename = "pending")]
+        Pending,
+        #[serde(rename = "slow_down")]
+        SlowDown {
+            #[serde(rename = "intervalSeconds")]
+            interval_seconds: f64,
+        },
+        #[serde(rename = "complete")]
+        Complete {
+            result: AuthDevicePollResponseResult,
+        },
+    }
+    ///`AuthDevicePollResponseResult`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthDevicePollResponseResult {
+        #[serde(rename = "expiresAt")]
+        pub expires_at: f64,
+        #[serde(rename = "idleExpiresAt")]
+        pub idle_expires_at: f64,
+        pub me: AuthDevicePollResponseResultMe,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub session: ::std::option::Option<::std::string::String>,
+    }
+    ///`AuthDevicePollResponseResultMe`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthDevicePollResponseResultMe {
+        pub administers: bool,
+        pub role: AuthDevicePollResponseResultMeRole,
+        pub user: AuthDevicePollResponseResultMeUser,
+    }
+    ///`AuthDevicePollResponseResultMeRole`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum AuthDevicePollResponseResultMeRole {
+        #[serde(rename = "admin")]
+        Admin,
+        #[serde(rename = "member")]
+        Member,
+    }
+    impl ::std::fmt::Display for AuthDevicePollResponseResultMeRole {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Admin => f.write_str("admin"),
+                Self::Member => f.write_str("member"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for AuthDevicePollResponseResultMeRole {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "admin" => Ok(Self::Admin),
+                "member" => Ok(Self::Member),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for AuthDevicePollResponseResultMeRole {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for AuthDevicePollResponseResultMeRole {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`AuthDevicePollResponseResultMeUser`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthDevicePollResponseResultMeUser {
+        #[serde(rename = "displayName")]
+        pub display_name: ::std::string::String,
+        pub email: ::std::string::String,
+        #[serde(
+            rename = "firstName",
+            deserialize_with = "::std::option::Option::deserialize"
+        )]
+        pub first_name: ::std::option::Option<::std::string::String>,
+        pub id: ::std::string::String,
+        #[serde(
+            rename = "lastName",
+            deserialize_with = "::std::option::Option::deserialize"
+        )]
+        pub last_name: ::std::option::Option<::std::string::String>,
+        #[serde(
+            rename = "profilePictureUrl",
+            deserialize_with = "::std::option::Option::deserialize"
+        )]
+        pub profile_picture_url: ::std::option::Option<::std::string::String>,
+    }
+    ///`AuthSessionEndBody`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    pub struct AuthSessionEndBody {
+        #[serde(
+            rename = "postLogoutRedirectUri",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        pub post_logout_redirect_uri: ::std::option::Option<::std::string::String>,
+        #[serde(
+            rename = "sessionId",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        pub session_id: ::std::option::Option<::std::string::String>,
+    }
+    ///`AuthSessionEndResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthSessionEndResponse {
+        #[serde(rename = "identityProviderLogoutUrl")]
+        pub identity_provider_logout_url: ::std::string::String,
+    }
     ///`AuthSessionMeResponse`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AuthSessionMeResponse {
@@ -9320,6 +9584,120 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**Sends a `POST` request to `/auth/device/begin`
+
+    */
+    pub async fn auth_device_begin<'a>(
+        &'a self,
+        body: &'a types::AuthDeviceBeginBody,
+    ) -> Result<ResponseValue<types::AuthDeviceBeginResponse>, Error<types::OrpcError>> {
+        let url = format!("{}/auth/device/begin", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_device_begin",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            401u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            426u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sends a `POST` request to `/auth/device/poll`
+
+    */
+    pub async fn auth_device_poll<'a>(
+        &'a self,
+        body: &'a types::AuthDevicePollBody,
+    ) -> Result<ResponseValue<types::AuthDevicePollResponse>, Error<types::OrpcError>> {
+        let url = format!("{}/auth/device/poll", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_device_poll",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            401u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            426u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Sends a `POST` request to `/auth/session/me`
 
     */
@@ -9344,6 +9722,63 @@ impl Client {
             .build()?;
         let info = OperationInfo {
             operation_id: "auth_session_me",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            401u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            403u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            404u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            426u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            500u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            503u16 => Err(Error::ErrorResponse(
+                ResponseValue::from_response(response).await?,
+            )),
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sends a `POST` request to `/auth/session/end`
+
+    */
+    pub async fn auth_session_end<'a>(
+        &'a self,
+        body: &'a types::AuthSessionEndBody,
+    ) -> Result<ResponseValue<types::AuthSessionEndResponse>, Error<types::OrpcError>> {
+        let url = format!("{}/auth/session/end", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map.append(
+            ::reqwest::header::HeaderName::from_static("api-version"),
+            ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+        );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "auth_session_end",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;

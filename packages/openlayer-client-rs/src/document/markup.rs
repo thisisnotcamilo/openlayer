@@ -88,7 +88,7 @@ impl SourceMarkup {
                     }
                 }
                 Event::Text(_) | Event::Html(_) | Event::InlineHtml(_) if !metadata => {
-                    cover(range, inline, &mut markup)
+                    cover(range, inline, &mut markup);
                 }
                 Event::Code(_) => {
                     let text = &source[range.clone()];

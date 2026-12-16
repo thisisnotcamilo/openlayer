@@ -15,14 +15,38 @@ use crate::domain::{
     CommentKind, ConversationEvent, EventType, Host, PermissionsMode, QueuedMessage,
     QueuedMessageStatus, Role, Session, SessionLabel, SessionStatus, Task, TaskUserSettings,
 };
-use crate::{Error, Result};
+use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
+use crate::error::DecodeError;
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
+type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
 /// Column name to Postgres type name, from the `electric-schema` header.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub(crate) type Schema = HashMap<String, String>;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub(crate) fn parse_schema(header: &str) -> Result<Schema> {
     let columns: Map<String, Value> =
-        serde_json::from_str(header).map_err(|error| Error::Decode {
+        serde_json::from_str(header).map_err(|error| DecodeError {
             what: "electric-schema header",
             detail: error.to_string(),
         })?;
@@ -35,6 +59,13 @@ pub(crate) fn parse_schema(header: &str) -> Result<Schema> {
 /// Parses one raw column value by its Postgres type.
 // shortcut: array types (`dims`) stay as their text form; no synced column here is an array, upgrade
 // with a port of `pgArrayParser` when one is.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn parse_value(column_type: Option<&str>, raw: &Value) -> Value {
     let Value::String(text) = raw else {
         return raw.clone();
@@ -60,6 +91,13 @@ fn parse_value(column_type: Option<&str>, raw: &Value) -> Value {
 
 /// `decodeLegacyJsonbString`: older writers stored JSON text inside a jsonb string, so a string
 /// that parses to an object or array is that object; any other string stays a string.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn decode_legacy_jsonb_string(value: Value) -> Value {
     let Value::String(text) = &value else {
         return value;
@@ -71,6 +109,13 @@ fn decode_legacy_jsonb_string(value: Value) -> Value {
 }
 
 /// A raw shape row, typed by `schema`.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub(crate) fn typed_row(schema: &Schema, raw: &Map<String, Value>) -> Map<String, Value> {
     raw.iter()
         .map(|(name, value)| {
@@ -83,41 +128,126 @@ pub(crate) fn typed_row(schema: &Schema, raw: &Map<String, Value>) -> Map<String
 }
 
 /// A domain row decoded from a typed shape row.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 pub(crate) trait ShapeRow: Clone + Send + Sync + 'static {
     const WHAT: &'static str;
     fn decode(row: &Map<String, Value>) -> Result<Self>;
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn text(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<String> {
-    optional_text(row, column).ok_or_else(|| Error::Decode {
+    optional_text(row, column).ok_or_else(|| DecodeError {
         what,
         detail: format!("missing text column {column}"),
     })
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn optional_text(row: &Map<String, Value>, column: &str) -> Option<String> {
     row.get(column)?.as_str().map(str::to_owned)
 }
 
+/// A UUID id column, parsed at the boundary so a malformed id rejects this row only.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
+fn id<I>(
+    row: &Map<String, Value>,
+    what: &'static str,
+    column: &str,
+    parse: fn(&str) -> std::result::Result<I, IdError>,
+) -> Result<I> {
+    parse(&text(row, what, column)?).map_err(|error| DecodeError {
+        what,
+        detail: error.to_string(),
+    })
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
+fn optional_id<I>(
+    row: &Map<String, Value>,
+    what: &'static str,
+    column: &str,
+    parse: fn(&str) -> std::result::Result<I, IdError>,
+) -> Result<Option<I>> {
+    optional_text(row, column)
+        .map(|value| {
+            parse(&value).map_err(|error| DecodeError {
+                what,
+                detail: error.to_string(),
+            })
+        })
+        .transpose()
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn int8(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<i64> {
     row.get(column)
         .and_then(Value::as_i64)
-        .ok_or_else(|| Error::Decode {
+        .ok_or_else(|| DecodeError {
             what,
             detail: format!("missing int8 column {column}"),
         })
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn bool_column(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<bool> {
     row.get(column)
         .and_then(Value::as_bool)
-        .ok_or_else(|| Error::Decode {
+        .ok_or_else(|| DecodeError {
             what,
             detail: format!("missing bool column {column}"),
         })
 }
 
 /// The web's extension checks (`packages/ui/src/lib/file-types.ts`).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn artifact_kind(file_name: &str) -> ArtifactKind {
     let extension = file_name
         .rsplit_once('.')
@@ -147,7 +277,7 @@ impl ShapeRow for Artifact {
         };
         Ok(Self {
             id: text(row, what, "id")?,
-            task_id: optional_text(row, "task_id"),
+            task_id: optional_id(row, what, "task_id", TaskId::parse)?,
             kind: artifact_kind(&file_name),
             file_name,
             body,
@@ -196,10 +326,24 @@ impl ShapeRow for Comment {
     }
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn optional_int8(row: &Map<String, Value>, column: &str) -> Option<i64> {
     row.get(column)?.as_i64()
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn optional_json(row: &Map<String, Value>, column: &str) -> Option<Value> {
     row.get(column).filter(|value| !value.is_null()).cloned()
 }
@@ -234,8 +378,8 @@ impl ShapeRow for Session {
             _ => PermissionsMode::Default,
         };
         Ok(Self {
-            id: text(row, what, "id")?,
-            task_id: optional_text(row, "task_id"),
+            id: id(row, what, "id", SessionId::parse)?,
+            task_id: optional_id(row, what, "task_id", TaskId::parse)?,
             coding_agent: text(row, what, "coding_agent")?,
             host_id: optional_text(row, "host_id"),
             title: optional_text(row, "title"),
@@ -268,6 +412,13 @@ impl ShapeRow for Session {
 }
 
 /// The five switches under their database names; a missing column reads as off.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
+)]
 fn auto_advance_flags(row: &Map<String, Value>) -> AutoAdvanceFlags {
     let flag = |column: &str| row.get(column).and_then(Value::as_bool).unwrap_or(false);
     AutoAdvanceFlags {
@@ -286,7 +437,7 @@ impl ShapeRow for TaskUserSettings {
         let what = Self::WHAT;
         Ok(Self {
             id: text(row, what, "id")?,
-            task_id: text(row, what, "task_id")?,
+            task_id: id(row, what, "task_id", TaskId::parse)?,
             user_id: text(row, what, "user_id")?,
             auto_advance: auto_advance_flags(row),
         })
@@ -299,7 +450,7 @@ impl ShapeRow for Task {
     fn decode(row: &Map<String, Value>) -> Result<Self> {
         let what = Self::WHAT;
         Ok(Self {
-            id: text(row, what, "id")?,
+            id: id(row, what, "id", TaskId::parse)?,
             name: text(row, what, "name")?,
             slug: optional_text(row, "slug"),
             archived: bool_column(row, what, "archived")?,
@@ -338,7 +489,7 @@ impl ShapeRow for ConversationEvent {
         };
         Ok(Self {
             id: text(row, what, "id")?,
-            session_id: text(row, what, "session_id")?,
+            session_id: id(row, what, "session_id", SessionId::parse)?,
             event_type,
             role,
             content: optional_text(row, "content"),
@@ -348,7 +499,7 @@ impl ShapeRow for ConversationEvent {
             parent_tool_use_id: optional_text(row, "parent_tool_use_id"),
             tool_result_for_id: optional_text(row, "tool_result_for_id"),
             tool_result_content: optional_text(row, "tool_result_content"),
-            approval_id: optional_text(row, "approval_id"),
+            approval_id: optional_id(row, what, "approval_id", ApprovalId::parse)?,
             user_name: optional_text(row, "user_name"),
             created_at_ms: int8(row, what, "created_at")?,
         })
@@ -367,7 +518,7 @@ impl ShapeRow for QueuedMessage {
         };
         Ok(Self {
             id: text(row, what, "id")?,
-            session_id: text(row, what, "session_id")?,
+            session_id: id(row, what, "session_id", SessionId::parse)?,
             content: text(row, what, "content")?,
             status,
             author_display_name: optional_text(row, "author_display_name"),
@@ -388,8 +539,8 @@ impl ShapeRow for Approval {
             _ => ApprovalStatus::Denied,
         };
         Ok(Self {
-            id: text(row, what, "id")?,
-            session_id: text(row, what, "session_id")?,
+            id: id(row, what, "id", ApprovalId::parse)?,
+            session_id: id(row, what, "session_id", SessionId::parse)?,
             tool_use_id: optional_text(row, "tool_use_id"),
             tool_name: optional_text(row, "tool_name"),
             tool_input: optional_json(row, "tool_input"),
@@ -424,7 +575,7 @@ impl ShapeRow for ReportedCommands {
         let what = Self::WHAT;
         let list = |column: &str| -> Result<Vec<Reported>> {
             serde_json::from_value(row.get(column).cloned().unwrap_or(Value::Null)).map_err(
-                |error| Error::Decode {
+                |error| DecodeError {
                     what,
                     detail: format!("{column}: {error}"),
                 },
@@ -441,15 +592,23 @@ impl ShapeRow for ReportedCommands {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "test fixtures build rows and wire values as JSON"
+)]
 mod tests {
     use serde_json::json;
 
     use super::*;
 
+    const TASK: &str = "01a27114-cad0-7903-89d0-000000000001";
+    const SESSION: &str = "01a27114-cad0-7903-89d0-000000000002";
+    const APPROVAL: &str = "01a27114-cad0-7903-89d0-000000000003";
+
     /// The `electric-schema` header the devstack proxy sends for `artifact_comments` (Electric 1.7.12).
     const COMMENTS_SCHEMA: &str = r#"{"anchor_json":{"type":"jsonb"},"anonymous_author_id":{"type":"uuid"},"anonymous_guest_name":{"type":"text"},"artifact_id":{"type":"uuid","not_null":true},"commented_upon_block_text":{"type":"text"},"content_json":{"type":"jsonb"},"content_text":{"type":"text","not_null":true},"created_at":{"type":"int8","not_null":true},"created_at_artifact_version_id":{"type":"uuid"},"created_by_agent":{"type":"bool","not_null":true},"created_by_user_id":{"type":"text"},"created_via_public_share":{"type":"bool","not_null":true},"id":{"type":"uuid","not_null":true,"pk_index":0},"is_deleted":{"type":"bool","not_null":true},"is_resolved":{"type":"bool","not_null":true},"kind":{"type":"text","not_null":true},"next_block_text":{"type":"text"},"previous_block_text":{"type":"text"},"reply_to_comment_id":{"type":"uuid"},"resolved_by_user_id":{"type":"text"},"resource_owner_user_id":{"type":"text","not_null":true},"task_id":{"type":"uuid","not_null":true},"updated_at":{"type":"int8","not_null":true}}"#;
 
-    fn comment_value(content_json: Value, anchor_json: Value) -> Map<String, Value> {
+    fn comment_value(content_json: &Value, anchor_json: &Value) -> Map<String, Value> {
         let Value::Object(row) = json!({
             "id": "c1", "artifact_id": "a1", "reply_to_comment_id": null, "kind": "approval",
             "content_text": "ok", "anonymous_guest_name": null, "is_resolved": "f", "is_deleted": "false",
@@ -472,7 +631,7 @@ mod tests {
             (json!(r#""plain words""#), json!("plain words")),
         ];
         for (raw, expected) in cases {
-            let typed = typed_row(&schema, &comment_value(raw, Value::Null));
+            let typed = typed_row(&schema, &comment_value(&raw, &Value::Null));
             assert_eq!(typed["content_json"], expected);
             assert!(Comment::decode(&typed).is_ok());
         }
@@ -481,7 +640,7 @@ mod tests {
     #[test]
     fn int8_and_bool_follow_the_schema_like_the_ts_parser() {
         let schema = parse_schema(COMMENTS_SCHEMA).unwrap();
-        let typed = typed_row(&schema, &comment_value(Value::Null, Value::Null));
+        let typed = typed_row(&schema, &comment_value(&Value::Null, &Value::Null));
         assert_eq!(typed["created_at"], json!(1_796_833_496_560_i64));
         assert_eq!(typed["created_by_agent"], json!(true));
         assert_eq!(typed["is_resolved"], json!(false));
@@ -505,12 +664,12 @@ mod tests {
             Value::String(Value::String(anchor.to_string()).to_string()),
         ] {
             let comment =
-                Comment::decode(&typed_row(&schema, &comment_value(Value::Null, raw))).unwrap();
+                Comment::decode(&typed_row(&schema, &comment_value(&Value::Null, &raw))).unwrap();
             assert_eq!(comment.anchor.unwrap().selected_text, "x");
         }
         let comment = Comment::decode(&typed_row(
             &schema,
-            &comment_value(Value::Null, Value::Null),
+            &comment_value(&Value::Null, &Value::Null),
         ))
         .unwrap();
         assert!(comment.anchor.is_none());
@@ -569,7 +728,7 @@ mod tests {
     ];
 
     fn session_raw(status: &str) -> Value {
-        json!({"id": "s1", "task_id": "t1", "coding_agent": "claude", "host_id": "h1",
+        json!({"id": SESSION, "task_id": TASK, "coding_agent": "claude", "host_id": "h1",
             "title": "Fix login", "status": status, "permissions_mode": "bypass", "error_message": "boom",
             "created_at": "1796833496560", "last_activity_at": "1796833499000", "fast_mode": "f",
             "archived": "f", "labels": r#"[{"name":"rpi:plan","title":"plan"}]"#,
@@ -582,8 +741,11 @@ mod tests {
         assert_eq!(session.status, SessionStatus::NeedsApproval);
         assert_eq!(session.permissions_mode, PermissionsMode::Bypass);
         assert_eq!(
-            (session.task_id.as_deref(), session.host_id.as_deref()),
-            (Some("t1"), Some("h1"))
+            (
+                session.task_id.as_ref().map(TaskId::as_str),
+                session.host_id.as_deref()
+            ),
+            (Some(TASK), Some("h1"))
         );
         assert_eq!(
             (session.title.as_deref(), session.error_message.as_deref()),
@@ -640,7 +802,7 @@ mod tests {
                 ("archived", "bool"),
                 ("is_draft", "bool"),
             ],
-            json!({"id": "t1", "name": "Fix login", "slug": null, "archived": "f", "is_draft": "t",
+            json!({"id": TASK, "name": "Fix login", "slug": null, "archived": "f", "is_draft": "t",
                 "resource_owner_user_id": "u1", "created_by": "u1", "created_at": "1796833496560",
                 "updated_at": "1796833499000", "default_working_directory": "/work",
                 "ticket_id": "ENG-1", "ticket_description": null, "ticket_provider": "linear",
@@ -694,7 +856,7 @@ mod tests {
         let mut broken = row.clone();
         broken.insert("skills".into(), json!("not a list"));
         assert!(
-            matches!(ReportedCommands::decode(&broken), Err(Error::Decode { detail, .. }) if detail.starts_with("skills"))
+            matches!(ReportedCommands::decode(&broken), Err(DecodeError { detail, .. }) if detail.starts_with("skills"))
         );
     }
 
@@ -711,6 +873,22 @@ mod tests {
             (None, None, None)
         );
         assert_eq!(session.status, SessionStatus::ReadyForInput);
+    }
+
+    #[test]
+    fn a_session_row_whose_id_is_not_a_uuid_does_not_decode() {
+        // Given a session row whose id is not a UUID
+        let mut raw = session_raw("running");
+        raw["id"] = json!("s1");
+        // When it decodes, then it is a decode error naming the sessions row, so the follower
+        // can skip it while the shape stays live
+        let error = decode_raw::<Session>(SESSION_TYPES, raw).unwrap_err();
+        assert_eq!(error.what, Session::WHAT);
+        // And an uppercase UUID decodes to the same id as its lowercase form
+        let mut raw = session_raw("running");
+        raw["id"] = json!(SESSION.to_uppercase());
+        let session: Session = decode_raw(SESSION_TYPES, raw).unwrap();
+        assert_eq!(session.id.as_str(), SESSION);
     }
 
     #[test]
@@ -738,7 +916,7 @@ mod tests {
 
         let approval: Approval = decode_raw(
             &[("created_at", "int8"), ("tool_input", "jsonb")],
-            json!({"id": "p1", "session_id": "s1", "tool_use_id": null, "tool_name": null,
+            json!({"id": APPROVAL, "session_id": SESSION, "tool_use_id": null, "tool_name": null,
                 "tool_input": null, "status": "expired", "created_at": "7"}),
         )
         .unwrap();
@@ -746,7 +924,7 @@ mod tests {
 
         let queued: QueuedMessage = decode_raw(
             &[("created_at", "int8")],
-            json!({"id": "q1", "session_id": "s1", "content": "hi", "status": "cancelled",
+            json!({"id": "q1", "session_id": SESSION, "content": "hi", "status": "cancelled",
                 "author_display_name": null, "created_at": "7"}),
         )
         .unwrap();
@@ -754,7 +932,7 @@ mod tests {
 
         let event: ConversationEvent = decode_raw(
             &[("created_at", "int8")],
-            json!({"id": "e1", "session_id": "s1", "event_type": "compaction", "role": "tool",
+            json!({"id": "e1", "session_id": SESSION, "event_type": "compaction", "role": "tool",
                 "created_at": "7"}),
         )
         .unwrap();
@@ -772,11 +950,11 @@ mod tests {
                 ("tool_input_json", "jsonb"),
                 ("run_index", "int4"),
             ],
-            json!({"id": "e1", "session_id": "s1", "event_type": "tool_call", "role": "assistant",
+            json!({"id": "e1", "session_id": SESSION, "event_type": "tool_call", "role": "assistant",
                 "content": null, "tool_call_id": "toolu_1", "tool_name": "Write",
                 "tool_input_json": r#"{"file_path":"/w/plan.md"}"#, "parent_tool_use_id": null,
                 "tool_result_for_id": null, "tool_result_content": null,
-                "approval_id": "p1", "user_name": null, "run_index": "2",
+                "approval_id": APPROVAL, "user_name": null, "run_index": "2",
                 "created_at": "1796833496560"}),
         )
         .unwrap();
@@ -789,8 +967,11 @@ mod tests {
             Some(json!({"file_path": "/w/plan.md"}))
         );
         assert_eq!(
-            (event.tool_call_id.as_deref(), event.approval_id.as_deref()),
-            (Some("toolu_1"), Some("p1"))
+            (
+                event.tool_call_id.as_deref(),
+                event.approval_id.as_ref().map(ApprovalId::as_str)
+            ),
+            (Some("toolu_1"), Some(APPROVAL))
         );
         assert_eq!((event.content, event.user_name), (None, None));
         assert_eq!(event.created_at_ms, 1_796_833_496_560);
@@ -800,7 +981,7 @@ mod tests {
     fn a_pending_approval_and_a_pending_queued_message_decode_fully() {
         let approval: Approval = decode_raw(
             &[("created_at", "int8"), ("tool_input", "jsonb")],
-            json!({"id": "p1", "session_id": "s1", "tool_use_id": "toolu_1", "tool_name": "Bash",
+            json!({"id": APPROVAL, "session_id": SESSION, "tool_use_id": "toolu_1", "tool_name": "Bash",
                 "tool_input": r#"{"command":"ls"}"#, "status": "pending", "created_at": "7"}),
         )
         .unwrap();
@@ -809,7 +990,7 @@ mod tests {
 
         let queued: QueuedMessage = decode_raw(
             &[("created_at", "int8"), ("deliver_on_interrupt", "bool")],
-            json!({"id": "q1", "session_id": "s1", "content": "also add tests", "status": "pending",
+            json!({"id": "q1", "session_id": SESSION, "content": "also add tests", "status": "pending",
                 "author_display_name": "Ana", "deliver_on_interrupt": "f", "created_at": "7"}),
         )
         .unwrap();
