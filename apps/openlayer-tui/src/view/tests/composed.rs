@@ -545,3 +545,48 @@ fn an_unreachable_server_says_what_failed_and_how_to_try_again() {
     }
     insta::assert_snapshot!(frames.join("\n"));
 }
+
+#[test]
+fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
+    // Given a session in each state, when it is drawn, then the bottom line names approval
+    // keys only while an approval waits, the interrupt key only while the agent works, and
+    // the queued message's keys while the cursor is on one.
+    let hint = |status: SessionStatus, approval: bool, queued: bool| {
+        let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+        let task = fixture.task("Fix login", "fix-login");
+        let session = fixture.session(&task, status, 2);
+        if approval {
+            fixture.pending_bash_approval(&session, "cargo test");
+        }
+        if queued {
+            fixture.queued_message(&session, "Then run the linter");
+        }
+        let target = SessionTarget { task, session };
+        let mut app = app_on(&mut fixture, session_screen(&target));
+        if queued {
+            update(&mut app, Msg::Key(key_of('G')), Instant::now());
+        }
+        let screen = draw(&mut View::default(), &app, 72, 12);
+        screen
+            .lines()
+            .last()
+            .map(|line| line.trim_matches(['"', ' ']).to_owned())
+            .expect("a status line")
+    };
+    assert_eq!(
+        hint(SessionStatus::ReadyForInput, false, false),
+        "i write · q back · ? keys"
+    );
+    assert_eq!(
+        hint(SessionStatus::Running, false, false),
+        "i write · X interrupt · q back · ? keys"
+    );
+    assert_eq!(
+        hint(SessionStatus::NeedsApproval, true, false),
+        "y approve · n deny · i write · q back · ? keys"
+    );
+    assert_eq!(
+        hint(SessionStatus::Running, false, true),
+        "S send now · dd remove · q back · ? keys"
+    );
+}

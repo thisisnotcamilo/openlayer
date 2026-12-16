@@ -21,9 +21,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::AuthState;
-use openlayer_client::view::HealthLine;
+use openlayer_client::view::{HealthLine, SessionStatus};
 use openlayer_tui_app::keys::Layer;
-use openlayer_tui_app::{App, Connection, Overlay, Screen};
+use openlayer_tui_app::{App, Connection, Overlay, Screen, TranscriptCursor};
 
 use self::copy::Tone;
 
@@ -208,7 +208,7 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
 fn hint(app: &App) -> &'static str {
     match app.layer() {
         Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
-        Layer::Transcript => "i write · y approve · n deny · q back · ? keys",
+        Layer::Transcript => transcript_hint(app),
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
         Layer::Disconnected
         | Layer::SignIn
@@ -217,6 +217,30 @@ fn hint(app: &App) -> &'static str {
         | Layer::ConfirmInterrupt
         | Layer::CommandLine => "",
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
+    }
+}
+
+/// The transcript's keys that do something now: the queued message's under the cursor, else
+/// the approval keys while one waits, else the interrupt key while the agent works.
+fn transcript_hint(app: &App) -> &'static str {
+    let Screen::Session(screen) = &app.screen else {
+        return "";
+    };
+    let view = app.client.session_view(&screen.target);
+    let working = view.session().is_some_and(|session| {
+        matches!(
+            session.status,
+            SessionStatus::Running | SessionStatus::WaitingForUsageLimit
+        )
+    });
+    if matches!(screen.cursor, TranscriptCursor::Queued(_)) {
+        "S send now · dd remove · q back · ? keys"
+    } else if !view.pending_approvals().is_empty() {
+        "y approve · n deny · i write · q back · ? keys"
+    } else if working {
+        "i write · X interrupt · q back · ? keys"
+    } else {
+        "i write · q back · ? keys"
     }
 }
 

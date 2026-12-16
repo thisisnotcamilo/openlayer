@@ -1,5 +1,6 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
+assertion_line: 89
 expression: "draw(&mut View::default(), &app, 72, 24)"
 ---
 "openlayer · devstack-fixture · Fix login › Session 1 · Running          "
@@ -25,4 +26,4 @@ expression: "draw(&mut View::default(), &app, 72, 24)"
 "  ◷ Then run the linter · queued                                        "
 "  ◷ And open a pull request · queued                                    "
 "  Press i to write to the agent                                         "
-"i write · y approve · n deny · q back · ? keys                          "
+"y approve · n deny · i write · q back · ? keys                          "
