@@ -10,13 +10,6 @@ use serde_json::{Map, Value};
 
 use super::rows::Schema;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 struct TrackedRow {
     value: Map<String, Value>,
     /// `/`-separated tags; an empty segment does not take part in that disjunct.
@@ -42,13 +35,6 @@ impl SnapshotBounds {
 
 /// What one response body changed.
 #[derive(Debug, Default, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct Batch {
     /// Keys inserted or updated and still present.
     pub changed: BTreeSet<String>,
@@ -61,38 +47,17 @@ pub(crate) struct Batch {
 }
 
 impl Batch {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn change(&mut self, key: String) {
         self.removed.remove(&key);
         self.changed.insert(key);
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn remove(&mut self, key: String) {
         self.changed.remove(&key);
         self.removed.insert(key);
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct Shape {
     pub handle: Option<String>,
     pub offset: String,
@@ -102,24 +67,10 @@ pub(crate) struct Shape {
     rows: HashMap<String, TrackedRow>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn as_u64(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| value.as_str()?.parse().ok())
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn strings(value: &Value) -> Vec<String> {
     value
         .as_array()
@@ -144,25 +95,11 @@ impl Shape {
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub fn row(&self, key: &str) -> Option<&Map<String, Value>> {
         self.rows.get(key).map(|row| &row.value)
     }
 
     /// Starts over from `offset=-1`, as a `409` or a `must-refetch` control requires.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub fn reset(&mut self, next_handle: Option<String>) {
         *self = Self {
             handle: next_handle,
@@ -171,13 +108,6 @@ impl Shape {
     }
 
     /// Applies a response body. A `must-refetch` resets the shape and drops the rest of the body.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     #[allow(
         clippy::too_many_lines,
         reason = "one pass over Electric's message kinds in protocol order, carried as is"
@@ -297,13 +227,6 @@ impl Shape {
     }
 
     /// Move-in and move-out for shapes whose `where` has subqueries; returns the keys that left.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn apply_move(&mut self, out: bool, patterns: &[(usize, String)]) -> Vec<String> {
         // shortcut: a linear scan over rows instead of TanStack's tag index; fine for per-task shapes,
         // upgrade for shapes with tens of thousands of rows.

@@ -43,13 +43,6 @@ pub(crate) enum Route {
 }
 
 impl Route {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn path(&self) -> String {
         match self {
             Self::Tasks => "v2/tasks".to_owned(),
@@ -62,13 +55,6 @@ impl Route {
     }
 
     /// Home's shapes stay warm once started: returning to Home must not refetch every task.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn is_home(&self) -> bool {
         matches!(self, Self::Tasks | Self::Sessions)
     }
@@ -90,13 +76,6 @@ pub(crate) enum Rows {
 
 /// How a delta relates to the shape's consistency point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum DeltaKind {
     /// Part of the first load, before the first `up-to-date`. Sent every
     /// `PARTIAL_FLUSH_ROWS` rows or `PARTIAL_FLUSH_AFTER`, so a large session draws before
@@ -140,13 +119,6 @@ pub(crate) struct RowRejection {
 /// A follower's state as it reports it. Every variant but `Stopped` is temporary, and the
 /// follower decides none of them silently.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub enum SyncState {
     Connecting,
     /// First load in progress; `rows` so far.
@@ -170,33 +142,12 @@ pub enum SyncState {
 }
 
 /// Rows sent per partial delta during a first load.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) const PARTIAL_FLUSH_ROWS: usize = 400;
 /// The longest a decoded row waits in a follower during a first load.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) const PARTIAL_FLUSH_AFTER: std::time::Duration = std::time::Duration::from_millis(40);
 
 /// The primary key inside an Electric key such as `"public"."sessions"/"0193..."`. Every
 /// followed table has a single-column UUID key.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) fn primary_key(shape_key: &str) -> Option<&str> {
     let (_, quoted) = shape_key.rsplit_once('/')?;
     quoted.strip_prefix('"')?.strip_suffix('"')

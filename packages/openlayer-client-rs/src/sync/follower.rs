@@ -25,13 +25,6 @@ use crate::error::{StopCause, SyncFault};
 
 /// What a follower needs from the driver. Cheap to clone; one per spawn.
 #[derive(Clone)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct FollowerCtx {
     pub(crate) http: reqwest::Client,
     /// Ends in `/`, so relative paths keep the origin's path prefix.

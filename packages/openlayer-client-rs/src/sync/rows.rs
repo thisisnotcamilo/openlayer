@@ -18,25 +18,11 @@ use crate::domain::{
 use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
 /// Column name to Postgres type name, from the `electric-schema` header.
 pub(crate) type Schema = HashMap<String, String>;
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) fn parse_schema(header: &str) -> Result<Schema> {
     let columns: Map<String, Value> =
         serde_json::from_str(header).map_err(|error| DecodeError {
@@ -52,13 +38,6 @@ pub(crate) fn parse_schema(header: &str) -> Result<Schema> {
 /// Parses one raw column value by its Postgres type.
 // shortcut: array types (`dims`) stay as their text form; no synced column here is an array, upgrade
 // with a port of `pgArrayParser` when one is.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn parse_value(column_type: Option<&str>, raw: &Value) -> Value {
     let Value::String(text) = raw else {
         return raw.clone();
@@ -84,13 +63,6 @@ fn parse_value(column_type: Option<&str>, raw: &Value) -> Value {
 
 /// `decodeLegacyJsonbString`: older writers stored JSON text inside a jsonb string, so a string
 /// that parses to an object or array is that object; any other string stays a string.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn decode_legacy_jsonb_string(value: Value) -> Value {
     let Value::String(text) = &value else {
         return value;
@@ -102,13 +74,6 @@ fn decode_legacy_jsonb_string(value: Value) -> Value {
 }
 
 /// A raw shape row, typed by `schema`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) fn typed_row(schema: &Schema, raw: &Map<String, Value>) -> Map<String, Value> {
     raw.iter()
         .map(|(name, value)| {
@@ -121,25 +86,11 @@ pub(crate) fn typed_row(schema: &Schema, raw: &Map<String, Value>) -> Map<String
 }
 
 /// A domain row decoded from a typed shape row.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) trait ShapeRow: Clone + Send + Sync + 'static {
     const WHAT: &'static str;
     fn decode(row: &Map<String, Value>) -> Result<Self>;
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn text(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<String> {
     optional_text(row, column).ok_or_else(|| DecodeError {
         what,
@@ -147,25 +98,11 @@ fn text(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<St
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn optional_text(row: &Map<String, Value>, column: &str) -> Option<String> {
     row.get(column)?.as_str().map(str::to_owned)
 }
 
 /// A UUID id column, parsed at the boundary so a malformed id rejects this row only.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn id<I>(
     row: &Map<String, Value>,
     what: &'static str,
@@ -178,13 +115,6 @@ fn id<I>(
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn optional_id<I>(
     row: &Map<String, Value>,
     what: &'static str,
@@ -201,13 +131,6 @@ fn optional_id<I>(
         .transpose()
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn int8(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<i64> {
     row.get(column)
         .and_then(Value::as_i64)
@@ -217,13 +140,6 @@ fn int8(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<i6
         })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn bool_column(row: &Map<String, Value>, what: &'static str, column: &str) -> Result<bool> {
     row.get(column)
         .and_then(Value::as_bool)
@@ -234,13 +150,6 @@ fn bool_column(row: &Map<String, Value>, what: &'static str, column: &str) -> Re
 }
 
 /// The web's extension checks (`packages/ui/src/lib/file-types.ts`).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn artifact_kind(file_name: &str) -> ArtifactKind {
     let extension = file_name
         .rsplit_once('.')
@@ -319,24 +228,10 @@ impl ShapeRow for Comment {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn optional_int8(row: &Map<String, Value>, column: &str) -> Option<i64> {
     row.get(column)?.as_i64()
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn optional_json(row: &Map<String, Value>, column: &str) -> Option<Value> {
     row.get(column).filter(|value| !value.is_null()).cloned()
 }
@@ -405,13 +300,6 @@ impl ShapeRow for Session {
 }
 
 /// The five switches under their database names; a missing column reads as off.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn auto_advance_flags(row: &Map<String, Value>) -> AutoAdvanceFlags {
     let flag = |column: &str| row.get(column).and_then(Value::as_bool).unwrap_or(false);
     AutoAdvanceFlags {
