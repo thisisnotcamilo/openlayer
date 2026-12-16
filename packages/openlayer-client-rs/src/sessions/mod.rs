@@ -27,8 +27,8 @@ use std::time::Instant;
 
 use crate::client::Want;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, Decision, QueuedMessage, Session, SessionId,
-    SessionStatus,
+    Approval, ApprovalId, ApprovalStatus, Decision, HostState, QueuedMessage, Session, SessionHost,
+    SessionId, SessionStatus,
 };
 use crate::error::LiveFault;
 use crate::store::{Store, Synced, Table};
@@ -42,6 +42,8 @@ use turns::{EventLog, TranscriptCache, TranscriptChange};
 #[derive(Debug, Default)]
 pub(crate) struct SessionTables {
     pub(crate) followed: HashMap<SessionId, Followed>,
+    /// Registrations behind visible sessions, while a session is open (`/v3/session-hosts`).
+    pub(crate) hosts: Option<Synced<Table<SessionHost>>>,
 }
 
 /// One followed session.
@@ -73,6 +75,7 @@ pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {
         Want::Shape(Route::SessionEvents(session.clone())),
         Want::Shape(Route::SessionQueued(session.clone())),
         Want::Shape(Route::SessionApprovals(session.clone())),
+        Want::Shape(Route::SessionHosts),
     ];
     let events_live = store
         .sessions
@@ -85,15 +88,56 @@ pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {
     wants
 }
 
+/// A session's host as its screen shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HostView<'a> {
+    pub state: HostState,
+    /// The host's name, else the first six characters of its id.
+    pub label: &'a str,
+}
+
+/// The web's `useSessionHostState`: the registration of the session's host by the session's
+/// creator. `None` for a session with no host, or until the hosts shape has loaded.
+pub(crate) fn host_of<'a>(
+    store: &'a Store,
+    session: &'a Session,
+    now_ms: i64,
+) -> Option<HostView<'a>> {
+    let host_id = session.host_id.as_deref()?;
+    let hosts = store
+        .sessions
+        .hosts
+        .as_ref()
+        .filter(|hosts| hosts.health.loaded)?;
+    let row = hosts
+        .table
+        .rows()
+        .iter()
+        .find(|row| row.host_id == host_id && row.user_id == session.created_by);
+    Some(match row {
+        Some(row) => HostView {
+            state: row.state(now_ms),
+            label: row.label(),
+        },
+        None => HostView {
+            state: HostState::Offline,
+            label: host_id.get(..6).unwrap_or(host_id),
+        },
+    })
+}
+
 /// What submit and answer decide on. `None` while that part has not loaded.
 struct Facts<'a> {
     session: Option<&'a Session>,
     approvals: Option<&'a [Approval]>,
+    /// Read by submit only, which the web's composer disables while the host is offline.
+    host: Option<HostState>,
 }
 
 impl<'a> Facts<'a> {
     fn of(store: &'a Store, target: &SessionTarget) -> Self {
         Self {
+            host: None,
             session: store.home.session(&target.task, &target.session),
             approvals: store
                 .sessions
@@ -146,7 +190,11 @@ pub(crate) fn submit(
     user: Option<&str>,
     now_ms: i64,
 ) -> Result<WriteKind, SubmitRefused> {
-    let facts = Facts::of(store, target);
+    let mut facts = Facts::of(store, target);
+    facts.host = facts
+        .session
+        .and_then(|session| host_of(store, session, now_ms))
+        .map(|host| host.state);
     if !text.trim().is_empty()
         && facts
             .session
@@ -170,6 +218,9 @@ fn decide_submit(
     let (Some(session), Some(_)) = (facts.session, facts.approvals) else {
         return Err(SubmitRefused::NotLoaded { text });
     };
+    if facts.host == Some(HostState::Offline) {
+        return Err(SubmitRefused::HostOffline { text });
+    }
     // Rewritten once the write is decided, so a refusal returns the draft as typed.
     if let Some(oldest) = facts.oldest_pending(ledger) {
         return Ok(WriteKind::answer(
@@ -181,6 +232,7 @@ fn decide_submit(
     if !can_deliver(session.status) {
         return Err(SubmitRefused::CannotDeliver { text });
     }
+
     Ok(WriteKind::send(
         target.session.clone(),
         sent_text(&text),
@@ -229,6 +281,12 @@ impl SessionTables {
     /// Applies one delta of a followed session's shape, then brings the transcript and the
     /// live text in line with it before anything reads them.
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
+        if let (Route::SessionHosts, Some(hosts)) = (route, &mut self.hosts) {
+            if let Rows::SessionHosts(rows) = delta.upserts {
+                hosts.table.apply(delta.kind, rows, &delta.removed);
+            }
+            return;
+        }
         let (Route::SessionEvents(session)
         | Route::SessionQueued(session)
         | Route::SessionApprovals(session)) = route
@@ -342,7 +400,7 @@ impl Followed {
                 self.refresh(change);
             }
             // The driver types rows by route, so no other rows reach a session's shapes.
-            Rows::Tasks(_) | Rows::Sessions(_) => {}
+            Rows::Tasks(_) | Rows::Sessions(_) | Rows::SessionHosts(_) => {}
         }
     }
 

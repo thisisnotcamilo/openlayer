@@ -25,7 +25,9 @@ use crate::auth::{
     next_poll_interval,
 };
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
-use crate::domain::{Approval, ConversationEvent, QueuedMessage, Session, SessionId, Task};
+use crate::domain::{
+    Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task,
+};
 use crate::env::Environment;
 use crate::error::{ApiError, ErrorCode, LiveFault, SessionFileError, StopCause};
 use crate::sessions::live::{LiveStatus, StreamValue, stream_path};
@@ -116,6 +118,10 @@ impl Driver {
                         ),
                         Route::SessionApprovals(_) => self.spawn(
                             forever(follow::<Approval>(route, sub, ctx, Rows::Approvals)),
+                            stopped,
+                        ),
+                        Route::SessionHosts => self.spawn(
+                            forever(follow::<SessionHost>(route, sub, ctx, Rows::SessionHosts)),
                             stopped,
                         ),
                     },

@@ -18,6 +18,8 @@ pub use crate::domain::{
 pub use crate::domain::{
     ApprovalStatus, Decision, PermissionsMode, SessionErrorReason, SessionLabel, SessionStatus,
 };
+pub use crate::domain::{HostState, SessionHost};
+pub use crate::sessions::HostView;
 pub use crate::sessions::live::{LiveBlock, LiveBlockKind, LiveStatus};
 pub use crate::sessions::transcript::{
     ArtifactChange, ArtifactRef, ToolCall, ToolOutcome, TranscriptItem,
@@ -98,6 +100,7 @@ impl<'a> SessionView<'a> {
                 Route::SessionEvents(session.clone()),
                 Route::SessionQueued(session.clone()),
                 Route::SessionApprovals(session.clone()),
+                Route::SessionHosts,
             ],
         )
     }
@@ -129,6 +132,12 @@ impl<'a> SessionView<'a> {
             .followed(&self.target.session)?
             .live
             .as_ref()
+    }
+
+    /// The session's host and whether it can take messages now. `None` for a session with no
+    /// host, or until the hosts shape has loaded.
+    pub fn host(&self, now_ms: i64) -> Option<HostView<'a>> {
+        crate::sessions::host_of(self.client.store(), self.session()?, now_ms)
     }
 
     /// Subagents still working, which an interrupt would stop for good; the web asks first.

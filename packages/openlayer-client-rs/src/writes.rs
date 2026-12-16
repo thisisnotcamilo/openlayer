@@ -86,6 +86,10 @@ pub enum SubmitRefused {
     NotLoaded {
         text: String,
     },
+    /// The session's host is offline, so nothing would run it (the web disables the composer).
+    HostOffline {
+        text: String,
+    },
 }
 
 /// Why a resend did nothing.

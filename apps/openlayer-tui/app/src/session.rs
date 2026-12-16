@@ -267,7 +267,8 @@ fn submit(app: &mut App, delivery: Delivery) {
         Err(refused) => {
             if let openlayer_client::SubmitRefused::CannotDeliver { text }
             | openlayer_client::SubmitRefused::NoPromptAccess { text }
-            | openlayer_client::SubmitRefused::NotLoaded { text } = &refused
+            | openlayer_client::SubmitRefused::NotLoaded { text }
+            | openlayer_client::SubmitRefused::HostOffline { text } = &refused
             {
                 screen.composer.restore_if_empty(text);
             }

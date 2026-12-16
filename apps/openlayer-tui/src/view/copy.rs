@@ -3,7 +3,8 @@
 //! `to_string()` on an error to show it.
 
 use openlayer_client::view::{
-    Health, HealthLine, LiveStatus, Session, SessionErrorReason, SessionStatus, TaskStatus,
+    Health, HealthLine, HostState, HostView, LiveStatus, Session, SessionErrorReason,
+    SessionStatus, TaskStatus,
 };
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, Refusal, SessionFileError,
@@ -127,6 +128,47 @@ pub(super) fn session_status(status: SessionStatus) -> (&'static str, Tone) {
         SessionStatus::Interrupted => ("Interrupted", Tone::Quiet),
         SessionStatus::Failed => ("Failed", Tone::Error),
         SessionStatus::Lost => ("Stalled", Tone::Error),
+    }
+}
+
+/// The session header's label: `ready_for_launch` names what the host is doing, as the
+/// web's `sessionStatusLabel` does; every other status reads as in the lists.
+pub(super) fn session_label(status: SessionStatus, host: Option<HostView<'_>>) -> (String, Tone) {
+    match (status, host) {
+        (SessionStatus::ReadyForLaunch, Some(host)) => match host.state {
+            HostState::Online => ("Starting".to_owned(), Tone::Quiet),
+            HostState::Updating => (format!("Waiting for {} to update", host.label), Tone::Quiet),
+            HostState::Offline => (
+                format!("Waiting for {} to reconnect", host.label),
+                Tone::Warn,
+            ),
+        },
+        (status, _) => {
+            let (label, tone) = session_status(status);
+            (label.to_owned(), tone)
+        }
+    }
+}
+
+/// What the session's host means for a message sent now (HostOfflineBadge,
+/// HostReturningBadge); `None` while it is online.
+pub(super) fn host_note(host: HostView<'_>) -> Option<(String, Tone)> {
+    match host.state {
+        HostState::Online => None,
+        HostState::Updating => Some((
+            format!(
+                "The daemon on \"{}\" is updating. Messages you send now run when it's back.",
+                host.label
+            ),
+            Tone::Quiet,
+        )),
+        HostState::Offline => Some((
+            format!(
+                "Host offline. The daemon on \"{}\" is not running. Start the daemon to continue this session.",
+                host.label
+            ),
+            Tone::Warn,
+        )),
     }
 }
 
@@ -319,6 +361,9 @@ fn submit_refused(why: &SubmitRefused) -> &'static str {
             "Could not send. You don't have access to message this session."
         }
         SubmitRefused::NotLoaded { .. } => "Could not send yet. The session is still loading.",
+        SubmitRefused::HostOffline { .. } => {
+            "Could not send. The host is offline. Start its daemon, then send again."
+        }
     }
 }
 

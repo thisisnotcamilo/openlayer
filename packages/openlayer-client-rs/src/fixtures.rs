@@ -18,7 +18,7 @@ use crate::auth::{AuthInput, DeviceCode, SavedSession};
 use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, ConversationEvent, Decision, EventType, PermissionsMode,
-    QueuedMessage, Role, Session, SessionId, SessionStatus, Task, TaskId, TxId,
+    QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task, TaskId, TxId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SyncFault};
@@ -40,6 +40,7 @@ pub struct ClientFixture {
     events: Vec<ConversationEvent>,
     approvals: Vec<Approval>,
     queued: Vec<QueuedMessage>,
+    hosts: Vec<SessionHost>,
     next: u64,
 }
 
@@ -57,6 +58,7 @@ impl ClientFixture {
             events: Vec::new(),
             approvals: Vec::new(),
             queued: Vec::new(),
+            hosts: Vec::new(),
             next: 0,
         }
     }
@@ -143,6 +145,23 @@ impl ClientFixture {
         if let Some(row) = self.sessions.iter_mut().find(|row| &row.id == session) {
             edit(row);
         }
+    }
+
+    /// Runs `session` on a host named `name`, registered by the session's creator, online or
+    /// offline as the daemon last recorded it at `last_seen_ms`.
+    pub fn host(&mut self, session: &SessionId, name: &str, online: bool, last_seen_ms: i64) {
+        let (id, _) = self.mint();
+        let host_id = id.hyphenated().to_string();
+        self.edit_session(session, |row| row.host_id = Some(host_id.clone()));
+        self.hosts.push(SessionHost {
+            key: format!("{host_id}/{USER}"),
+            host_id,
+            user_id: USER.to_owned(),
+            host_name: Some(name.to_owned()),
+            online,
+            last_seen_ms,
+            installing_update: false,
+        });
     }
 
     /// A pending approval for a Bash call with this command in `session`: the call's event
@@ -308,6 +327,7 @@ impl ClientFixture {
         match route {
             Route::Tasks => Rows::Tasks(self.tasks.clone()),
             Route::Sessions => Rows::Sessions(self.sessions.clone()),
+            Route::SessionHosts => Rows::SessionHosts(self.hosts.clone()),
             Route::TaskSessions(task) => {
                 Rows::Sessions(of(&self.sessions, |s| s.task_id.as_ref() == Some(task)))
             }

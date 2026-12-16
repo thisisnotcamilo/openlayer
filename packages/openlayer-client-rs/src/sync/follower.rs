@@ -411,7 +411,7 @@ impl<R: ShapeRow> Follower<R> {
             match R::decode(&typed_row(&self.shape.schema, raw)) {
                 Ok(row) => rows.push(row),
                 Err(error) => rejected.push(RowRejection {
-                    key: primary_key(&key).unwrap_or(&key).to_owned(),
+                    key: primary_key(&key).unwrap_or_else(|| key.clone()),
                     error,
                 }),
             }
@@ -419,7 +419,7 @@ impl<R: ShapeRow> Follower<R> {
         let removed = pending
             .removed
             .iter()
-            .map(|key| primary_key(key).unwrap_or(key).to_owned())
+            .map(|key| primary_key(key).unwrap_or_else(|| key.clone()))
             .collect();
         if kind == DeltaKind::Partial {
             self.loaded_rows += rows.len();

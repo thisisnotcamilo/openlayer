@@ -57,7 +57,11 @@ fn approval(id: &str, status: ApprovalStatus, created_at_ms: i64) -> Approval {
 }
 
 fn facts<'a>(session: Option<&'a Session>, approvals: Option<&'a [Approval]>) -> Facts<'a> {
-    Facts { session, approvals }
+    Facts {
+        session,
+        approvals,
+        host: None,
+    }
 }
 
 fn submitted(
@@ -246,6 +250,7 @@ fn a_session_focus_wants_the_live_reader_only_once_its_events_are_live() {
         Want::Shape(Route::SessionEvents("s1".into())),
         Want::Shape(Route::SessionQueued("s1".into())),
         Want::Shape(Route::SessionApprovals("s1".into())),
+        Want::Shape(Route::SessionHosts),
     ];
     // Given a session whose events shape has not loaded
     let mut store = Store::default();

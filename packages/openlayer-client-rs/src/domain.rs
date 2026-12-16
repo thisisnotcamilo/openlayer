@@ -452,6 +452,58 @@ impl Approval {
     }
 }
 
+/// One `online_hosts` registration behind a session the user can see, through the columns
+/// `/v3/session-hosts` sends (`sessionHostSelectSchema`). Keyed by host and user, as the
+/// table is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionHost {
+    /// `host_id/user_id`, the shape's composite key.
+    pub(crate) key: String,
+    pub host_id: HostId,
+    pub user_id: String,
+    pub host_name: Option<String>,
+    /// `status = 'online'`, as the daemon last recorded it.
+    pub online: bool,
+    pub last_seen_ms: i64,
+    /// `update_state = 'installing'`: the daemon is replacing itself.
+    pub installing_update: bool,
+}
+
+/// Whether a session's host can take its messages now: the web's `deriveSessionHostState`.
+/// The web's `starting` state needs a daemon on this device, which the TUI never launches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostState {
+    Online,
+    Updating,
+    Offline,
+}
+
+/// An update that has not reported for this long is stalled (`isHostUpdateStalled`).
+const UPDATE_STALLED_AFTER_MS: i64 = 5 * 60_000;
+
+impl SessionHost {
+    /// `deriveHostState` then `deriveSessionHostState`, for a registration that exists; a
+    /// missing one is offline (`removed`). A session reads a stale host that last recorded
+    /// itself online as online, so the 30 s staleness of `getHostStatus` never decides here.
+    pub fn state(&self, now_ms: i64) -> HostState {
+        if self.installing_update && now_ms - self.last_seen_ms < UPDATE_STALLED_AFTER_MS {
+            HostState::Updating
+        } else if self.online {
+            HostState::Online
+        } else {
+            HostState::Offline
+        }
+    }
+
+    /// The web's host label: the name, else the first six characters of the id.
+    pub fn label(&self) -> &str {
+        self.host_name
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| self.host_id.get(..6).unwrap_or(&self.host_id))
+    }
+}
+
 /// One `online_hosts` row the user can see.
 #[derive(Debug, Clone)]
 #[cfg_attr(
@@ -530,6 +582,35 @@ mod display_title_tests {
             Some(SessionErrorReason::AuthRequired)
         );
         assert_eq!(failed(None, Some("boom")).resolved_error_reason(), None);
+    }
+
+    #[test]
+    fn a_host_installing_an_update_reads_as_updating_until_the_update_stalls() {
+        let host = |online: bool, installing_update: bool, last_seen_ms: i64| SessionHost {
+            key: "h/u".into(),
+            host_id: "0193abcdef".into(),
+            user_id: "u".into(),
+            host_name: None,
+            online,
+            last_seen_ms,
+            installing_update,
+        };
+        let now = 10 * 60_000;
+        assert_eq!(
+            host(false, true, now - 60_000).state(now),
+            HostState::Updating
+        );
+        // Given an update silent for five minutes, the recorded status decides
+        assert_eq!(
+            host(true, true, now - 5 * 60_000).state(now),
+            HostState::Online
+        );
+        assert_eq!(
+            host(false, true, now - 5 * 60_000).state(now),
+            HostState::Offline
+        );
+        // Given no name, the label is the first six characters of the id
+        assert_eq!(host(true, false, now).label(), "0193ab");
     }
 
     #[test]

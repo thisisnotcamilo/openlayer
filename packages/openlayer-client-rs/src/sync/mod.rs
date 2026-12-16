@@ -18,7 +18,7 @@ pub(crate) use txids::TxWindow;
 use std::time::Instant;
 
 use crate::domain::{
-    Approval, ConversationEvent, QueuedMessage, Session, SessionId, Task, TaskId, TxId,
+    Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task, TaskId, TxId,
 };
 use crate::error::{DecodeError, StopCause, SyncFault};
 
@@ -31,6 +31,8 @@ pub(crate) enum Route {
     Tasks,
     /// Every session the user can see, for Home's status roll-up and order.
     Sessions,
+    /// The hosts of the sessions the user can see, with their online state (v3).
+    SessionHosts,
     /// The four scoped routes of ADR-0004.
     TaskSessions(TaskId),
     SessionEvents(SessionId),
@@ -43,6 +45,7 @@ impl Route {
         match self {
             Self::Tasks => "v2/tasks".to_owned(),
             Self::Sessions => "v2/sessions".to_owned(),
+            Self::SessionHosts => "v3/session-hosts".to_owned(),
             Self::TaskSessions(task) => format!("v2/tasks/{task}/sessions"),
             Self::SessionEvents(session) => format!("v2/sessions/{session}/events"),
             Self::SessionQueued(session) => format!("v2/sessions/{session}/queued-messages"),
@@ -64,6 +67,7 @@ pub(crate) enum Rows {
     Events(Vec<ConversationEvent>),
     Queued(Vec<QueuedMessage>),
     Approvals(Vec<Approval>),
+    SessionHosts(Vec<SessionHost>),
 }
 
 /// How a delta relates to the shape's consistency point.
@@ -134,11 +138,15 @@ pub(crate) const PARTIAL_FLUSH_ROWS: usize = 400;
 /// The longest a decoded row waits in a follower during a first load.
 pub(crate) const PARTIAL_FLUSH_AFTER: std::time::Duration = std::time::Duration::from_millis(40);
 
-/// The primary key inside an Electric key such as `"public"."sessions"/"0193..."`. Every
-/// followed table has a single-column UUID key.
-pub(crate) fn primary_key(shape_key: &str) -> Option<&str> {
-    let (_, quoted) = shape_key.rsplit_once('/')?;
-    quoted.strip_prefix('"')?.strip_suffix('"')
+/// The primary key inside an Electric key such as `"public"."sessions"/"0193..."`. A
+/// composite key (`online_hosts`: host, then user) joins its parts with `/`.
+pub(crate) fn primary_key(shape_key: &str) -> Option<String> {
+    let (_, quoted) = shape_key.split_once('/')?;
+    let parts: Option<Vec<&str>> = quoted
+        .split('/')
+        .map(|part| part.strip_prefix('"')?.strip_suffix('"'))
+        .collect();
+    parts.map(|parts| parts.join("/"))
 }
 
 /// `ohash` of a string, matching `artifacts.content_hash` for Postgres-stored content.
@@ -188,7 +196,11 @@ mod tests {
     fn primary_key_is_the_quoted_id_after_the_table() {
         assert_eq!(
             primary_key(r#""public"."sessions"/"01a27114-cad0-7903-89d0-000000000002""#),
-            Some("01a27114-cad0-7903-89d0-000000000002")
+            Some("01a27114-cad0-7903-89d0-000000000002".to_owned())
+        );
+        assert_eq!(
+            primary_key(r#""public"."online_hosts"/"h1"/"u1""#),
+            Some("h1/u1".to_owned())
         );
         assert_eq!(primary_key("no-table-part"), None);
         assert_eq!(primary_key(r#""public"."sessions"/unquoted"#), None);

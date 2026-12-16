@@ -13,8 +13,8 @@ use crate::commands::{Reported, ReportedCommands};
 use crate::domain::{
     Approval, ApprovalStatus, Artifact, ArtifactBody, ArtifactKind, AutoAdvanceFlags, Comment,
     CommentKind, ConversationEvent, EventType, Host, MultiplayerPrompting, PermissionsMode,
-    QueuedMessage, QueuedMessageStatus, Role, Session, SessionErrorReason, SessionLabel,
-    SessionStatus, Task, TaskUserSettings,
+    QueuedMessage, QueuedMessageStatus, Role, Session, SessionErrorReason, SessionHost,
+    SessionLabel, SessionStatus, Task, TaskUserSettings,
 };
 use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
@@ -455,6 +455,25 @@ impl ShapeRow for Host {
             // A catalog this client cannot read leaves the bundled models, not an unusable host.
             supported_models: optional_json(row, "supported_models")
                 .and_then(|catalog| serde_json::from_value(catalog).ok()),
+        })
+    }
+}
+
+impl ShapeRow for SessionHost {
+    const WHAT: &'static str = "session host row";
+
+    fn decode(row: &Map<String, Value>) -> Result<Self> {
+        let what = Self::WHAT;
+        let host_id = text(row, what, "host_id")?;
+        let user_id = text(row, what, "user_id")?;
+        Ok(Self {
+            key: format!("{host_id}/{user_id}"),
+            host_name: optional_text(row, "host_name"),
+            online: text(row, what, "status")? == "online",
+            last_seen_ms: int8(row, what, "last_seen")?,
+            installing_update: optional_text(row, "update_state").as_deref() == Some("installing"),
+            host_id,
+            user_id,
         })
     }
 }
@@ -946,6 +965,34 @@ mod tests {
             (queued.status, queued.author_display_name.as_deref()),
             (QueuedMessageStatus::Pending, Some("Ana"))
         );
+    }
+
+    #[test]
+    fn a_session_host_row_decodes_keyed_by_host_and_user() {
+        let types = [("last_seen", "int8")];
+        let row: SessionHost = decode_raw(
+            &types,
+            json!({"host_id": "h1", "user_id": "u1", "host_name": "studio", "status": "offline",
+                "last_seen": "1796833496560", "update_state": "installing"}),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                row.key.as_str(),
+                row.online,
+                row.last_seen_ms,
+                row.installing_update
+            ),
+            ("h1/u1", false, 1_796_833_496_560, true)
+        );
+        // Given a row whose update finished, it is not installing
+        let row: SessionHost = decode_raw(
+            &types,
+            json!({"host_id": "h1", "user_id": "u1", "host_name": null, "status": "online",
+                "last_seen": "1", "update_state": null}),
+        )
+        .unwrap();
+        assert_eq!((row.online, row.installing_update), (true, false));
     }
 
     #[test]

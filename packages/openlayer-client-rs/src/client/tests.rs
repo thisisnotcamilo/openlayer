@@ -14,8 +14,8 @@ use super::*;
 use crate::auth::{Cleared, SignedOutReason};
 use crate::board::ScopeMode;
 use crate::domain::{
-    Approval, ApprovalStatus, MultiplayerPrompting, QueuedMessage, QueuedMessageStatus, Session,
-    SessionStatus, Task, TaskId,
+    Approval, ApprovalStatus, HostState, MultiplayerPrompting, QueuedMessage, QueuedMessageStatus,
+    Session, SessionId, SessionStatus, Task, TaskId,
 };
 use crate::fixtures::{self, Call, ClientFixture, Reply, USER};
 use crate::sessions::live::MAX_HELD_DELTAS;
@@ -332,15 +332,17 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
     } = opened(SessionStatus::ReadyForInput, false);
     let now = Instant::now();
     let session = &target.session;
-    let old: Vec<SubId> = [
+    let mut old: Vec<SubId> = [
         Want::Shape(Route::SessionEvents(session.clone())),
         Want::Shape(Route::SessionQueued(session.clone())),
         Want::Shape(Route::SessionApprovals(session.clone())),
         Want::Live(session.clone()),
+        Want::Shape(Route::SessionHosts),
     ]
     .iter()
     .map(|want| sub_of(&client, want))
     .collect();
+    old.sort();
     let events = shape(
         &client,
         Route::SessionEvents(session.clone()),
@@ -352,7 +354,7 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
         task: target.task.clone(),
         approvals_of: None,
     });
-    // Then exactly the session's four readers stop, and its rows go
+    // Then exactly the session's four readers and the hosts shape stop, and its rows go
     let mut stopped: Vec<SubId> = client
         .drain_cmds()
         .filter_map(|cmd| match cmd.0 {
@@ -812,6 +814,84 @@ fn only_subagents_that_are_still_working_count_as_running() {
     let client = fixture.build(fixtures::environment());
     // Then an interrupt would stop two
     assert_eq!(client.session_view(&target).running_subagents(), 2);
+}
+
+/// A running session of `fixture`'s task opened and synced, as the session screen follows it.
+fn open_with(
+    mut fixture: ClientFixture,
+    task: TaskId,
+    session: SessionId,
+) -> (Client, SessionTarget) {
+    let target = SessionTarget { task, session };
+    fixture.focus(Focus::Session(target.clone()));
+    (fixture.build(fixtures::environment()), target)
+}
+
+fn wall_ms() -> i64 {
+    i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_sessions_host_reads_online_updating_or_offline_as_the_web_derives_it() {
+    let now = wall_ms();
+    let state_with =
+        |online: bool, last_seen_ms: i64, edit: &dyn Fn(&mut ClientFixture, &SessionId)| {
+            let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+            let task = fixture.task("Fix login", "fix-login");
+            let session = fixture.session(&task, SessionStatus::ReadyForInput, 0);
+            fixture.host(&session, "studio", online, last_seen_ms);
+            edit(&mut fixture, &session);
+            let (client, target) = open_with(fixture, task, session);
+            client
+                .session_view(&target)
+                .host(now)
+                .map(|host| (host.state, host.label.to_owned()))
+        };
+    let none = |_: &mut ClientFixture, _: &SessionId| {};
+    // Given a host that last recorded itself online a minute ago (stale), it stays online
+    assert_eq!(
+        state_with(true, now - 60_000, &none),
+        Some((HostState::Online, "studio".to_owned()))
+    );
+    // Given a host that recorded itself offline, it is offline
+    assert_eq!(
+        state_with(false, now, &none).map(|(state, _)| state),
+        Some(HostState::Offline)
+    );
+    // Given a session whose host has no registration by its creator, it is offline and named
+    // by the first six characters of its id
+    let unregistered = state_with(true, now, &|fixture, session| {
+        fixture.edit_session(session, |row| row.created_by = "someone-else".into());
+    });
+    assert_eq!(
+        unregistered.as_ref().map(|(state, _)| *state),
+        Some(HostState::Offline)
+    );
+    assert_eq!(unregistered.map(|(_, label)| label.len()), Some(6));
+}
+
+#[test]
+fn a_send_to_a_session_whose_host_is_offline_is_refused_with_its_text() {
+    // Given an idle session whose host is offline
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 0);
+    fixture.host(&session, "studio", false, 0);
+    let (mut client, target) = open_with(fixture, task, session);
+    // Then a send is refused with the text kept, and nothing posts
+    assert_eq!(
+        client.submit(target, "hi".to_owned(), Delivery::Send),
+        Err(SubmitRefused::HostOffline {
+            text: "hi".to_owned()
+        })
+    );
+    assert!(fixtures::calls(&mut client).is_empty());
 }
 
 #[test]

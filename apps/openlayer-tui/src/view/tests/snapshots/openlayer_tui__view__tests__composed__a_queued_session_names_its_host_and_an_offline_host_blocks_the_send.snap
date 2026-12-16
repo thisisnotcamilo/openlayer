@@ -1,0 +1,14 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "format!(\"{offline}\\n{header}\")"
+---
+"openlayer · devstack-fixture · Fix lo… · Waiting for studio to reconnect"
+"  No messages yet. Press i to write to the agent.                       "
+"                                                                        "
+"                                                                        "
+"  Host offline. The daemon on "studio" is not running. Start the daemon "
+"  to continue this session.                                             "
+"  Draft: hi · i edits                                                   "
+"Could not send. The host is offline. Start its daemon, then send again. "
+
+"openlayer · devstack-fixture · Fix login › Session 1 · Starting         "

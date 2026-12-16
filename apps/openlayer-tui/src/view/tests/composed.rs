@@ -261,6 +261,37 @@ fn the_interrupt_question_names_the_running_subagents() {
 }
 
 #[test]
+fn a_queued_session_names_its_host_and_an_offline_host_blocks_the_send() {
+    // Given a session queued for launch on a host that is offline, when it is drawn, then the
+    // header says it waits for that host to reconnect and a note says the daemon is not
+    // running; when the user sends, then the bottom line says why nothing was sent and the
+    // draft stays. Given the host comes back online, the header says the session is starting.
+    let (mut fixture, target) = session_world(0);
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::ReadyForLaunch;
+    });
+    fixture.host(&target.session, "studio", false, 0);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    for key in "ihi".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    update(&mut app, Msg::Key(esc()), Instant::now());
+    update(&mut app, Msg::Key(key_of('S')), Instant::now());
+    let offline = draw(&mut View::default(), &app, 72, 8);
+    let mut online = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = online.task("Fix login", "fix-login");
+    let session = online.session(&task, SessionStatus::ReadyForLaunch, 0);
+    online.host(&session, "studio", true, 0);
+    let back = app_on(
+        &mut online,
+        session_screen(&SessionTarget { task, session }),
+    );
+    let header = draw(&mut View::default(), &back, 72, 8);
+    let header = header.lines().next().unwrap_or_default();
+    insta::assert_snapshot!(format!("{offline}\n{header}"));
+}
+
+#[test]
 fn the_turn_cache_draws_what_a_fresh_view_draws_and_lets_go_off_the_session() {
     // Given one view drawing a session, when the width changes, new rows arrive, and the
     // screen leaves the session, then every frame equals a fresh view's frame, and off the

@@ -29,8 +29,8 @@ const EXPANDED_LINES: usize = 30;
 /// Composer lines shown in insert mode before it scrolls.
 const COMPOSER_LINES: usize = 8;
 const GUTTER: usize = 2;
-/// Lines of a failed session's error shown above the composer; the rest is cut.
-const ERROR_LINES: usize = 3;
+/// Lines of each note above the composer (why it failed, its host); the rest is cut.
+const NOTE_LINES: usize = 3;
 /// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
 const QUEUED_ROWS: usize = 3;
 
@@ -109,40 +109,44 @@ pub(super) fn draw(
     screen: &SessionScreen,
     view: &SessionView<'_>,
     cache: &mut TurnCache,
+    now_ms: i64,
 ) {
     let approvals = view.pending_approvals();
     let queued = view.queued();
-    let error = view.session().and_then(copy::session_error);
-    let error_lines: Vec<String> = error.map_or_else(Vec::new, |(message, _)| {
-        let mut lines = text::wrap(
-            message,
-            usize::from(area.width).saturating_sub(GUTTER).max(1),
-        );
-        lines.truncate(ERROR_LINES);
-        lines
-    });
+    // Why it failed, then whether its host can take a message: what a send now would meet.
+    let notes: Vec<(String, Tone)> = view
+        .session()
+        .and_then(copy::session_error)
+        .map(|(message, tone)| (message.to_owned(), tone))
+        .into_iter()
+        .chain(view.host(now_ms).and_then(copy::host_note))
+        .collect();
+    let note_width = usize::from(area.width).saturating_sub(GUTTER).max(1);
+    let note_lines: Vec<Line> = notes
+        .iter()
+        .flat_map(|(message, tone)| {
+            let style = tone_style(*tone);
+            text::wrap(message, note_width)
+                .into_iter()
+                .take(NOTE_LINES)
+                .map(move |line| Line::styled(format!("  {line}"), style))
+        })
+        .collect();
     let composer_height = composer_height(screen, area.width);
     let queued_height = if queued.is_empty() {
         0
     } else {
         1 + queued.len().min(QUEUED_ROWS)
     };
-    let [transcript, failure, bar, queue, composer] = Layout::vertical([
+    let [transcript, notes_area, bar, queue, composer] = Layout::vertical([
         Constraint::Fill(1),
-        Constraint::Length(u16::try_from(error_lines.len()).unwrap_or(0)),
+        Constraint::Length(u16::try_from(note_lines.len()).unwrap_or(0)),
         Constraint::Length(if approvals.is_empty() { 0 } else { 2 }),
         Constraint::Length(u16::try_from(queued_height).unwrap_or(0)),
         Constraint::Length(composer_height),
     ])
     .areas(area);
-    if let Some((_, tone)) = error {
-        let style = tone_style(tone);
-        let lines: Vec<Line> = error_lines
-            .into_iter()
-            .map(|line| Line::styled(format!("  {line}"), style))
-            .collect();
-        frame.render_widget(Paragraph::new(lines), failure);
-    }
+    frame.render_widget(Paragraph::new(note_lines), notes_area);
     if !approvals.is_empty() {
         draw_approval_bar(frame, bar, approvals);
     }

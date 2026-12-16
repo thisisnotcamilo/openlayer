@@ -13,7 +13,7 @@ use std::collections::hash_map::Entry;
 use std::time::Instant;
 
 use crate::client::Want;
-use crate::domain::{Approval, QueuedMessage, Session, SessionId, Task, TxId};
+use crate::domain::{Approval, QueuedMessage, Session, SessionHost, SessionId, Task, TxId};
 use crate::home::HomeTables;
 use crate::sessions::live::{LiveStatus, LiveTextState};
 use crate::sessions::turns::EventLog;
@@ -159,6 +159,7 @@ impl Store {
         match want {
             Want::Shape(Route::Tasks) => home.tasks = Some(Synced::empty()),
             Want::Shape(Route::Sessions) => home.sessions = Some(Synced::empty()),
+            Want::Shape(Route::SessionHosts) => self.sessions.hosts = Some(Synced::empty()),
             Want::Shape(Route::TaskSessions(task)) => {
                 home.task_sessions.insert(task.clone(), Synced::empty());
             }
@@ -188,6 +189,7 @@ impl Store {
         let session = match want {
             Want::Shape(Route::Tasks) => return home.tasks = None,
             Want::Shape(Route::Sessions) => return home.sessions = None,
+            Want::Shape(Route::SessionHosts) => return self.sessions.hosts = None,
             Want::Shape(Route::TaskSessions(task)) => {
                 home.task_sessions.remove(task);
                 return;
@@ -237,7 +239,10 @@ impl Store {
             Route::Tasks | Route::Sessions | Route::TaskSessions(_) => {
                 self.home.apply(route, delta);
             }
-            Route::SessionEvents(_) | Route::SessionQueued(_) | Route::SessionApprovals(_) => {
+            Route::SessionHosts
+            | Route::SessionEvents(_)
+            | Route::SessionQueued(_)
+            | Route::SessionApprovals(_) => {
                 self.sessions.apply(route, delta);
             }
         }
@@ -265,6 +270,11 @@ impl Store {
                 .is_some_and(|s| s.table.get(key).is_some()),
             Route::Sessions => home
                 .sessions
+                .as_ref()
+                .is_some_and(|s| s.table.get(key).is_some()),
+            Route::SessionHosts => self
+                .sessions
+                .hosts
                 .as_ref()
                 .is_some_and(|s| s.table.get(key).is_some()),
             Route::TaskSessions(task) => home
@@ -299,6 +309,7 @@ impl Store {
         match route {
             Route::Tasks => home.tasks.as_mut().map(Synced::bookkeeping),
             Route::Sessions => home.sessions.as_mut().map(Synced::bookkeeping),
+            Route::SessionHosts => self.sessions.hosts.as_mut().map(Synced::bookkeeping),
             Route::TaskSessions(task) => home.task_sessions.get_mut(task).map(Synced::bookkeeping),
             Route::SessionEvents(s) => followed
                 .get_mut(s)?
@@ -324,11 +335,18 @@ impl Store {
         match route {
             Route::Tasks => home.tasks.as_ref().map(Synced::status),
             Route::Sessions => home.sessions.as_ref().map(Synced::status),
+            Route::SessionHosts => self.sessions.hosts.as_ref().map(Synced::status),
             Route::TaskSessions(task) => home.task_sessions.get(task).map(Synced::status),
             Route::SessionEvents(s) => followed(s)?.events.as_ref().map(Synced::status),
             Route::SessionQueued(s) => followed(s)?.queued.as_ref().map(Synced::status),
             Route::SessionApprovals(s) => followed(s)?.approvals.as_ref().map(Synced::status),
         }
+    }
+}
+
+impl Keyed for SessionHost {
+    fn key(&self) -> &str {
+        &self.key
     }
 }
 

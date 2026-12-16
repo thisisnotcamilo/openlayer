@@ -84,17 +84,17 @@ impl View {
                 );
                 let status = view
                     .session()
-                    .map(|session| copy::session_status(session.status));
+                    .map(|session| copy::session_label(session.status, view.host(now_ms)));
                 draw_header(
                     frame,
                     header,
                     &environment,
                     &title,
-                    status,
+                    status.as_ref().map(|(label, tone)| (label.as_str(), *tone)),
                     &view.health(),
                     view.live_status(),
                 );
-                session::draw(frame, body, screen, &view, &mut self.turns);
+                session::draw(frame, body, screen, &view, &mut self.turns, now_ms);
             }
         }
         draw_status(frame, status, app);
