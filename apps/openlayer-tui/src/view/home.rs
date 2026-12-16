@@ -78,22 +78,18 @@ pub(super) fn draw(
             } else {
                 format!("  {status}")
             };
-            let mut slug = row
+            let room = width.saturating_sub(2 + text::width(&status) + text::width(&facts));
+            let name = text::one_line(&row.task.name);
+            // The name matters more than the slug: show the slug only when both fit.
+            let slug = row
                 .task
                 .slug
                 .as_deref()
                 .map(|s| format!("  {s}"))
+                .filter(|slug| text::width(&name) + text::width(slug) <= room)
                 .unwrap_or_default();
-            let mut room = width.saturating_sub(
-                2 + text::width(&status) + text::width(&facts) + text::width(&slug),
-            );
-            // The name matters more than the slug: drop the slug before cutting the name.
-            if text::width(&row.task.name) > room {
-                room += text::width(&slug);
-                slug.clear();
-            }
-            let name = text::truncate(&row.task.name, room);
-            let pad = room.saturating_sub(text::width(&name));
+            let name = text::truncate(&name, room - text::width(&slug));
+            let pad = room.saturating_sub(text::width(&name) + text::width(&slug));
             Line::from(vec![
                 marker,
                 Span::styled(name, style),

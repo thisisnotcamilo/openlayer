@@ -47,23 +47,33 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// Cuts `text` to `width` columns, ending in `…` when cut. Titles lose their end.
+/// `text` on one line: each control character, a line break or a tab, becomes a space, as the
+/// terminal would otherwise drop it and join the words around it.
+pub(super) fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
+/// Cuts `text` to `width` columns, ending in `…` when cut. Titles lose their end. Widths are
+/// measured over the kept text as a whole, as the terminal draws it, so an emoji with its
+/// presentation selector counts two columns, not one.
 pub(super) fn truncate(text: &str, width: usize) -> String {
     if text.width() <= width {
         return text.to_owned();
     }
-    let mut out = String::new();
-    let mut used = 0;
-    for c in text.chars() {
-        let w = c.width().unwrap_or(0);
-        if used + w + 1 > width {
+    let Some(room) = width.checked_sub(1) else {
+        return String::new();
+    };
+    let mut end = 0;
+    for (at, c) in text.char_indices() {
+        let next = at + c.len_utf8();
+        if text[..next].width() > room {
             break;
         }
-        out.push(c);
-        used += w;
+        end = next;
     }
-    out.push('…');
-    out
+    format!("{}…", text[..end].trim_end())
 }
 
 #[cfg(test)]
@@ -87,5 +97,11 @@ mod tests {
     fn truncate_marks_the_cut_and_leaves_short_text_alone() {
         assert_eq!(truncate("short", 10), "short");
         assert_eq!(truncate("a longer title", 8), "a longe…");
+        // Given a cut right after a word, then the space before the ellipsis goes too
+        assert_eq!(truncate("app that", 5), "app…");
+        // Given no room at all, then nothing is drawn, not even the ellipsis
+        assert_eq!(truncate("a longer title", 0), "");
+        // Given an emoji with its presentation selector, then it counts two columns
+        assert_eq!(truncate("⚠\u{fe0f} alert", 3), "⚠\u{fe0f}…");
     }
 }

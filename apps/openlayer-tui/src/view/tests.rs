@@ -12,7 +12,7 @@ use ratatui::style::{Color, Modifier};
 use openlayer_client::view::{
     Approval, ApprovalStatus, AutoAdvanceFlags, Health, HealthLine, HomeView, ListRow, LiveStatus,
     MultiplayerPrompting, PermissionsMode, QueuedMessage, QueuedMessageStatus, ScopeMode, Session,
-    SessionStatus, Task, TaskScope, TaskView,
+    SessionStatus, Task, TaskScope, TaskStatus, TaskView,
 };
 use openlayer_client::{
     ApprovalId, AuthState, DeviceCode, LiveFault, LoginFailure, SessionFileError, SessionId,
@@ -21,7 +21,7 @@ use openlayer_client::{
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{HomeState, SessionMode, SessionScreen, TaskScreen};
 
-use super::{draw_header, home, overlay, session, task};
+use super::{draw_header, home, overlay, session, task, text};
 
 /// 2026-12-16 12:00 UTC: every age in these snapshots is relative to it.
 const NOW_MS: i64 = 1_797_422_400_000;
@@ -496,3 +496,63 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
 }
 
 mod composed;
+
+#[test]
+fn home_rows_keep_the_whole_status_and_facts_and_cut_the_title() {
+    // Given tasks with the longest status and facts and a title longer than any terminal,
+    // plain, broken over lines, and led by an emoji, when Home is drawn at 60, 80, 120, and
+    // 200 columns, then each row ends with its whole status and facts at the right edge, and
+    // the title takes the rest, cut with an ellipsis and on one line.
+    let long = "Port the desktop shell from a webview wrapper to a native GPU app that draws \
+                every pane itself, keeps the keyboard model, and ships on all three platforms \
+                in one release";
+    let titles = [
+        long.to_owned(),
+        long.replacen(" from", "\nfrom", 1)
+            .replacen(" to", "\tto", 1),
+        format!("⚠️ {long}"),
+    ];
+    let rows: Vec<ListRow> = (1..)
+        .zip(&titles)
+        .map(|(n, title)| {
+            let mut row = task_row(n, title, "port-desktop-shell", 125, 400 * 1440);
+            row.status = Some(TaskStatus::NeedsApproval);
+            row
+        })
+        .collect();
+    let view = HomeView {
+        rows: Some(&rows),
+        health: live(),
+    };
+    let facts = "Needs approval  125 sessions · 400 days ago";
+    for width in [60_u16, 80, 120, 200] {
+        let terminal = render(width, 3, |frame| {
+            home::draw(frame, frame.area(), &mine(), &view, NOW_MS);
+        });
+        let buffer = terminal.backend().buffer();
+        for y in 0..3 {
+            let mut row = String::new();
+            let mut x = 0;
+            while x < width {
+                let symbol = buffer[(x, y)].symbol();
+                row.push_str(symbol);
+                x += u16::try_from(text::width(symbol).max(1)).unwrap_or(1);
+            }
+            let row = row.trim_end();
+            assert!(
+                row.ends_with(facts),
+                "at {width} columns, row {y} lost its facts: {row:?}"
+            );
+            let title = row[..row.len() - facts.len()].trim_end();
+            assert!(
+                title.ends_with('…') && !title.contains(['\n', '\t']),
+                "at {width} columns, row {y} did not cut its title: {row:?}"
+            );
+            assert_eq!(
+                text::width(row),
+                usize::from(width),
+                "at {width} columns, row {y} does not reach the right edge: {row:?}"
+            );
+        }
+    }
+}
