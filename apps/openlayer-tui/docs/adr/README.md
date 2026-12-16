@@ -14,3 +14,8 @@ Changing a budget number requires a new ADR.
 | [0006](0006-ci.md) | A TUI-scoped CI on Linux and macOS | revises ADR-21, ADR-22 |
 | [0007](0007-home-is-a-list.md) | Home is the task list in slice A, the board comes later | revises ADR-50 and ADR-54 |
 | [0008](0008-client-surface-inventory.md) | Every client surface has a recorded status | extends ADR-03 |
+| [0009](0009-crates-and-core-api.md) | Four crates, and a core that is one synchronous state machine | revises ADR-05, ADR-06 |
+| [0010](0010-sync-engine.md) | The sync engine streams deltas into one store and never awaits a txid | revises ADR-03, ADR-36 |
+| [0011](0011-session-follow-and-writes.md) | Session follow: a per-turn fold, a live tail, and one write ledger | carries over the fold; revises ADR-37, ADR-40, ADR-45 |
+| [0012](0012-app-loop-and-keys.md) | The app loop: a pure update, derived focus, one key table per layer | carries over ADR-59; revises ADR-24, ADR-50, ADR-54, ADR-58 |
+| [0013](0013-auth-and-environment.md) | Auth and environment: a pure auth machine with credential epochs | builds on 0001 |
