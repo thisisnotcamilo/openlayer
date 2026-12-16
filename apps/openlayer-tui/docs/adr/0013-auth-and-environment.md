@@ -26,6 +26,10 @@
 
 **Codegen.** `auth.device.begin`, `auth.device.poll` and `auth.session.end` join `OPERATIONS` in `codegen/generate-openapi.ts`, and the generated client is regenerated so the drift check passes.
 
+## Answered
+
+- **Caddy's local CA on devstack (macOS).** The platform verifier is enough. reqwest's `rustls` feature verifies through `rustls-platform-verifier`, which reads the macOS trust store, and `caddy trust` puts "Caddy Local Authority" in the System keychain. The first devstack run (gate 3) signed in, synced shapes, read the live stream and posted writes over `https://*.<stack>.localhost` with no CA file loaded.
+
 ## Open
 
-- reqwest with rustls must trust Caddy's local CA for devstack's `*.localhost` origins on Linux and macOS. The first devstack run decides whether the platform verifier is enough or the CA file is loaded explicitly.
+- The same on Linux, where the platform verifier reads the system CA bundle: `caddy trust` must have added the root there. Not run yet.
