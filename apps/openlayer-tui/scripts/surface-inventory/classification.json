@@ -1351,8 +1351,7 @@
 			"what": "running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "sessions::can_deliver only refuses copy-only statuses; the queue-or-send choice by status is not derived, the key picks it."
+			"rust": "packages/openlayer-client-rs/src/sessions/mod.rs:capability"
 		},
 		"fork-rules": {
 			"fn": "useSessionForkMode",

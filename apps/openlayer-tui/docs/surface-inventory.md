@@ -304,7 +304,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | bypass-nudge | `usePermissionNudge` | `apps/openlayer-ui/src/hooks/usePermissionNudge.ts` | Suggests bypass after 5 approvals in default mode unless silenced. |  |  | deferred | A suggestion, not a gate, after A+B. |
 | bypass-toggle | `useSessionPermissionControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts` | Bypass off applies at once with rollback; bypass on needs a confirmation. |  |  | deferred | Turning bypass on or off, after A+B. The prototype has :bypass. |
 | send-interrupt-controls | `useSessionSendControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts` | Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered. |  | `session.rs:interrupt_and_send` | covered (A) |  |
-| queue-vs-send-capability | `getSessionDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts` | running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy. |  |  | covered (A), planned |  |
+| queue-vs-send-capability | `getSessionDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts` | running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy. |  | `sessions/mod.rs:capability` | covered (A) |  |
 | fork-rules | `useSessionForkMode` | `apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts` | Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source. |  |  | deferred | Fork, after A+B. |
 | fork-excluded-messages | `isForkExcludedMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Local command, synthetic skill prompt, and interrupted messages are not fork points. |  |  | deferred | Fork, after A+B. |
 | slash-command-rewrite | `getTextFromContent` | `apps/openlayer-ui/src/utils/tiptap-content.ts` | /bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths. | slash-command-parity | `commands/mod.rs:message_text` | covered (A) |  |
@@ -386,7 +386,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 
 Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink. Gate 3 runs `bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts --gate A`, which fails while slice A lists anything.
 
-### Slice A: 13 planned
+### Slice A: 12 planned
 
 | Kind | Row | What remains |
 |---|---|---|
@@ -399,7 +399,6 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
-| rule | `queue-vs-send-capability` | sessions::can_deliver only refuses copy-only statuses; the queue-or-send choice by status is not derived, the key picks it. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
 | rule | `host-status-stale` | The session screen reads host state as deriveSessionHostState does, where a stale host that recorded itself online stays online, so nothing reads the 30 s stale state yet. |

@@ -196,7 +196,7 @@ pub enum TranscriptAction {
     Insert,
     /// Expand or collapse a tool call or thinking block.
     Toggle,
-    /// Send the composer's text; on a queued message, send that message now.
+    /// Send the composer's text, queued while the agent works; on a queued message, send it now.
     Send,
     /// `dd`: take the queued message under the cursor off the queue.
     Remove,
@@ -436,8 +436,8 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[code(KeyCode::PageUp)], action: TranscriptAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[ch('i')], action: TranscriptAction::Insert, help: "Write in the composer" },
         Binding { keys: &[code(KeyCode::Enter)], action: TranscriptAction::Toggle, help: "Expand or collapse" },
-        Binding { keys: &[ch('S')], action: TranscriptAction::Send, help: "Send the composer's text; on a queued message, send it now" },
-        Binding { keys: &[ch('Q')], action: TranscriptAction::Queue, help: "Queue the composer's text" },
+        Binding { keys: &[ch('S')], action: TranscriptAction::Send, help: "Send the composer's text, queued while the agent works; on a queued message, send it now" },
+        Binding { keys: &[ch('Q')], action: TranscriptAction::Queue, help: "Queue the composer's text; sends it while the agent is idle" },
         Binding { keys: &[ch('X')], action: TranscriptAction::Interrupt, help: "Interrupt the agent's turn" },
         Binding { keys: &[ch('I')], action: TranscriptAction::InterruptAndSend, help: "Interrupt the agent's turn and send the composer's text; asks first while subagents run" },
         Binding { keys: &[ch('y')], action: TranscriptAction::Approve, help: "Approve the tool call under the cursor, else the oldest waiting" },
@@ -457,7 +457,7 @@ pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
     counts: false,
     text: Some(ComposerAction::Type),
     bindings: &[
-        Binding { keys: &[code(KeyCode::Enter)], action: ComposerAction::Submit, help: "Send, then back to normal mode" },
+        Binding { keys: &[code(KeyCode::Enter)], action: ComposerAction::Submit, help: "Send, queued while the agent works, then back to normal mode" },
         Binding { keys: &[ctrl('j')], action: ComposerAction::Newline, help: "New line" },
         Binding { keys: &[code(KeyCode::Backspace)], action: ComposerAction::Backspace, help: "Delete the last character" },
         Binding { keys: &[ctrl('u')], action: ComposerAction::KillLine, help: "Delete back to the start of the line" },

@@ -159,24 +159,37 @@ impl<'a> Facts<'a> {
     }
 }
 
-/// `queue-vs-send-capability` (getSessionDeliveryCapability): these statuses queue or send;
-/// the rest (launching, resuming, interrupting) only allow copying the text.
-fn can_deliver(status: SessionStatus) -> bool {
+/// `queue-vs-send-capability` (getSessionDeliveryCapability): whether a message to a session
+/// in this status queues behind its turn or is sent. `None` only allows copying the text.
+fn capability(status: SessionStatus) -> Option<Delivery> {
     match status {
         SessionStatus::Running
         | SessionStatus::NeedsApproval
-        | SessionStatus::WaitingForUsageLimit
-        | SessionStatus::ReadyForInput
+        | SessionStatus::WaitingForUsageLimit => Some(Delivery::Queue),
+        SessionStatus::ReadyForInput
         | SessionStatus::Interrupted
         | SessionStatus::Failed
-        | SessionStatus::Lost => true,
+        | SessionStatus::Lost => Some(Delivery::Send),
         SessionStatus::ReadyForLaunch
         | SessionStatus::WaitingForWorkspace
         | SessionStatus::Draft
         | SessionStatus::Launching
         | SessionStatus::InterruptRequested
-        | SessionStatus::Resuming => false,
+        | SessionStatus::Resuming => None,
     }
+}
+
+/// The intent a submit posts, or `None` when the status takes no message. The send key does
+/// what the web's send button does (`handleSubmitOrInterrupt` in ContinueSessionInput.tsx): it
+/// queues while the agent runs and sends otherwise, needs_approval included. `Q` queues
+/// wherever the web offers a queue and sends where it offers only a send.
+fn intent(status: SessionStatus, asked: Delivery) -> Option<Delivery> {
+    let offered = capability(status)?;
+    Some(match asked {
+        Delivery::Send if status == SessionStatus::NeedsApproval => Delivery::Send,
+        Delivery::Send | Delivery::Queue => offered,
+        Delivery::InterruptAndSend => asked,
+    })
 }
 
 /// What a submit becomes, decided against the session's tables. With an approval pending,
@@ -231,9 +244,9 @@ fn decide_submit(
             Some(sent_text(&text)),
         ));
     }
-    if !can_deliver(session.status) {
+    let Some(delivery) = intent(session.status, delivery) else {
         return Err(SubmitRefused::CannotDeliver { text });
-    }
+    };
 
     Ok(WriteKind::send(
         target.session.clone(),

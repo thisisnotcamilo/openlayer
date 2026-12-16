@@ -54,9 +54,10 @@ pub struct SessionTarget {
 /// How the user asked to deliver composed text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
-    /// `S` or Enter: send now; on a working session the server queues it.
+    /// `S` or Enter: what the web's send button does, a queue while the agent runs and a send
+    /// otherwise.
     Send,
-    /// `Q`: queue behind the running turn.
+    /// `Q`: queue behind the running turn; a send where the web offers no queue.
     Queue,
     /// Interrupt the turn and send.
     InterruptAndSend,

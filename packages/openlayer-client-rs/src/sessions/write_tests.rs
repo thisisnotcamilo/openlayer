@@ -141,38 +141,45 @@ fn a_submit_with_approvals_pending_denies_the_oldest_with_the_text_as_feedback()
 }
 
 #[test]
-fn a_submit_follows_the_queue_vs_send_capability_of_the_status() {
+fn a_submit_queues_or_sends_by_the_status_as_the_web_does() {
+    // Given each session status with no approval waiting, when the send key and `Q` submit
+    // text, then each posts the web's intent for that status (the send button queues while
+    // the agent runs; `Q` queues wherever getSessionDeliveryCapability offers a queue), and
+    // a status that takes no message gives the text back.
+    use ContinueIntent::{Queue, Send};
     let ledger = Ledger::default();
-    // Given statuses that queue or send, then the text goes out
-    for status in [
-        SessionStatus::Running,
-        SessionStatus::NeedsApproval,
-        SessionStatus::WaitingForUsageLimit,
-        SessionStatus::ReadyForInput,
-        SessionStatus::Interrupted,
-        SessionStatus::Failed,
-        SessionStatus::Lost,
-    ] {
-        let result = submitted(&session(status), &[], &ledger, "hi", Delivery::Queue);
-        assert!(
-            matches!(result, Ok(WriteKind::Send { .. })),
-            "{status:?}: {result:?}"
-        );
-    }
-    // Given statuses that only allow copying, then the text comes back
-    for status in [
-        SessionStatus::ReadyForLaunch,
-        SessionStatus::WaitingForWorkspace,
-        SessionStatus::Draft,
-        SessionStatus::Launching,
-        SessionStatus::InterruptRequested,
-        SessionStatus::Resuming,
-    ] {
+    let table = [
+        (SessionStatus::Running, Some(Queue), Some(Queue)),
+        (
+            SessionStatus::WaitingForUsageLimit,
+            Some(Queue),
+            Some(Queue),
+        ),
+        (SessionStatus::NeedsApproval, Some(Send), Some(Queue)),
+        (SessionStatus::ReadyForInput, Some(Send), Some(Send)),
+        (SessionStatus::Interrupted, Some(Send), Some(Send)),
+        (SessionStatus::Failed, Some(Send), Some(Send)),
+        (SessionStatus::Lost, Some(Send), Some(Send)),
+        (SessionStatus::ReadyForLaunch, None, None),
+        (SessionStatus::WaitingForWorkspace, None, None),
+        (SessionStatus::Draft, None, None),
+        (SessionStatus::Launching, None, None),
+        (SessionStatus::InterruptRequested, None, None),
+        (SessionStatus::Resuming, None, None),
+    ];
+    let posted = |status, delivery| match submitted(&session(status), &[], &ledger, "hi", delivery)
+    {
+        Ok(WriteKind::Send { request }) => Some(request.intent),
+        Err(SubmitRefused::CannotDeliver { text }) if text == "hi" => None,
+        other => panic!("{status:?} {delivery:?}: {other:?}"),
+    };
+    for (status, send_key, queue_key) in table {
         assert_eq!(
-            submitted(&session(status), &[], &ledger, "hi", Delivery::Send),
-            Err(SubmitRefused::CannotDeliver { text: "hi".into() }),
-            "{status:?}"
+            posted(status, Delivery::Send),
+            send_key,
+            "{status:?} send key"
         );
+        assert_eq!(posted(status, Delivery::Queue), queue_key, "{status:?} Q");
     }
 }
 

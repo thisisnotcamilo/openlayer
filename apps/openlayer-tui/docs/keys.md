@@ -104,8 +104,8 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `PageUp` | A screen up |
 | `i` | Write in the composer |
 | `Enter` | Expand or collapse |
-| `S` | Send the composer's text; on a queued message, send it now |
-| `Q` | Queue the composer's text |
+| `S` | Send the composer's text, queued while the agent works; on a queued message, send it now |
+| `Q` | Queue the composer's text; sends it while the agent is idle |
 | `X` | Interrupt the agent's turn |
 | `I` | Interrupt the agent's turn and send the composer's text; asks first while subagents run |
 | `y` | Approve the tool call under the cursor, else the oldest waiting |
@@ -125,12 +125,12 @@ Queued messages are rows after the last item: `j` from the last item moves into 
 | Keys | Action |
 |---|---|
 | Any character | Type it |
-| `Enter` | Send, then back to normal mode |
+| `Enter` | Send, queued while the agent works, then back to normal mode |
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 | `ctrl-u` | Delete back to the start of the line |
 
-After `Enter` the composer is empty and the keys are in normal mode, so `y` and `n` answer approvals. With an approval waiting, the text denies it as feedback instead of sending.
+After `Enter` the composer is empty and the keys are in normal mode, so `y` and `n` answer approvals. With an approval waiting, the text denies it as feedback instead of sending. As on the web, `Enter` and `S` queue the text while the agent works (running or waiting for its usage limit) and send it otherwise; `Q` also queues while the agent waits for an approval decision.
 
 ## Command line
 

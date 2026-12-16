@@ -421,12 +421,16 @@ fn a_paste_with_a_newline_into_the_composer_stays_text() {
     assert_eq!(session_screen(&app).composer.text(), "line one\nS\njjq");
     assert_eq!(app.layer(), Layer::Composer);
     assert_eq!(calls(&mut app), []);
-    // And Enter sends it whole
+    // And Enter sends it whole, queued behind the running agent as on the web
     press(&mut app, "<Enter>");
     let sends: Vec<_> = calls(&mut app).iter().filter_map(sent).collect();
     assert_eq!(
         sends,
-        [(session_id(1), "line one\nS\njjq".to_owned(), Delivery::Send)]
+        [(
+            session_id(1),
+            "line one\nS\njjq".to_owned(),
+            Delivery::Queue
+        )]
     );
 }
 
@@ -646,9 +650,10 @@ fn enter_expands_and_collapses_a_tool_call_only() {
 fn submit_sends_to_the_screens_session_and_returns_to_normal_mode() {
     let mut app = session_app();
     press(&mut app, "gg");
+    // Session 1 runs, so the send queues behind its turn as the web's send button does
     press(&mut app, "ihi:<Enter>");
     let sends: Vec<_> = calls(&mut app).iter().filter_map(sent).collect();
-    assert_eq!(sends, [(session_id(1), "hi:".to_owned(), Delivery::Send)]);
+    assert_eq!(sends, [(session_id(1), "hi:".to_owned(), Delivery::Queue)]);
     let screen = session_screen(&app);
     assert_eq!(screen.mode, SessionMode::Normal);
     assert_eq!(screen.cursor, TranscriptCursor::Tail);
