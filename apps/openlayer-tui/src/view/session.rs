@@ -391,10 +391,12 @@ fn thinking_lines(text: &str, width: usize, expanded: bool) -> Vec<Line<'static>
             .lines()
             .find(|line| !line.trim().is_empty())
             .unwrap_or("");
-        vec![Line::styled(
-            text::truncate(&format!("Thinking · {first}"), width),
-            style,
-        )]
+        let label = if first.is_empty() {
+            "Thinking".to_owned()
+        } else {
+            format!("Thinking · {first}")
+        };
+        vec![Line::styled(text::truncate(&label, width), style)]
     }
 }
 

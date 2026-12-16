@@ -69,9 +69,10 @@ fn session_screen_shows_turns_the_approval_bar_and_the_queue_under_header_and_st
 
 #[test]
 fn session_screen_draws_live_blocks_after_the_last_turn() {
-    // Given a session of two messages whose stream holds an unsaved thinking block and an
-    // unfinished text block, when it is drawn, then both follow the last turn in stream
-    // order and the text block ends with the typing mark.
+    // Given a session of two messages whose stream holds an unsaved thinking block, an
+    // unfinished text block, and a thinking block with no text yet, when it is drawn, then
+    // all follow the last turn in stream order, the text block ends with the typing mark,
+    // and the empty thinking block is a bare label.
     let (mut fixture, target) = session_world(2);
     let mut app = app_on(&mut fixture, session_screen(&target));
     let blocks = [
@@ -83,13 +84,14 @@ fn session_screen_draws_live_blocks_after_the_last_turn() {
             LiveBlockKind::Text,
             "The session cookie expires before the token, so",
         ),
+        (LiveBlockKind::Thinking, ""),
     ];
     for (n, (kind, text)) in (1..).zip(blocks) {
         let input = fixtures::live_block(&app.client, &target.session, n, kind, text)
             .expect("the session's live reader runs");
         update(&mut app, Msg::Core(input), Instant::now());
     }
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 14));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
 }
 
 #[test]
