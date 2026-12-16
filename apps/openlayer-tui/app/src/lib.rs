@@ -177,9 +177,10 @@ impl App {
             .min()
     }
 
-    /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the status lines.
+    /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the header, the blank row
+    /// under it, and the bottom line.
     fn page(&self) -> usize {
-        usize::from(self.size.1.saturating_sub(2)).max(1)
+        usize::from(self.size.1.saturating_sub(3)).max(1)
     }
 }
 

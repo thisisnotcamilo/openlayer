@@ -4,7 +4,7 @@ assertion_line: 292
 expression: "format!(\"{failed}\\n{lost}\")"
 ---
 "openlayer · devstack-fixture · Fix login › Session… · Failed"
-"  You                                                       "
+"                                                            "
 "  Message 1                                                 "
 "                                                            "
 "▌ Message 2                                                 "
@@ -14,7 +14,7 @@ expression: "format!(\"{failed}\\n{lost}\")"
 "i write · q back · ? keys                                   "
 
 "openlayer · devstack-fixture · Fix login › Sessio… · Stalled"
-"  You                                                       "
+"                                                            "
 "  Message 1                                                 "
 "                                                            "
 "▌ Message 2                                                 "

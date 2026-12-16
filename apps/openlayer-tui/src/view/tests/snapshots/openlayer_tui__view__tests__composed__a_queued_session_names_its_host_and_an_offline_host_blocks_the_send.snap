@@ -4,8 +4,8 @@ assertion_line: 403
 expression: "format!(\"{offline}\\n{header}\")"
 ---
 "openlayer · devstack-fixture · Fix lo… · Waiting for studio to reconnect"
-"  No messages yet                                                       "
 "                                                                        "
+"  No messages yet                                                       "
 "                                                                        "
 "  Host offline. The daemon on "studio" is not running. Start the daemon "
 "  to continue this session.                                             "

@@ -1,11 +1,12 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
+assertion_line: 478
 expression: "rows.join(\"\\n\")"
 ---
 "openlayer
+"                                                                        "
 "▌ Waiting task  waiting          Needs approval  2 sessions
 "  Running task  running                 Running  1 session 
 "  Archived failure  archived                     1 session 
 "  Idle task  idle                                1 session 
-"                                                                        "
 "? keys

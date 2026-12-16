@@ -222,14 +222,14 @@ fn session_header_shows_the_status_label_and_follows_the_row() {
     // title; when its row turns to waiting for the usage limit, then the header says so.
     let (mut fixture, target) = session_world(2);
     let mut app = app_on(&mut fixture, session_screen(&target));
-    let running = draw(&mut View::default(), &app, 72, 4);
+    let running = draw(&mut View::default(), &app, 72, 5);
     fixture.edit_session(&target.session, |session| {
         session.status = SessionStatus::WaitingForUsageLimit;
     });
     for input in fixture.inputs(&app.client) {
         update(&mut app, Msg::Core(input), Instant::now());
     }
-    let limited = draw(&mut View::default(), &app, 72, 4);
+    let limited = draw(&mut View::default(), &app, 72, 5);
     insta::assert_snapshot!(format!("{running}\n{limited}"));
 }
 
@@ -638,6 +638,30 @@ fn every_key_shows_once_on_the_screen_that_takes_it() {
         1,
         "{list}"
     );
+}
+
+#[test]
+fn a_blank_row_separates_the_header_from_the_first_block_on_every_screen() {
+    // Given a task with a session of two messages, when Home, the session list, and the
+    // session are drawn, then the row under the header is blank and the first block starts
+    // on the row after it, as blocks are separated everywhere else.
+    let (mut fixture, target) = session_world(2);
+    let home = app_on(&mut fixture, Screen::Home);
+    let list = app_on(
+        &mut fixture,
+        Screen::Task(TaskScreen::new(target.task.clone())),
+    );
+    let session = app_on(&mut fixture, session_screen(&target));
+    for (app, first) in [
+        (&home, "Fix login"),
+        (&list, "Session 1"),
+        (&session, "You"),
+    ] {
+        let screen = draw(&mut View::default(), app, 72, 8);
+        let rows: Vec<&str> = screen.lines().collect();
+        assert_eq!(rows[1].trim_matches(['"', ' ']), "", "{screen}");
+        assert!(rows[2].contains(first), "{screen}");
+    }
 }
 
 const AGENT_MARKDOWN: &str = "## Login fix\n\n**Where it stands:** the redirect drops the \

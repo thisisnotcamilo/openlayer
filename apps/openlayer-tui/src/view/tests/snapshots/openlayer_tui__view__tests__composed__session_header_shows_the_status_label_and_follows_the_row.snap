@@ -4,11 +4,13 @@ assertion_line: 233
 expression: "format!(\"{running}\\n{limited}\")"
 ---
 "openlayer · devstack-fixture · Fix login › Session 1 · Running          "
+"                                                                        "
 "▌ Message 2                                                             "
 "                                                                        "
 "i write · X interrupt · q back · ? keys                                 "
 
 "openlayer · devstack-fixture · Fix login › Sessio… · Usage limit reached"
+"                                                                        "
 "▌ Message 2                                                             "
 "                                                                        "
 "i write · X interrupt · q back · ? keys                                 "

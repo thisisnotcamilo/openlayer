@@ -41,7 +41,10 @@ impl View {
             .map_or(0, |since| {
                 i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
             });
-        let [header, body, status] = Layout::vertical([
+        // The blank row under the header separates it from the first block, as a blank row
+        // separates blocks in the transcript.
+        let [header, _, body, status] = Layout::vertical([
+            Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Fill(1),
             Constraint::Length(1),

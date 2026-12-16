@@ -1,9 +1,10 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
-assertion_line: 670
+assertion_line: 694
 expression: terminal.backend().to_string()
 ---
 "openlayer · devstack-fixture · Fix login › Sessio… · Running"
+"                                                            "
 "  You                                                       "
 "  Fix the redirect in auth.rs, it drops next                "
 "                                                            "
@@ -29,7 +30,6 @@ expression: terminal.backend().to_string()
 "▌ Ship it?                                                  "
 "                                                            "
 "  Thinking · Checking the cookie path                       "
-"                                                            "
 "                                                            "
 "                                                            "
 "                                                            "
