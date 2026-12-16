@@ -7,7 +7,9 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use openlayer_client::fixtures::{self, Call, ClientFixture, Reply};
-use openlayer_client::view::{LiveBlockKind, ScopeMode, SessionStatus, TaskScope};
+use openlayer_client::view::{
+    LiveBlockKind, ScopeMode, SessionErrorReason, SessionStatus, TaskScope,
+};
 use openlayer_client::{Client, Delivery, Focus, SessionTarget, SyncFault};
 use openlayer_tui_app::{App, Msg, Screen, SessionScreen, first_screen, focus_of, update};
 
@@ -161,6 +163,69 @@ fn a_long_title_gives_way_to_the_status_label() {
     let screen = draw(&mut View::default(), &app, 48, 3);
     let header = screen.lines().next().unwrap_or_default();
     assert!(header.ends_with(" · Running\""), "{header}");
+}
+
+#[test]
+fn a_failed_session_says_why_above_the_composer() {
+    // Given a session that failed to start, when it is drawn, then the web's start-failure
+    // copy shows above the composer in place of the daemon's message; given one that
+    // stalled with a long message, then the message wraps above the composer.
+    let (mut fixture, target) = session_world(2);
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::Failed;
+        session.error_reason = Some(SessionErrorReason::StartFailed);
+        session.error_message = Some("Error: spawn claude ENOENT".into());
+    });
+    let failed = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        60,
+        9,
+    );
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::Lost;
+        session.error_reason = None;
+        session.error_message = Some(
+            "The daemon stopped reporting this session. It may still be running on its host, \
+             or the host may have gone to sleep."
+                .into(),
+        );
+    });
+    let lost = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        60,
+        9,
+    );
+    insta::assert_snapshot!(format!("{failed}\n{lost}"));
+}
+
+#[test]
+fn a_failed_session_without_a_message_shows_no_error_line() {
+    let (mut fixture, target) = session_world(2);
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::Failed;
+    });
+    let failed = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        60,
+        9,
+    );
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::ReadyForInput;
+    });
+    let idle = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        60,
+        9,
+    );
+    // Then only the header's label differs from an idle session
+    assert_eq!(
+        failed.lines().skip(1).collect::<Vec<_>>(),
+        idle.lines().skip(1).collect::<Vec<_>>()
+    );
 }
 
 #[test]

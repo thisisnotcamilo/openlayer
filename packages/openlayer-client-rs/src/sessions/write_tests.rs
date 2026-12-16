@@ -25,6 +25,7 @@ fn session(status: SessionStatus) -> Session {
         status,
         permissions_mode: PermissionsMode::Default,
         error_message: None,
+        error_reason: None,
         created_at_ms: 0,
         last_activity_at_ms: None,
         working_directory: None,

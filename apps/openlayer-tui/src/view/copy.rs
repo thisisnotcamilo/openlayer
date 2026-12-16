@@ -2,7 +2,9 @@
 //! `Could not <verb> <object>` plus what is true now (ui-copy). Nothing here calls
 //! `to_string()` on an error to show it.
 
-use openlayer_client::view::{Health, HealthLine, LiveStatus, SessionStatus, TaskStatus};
+use openlayer_client::view::{
+    Health, HealthLine, LiveStatus, Session, SessionErrorReason, SessionStatus, TaskStatus,
+};
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, Refusal, SessionFileError,
     Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
@@ -126,6 +128,27 @@ pub(super) fn session_status(status: SessionStatus) -> (&'static str, Tone) {
         SessionStatus::Failed => ("Failed", Tone::Error),
         SessionStatus::Lost => ("Stalled", Tone::Error),
     }
+}
+
+/// What went wrong with a failed or stalled session, from the web's
+/// `getSessionErrorDisplayMessage`; `None` for any other status or when nothing was saved.
+pub(super) fn session_error(session: &Session) -> Option<(&str, Tone)> {
+    let tone = match session.status {
+        SessionStatus::Failed => Tone::Error,
+        SessionStatus::Lost => Tone::Warn,
+        _ => return None,
+    };
+    let message = session
+        .error_message
+        .as_deref()
+        .filter(|m| !m.trim().is_empty())?;
+    let text = match session.resolved_error_reason() {
+        Some(SessionErrorReason::StartFailed) => {
+            "Claude Code failed to start. Try updating Claude Code and create a new session."
+        }
+        Some(SessionErrorReason::AuthRequired) | None => message,
+    };
+    Some((text, tone))
 }
 
 /// A task's sessions rolled up, in the words of the session labels; the web draws the same

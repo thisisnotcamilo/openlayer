@@ -81,6 +81,7 @@ fn session_row(
         status,
         permissions_mode: PermissionsMode::Default,
         error_message: None,
+        error_reason: None,
         created_at_ms: NOW_MS - 600 * MINUTE_MS,
         last_activity_at_ms: Some(NOW_MS - minutes_ago * MINUTE_MS),
         working_directory: None,

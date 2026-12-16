@@ -13,8 +13,8 @@ use crate::commands::{Reported, ReportedCommands};
 use crate::domain::{
     Approval, ApprovalStatus, Artifact, ArtifactBody, ArtifactKind, AutoAdvanceFlags, Comment,
     CommentKind, ConversationEvent, EventType, Host, MultiplayerPrompting, PermissionsMode,
-    QueuedMessage, QueuedMessageStatus, Role, Session, SessionLabel, SessionStatus, Task,
-    TaskUserSettings,
+    QueuedMessage, QueuedMessageStatus, Role, Session, SessionErrorReason, SessionLabel,
+    SessionStatus, Task, TaskUserSettings,
 };
 use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
@@ -277,6 +277,8 @@ impl ShapeRow for Session {
             status,
             permissions_mode,
             error_message: optional_text(row, "error_message"),
+            error_reason: optional_text(row, "error_reason")
+                .and_then(|reason| SessionErrorReason::parse(&reason)),
             created_at_ms: int8(row, what, "created_at")?,
             last_activity_at_ms: optional_int8(row, "last_activity_at"),
             working_directory: optional_text(row, "working_directory"),
@@ -643,6 +645,29 @@ mod tests {
         assert_eq!(
             (session.created_at_ms, session.last_activity_at_ms),
             (1_796_833_496_560, Some(1_796_833_499_000))
+        );
+    }
+
+    #[test]
+    fn a_failed_sessions_error_reason_decodes_and_an_unknown_one_reads_as_none() {
+        let with_reason = |reason: &str| -> Session {
+            let mut raw = session_raw("failed");
+            raw["error_reason"] = Value::String(reason.to_owned());
+            decode_raw(SESSION_TYPES, raw).unwrap()
+        };
+        assert_eq!(
+            with_reason("start_failed").error_reason,
+            Some(SessionErrorReason::StartFailed)
+        );
+        assert_eq!(
+            with_reason("auth_required").error_reason,
+            Some(SessionErrorReason::AuthRequired)
+        );
+        // Given a reason a newer server added, the row still decodes and shows its message
+        let newer = with_reason("quota_exceeded");
+        assert_eq!(
+            (newer.error_reason, newer.error_message.as_deref()),
+            (None, Some("boom"))
         );
     }
 

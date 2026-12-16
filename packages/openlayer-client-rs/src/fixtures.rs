@@ -106,6 +106,7 @@ impl ClientFixture {
             status,
             permissions_mode: PermissionsMode::Default,
             error_message: None,
+            error_reason: None,
             created_at_ms: at,
             last_activity_at_ms: Some(at),
             working_directory: None,

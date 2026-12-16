@@ -210,6 +210,9 @@ pub struct Session {
     pub status: SessionStatus,
     pub permissions_mode: PermissionsMode,
     pub error_message: Option<String>,
+    /// `sessions.error_reason`: why it failed, when the daemon knew. `None` shows
+    /// `error_message` as it is.
+    pub error_reason: Option<SessionErrorReason>,
     pub created_at_ms: i64,
     pub last_activity_at_ms: Option<i64>,
     /// Where the agent runs on its host, for the slash commands reported there (ADR-48).
@@ -233,6 +236,24 @@ pub struct Session {
     pub multiplayer_prompting: MultiplayerPrompting,
 }
 
+/// `SESSION_ERROR_REASONS` in packages/schemas/src/effect/session/session-error-reason.ts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionErrorReason {
+    AuthRequired,
+    StartFailed,
+}
+
+impl SessionErrorReason {
+    /// A reason a newer server adds reads as none, so its message shows as it is.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "auth_required" => Some(Self::AuthRequired),
+            "start_failed" => Some(Self::StartFailed),
+            _ => None,
+        }
+    }
+}
+
 /// `sessions.multiplayer_prompting_*`: whom the session's creator lets prompt it, and when.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MultiplayerPrompting {
@@ -242,6 +263,17 @@ pub struct MultiplayerPrompting {
 }
 
 impl Session {
+    /// The web's `resolveSessionErrorReason`: the saved reason, else a start failure for a
+    /// session that failed before `error_reason` existed and carries only the old message.
+    pub fn resolved_error_reason(&self) -> Option<SessionErrorReason> {
+        self.error_reason.or_else(|| {
+            self.error_message
+                .as_deref()
+                .is_some_and(|message| message.contains("Unable to locate coding agent session ID"))
+                .then_some(SessionErrorReason::StartFailed)
+        })
+    }
+
     /// The name the web's session table shows: the title, then the summary, then the first
     /// prompt (`SessionTableRow.tsx`); `None` when all are empty, which the web shows as "No title".
     pub fn display_title(&self) -> Option<&str> {
@@ -455,6 +487,7 @@ mod display_title_tests {
             status: SessionStatus::ReadyForInput,
             permissions_mode: PermissionsMode::Default,
             error_message: None,
+            error_reason: None,
             created_at_ms: 0,
             last_activity_at_ms: None,
             working_directory: None,
@@ -471,6 +504,32 @@ mod display_title_tests {
             context_window_limit: None,
             multiplayer_prompting: MultiplayerPrompting::default(),
         }
+    }
+
+    #[test]
+    fn a_session_that_failed_before_error_reasons_existed_reads_as_a_start_failure() {
+        let failed = |reason, message: Option<&str>| Session {
+            error_reason: reason,
+            error_message: message.map(Into::into),
+            ..session(None, None, None)
+        };
+        assert_eq!(
+            failed(
+                None,
+                Some("Error: Unable to locate coding agent session ID after 30s")
+            )
+            .resolved_error_reason(),
+            Some(SessionErrorReason::StartFailed)
+        );
+        assert_eq!(
+            failed(
+                Some(SessionErrorReason::AuthRequired),
+                Some("Not logged in")
+            )
+            .resolved_error_reason(),
+            Some(SessionErrorReason::AuthRequired)
+        );
+        assert_eq!(failed(None, Some("boom")).resolved_error_reason(), None);
     }
 
     #[test]

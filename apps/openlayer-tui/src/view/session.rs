@@ -29,6 +29,8 @@ const EXPANDED_LINES: usize = 30;
 /// Composer lines shown in insert mode before it scrolls.
 const COMPOSER_LINES: usize = 8;
 const GUTTER: usize = 2;
+/// Lines of a failed session's error shown above the composer; the rest is cut.
+const ERROR_LINES: usize = 3;
 /// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
 const QUEUED_ROWS: usize = 3;
 
@@ -110,19 +112,37 @@ pub(super) fn draw(
 ) {
     let approvals = view.pending_approvals();
     let queued = view.queued();
+    let error = view.session().and_then(copy::session_error);
+    let error_lines: Vec<String> = error.map_or_else(Vec::new, |(message, _)| {
+        let mut lines = text::wrap(
+            message,
+            usize::from(area.width).saturating_sub(GUTTER).max(1),
+        );
+        lines.truncate(ERROR_LINES);
+        lines
+    });
     let composer_height = composer_height(screen, area.width);
     let queued_height = if queued.is_empty() {
         0
     } else {
         1 + queued.len().min(QUEUED_ROWS)
     };
-    let [transcript, bar, queue, composer] = Layout::vertical([
+    let [transcript, failure, bar, queue, composer] = Layout::vertical([
         Constraint::Fill(1),
+        Constraint::Length(u16::try_from(error_lines.len()).unwrap_or(0)),
         Constraint::Length(if approvals.is_empty() { 0 } else { 2 }),
         Constraint::Length(u16::try_from(queued_height).unwrap_or(0)),
         Constraint::Length(composer_height),
     ])
     .areas(area);
+    if let Some((_, tone)) = error {
+        let style = tone_style(tone);
+        let lines: Vec<Line> = error_lines
+            .into_iter()
+            .map(|line| Line::styled(format!("  {line}"), style))
+            .collect();
+        frame.render_widget(Paragraph::new(lines), failure);
+    }
     if !approvals.is_empty() {
         draw_approval_bar(frame, bar, approvals);
     }

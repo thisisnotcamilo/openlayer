@@ -160,6 +160,7 @@ fn session(id: &str, status_name: &str, last_activity_at_ms: Option<i64>) -> Ses
         status: status(status_name),
         permissions_mode: PermissionsMode::default(),
         error_message: None,
+        error_reason: None,
         created_at_ms: 0,
         last_activity_at_ms,
         working_directory: None,

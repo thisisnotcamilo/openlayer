@@ -15,7 +15,9 @@ pub use crate::board::{ListRow, ScopeMode, TaskScope, TaskStatus};
 pub use crate::domain::{
     Approval, AutoAdvanceFlags, MultiplayerPrompting, QueuedMessage, Session, Task,
 };
-pub use crate::domain::{ApprovalStatus, Decision, PermissionsMode, SessionLabel, SessionStatus};
+pub use crate::domain::{
+    ApprovalStatus, Decision, PermissionsMode, SessionErrorReason, SessionLabel, SessionStatus,
+};
 pub use crate::sessions::live::{LiveBlock, LiveBlockKind, LiveStatus};
 pub use crate::sessions::transcript::{
     ArtifactChange, ArtifactRef, ToolCall, ToolOutcome, TranscriptItem,
