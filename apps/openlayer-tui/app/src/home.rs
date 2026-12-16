@@ -2,7 +2,7 @@
 
 use openlayer_client::view::{ListRow, ScopeMode, TaskScope};
 
-use super::{App, Flow, Overlay, Screen, TaskScreen};
+use super::{App, Flow, Overlay, Screen, TaskScreen, focus_of};
 use crate::keys::{HomeAction, HomeFilterAction, Layer};
 
 /// Home's memory across visits to a task. Not a screen identity: Home has no target.
@@ -63,6 +63,10 @@ impl HomeState {
 }
 
 pub(super) fn list(app: &mut App, action: HomeAction, count: u32) -> Flow {
+    if action == HomeAction::Scope {
+        change_scope(app);
+        return Flow::Continue;
+    }
     let page = app.page();
     let home = &mut app.home;
     let view = app.client.home();
@@ -77,13 +81,8 @@ pub(super) fn list(app: &mut App, action: HomeAction, count: u32) -> Flow {
             }
         }
         HomeAction::Filter => home.editing = true,
-        HomeAction::Scope => {
-            home.scope.mode = match home.scope.mode {
-                ScopeMode::Mine => ScopeMode::Everything,
-                ScopeMode::Everything => ScopeMode::Mine,
-            };
-            home.cursor = 0;
-        }
+        // Handled above: it rereads the rows after refocusing the client.
+        HomeAction::Scope => {}
         HomeAction::Help => {
             app.overlay = Some(Overlay::Help {
                 layer: Layer::HomeList,
@@ -92,6 +91,29 @@ pub(super) fn list(app: &mut App, action: HomeAction, count: u32) -> Flow {
         }
     }
     Flow::Continue
+}
+
+/// `o`: the other scope's list, with the cursor on the same task when that list has it, else
+/// on the same row, or the last one.
+fn change_scope(app: &mut App) {
+    let under_cursor = app.client.home().rows.and_then(|rows| {
+        let rows = app.home.visible(rows);
+        let row = rows.get(app.home.cursor.min(rows.len().saturating_sub(1)))?;
+        Some(row.task.id.clone())
+    });
+    app.home.scope.mode = match app.home.scope.mode {
+        ScopeMode::Mine => ScopeMode::Everything,
+        ScopeMode::Everything => ScopeMode::Mine,
+    };
+    // The list for the new scope is rebuilt from rows the client already holds.
+    app.client.focus(focus_of(app));
+    if let Some(rows) = app.client.home().rows {
+        let rows = app.home.visible(rows);
+        app.home.cursor = under_cursor
+            .and_then(|task| rows.iter().position(|row| row.task.id == task))
+            .unwrap_or(app.home.cursor)
+            .min(rows.len().saturating_sub(1));
+    }
 }
 
 pub(super) fn filter(app: &mut App, action: HomeFilterAction) -> Flow {

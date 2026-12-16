@@ -140,6 +140,13 @@ impl ClientFixture {
         id
     }
 
+    /// Changes a task row, as a later shape update would.
+    pub fn edit_task(&mut self, task: &TaskId, edit: impl FnOnce(&mut Task)) {
+        if let Some(row) = self.tasks.iter_mut().find(|row| &row.id == task) {
+            edit(row);
+        }
+    }
+
     /// Changes a session row, as a later shape update would.
     pub fn edit_session(&mut self, session: &SessionId, edit: impl FnOnce(&mut Session)) {
         if let Some(row) = self.sessions.iter_mut().find(|row| &row.id == session) {

@@ -1049,3 +1049,70 @@ fn a_notice_clears_itself_after_the_web_toast_lifetime() {
     assert_eq!(app.notice(), None);
     assert_eq!(app.next_deadline(), None);
 }
+
+/// Home in the user's scope over `tasks`, created in this order: a name and whether the user
+/// owns it. Newer tasks list first.
+fn home_with_owners(tasks: &[(&str, bool)]) -> App {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    for &(name, mine) in tasks {
+        let task = fixture.task(name, name);
+        if !mine {
+            fixture.edit_task(&task, |row| {
+                row.resource_owner_user_id = "someone-else".to_owned()
+            });
+        }
+    }
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        Screen::Home,
+        home,
+        Instant::now(),
+    );
+    app.client = fixture.build(fixtures::environment());
+    send(&mut app, Msg::Tick);
+    app
+}
+
+fn task_under_cursor(app: &App) -> String {
+    let names = home_names(app);
+    names[app.home.cursor.min(names.len() - 1)].clone()
+}
+
+#[test]
+fn changing_scope_keeps_the_cursor_on_its_task() {
+    // Given everyone's tasks with the cursor on the user's own task, third in that list and
+    // first in the user's
+    let mut app = home_with_owners(&[("mine", true), ("theirs-a", false), ("theirs-b", false)]);
+    press(&mut app, "o");
+    assert_eq!(app.home.scope.mode, ScopeMode::Everything);
+    assert_eq!(home_names(&app), ["theirs-b", "theirs-a", "mine"]);
+    press(&mut app, "G");
+    // When the scope changes to the user's, then the cursor stays on that task
+    press(&mut app, "o");
+    assert_eq!(app.home.scope.mode, ScopeMode::Mine);
+    assert_eq!(
+        (app.home.cursor, task_under_cursor(&app).as_str()),
+        (0, "mine")
+    );
+    // And when it changes back, then it is on that task's row again
+    press(&mut app, "o");
+    assert_eq!(
+        (app.home.cursor, task_under_cursor(&app).as_str()),
+        (2, "mine")
+    );
+}
+
+#[test]
+fn changing_scope_off_a_task_the_new_list_lacks_clamps_the_cursor() {
+    // Given everyone's tasks with the cursor on the last, another user's task
+    let mut app = home_with_owners(&[("theirs", false), ("mine-a", true), ("mine-b", true)]);
+    press(&mut app, "oG");
+    assert_eq!(task_under_cursor(&app), "theirs");
+    // When the scope changes to the user's two tasks, then the cursor is on the last of them
+    press(&mut app, "o");
+    assert_eq!(
+        (app.home.cursor, task_under_cursor(&app).as_str()),
+        (1, "mine-a")
+    );
+}
