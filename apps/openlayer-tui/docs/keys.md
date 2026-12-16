@@ -92,7 +92,6 @@ The filter matches a task's name or slug, ignoring case.
 | `n` | Deny the oldest tool call waiting in this session |
 | `Y` | Approve every tool call waiting now in this session |
 | `gh` | Home |
-| `q` | Nothing; the status line shows :q to quit |
 | `?` | Show these keys |
 
 A task opens on its sessions, most recently active first, archived last (ADR-58). `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.

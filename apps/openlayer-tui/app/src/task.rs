@@ -90,7 +90,6 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
                 None => app.notify(Notice::Refused(Refused::OpenTheSession)),
             }
         }
-        SessionListAction::Back => app.notify(Notice::QuitHint),
         SessionListAction::GoHome => app.screen = Screen::Home,
         SessionListAction::Move(motion) => {
             let view = app.client.task_view(&screen.task);

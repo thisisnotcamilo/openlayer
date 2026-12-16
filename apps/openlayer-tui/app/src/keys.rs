@@ -189,8 +189,6 @@ pub enum SessionListAction {
     Deny,
     ApproveAll,
     GoHome,
-    /// `q` goes back one level; the session list is the top of a task, so it says `:q`.
-    Back,
     Help,
 }
 
@@ -526,7 +524,6 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[ch('n')], action: SessionListAction::Deny, help: "Deny the oldest tool call waiting in this session" },
         Binding { keys: &[ch('Y')], action: SessionListAction::ApproveAll, help: "Approve every tool call waiting now in this session" },
         Binding { keys: &[ch('g'), ch('h')], action: SessionListAction::GoHome, help: "Home" },
-        Binding { keys: &[ch('q')], action: SessionListAction::Back, help: "Nothing; the status line shows :q to quit" },
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
     ],
 };
@@ -729,7 +726,7 @@ impl Action for SessionListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::GoHome | Self::Back | Self::Help => Reach::Mode,
+            Self::Open | Self::GoHome | Self::Help => Reach::Mode,
             Self::Approve | Self::Deny => Reach::Item,
             Self::ApproveAll => Reach::Session,
         }

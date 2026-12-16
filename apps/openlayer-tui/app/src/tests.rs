@@ -356,10 +356,16 @@ fn colon_q_from_home_quits_and_q_alone_never_does() {
     // And `:quit` in any case quits as well
     let mut app = home_app();
     assert_eq!(press(&mut app, ":QUIT<Enter>"), Flow::Quit);
-    // And q on the session list only says how to quit
+    // And q on the session list is unbound as well, so key help does not list it
     let mut app = task_app();
     assert_eq!(press(&mut app, "q"), Flow::Continue);
-    assert_eq!(app.notice().cloned(), Some(Notice::QuitHint));
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Unbound {
+            key: plain(KeyCode::Char('q'), false),
+            layer: Layer::SessionList
+        })
+    );
 }
 
 #[test]

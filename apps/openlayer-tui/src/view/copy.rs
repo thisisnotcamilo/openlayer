@@ -373,7 +373,6 @@ fn refusal(why: &Refusal) -> String {
 pub(super) fn notice(notice: &Notice) -> (String, Tone) {
     match notice {
         Notice::Unbound { key, .. } => (format!("{} does nothing here. ? lists the keys.", key_name(*key)), Tone::Quiet),
-        Notice::QuitHint => ("Type :q to quit".to_owned(), Tone::Quiet),
         Notice::UnknownCommand(command) => (
             format!("Could not run :{command}. There is no such command."),
             Tone::Warn,

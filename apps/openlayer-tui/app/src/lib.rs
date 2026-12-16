@@ -97,8 +97,6 @@ pub enum Notice {
         key: Key,
         layer: Layer,
     },
-    /// `q` on the session list: `:q to quit` (ADR-41).
-    QuitHint,
     Settled(Settled),
     /// An unknown `:` command.
     UnknownCommand(String),
