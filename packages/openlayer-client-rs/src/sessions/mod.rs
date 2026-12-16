@@ -170,17 +170,28 @@ fn decide_submit(
     let (Some(session), Some(_)) = (facts.session, facts.approvals) else {
         return Err(SubmitRefused::NotLoaded { text });
     };
+    // Rewritten once the write is decided, so a refusal returns the draft as typed.
     if let Some(oldest) = facts.oldest_pending(ledger) {
         return Ok(WriteKind::answer(
             oldest.id.clone(),
             Decision::Deny,
-            Some(text),
+            Some(sent_text(&text)),
         ));
     }
     if !can_deliver(session.status) {
         return Err(SubmitRefused::CannotDeliver { text });
     }
-    Ok(WriteKind::send(target.session.clone(), text, delivery))
+    Ok(WriteKind::send(
+        target.session.clone(),
+        sent_text(&text),
+        delivery,
+    ))
+}
+
+/// What the agent receives for a draft: the web's slash-command rewrite, trimmed
+/// (`captureResponseSubmission` in ContinueSessionInput.tsx).
+fn sent_text(draft: &str) -> String {
+    crate::commands::message_text(draft).trim().to_owned()
 }
 
 /// An answer to one approval. Refused locally when the row is not pending, so the

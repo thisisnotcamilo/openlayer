@@ -768,6 +768,51 @@ fn a_submit_with_an_approval_pending_denies_it_with_the_text() {
 }
 
 #[test]
+fn a_skill_typed_as_a_slash_command_reaches_the_agent_as_the_web_sends_it() {
+    // Given an idle session
+    let Opened {
+        mut client, target, ..
+    } = opened(SessionStatus::ReadyForInput, false);
+    // When the user sends a skill, a plugin skill, and a command the agent reads itself
+    for draft in ["/rpi:plan the login fix", "/hl:review", "/compact"] {
+        client
+            .submit(target.clone(), draft.to_owned(), Delivery::Send)
+            .unwrap();
+    }
+    // Then the skills become the web's use-the-skill text, trimmed, and /compact stays as typed
+    let texts: Vec<String> = fixtures::calls(&mut client)
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::Send { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "use the rpi:plan skill\n\n the login fix",
+            "use the hl:review skill",
+            "/compact"
+        ]
+    );
+}
+
+#[test]
+fn a_refused_slash_command_comes_back_as_typed() {
+    // Given a session that is starting, which takes no messages
+    let Opened {
+        mut client, target, ..
+    } = opened(SessionStatus::Launching, false);
+    // Then a skill sent now is refused with the draft the user typed, not the rewrite
+    assert_eq!(
+        client.submit(target, "/rpi:plan".to_owned(), Delivery::Send),
+        Err(SubmitRefused::CannotDeliver {
+            text: "/rpi:plan".to_owned()
+        })
+    );
+}
+
+#[test]
 fn a_send_whose_reply_is_lost_reposts_on_tick_and_can_be_sent_again_once_unresolved() {
     // Given a send whose post cannot reach the server
     let Opened {
