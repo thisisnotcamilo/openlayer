@@ -744,13 +744,13 @@ fn home_facts_sit_in_fixed_columns() {
     let one = fixture.task("One", "one");
     let session = fixture.session(&one, SessionStatus::ReadyForInput, 0);
     fixture.edit_session(&session, |row| {
-        row.last_activity_at_ms = Some(minutes_ago(0))
+        row.last_activity_at_ms = Some(minutes_ago(0));
     });
     let two = fixture.task("Two", "two");
     for _ in 0..2 {
         let session = fixture.session(&two, SessionStatus::ReadyForInput, 0);
         fixture.edit_session(&session, |row| {
-            row.last_activity_at_ms = Some(minutes_ago(5))
+            row.last_activity_at_ms = Some(minutes_ago(5));
         });
     }
     fixture.task("None", "none");

@@ -1058,7 +1058,7 @@ fn home_with_owners(tasks: &[(&str, bool)]) -> App {
         let task = fixture.task(name, name);
         if !mine {
             fixture.edit_task(&task, |row| {
-                row.resource_owner_user_id = "someone-else".to_owned()
+                row.resource_owner_user_id = "someone-else".to_owned();
             });
         }
     }
