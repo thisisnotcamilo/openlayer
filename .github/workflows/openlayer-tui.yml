@@ -75,9 +75,10 @@ jobs:
         with:
           tool: cargo-deny
 
-      - name: Install GNU time for the memory budget
+      # fontconfig: openlayer-render's font loading links it on Linux. time: the memory budget.
+      - name: Install Linux build and budget dependencies
         if: runner.os == 'Linux'
-        run: test -x /usr/bin/time || (sudo apt-get update && sudo apt-get install -y time)
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev time
 
       - run: bun install --frozen-lockfile
 
