@@ -12,5 +12,9 @@ license.workspace = true
 [dependencies]
 openlayer-client.workspace = true
 
+[dev-dependencies]
+# `update` is tested against a real client whose rows sync through the real store.
+openlayer-client = { workspace = true, features = ["fixtures"] }
+
 [lints]
 workspace = true

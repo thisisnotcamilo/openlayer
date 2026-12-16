@@ -174,6 +174,7 @@ fn session(id: &str, status_name: &str, last_activity_at_ms: Option<i64>) -> Ses
         fast_mode: false,
         context_window_tokens: None,
         context_window_limit: None,
+        multiplayer_prompting: crate::domain::MultiplayerPrompting::default(),
     }
 }
 

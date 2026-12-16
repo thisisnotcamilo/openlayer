@@ -109,13 +109,6 @@ pub enum AnswerRefused {
 
 /// What the driver must post. Built once at compose time.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: the driver reads it once wave 2 wires posts"
-    )
-)]
 pub(crate) enum Request {
     Continue(ContinueRequest),
     Resolve(ResolveRequest),
@@ -133,13 +126,6 @@ pub(crate) enum Posted {
 /// slice B adds its feedback writes here, and the exhaustive matches in [`confirmation`] and
 /// `Ledger::posted` show every place a new kind must be handled.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum WriteKind {
     /// Send, queue, or interrupt-and-send. The sessions journey.
     Send { request: ContinueRequest },
@@ -572,13 +558,6 @@ pub(crate) struct Post {
     pub(crate) request: Request,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: the client calls these once wave 2 fills in its bodies"
-    )
-)]
 impl Ledger {
     /// Opens a write built by its journey and returns the post to make.
     pub(crate) fn open(&mut self, target: SessionTarget, kind: WriteKind) -> (WriteId, Post) {

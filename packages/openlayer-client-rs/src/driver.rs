@@ -161,6 +161,16 @@ impl Driver {
                 );
             }
             CmdKind::Auth(effect) => self.run_auth(effect),
+            CmdKind::FetchMe { epoch } => {
+                let api = self.api.subscribe();
+                let out = self.out.clone();
+                self.spawn(fetch_me(api, epoch, out), move || {
+                    Input(InputKind::Me {
+                        epoch,
+                        user_id: Err(ApiError::Unreachable),
+                    })
+                });
+            }
         }
     }
 
@@ -304,6 +314,33 @@ async fn clear_if(
     tokio::task::spawn_blocking(move || file.clear_if(&sent))
         .await
         .unwrap_or(Err(SessionFileError::Unwritable(std::io::ErrorKind::Other)))
+}
+
+/// Asks who holds the credential of `epoch`, retrying with backoff until it answers, it is
+/// refused, or a newer credential replaces it (that one asks for itself).
+async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Sender<Input>) {
+    let mut attempt = 0;
+    loop {
+        let current = api.borrow().clone();
+        let Some(current) =
+            current.filter(|api| api.credential().is_some_and(|c| c.epoch == epoch))
+        else {
+            return;
+        };
+        match current.session_me().await {
+            Ok(user_id) => {
+                let user_id = Ok(user_id);
+                return send(&out, InputKind::Me { epoch, user_id }).await;
+            }
+            Err(ApiError::Unauthorized) => {
+                return send(&out, InputKind::AuthRejected { epoch }).await;
+            }
+            Err(_) => {
+                tokio::time::sleep(backoff(attempt)).await;
+                attempt += 1;
+            }
+        }
+    }
 }
 
 /// The stream server holds an idle long-poll about 20 s; leave headroom before calling it broken.

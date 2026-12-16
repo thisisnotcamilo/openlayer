@@ -93,13 +93,6 @@ pub type CommentId = String;
 pub struct TxId(pub u64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub enum ArtifactKind {
     Markdown,
     Html,
@@ -110,13 +103,6 @@ pub enum ArtifactKind {
 /// Where the bytes live. Binary artifacts and HTML mockups sit in S3 with an empty
 /// `content` column and are fetched through a presigned URL from the API.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub enum ArtifactBody {
     Inline(String),
     Remote,
@@ -244,6 +230,15 @@ pub struct Session {
     pub context_window_tokens: Option<i64>,
     /// The window the agent reported, which the web prefers over its own table when valid.
     pub context_window_limit: Option<i64>,
+    pub multiplayer_prompting: MultiplayerPrompting,
+}
+
+/// `sessions.multiplayer_prompting_*`: whom the session's creator lets prompt it, and when.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MultiplayerPrompting {
+    pub user_ids: Vec<String>,
+    pub started_at_ms: Option<i64>,
+    pub expires_at_ms: Option<i64>,
 }
 
 impl Session {
@@ -474,6 +469,7 @@ mod display_title_tests {
             fast_mode: false,
             context_window_tokens: None,
             context_window_limit: None,
+            multiplayer_prompting: MultiplayerPrompting::default(),
         }
     }
 

@@ -11,23 +11,9 @@ use crate::domain::TxId;
 
 /// Seen txids kept per shape. A session shape sees a few transactions a second; 512 covers
 /// minutes of commit-to-reply gap.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) const TXID_WINDOW: usize = 512;
 
 #[derive(Debug, Default)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct TxWindow {
     order: VecDeque<u64>,
     seen: HashSet<u64>,
@@ -36,13 +22,6 @@ pub(crate) struct TxWindow {
 }
 
 impl TxWindow {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn record(&mut self, txids: &[TxId], bounds: Option<SnapshotBounds>) {
         for TxId(txid) in txids {
             if self.seen.insert(*txid) {

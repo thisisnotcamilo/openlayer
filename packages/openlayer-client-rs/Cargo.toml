@@ -33,8 +33,9 @@ parity = []
 fixtures = []
 
 [dev-dependencies]
-# The crate's own tests and the parity goldens see the pure modules through `parity`.
-openlayer-client = { path = ".", features = ["parity"] }
+# The crate's own tests and the parity goldens see the pure modules through `parity`; the
+# client journey tests build clients with `fixtures`.
+openlayer-client = { path = ".", features = ["parity", "fixtures"] }
 http = "1"
 tempfile = "3"
 tokio = { workspace = true, features = ["net", "io-util"] }

@@ -38,25 +38,11 @@ impl<R> Default for Table<R> {
 }
 
 /// A row's primary key as text, the key `Table` and `Delta::removed` share.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) trait Keyed {
     fn key(&self) -> &str;
 }
 
 impl<R: Keyed> Table<R> {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn rows(&self) -> &[R] {
         &self.rows
     }
@@ -67,13 +53,6 @@ impl<R: Keyed> Table<R> {
 
     /// Replaces the whole row: a partial update was already merged into the raw row by
     /// `shape::Shape` before it was decoded.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn upsert(&mut self, row: R) {
         match self.slot.entry(row.key().to_owned()) {
             Entry::Occupied(slot) => self.rows[*slot.get()] = row,
@@ -84,14 +63,21 @@ impl<R: Keyed> Table<R> {
         }
     }
 
+    /// One delta's rows: a `Replace` is the whole table, anything else merges into it. The
+    /// follower keeps `rows` and `removed` disjoint, so their order does not matter.
+    pub(crate) fn apply(&mut self, kind: DeltaKind, rows: Vec<R>, removed: &[String]) {
+        if kind == DeltaKind::Replace {
+            *self = Self::default();
+        }
+        for key in removed {
+            self.remove(key);
+        }
+        for row in rows {
+            self.upsert(row);
+        }
+    }
+
     /// `swap_remove`, fixing the moved row's slot.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn remove(&mut self, key: &str) -> Option<R> {
         let index = self.slot.remove(key)?;
         let row = self.rows.swap_remove(index);
@@ -104,13 +90,6 @@ impl<R: Keyed> Table<R> {
 
 /// Health of one route as the view summarizes it.
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct ShapeHealth {
     pub(crate) state: SyncState,
     /// Rows skipped because they did not decode, with the last one for the details view.
@@ -122,13 +101,6 @@ pub(crate) struct ShapeHealth {
 
 /// One running route's table with what every route keeps beside its rows.
 #[derive(Debug)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct Synced<T> {
     pub(crate) table: T,
     pub(crate) health: ShapeHealth,
@@ -138,13 +110,6 @@ pub(crate) struct Synced<T> {
 }
 
 impl<T: Default> Synced<T> {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn empty() -> Self {
         Self {
             table: T::default(),
@@ -162,13 +127,6 @@ impl<T: Default> Synced<T> {
 
 impl<T> Synced<T> {
     /// What every route keeps beside its rows, without the row type.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn bookkeeping(&mut self) -> Bookkeeping<'_> {
         Bookkeeping {
             health: &mut self.health,
@@ -182,13 +140,6 @@ impl<T> Synced<T> {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 struct Bookkeeping<'a> {
     health: &'a mut ShapeHealth,
     txids: &'a mut TxWindow,
@@ -203,13 +154,6 @@ pub(crate) struct Store {
 
 impl Store {
     /// A reader started: an empty table for it. Replaces a stale one.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn open(&mut self, want: &Want) {
         let home = &mut self.home;
         match want {
@@ -221,7 +165,7 @@ impl Store {
             Want::Shape(Route::SessionEvents(session)) => {
                 let followed = self.followed(session);
                 followed.events = Some(Synced::<EventLog>::empty());
-                followed.transcript = crate::sessions::turns::TranscriptCache::default();
+                followed.restart_transcript();
             }
             Want::Shape(Route::SessionQueued(session)) => {
                 self.followed(session).queued = Some(Synced::empty());
@@ -239,13 +183,6 @@ impl Store {
     }
 
     /// A reader stopped: its rows go, so memory follows what the user is looking at.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn close(&mut self, want: &Want) {
         let home = &mut self.home;
         let session = match want {
@@ -284,13 +221,6 @@ impl Store {
     ///
     /// A delta for a route with no open table comes from a reader that was stopped, so it is
     /// dropped; the client drops a stale generation of a reopened route before this.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         let Some(book) = self.bookkeeping(route) else {
             return;
@@ -314,26 +244,12 @@ impl Store {
     }
 
     /// Ignored for a route with no open table, like a stopped reader's delta.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn set_state(&mut self, route: &Route, state: SyncState) {
         if let Some(book) = self.bookkeeping(route) {
             book.health.state = state;
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn health(&self, route: &Route) -> Option<&ShapeHealth> {
         self.status(route).map(|(health, _)| health)
     }
@@ -373,24 +289,10 @@ impl Store {
             .is_some_and(|(_, txids)| txids.contains(txid))
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn followed(&mut self, session: &SessionId) -> &mut Followed {
         self.sessions.followed.entry(session.clone()).or_default()
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn bookkeeping(&mut self, route: &Route) -> Option<Bookkeeping<'_>> {
         let home = &mut self.home;
         let followed = &mut self.sessions.followed;

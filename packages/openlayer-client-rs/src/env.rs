@@ -179,6 +179,20 @@ impl Environment {
         self.home.join(format!("tui-session-{}.json", self.key()))
     }
 
+    /// A devstack environment for clients that never run a driver: fixture view tests.
+    #[cfg(feature = "fixtures")]
+    pub(crate) fn fixture() -> Self {
+        let origin = |name: &str| {
+            Url::parse(&format!("https://{name}.fixture.localhost")).expect("a constant origin")
+        };
+        Self {
+            kind: EnvKind::Devstack(StackId("fixture".to_owned())),
+            api_origin: origin("api"),
+            sync_origin: origin("sync"),
+            home: PathBuf::from("/nonexistent/openlayer-fixture"),
+        }
+    }
+
     /// An environment at arbitrary origins, for tests that talk to a scripted local server.
     #[cfg(test)]
     pub(crate) fn scripted(api_origin: Url, sync_origin: Url, home: PathBuf) -> Self {
