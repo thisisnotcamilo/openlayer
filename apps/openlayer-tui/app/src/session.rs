@@ -235,19 +235,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
             let target = screen.target.clone();
             app.client.interrupt(target);
         }
-        TranscriptAction::InterruptAndSend => {
-            // useSessionSendControls: a draft that would interrupt running subagents asks
-            // first; an empty draft falls through to the submit's own refusal.
-            let subagents = app.client.session_view(&screen.target).running_subagents();
-            if subagents > 0 && !screen.composer.text().trim().is_empty() {
-                app.overlay = Some(Overlay::ConfirmInterrupt {
-                    subagents,
-                    then: Interrupting::SendDraft,
-                });
-            } else {
-                submit(app, Delivery::InterruptAndSend);
-            }
-        }
+        TranscriptAction::InterruptAndSend => interrupt_and_send(app),
         TranscriptAction::Approve => answer(app, Decision::Approve),
         TranscriptAction::Deny => answer(app, Decision::Deny),
         TranscriptAction::ApproveAll => {
@@ -270,7 +258,24 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
     Flow::Continue
 }
 
-/// The interrupt question. Yes sends the composer's draft as it is now.
+/// `I`, as useSessionSendControls does it: a draft that would interrupt running subagents asks
+/// first; an empty draft falls through to the submit's own refusal.
+fn interrupt_and_send(app: &mut App) {
+    let Screen::Session(screen) = &app.screen else {
+        return;
+    };
+    let subagents = app.client.session_view(&screen.target).running_subagents();
+    if subagents > 0 && !screen.composer.text().trim().is_empty() {
+        app.overlay = Some(Overlay::ConfirmInterrupt {
+            subagents,
+            then: Interrupting::SendDraft,
+        });
+    } else {
+        submit(app, Delivery::InterruptAndSend);
+    }
+}
+
+/// The interrupt question. Yes sends what it held: the draft as it is now, or the queued message.
 pub(super) fn confirm_interrupt(app: &mut App, action: ConfirmInterruptAction) -> Flow {
     let Some(Overlay::ConfirmInterrupt { then, .. }) = app.overlay.take() else {
         return Flow::Continue;
