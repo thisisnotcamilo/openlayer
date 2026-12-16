@@ -135,7 +135,7 @@ fn the_tail_cursor_follows_live_blocks_and_a_kept_cursor_stays_put() {
     let (mut fixture, target) = session_world(2);
     let mut app = app_on(&mut fixture, session_screen(&target));
     let mut view = View::default();
-    let mut stream = |app: &mut App, n: u32, kind: LiveBlockKind, text: &str| {
+    let stream = |app: &mut App, n: u32, kind: LiveBlockKind, text: &str| {
         let input = fixtures::live_block(&app.client, &target.session, n, kind, text)
             .expect("the session's live reader runs");
         update(app, Msg::Core(input), Instant::now());
