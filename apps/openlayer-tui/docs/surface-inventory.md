@@ -401,7 +401,7 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
-| rule | `host-status-stale` | The session screen reads host state as deriveSessionHostState does, where a stale host that recorded itself online stays online, so nothing reads the 30 s stale state yet. |
+| rule | `host-status-stale` | The web reads the 30 s stale state only on surfaces slice A lacks: the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen, the only TUI surface that shows a host, follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16), as SessionHost::state does. Build it with the launch slice or reclassify. |
 
 ### Slice B: 27 planned
 

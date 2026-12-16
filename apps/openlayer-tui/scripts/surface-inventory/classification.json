@@ -1759,7 +1759,7 @@
 			"status": "covered",
 			"slice": "A",
 			"planned": true,
-			"remaining": "The session screen reads host state as deriveSessionHostState does, where a stale host that recorded itself online stays online, so nothing reads the 30 s stale state yet."
+			"remaining": "The web reads the 30 s stale state only on surfaces slice A lacks: the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen, the only TUI surface that shows a host, follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16), as SessionHost::state does. Build it with the launch slice or reclassify."
 		},
 		"host-state": {
 			"fn": "deriveHostState",
