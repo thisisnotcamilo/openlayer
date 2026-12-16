@@ -1,10 +1,13 @@
 //! The session screen: the transcript in normal mode and the composer in insert mode.
 
-use openlayer_client::view::{Decision, ItemKey, ToolOutcome, TranscriptItem};
-use openlayer_client::{ApprovalId, Client, Delivery, SessionTarget, Submitted};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
-use super::{App, Flow, Notice, Overlay, Refused, Screen, TaskScreen};
-use crate::keys::{ComposerAction, Layer, TranscriptAction};
+use openlayer_client::view::{Decision, ItemKey, ToolOutcome, TranscriptItem, Turn};
+use openlayer_client::{ApprovalId, Delivery, SessionTarget};
+
+use super::{App, Client, Flow, Notice, Overlay, Refused, Screen, Submitted, TaskScreen};
+use crate::keys::{ComposerAction, Layer, Motion, TranscriptAction};
 
 /// Normal or insert, the only two modes of this screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +51,16 @@ impl Composer {
     pub fn text(&self) -> &str {
         &self.text
     }
+
+    /// A bracketed paste: text with its line breaks, never keys. Other control characters
+    /// (a pasted escape sequence) are dropped.
+    pub(super) fn paste(&mut self, text: &str) {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        self.text.extend(
+            text.chars()
+                .filter(|&c| c == '\n' || c == '\t' || !c.is_control()),
+        );
+    }
 }
 
 #[derive(Debug)]
@@ -57,6 +70,8 @@ pub struct SessionScreen {
     pub mode: SessionMode,
     pub cursor: TranscriptCursor,
     pub composer: Composer,
+    /// Tool calls and thinking blocks shown expanded, by their stable key.
+    pub expanded: BTreeSet<ItemKey>,
 }
 
 impl SessionScreen {
@@ -66,6 +81,7 @@ impl SessionScreen {
             mode: SessionMode::Normal,
             cursor: TranscriptCursor::Entering,
             composer: Composer::default(),
+            expanded: BTreeSet::new(),
         }
     }
 
@@ -81,34 +97,91 @@ impl SessionScreen {
     fn approval_target(&self, client: &Client) -> Option<ApprovalId> {
         let view = client.session_view(&self.target);
         if let TranscriptCursor::At(key) = &self.cursor
-            && let Some(TranscriptItem::Tool(call)) = view.turns().iter().find_map(|turn| {
-                let index = turn.keys.iter().position(|k| k == key)?;
-                turn.items.get(index)
-            })
+            && let Some(TranscriptItem::Tool(call)) = item_at(view.turns(), key)
             && let ToolOutcome::NeedsApproval { approval, .. } = &call.outcome
         {
             return Some(approval.clone());
         }
         view.pending_approvals().first().map(|a| a.id.clone())
     }
+
+    /// The key of the item under the cursor; the tail is the last item.
+    fn cursor_key<'a>(&'a self, turns: &'a [Arc<Turn>]) -> Option<&'a ItemKey> {
+        match &self.cursor {
+            TranscriptCursor::At(key) => Some(key),
+            TranscriptCursor::Tail => turns.iter().rev().find_map(|turn| turn.keys.last()),
+            TranscriptCursor::Entering => None,
+        }
+    }
+}
+
+fn item_at<'a>(turns: &'a [Arc<Turn>], key: &ItemKey) -> Option<&'a TranscriptItem> {
+    turns.iter().find_map(|turn| {
+        let index = turn.keys.iter().position(|k| k == key)?;
+        turn.items.get(index)
+    })
+}
+
+/// Where the tool call that waits on `approval` sits, for the entry cursor.
+pub(super) fn key_of_approval(turns: &[Arc<Turn>], approval: &ApprovalId) -> Option<ItemKey> {
+    turns.iter().find_map(|turn| {
+        turn.items.iter().zip(&turn.keys).find_map(|(item, key)| match item {
+            TranscriptItem::Tool(call)
+                if matches!(&call.outcome, ToolOutcome::NeedsApproval { approval: a, .. } if a == approval) =>
+            {
+                Some(key.clone())
+            }
+            _ => None,
+        })
+    })
+}
+
+/// The cursor after `count` motions over the items in order. The last item is the tail, which
+/// follows new items; a key that left the transcript stands at the next item after it.
+fn moved(
+    cursor: &TranscriptCursor,
+    turns: &[Arc<Turn>],
+    motion: Motion,
+    count: u32,
+    page: usize,
+) -> TranscriptCursor {
+    let keys: Vec<&ItemKey> = turns.iter().flat_map(|turn| &turn.keys).collect();
+    let Some(last) = keys.len().checked_sub(1) else {
+        return TranscriptCursor::Tail;
+    };
+    let at = match cursor {
+        TranscriptCursor::At(key) => keys.iter().position(|k| *k >= key).unwrap_or(last),
+        TranscriptCursor::Entering | TranscriptCursor::Tail => last,
+    };
+    match motion.apply(at, keys.len(), count, page) {
+        to if to == last => TranscriptCursor::Tail,
+        to => TranscriptCursor::At(keys[to].clone()),
+    }
 }
 
 /// Normal mode.
 pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) -> Flow {
+    let page = app.page();
     let Screen::Session(screen) = &mut app.screen else {
         return Flow::Continue;
     };
     match action {
         TranscriptAction::Move(motion) => {
-            // TODO: move over the turns' item keys and the live tail by `count`; Bottom sets
-            // Tail.
-            let _ = (motion, count);
-            todo!()
+            let turns = app.client.session_view(&screen.target).turns();
+            screen.cursor = moved(&screen.cursor, turns, motion, count, page);
         }
         TranscriptAction::Insert => screen.mode = SessionMode::Insert,
         TranscriptAction::Toggle => {
-            // TODO: expand or collapse the item under the cursor (view state keyed by ItemKey).
-            todo!()
+            let turns = app.client.session_view(&screen.target).turns();
+            if let Some(key) = screen.cursor_key(turns).cloned()
+                && matches!(
+                    item_at(turns, &key),
+                    Some(TranscriptItem::Tool(_) | TranscriptItem::Thinking { .. })
+                )
+                && !screen.expanded.remove(&key)
+            {
+                screen.expanded.insert(key);
+            }
         }
         TranscriptAction::Send => submit(app, Delivery::Send),
         TranscriptAction::Queue => submit(app, Delivery::Queue),
@@ -119,9 +192,8 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
         TranscriptAction::Approve => answer(app, Decision::Approve),
         TranscriptAction::Deny => answer(app, Decision::Deny),
         TranscriptAction::ApproveAll => {
-            // TODO: a notice per refusal.
             let target = screen.target.clone();
-            let _ = app.client.approve_all(target);
+            approve_all(app, target);
         }
         TranscriptAction::Back => {
             let task = screen.target.task.clone();
@@ -181,6 +253,17 @@ fn submit(app: &mut App, delivery: Delivery) {
             }
             app.notice = Some(Notice::Refused(Refused::Submit(refused)));
         }
+    }
+}
+
+/// `Y`: answers every approval waiting now. The bottom line has room for one notice, so it
+/// names the first refusal.
+pub(super) fn approve_all(app: &mut App, target: SessionTarget) {
+    let results = app.client.approve_all(target);
+    if results.is_empty() {
+        app.notice = Some(Notice::Refused(Refused::NothingWaits));
+    } else if let Some(refused) = results.into_iter().find_map(Result::err) {
+        app.notice = Some(Notice::Refused(Refused::Answer(refused)));
     }
 }
 

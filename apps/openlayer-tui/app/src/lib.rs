@@ -7,16 +7,28 @@
 //! ([`focus_of`]), so the screen is the only place a session identity lives: the client's
 //! running readers are derived from it, and every write takes its target from it.
 
+#[cfg(test)]
+mod fake;
 mod home;
 pub mod keys;
 mod overlay;
 mod session;
 mod task;
+#[cfg(test)]
+mod tests;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use openlayer_client::view::{ScopeMode, TaskScope};
-use openlayer_client::{AuthState, Client, Focus, Input, Settled, TaskId};
+use openlayer_client::view::{Health, ScopeMode, TaskScope};
+use openlayer_client::{AuthState, Focus, Settled, TaskId};
+
+// shortcut: `Client::new` panics until wave 2 fills the core's `reconcile`, so the unit tests
+// drive `update` against an in-crate fake with the same methods. Delete `fake` and build test
+// clients with `openlayer_client::fixtures` once a real client can be constructed.
+#[cfg(test)]
+use fake::{Client, Input, Submitted};
+#[cfg(not(test))]
+use openlayer_client::{Client, Input, Submitted};
 
 pub use home::HomeState;
 use keys::{Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
@@ -127,8 +139,14 @@ impl App {
     /// When the loop must wake without input: the client's timers, and the next whole
     /// second while the screen shows relative ages.
     pub fn next_deadline(&self) -> Option<Instant> {
-        // TODO: min(client.next_deadline(), the next second boundary while ages show).
-        self.client.next_deadline()
+        let ages = matches!(self.screen, Screen::Home | Screen::Task(_))
+            .then(|| self.now + Duration::from_secs(1));
+        self.client.next_deadline().into_iter().chain(ages).min()
+    }
+
+    /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the status lines.
+    fn page(&self) -> usize {
+        usize::from(self.size.1.saturating_sub(2)).max(1)
     }
 }
 
@@ -139,8 +157,7 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
     let flow = match msg {
         Msg::Key(key) => route_key(app, key),
         Msg::Paste(text) => {
-            // TODO: hand to the composer, the filter, or the command line; elsewhere a notice.
-            let _ = text;
+            paste(app, &text);
             Flow::Continue
         }
         Msg::Resize(width, height) => {
@@ -152,7 +169,6 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
             let applied = app.client.apply(input, now);
             on_settled(app, applied.settled);
             app.dirty |= applied.dirty;
-            follow_entry(app);
             Flow::Continue
         }
         Msg::Tick => {
@@ -162,6 +178,7 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
             Flow::Continue
         }
     };
+    follow_entry(app);
     let focus = focus_of(app);
     app.client.focus(focus);
     flow
@@ -232,26 +249,82 @@ fn route_key(app: &mut App, key: Key) -> Flow {
 fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
     // `Esc` cancels and never navigates; `ctrl-c` quits from a non-editor layer and leaves an
     // editor; `:` opens the command line from a non-editor layer and is text in an editor.
+    let done = Some(Flow::Continue);
     match (layer, mode) {
+        (
+            Layer::SignIn
+            | Layer::HomeList
+            | Layer::SessionList
+            | Layer::Transcript
+            | Layer::Help
+            | Layer::ConfirmQuit,
+            ModeKey::Interrupt,
+        ) => Some(overlay::request_quit(app)),
         (Layer::HomeFilter | Layer::Composer | Layer::CommandLine, ModeKey::Command) => None,
-        (_, ModeKey::Interrupt) if !layer.is_editor() => Some(overlay::request_quit(app)),
-        // TODO: SignIn: Escape cancels the device grant.
-        (Layer::SignIn, _) => todo!(),
-        // TODO: HomeList: Escape clears the filter; Command opens the command line.
-        (Layer::HomeList, _) => todo!(),
-        // TODO: HomeFilter: Escape and Interrupt clear the filter and leave it.
-        (Layer::HomeFilter, _) => todo!(),
-        // TODO: SessionList and Transcript: Escape does nothing; Command opens the command line.
-        (Layer::SessionList | Layer::Transcript, _) => todo!(),
-        // TODO: Composer: Escape and Interrupt leave insert mode, keeping the draft.
-        (Layer::Composer, _) => todo!(),
-        // TODO: CommandLine: Escape and Interrupt cancel it.
-        (Layer::CommandLine, _) => todo!(),
-        // TODO: Help: Escape closes it; Command does nothing.
-        (Layer::Help, _) => todo!(),
-        // TODO: ConfirmQuit: Escape stays; Command does nothing.
-        (Layer::ConfirmQuit, _) => todo!(),
+        (Layer::HomeList | Layer::SessionList | Layer::Transcript, ModeKey::Command) => {
+            app.overlay = Some(Overlay::command_line());
+            done
+        }
+        (Layer::SignIn | Layer::Help | Layer::ConfirmQuit, ModeKey::Command)
+        | (Layer::SessionList | Layer::Transcript, ModeKey::Escape) => done,
+        (Layer::SignIn, ModeKey::Escape) => {
+            if matches!(app.client.auth(), AuthState::SigningIn(_)) {
+                app.client.cancel_sign_in();
+            }
+            done
+        }
+        (Layer::HomeList, ModeKey::Escape)
+        | (Layer::HomeFilter, ModeKey::Escape | ModeKey::Interrupt) => {
+            app.home.clear_filter();
+            done
+        }
+        (Layer::Composer, ModeKey::Escape | ModeKey::Interrupt) => {
+            if let Screen::Session(screen) = &mut app.screen {
+                screen.mode = SessionMode::Normal;
+            }
+            done
+        }
+        (Layer::CommandLine | Layer::Help | Layer::ConfirmQuit, ModeKey::Escape)
+        | (Layer::CommandLine, ModeKey::Interrupt) => {
+            app.overlay = None;
+            done
+        }
     }
+}
+
+/// A bracketed paste is text for the editor that has the keys, never keys: a newline in it
+/// cannot submit, and the rest cannot run as normal-mode keys (prototype 9b89f0f). Line
+/// breaks stay in the composer and become spaces on a one-line editor; elsewhere it is
+/// dropped.
+fn paste(app: &mut App, text: &str) {
+    match app.layer() {
+        Layer::Composer => {
+            if let Screen::Session(screen) = &mut app.screen {
+                screen.composer.paste(text);
+            }
+        }
+        Layer::HomeFilter => app.home.type_filter(&one_line(text)),
+        Layer::CommandLine => {
+            if let Some(Overlay::CommandLine(line)) = &mut app.overlay {
+                line.push_str(&one_line(text));
+            }
+        }
+        Layer::SignIn
+        | Layer::HomeList
+        | Layer::SessionList
+        | Layer::Transcript
+        | Layer::Help
+        | Layer::ConfirmQuit => return,
+    }
+    app.dirty = true;
+}
+
+fn one_line(text: &str) -> String {
+    text.replace("\r\n", " ")
+        .chars()
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .filter(|c| !c.is_control())
+        .collect()
 }
 
 fn sign_in(app: &mut App, action: SignInAction) -> Flow {
@@ -281,10 +354,25 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
 /// newly opened session's cursor on its oldest pending approval, else the bottom
 /// (entry-target-pending-approval), once its shapes have loaded.
 fn follow_entry(app: &mut App) {
-    // TODO: Home with home.open_when_loaded = Some(slug) and client.task_by_slug(slug) ->
-    // Screen::Task(TaskScreen::new(task.id)). Session with cursor Entering and health Live ->
-    // cursor = the first pending approval's ItemKey, else Tail.
-    let _ = app;
+    if matches!(app.screen, Screen::Home)
+        && let Some(slug) = &app.home.open_when_loaded
+        && let Some(task) = app.client.task_by_slug(slug)
+    {
+        app.screen = Screen::Task(TaskScreen::new(task.id.clone()));
+        app.home.open_when_loaded = None;
+    }
+    if let Screen::Session(screen) = &mut app.screen
+        && screen.cursor == TranscriptCursor::Entering
+    {
+        let view = app.client.session_view(&screen.target);
+        if view.health().health == Health::Live {
+            screen.cursor = view
+                .pending_approvals()
+                .first()
+                .and_then(|approval| session::key_of_approval(view.turns(), &approval.id))
+                .map_or(TranscriptCursor::Tail, TranscriptCursor::At);
+        }
+    }
 }
 
 /// A task named on the command line or by the working directory's `.openlayer/tasks/<slug>`.

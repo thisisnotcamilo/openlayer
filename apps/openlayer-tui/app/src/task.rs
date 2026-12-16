@@ -1,9 +1,9 @@
 //! A task's session list (ADR-58).
 
 use openlayer_client::view::{Decision, SessionStatus};
-use openlayer_client::{Client, SessionId, SessionTarget, TaskId};
+use openlayer_client::{SessionId, SessionTarget, TaskId};
 
-use super::{App, Flow, Notice, Refused, Screen, SessionScreen};
+use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen};
 use crate::keys::SessionListAction;
 
 #[derive(Debug)]
@@ -48,6 +48,7 @@ impl TaskScreen {
 }
 
 pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow {
+    let page = app.page();
     let Screen::Task(screen) = &mut app.screen else {
         return Flow::Continue;
     };
@@ -92,13 +93,32 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
         SessionListAction::Back => app.notice = Some(Notice::QuitHint),
         SessionListAction::GoHome => app.screen = Screen::Home,
         SessionListAction::Move(motion) => {
-            // TODO: move the cursor by `count` over task_view().sessions.
-            let _ = (motion, count);
-            todo!()
+            let view = app.client.task_view(&screen.task);
+            let at = screen
+                .cursor
+                .as_ref()
+                .and_then(|id| view.sessions.iter().position(|s| &s.id == id))
+                .unwrap_or(0);
+            let to = motion.apply(at, view.sessions.len(), count, page);
+            screen.cursor = view.sessions.get(to).map(|s| s.id.clone());
         }
         SessionListAction::ApproveAll => {
-            // TODO: client.approve_all on the cursor's session; a notice per refusal.
-            todo!()
+            let Some(session) = screen.cursor_session(&app.client) else {
+                return Flow::Continue;
+            };
+            if app
+                .client
+                .pending_approvals_of(&session)
+                .is_none_or(<[_]>::is_empty)
+            {
+                app.notice = Some(Notice::Refused(Refused::OpenTheSession));
+                return Flow::Continue;
+            }
+            let target = SessionTarget {
+                task: screen.task.clone(),
+                session,
+            };
+            super::session::approve_all(app, target);
         }
         SessionListAction::Help => {
             app.overlay = Some(super::Overlay::Help {
