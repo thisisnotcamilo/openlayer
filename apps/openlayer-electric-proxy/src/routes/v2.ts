@@ -1,7 +1,10 @@
 import {
 	daemonWorkspaceSetupsVisibleTo,
 	rowsVisibleToUser,
+	sessionChildRowsVisibleTo,
+	type SyncAuth,
 	taskArtifactsVisibleTo,
+	taskSessionsVisibleTo,
 	userHostRowsVisibleTo,
 } from '@openlayer/db/authz'
 import { agentCommandDiscoveryRequests } from '@openlayer/db/tables/agent-command-discovery-requests'
@@ -20,7 +23,7 @@ import { taskUserSettings } from '@openlayer/db/tables/task-user-settings'
 import { taskWorkspaceSetupForHost } from '@openlayer/db/tables/task-workspace-setup-for-host'
 import { tasks } from '@openlayer/db/tables/tasks'
 import { workspaceRepositoryStatusForUserForHost } from '@openlayer/db/tables/workspace-repository-status-for-user-for-host'
-import { getTableName } from 'drizzle-orm'
+import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { StatusCodes } from 'http-status-codes'
 
@@ -100,17 +103,42 @@ export function createV2App(config: AppConfig) {
 		return proxyElectricResponseWithRuntime(config, c.var.electricOriginUrl, c.req)
 	})
 
-	app.all('/tasks/:taskId/artifacts', userCredentialsOnly, async (c) => {
-		const taskId = c.req.param('taskId')
-		if (!taskId) throw new Error('taskId path param missing')
-		if (!isUuid(taskId)) {
-			return c.json({ error: 'Invalid taskId format' }, StatusCodes.BAD_REQUEST)
-		}
+	// The id narrows the shape on the server, because Electric ignores subset filters on subquery shapes.
+	const scopedShapes = [
+		['/tasks/:taskId/artifacts', 'taskId', artifacts, taskArtifactsVisibleTo],
+		['/tasks/:taskId/sessions', 'taskId', sessions, taskSessionsVisibleTo],
+		[
+			'/sessions/:sessionId/events',
+			'sessionId',
+			conversationEvents,
+			(auth, id) => sessionChildRowsVisibleTo(conversationEvents, auth, id),
+		],
+		[
+			'/sessions/:sessionId/queued-messages',
+			'sessionId',
+			queuedMessages,
+			(auth, id) => sessionChildRowsVisibleTo(queuedMessages, auth, id),
+		],
+		[
+			'/sessions/:sessionId/approvals',
+			'sessionId',
+			approvals,
+			(auth, id) => sessionChildRowsVisibleTo(approvals, auth, id),
+		],
+	] as const satisfies ReadonlyArray<readonly [string, string, Table, (auth: SyncAuth, id: string) => SQL]>
+	for (const [path, param, table, visibleTo] of scopedShapes) {
+		app.all(path, userCredentialsOnly, async (c) => {
+			const id = c.req.param(param)
+			if (!id) throw new Error(`${param} path param missing`)
+			if (!isUuid(id)) {
+				return c.json({ error: `Invalid ${param} format` }, StatusCodes.BAD_REQUEST)
+			}
 
-		c.var.electricOriginUrl.searchParams.set('table', getTableName(artifacts))
-		applyWhereToUrl(c.var.electricOriginUrl, taskArtifactsVisibleTo(c.var.authContext, taskId))
-		return proxyElectricResponseWithRuntime(config, c.var.electricOriginUrl, c.req)
-	})
+			c.var.electricOriginUrl.searchParams.set('table', getTableName(table))
+			applyWhereToUrl(c.var.electricOriginUrl, visibleTo(c.var.authContext, id))
+			return proxyElectricResponseWithRuntime(config, c.var.electricOriginUrl, c.req)
+		})
+	}
 
 	return app
 }

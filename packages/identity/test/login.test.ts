@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto'
 
+import { credentials } from '@openlayer/db/tables/credentials'
 import { organizationMemberships } from '@openlayer/db/tables/organization-memberships'
 import { eq } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { edgeRequestFromHeaders, makeAuthenticator } from '../src/authenticate'
-import { makeIdentity } from '../src/index'
+import { type DeviceClientKind, makeIdentity } from '../src/index'
+import { DAY } from '../src/policy'
 import { codeChallengeOf, FakeIdentityProvider, seedIdentity } from '../src/testing'
 import { createIdentityTestDatabase, type IdentityTestDatabase } from './test-database'
 
@@ -169,5 +171,69 @@ describe('login', () => {
 		expect(await poll()).toEqual({ status: 'pending' })
 		expect(await poll()).toEqual({ status: 'slow_down', intervalSeconds: 10 })
 		expect(await poll()).toMatchObject({ status: 'complete', grant: { me: { user: { id: soloUser } } } })
+	})
+
+	it('signs the TUI in with its own 7 day idle, 90 day session that it ends without signing the CLI out', async () => {
+		// Given the same person signed in on the CLI and on the TUI through device logins
+		const provider = new FakeIdentityProvider()
+		const identity = makeIdentity({ db: database.db, identityProvider: provider })
+		const deviceLogin = async (client: DeviceClientKind) => {
+			const challenge = await run(identity.login.beginDeviceLogin(client))
+			provider.scriptDevicePolls(challenge.deviceCode, [
+				{
+					status: 'complete',
+					identity: {
+						subject: `subject-${soloUser}`,
+						email: 'solo@example.test',
+						emailVerified: true,
+						firstName: null,
+						lastName: null,
+					},
+				},
+			])
+			const poll = await run(identity.login.pollDeviceLogin({ client, deviceCode: challenge.deviceCode }))
+			if (poll.status !== 'complete') throw new Error('device login did not complete')
+			return poll.grant.token
+		}
+		const authenticate = (token: string) =>
+			run(
+				makeAuthenticator(database.db).authenticate(
+					'apiUser',
+					edgeRequestFromHeaders(new Headers({ authorization: `Bearer ${token}` }), new Set()),
+				),
+			)
+		const cliToken = await deviceLogin('cli')
+		const tuiToken = await deviceLogin('tui')
+		const tuiSession = await authenticate(tuiToken)
+		if (tuiSession?.via !== 'session') throw new Error('expected a TUI session')
+
+		// Then the TUI holds a session of its own kind with the browser's lifetimes
+		const [row] = await database.db
+			.select({
+				clientKind: credentials.client_kind,
+				createdAt: credentials.created_at,
+				idleExpiresAt: credentials.idle_expires_at,
+				expiresAt: credentials.expires_at,
+			})
+			.from(credentials)
+			.where(eq(credentials.id, tuiSession.credentialId))
+		if (!row) throw new Error('TUI credential not stored')
+		expect(row.clientKind).toBe('tui')
+		expect(row.expiresAt! - row.createdAt).toBe(90 * DAY)
+		// Authenticating slid the idle expiry forward by the milliseconds since login.
+		expect((row.idleExpiresAt! - row.createdAt) / DAY).toBeCloseTo(7, 3)
+
+		// When the TUI signs out
+		await run(
+			identity.sessions.end({
+				userId: soloUser,
+				sessionId: tuiSession.credentialId,
+				postLogoutRedirectUri: null,
+			}),
+		)
+
+		// Then the TUI session stops working and the CLI session keeps working
+		expect(await authenticate(tuiToken)).toBeNull()
+		expect(await authenticate(cliToken)).toMatchObject({ userId: soloUser, via: 'session' })
 	})
 })

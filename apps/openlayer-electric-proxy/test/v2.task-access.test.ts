@@ -118,6 +118,30 @@ const shapes: { path: string; key: string; expected: Expectation }[] = [
 
 const principals: AccessPrincipal[] = ['owner', 'viewer', 'prompter', 'outsider']
 
+/** Each owner's world holds one session per task and one row of each kind per session. */
+const scopedShapes = [
+	{
+		scoped: (rows: TaskAccessRows) => `/v2/tasks/${rows.taskId}/sessions`,
+		unscoped: '/v2/sessions',
+		scopeColumn: 'task_id',
+		scopeId: (rows: TaskAccessRows) => rows.taskId,
+		pick: (rows: TaskAccessRows) => rows.sessionId,
+	},
+	...(
+		[
+			['events', '/v2/events', (rows: TaskAccessRows) => rows.eventId],
+			['queued-messages', '/v2/queued-messages', (rows: TaskAccessRows) => rows.queuedMessageId],
+			['approvals', '/v2/approvals', (rows: TaskAccessRows) => rows.approvalId],
+		] as const
+	).map(([shape, unscoped, pick]) => ({
+		scoped: (rows: TaskAccessRows) => `/v2/sessions/${rows.sessionId}/${shape}`,
+		unscoped,
+		scopeColumn: 'session_id',
+		scopeId: (rows: TaskAccessRows) => rows.sessionId,
+		pick,
+	})),
+]
+
 const privateHostDetails = {
 	machine: { os: 'darwin', arch: 'arm64', cpuModel: 'M3', cpuCores: 8, memTotalBytes: 1, uptimeSec: 1 },
 	stats: { capturedAt: 1, cpuPct: 50, memUsedBytes: 1, memTotalBytes: 1, sessionCount: 1 },
@@ -195,6 +219,23 @@ describe('task access through the proxy shapes', () => {
 		const path = `/v2/tasks/${world.privateTask.taskId}/artifacts`
 		expect((await readShape(servers.viewer, path)).map((row) => row.id)).toEqual([world.privateTask.artifactId])
 		expect(await readShape(servers.outsider, path)).toEqual([])
+	})
+
+	describe.each(scopedShapes)('$scoped', ({ scoped, unscoped, scopeColumn, scopeId, pick }) => {
+		test.each(principals)(
+			"returns the %s the unscoped shape's rows for that id, and nothing for a task they cannot see",
+			async (principal) => {
+				const unscopedRows = await readShape(servers[principal], unscoped)
+				for (const rows of [world.privateTask, world.teamTask]) {
+					const scopedIds = (await readShape(servers[principal], scoped(rows))).map((row) => row.id)
+					const canSee = principal !== 'outsider' || rows === world.teamTask
+					expect(scopedIds).toEqual(canSee ? [pick(rows)] : [])
+					expect(scopedIds).toEqual(
+						unscopedRows.filter((row) => row[scopeColumn] === scopeId(rows)).map((row) => row.id),
+					)
+				}
+			},
+		)
 	})
 
 	test('a grant shows a private transcript live and its revocation hides it again', async () => {
