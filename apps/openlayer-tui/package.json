@@ -1,15 +1,15 @@
 {
-  "name": "@openlayer/openlayer-tui",
-  "private": true,
-  "scripts": {
-    "lint:rust": "cargo clippy -p openlayer-tui -p openlayer-tui-app --all-targets -- -D warnings && cargo fmt -p openlayer-tui -p openlayer-tui-app --check",
-    "test": "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} cargo test -p openlayer-tui -p openlayer-tui-app && bun test ./scripts"
-  },
-  "devDependencies": {
-    "@openlayer/openlayer-client-rs": "workspace:*",
-    "@tanstack/react-db": "catalog:",
-    "happy-dom": "20.9.0",
-    "react": "catalog:",
-    "react-dom": "catalog:"
-  }
+	"name": "@openlayer/openlayer-tui",
+	"private": true,
+	"scripts": {
+		"lint:rust": "cargo clippy -p openlayer-tui -p openlayer-tui-app --all-targets -- -D warnings && cargo fmt -p openlayer-tui -p openlayer-tui-app --check",
+		"test": "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} cargo test -p openlayer-tui -p openlayer-tui-app && bun test ./scripts ./e2e"
+	},
+	"devDependencies": {
+		"@openlayer/openlayer-client-rs": "workspace:*",
+		"@tanstack/react-db": "catalog:",
+		"happy-dom": "20.9.0",
+		"react": "catalog:",
+		"react-dom": "catalog:"
+	}
 }
