@@ -4,6 +4,6 @@ expression: terminal.backend()
 ---
 "  Fix the login redirect  fix-login-a1b2c3        3 sessions · 4 min ago"
 "▌ Speed up the board query with a covering index     1 session · 3 h ago"
-"  Draft release notes  release-notes-0a0b0c     No sessions · 2 days ago"
+"  Draft release notes  release-notes-0a0b0c                  No sessions"
 "                                                                        "
 "                                                                        "

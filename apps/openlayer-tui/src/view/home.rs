@@ -68,11 +68,10 @@ pub(super) fn draw(
                 0 => "No sessions".to_owned(),
                 n => copy::plural(n, "session", "sessions"),
             };
-            let age = row
-                .latest_session_activity_ms
-                .map(|at| copy::age(now_ms, at))
-                .unwrap_or_default();
-            let facts = format!("  {sessions} · {age}");
+            let facts = match row.latest_session_activity_ms {
+                Some(at) => format!("  {sessions} · {}", copy::age(now_ms, at)),
+                None => format!("  {sessions}"),
+            };
             let mut slug = row
                 .task
                 .slug
