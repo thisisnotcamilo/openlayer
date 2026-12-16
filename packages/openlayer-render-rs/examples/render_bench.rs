@@ -44,7 +44,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use openlayer_client::document::{Document, Embed};
-use openlayer_client::render::{
+use openlayer_render::{
     MeasureOutcome, PageLayout, RenderOutcome, RenderRequest, RenderService, RenderSource, Theme,
 };
 

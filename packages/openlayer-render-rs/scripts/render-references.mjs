@@ -3,7 +3,7 @@
 // (apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md).
 //
 // Usage, from the repo root:
-//   bun packages/openlayer-client-rs/scripts/render-references.mjs <mmd-dir> <html-dir> <out-dir>
+//   bun packages/openlayer-render-rs/scripts/render-references.mjs <mmd-dir> <html-dir> <out-dir>
 // Writes <out>/mermaid-dark/<stem>.png, <out>/mermaid-light/<stem>.png, <out>/html/<stem>.png.
 // Commit only references of synthetic fixtures, never of real task data.
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'

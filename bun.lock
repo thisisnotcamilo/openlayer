@@ -583,6 +583,9 @@
         "@orpc/zod": "catalog:",
       },
     },
+    "packages/openlayer-render-rs": {
+      "name": "@openlayer/openlayer-render-rs",
+    },
     "packages/schemas": {
       "name": "@openlayer/schemas",
       "version": "0.1.0",
@@ -1486,6 +1489,8 @@
     "@openlayer/openlayer-migrator": ["@openlayer/openlayer-migrator@workspace:apps/openlayer-migrator"],
 
     "@openlayer/openlayer-native": ["@openlayer/openlayer-native@workspace:apps/openlayer-native"],
+
+    "@openlayer/openlayer-render-rs": ["@openlayer/openlayer-render-rs@workspace:packages/openlayer-render-rs"],
 
     "@openlayer/openlayer-tui": ["@openlayer/openlayer-tui@workspace:apps/openlayer-tui"],
 

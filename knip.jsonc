@@ -39,7 +39,8 @@
       "entry": ["scripts/**/*.{ts,tsx}"],
       "ignoreDependencies": ["@openlayer/openlayer-client-rs"]
     },
-    "packages/openlayer-client-rs": { "entry": ["codegen/*.ts", "scripts/*.mjs"] },
+    "packages/openlayer-client-rs": { "entry": ["codegen/*.ts"] },
+    "packages/openlayer-render-rs": { "entry": ["scripts/*.mjs"] },
     // Peer dependency of @tailwindcss/vite; the CSS imports it from packages/ui.
     "apps/openlayer-ui": { "ignoreDependencies": ["tailwindcss"] },
     "apps/*": {},

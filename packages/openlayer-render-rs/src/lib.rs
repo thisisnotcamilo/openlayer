@@ -3,6 +3,9 @@
 //! One service hides the renderers (image, resvg, merman, Blitz), the worker pool, and
 //! the cache. Callers ask for a raster at a CSS width and a device scale, and get it from
 //! cache or later.
+//!
+//! Slice B only. The slice A binary does not depend on this crate, so Blitz, vello, merman,
+//! and resvg stay out of it (rubric: 60 MB binary budget belongs to slice B).
 
 mod cache;
 mod renderers;
@@ -16,7 +19,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use cache::{RasterCache, RasterKey};
 use renderers::Renderers;
 
-use crate::Result;
+/// The render pool could not start. Render failures per request stay in `RenderOutcome`.
+#[derive(Debug, thiserror::Error)]
+#[error("could not start the render pool: {0}")]
+pub struct RenderPoolError(#[source] std::io::Error);
+
+type Result<T, E = RenderPoolError> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RenderSource {
@@ -381,11 +389,8 @@ fn job_key(request: RenderRequest) -> (RasterKey, RenderSource) {
     (key, request.source)
 }
 
-fn spawn_error(e: std::io::Error) -> crate::Error {
-    crate::Error::Render {
-        what: "the render pool",
-        detail: e.to_string(),
-    }
+fn spawn_error(e: std::io::Error) -> RenderPoolError {
+    RenderPoolError(e)
 }
 
 impl Drop for RenderService {

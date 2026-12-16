@@ -1,0 +1,36 @@
+[package]
+name = "openlayer-render"
+description = "Slice B render service: rasters for artifact content a terminal cannot draw as text"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+serde_json.workspace = true
+# versions follow the S5 spike (apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+resvg = "0.51"
+# Integer SIMD Lanczos3: image's own resize keeps an f32 copy of the whole picture.
+fast_image_resize = { version = "6", features = ["image"] }
+merman = { version = "0.12.4", default-features = false, features = ["svg", "layout-dagre", "diagram-flowchart", "diagram-state", "diagram-sequence", "diagram-timeline", "diagram-class", "diagram-er", "diagram-gantt"] }
+# Blitz is a beta with API churn, so every crate is pinned exactly.
+blitz-html = "=0.3.0-beta.7"
+blitz-dom = { version = "=0.3.0-beta.7", default-features = false, features = ["svg", "system-fonts", "woff"] }
+blitz-paint = { version = "=0.3.0-beta.7", default-features = false, features = ["svg"] }
+blitz-traits = "=0.3.0-beta.7"
+anyrender = "=0.16.0"
+anyrender_vello_cpu = "=0.20.0"
+# The paint types anyrender's scene trait takes; the version anyrender 0.16 uses.
+peniko = "0.6"
+data-url = "0.3"
+regex = "1"
+
+[dev-dependencies]
+# render_bench lays documents out with the core's document parser.
+openlayer-client.workspace = true
+image-compare = "0.5"
+
+[lints]
+workspace = true

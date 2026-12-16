@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbaImage};
-use openlayer_client::render::{RenderOutcome, RenderRequest, RenderService, RenderSource, Theme};
+use openlayer_render::{RenderOutcome, RenderRequest, RenderService, RenderSource, Theme};
 
 /// Lowest band edges of S5: >=0.90, 0.80-0.90, 0.70-0.80, <0.70.
 const BANDS: [f64; 3] = [0.9, 0.8, 0.7];

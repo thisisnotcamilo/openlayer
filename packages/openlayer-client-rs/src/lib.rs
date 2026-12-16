@@ -14,7 +14,6 @@ pub mod environment;
 pub mod error;
 pub mod feedback;
 pub mod models;
-pub mod render;
 pub mod sessions;
 pub mod sync;
 

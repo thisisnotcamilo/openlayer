@@ -2557,26 +2557,13 @@ dependencies = [
 name = "openlayer-client"
 version = "0.0.0"
 dependencies = [
- "anyrender",
- "anyrender_vello_cpu",
  "base64 0.22.1",
- "blitz-dom",
- "blitz-html",
- "blitz-paint",
- "blitz-traits",
- "data-url",
- "fast_image_resize",
  "http",
- "image",
- "image-compare",
- "merman",
- "peniko",
  "progenitor-client",
  "pulldown-cmark",
  "regex",
  "regress",
  "reqwest",
- "resvg",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -2597,6 +2584,29 @@ dependencies = [
  "progenitor",
  "serde_json",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "openlayer-render"
+version = "0.0.0"
+dependencies = [
+ "anyrender",
+ "anyrender_vello_cpu",
+ "blitz-dom",
+ "blitz-html",
+ "blitz-paint",
+ "blitz-traits",
+ "data-url",
+ "fast_image_resize",
+ "image",
+ "image-compare",
+ "merman",
+ "openlayer-client",
+ "peniko",
+ "regex",
+ "resvg",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

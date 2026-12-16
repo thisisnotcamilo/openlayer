@@ -25,8 +25,6 @@ pub enum Error {
     Transport(String),
     #[error("could not decode {what}: {detail}")]
     Decode { what: &'static str, detail: String },
-    #[error("could not render {what}: {detail}")]
-    Render { what: &'static str, detail: String },
     #[error("no openlayer task found for {0}")]
     TaskNotFound(String),
 }
