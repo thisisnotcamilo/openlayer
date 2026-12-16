@@ -71,6 +71,7 @@ export const SCHEMAS = {
 	}),
 	queued_messages: schema({ id: 'uuid', session_id: 'uuid' }),
 	approvals: schema({ id: 'uuid', session_id: 'uuid' }),
+	online_hosts: schema({ host_id: 'uuid', user_id: 'text' }),
 } as const
 
 /** mulberry32: small, seedable, and the same on every platform. */

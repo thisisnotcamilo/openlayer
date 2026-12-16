@@ -119,6 +119,8 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 		shapes.set(path, { schema: SCHEMAS[table], table, rows })
 	add('/v2/tasks', 'tasks', fixture.tasks)
 	add('/v2/sessions', 'sessions', fixture.sessions)
+	// The fixture's sessions have no host, so the session screen's hosts shape is empty.
+	add('/v3/session-hosts', 'online_hosts', [])
 	for (const task of fixture.tasks) {
 		add(
 			`/v2/tasks/${task.id}/sessions`,
