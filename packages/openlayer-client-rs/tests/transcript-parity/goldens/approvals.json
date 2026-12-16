@@ -14,7 +14,8 @@
 				"status": "pending"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -29,7 +30,8 @@
 				"result": "built"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -46,7 +48,8 @@
 				"status": "denied"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -63,7 +66,8 @@
 				"result": "The user denied this tool use"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -77,7 +81,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		}
 	],
 	"artifactGroups": {

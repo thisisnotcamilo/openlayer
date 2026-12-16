@@ -17,7 +17,8 @@ use serde_json::Value;
 
 use openlayer_client::view::{
     Approval, ApprovalStatus, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
-    QueuedMessage, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn, WriteRow,
+    QueuedMessage, SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
+    WriteRow,
 };
 use openlayer_tui_app::{SessionMode, SessionScreen, TranscriptCursor};
 
@@ -36,6 +37,34 @@ const QUEUED_ROWS: usize = 3;
 
 type ItemLines = Rc<Vec<Vec<Line<'static>>>>;
 
+/// What a call with no result says. The web decides it for an agent group from the session
+/// status and the current turn (`AgentGroupEventRow`); its plain tool rows pulse until a result
+/// arrives, which leaves a call cut off by an interrupt looking busy forever, so the TUI applies
+/// the group rule to every call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unfinished {
+    Running,
+    Interrupted,
+    Quiet,
+}
+
+impl Unfinished {
+    /// For a call in the current turn (`WiredAgentGroupEventRow`'s `isSessionActive` and
+    /// `isInterrupted`); a call in an earlier turn is always quiet.
+    fn in_current_turn(status: Option<SessionStatus>) -> Self {
+        match status {
+            Some(SessionStatus::Running | SessionStatus::Launching) => Self::Running,
+            Some(SessionStatus::Interrupted | SessionStatus::InterruptRequested) => {
+                Self::Interrupted
+            }
+            _ => Self::Quiet,
+        }
+    }
+}
+
+/// The current turn's first item in a turn, and what its unfinished calls say.
+type CurrentTurn = Option<(usize, Unfinished)>;
+
 /// Wrapped items per turn. An entry holds its `Arc`, so the pointer it is keyed by cannot be
 /// reused by another turn while the entry lives; entries a frame did not touch are dropped.
 #[derive(Default)]
@@ -48,11 +77,18 @@ struct CachedTurn {
     _turn: Arc<Turn>,
     width: usize,
     expanded: Vec<usize>,
+    current: CurrentTurn,
     items: ItemLines,
 }
 
 impl TurnCache {
-    fn items(&mut self, turn: &Arc<Turn>, width: usize, expanded: &BTreeSet<ItemKey>) -> ItemLines {
+    fn items(
+        &mut self,
+        turn: &Arc<Turn>,
+        width: usize,
+        expanded: &BTreeSet<ItemKey>,
+        current: CurrentTurn,
+    ) -> ItemLines {
         let key = Arc::as_ptr(turn).addr();
         let open: Vec<usize> = turn
             .keys
@@ -65,6 +101,7 @@ impl TurnCache {
         if let Some(entry) = self.entries.get(&key)
             && entry.width == width
             && entry.expanded == open
+            && entry.current == current
         {
             return Rc::clone(&entry.items);
         }
@@ -72,7 +109,13 @@ impl TurnCache {
             turn.items
                 .iter()
                 .enumerate()
-                .map(|(index, item)| item_lines(item, width, open.contains(&index)))
+                .map(|(index, item)| {
+                    let unfinished = match current {
+                        Some((start, unfinished)) if index >= start => unfinished,
+                        _ => Unfinished::Quiet,
+                    };
+                    item_lines(item, width, open.contains(&index), unfinished)
+                })
                 .collect(),
         );
         self.entries.insert(
@@ -81,6 +124,7 @@ impl TurnCache {
                 _turn: Arc::clone(turn),
                 width,
                 expanded: open,
+                current,
                 items: Rc::clone(&items),
             },
         );
@@ -192,6 +236,15 @@ pub(super) fn draw(
         cache,
         width,
         expanded: &screen.expanded,
+        current: turns
+            .last()
+            .and_then(|turn| turn.current_turn_start())
+            .map(|start| {
+                (
+                    start,
+                    Unfinished::in_current_turn(view.session().map(|s| s.status)),
+                )
+            }),
     };
     let lines = walker.window(&screen.cursor, usize::from(transcript.height));
     walker.cache.end_frame();
@@ -215,6 +268,8 @@ struct Walker<'a> {
     cache: &'a mut TurnCache,
     width: usize,
     expanded: &'a BTreeSet<ItemKey>,
+    /// The current turn within the last turn.
+    current: CurrentTurn,
 }
 
 impl Walker<'_> {
@@ -284,7 +339,10 @@ impl Walker<'_> {
                 Line::raw(""),
             ],
             Pos::Item(t, i) => {
-                let items = self.cache.items(&self.turns[t], self.width, self.expanded);
+                let current = self.current.filter(|_| t + 1 == self.turns.len());
+                let items = self
+                    .cache
+                    .items(&self.turns[t], self.width, self.expanded, current);
                 items[i].clone()
             }
             Pos::Tail(k) => self.tail[k].clone(),
@@ -381,7 +439,12 @@ fn plain(text: &str, width: usize, style: Style) -> impl Iterator<Item = Line<'s
 }
 
 /// One item's lines, ending with a blank separator line.
-fn item_lines(item: &TranscriptItem, width: usize, expanded: bool) -> Vec<Line<'static>> {
+fn item_lines(
+    item: &TranscriptItem,
+    width: usize,
+    expanded: bool,
+    unfinished: Unfinished,
+) -> Vec<Line<'static>> {
     let quiet = tone_style(Tone::Quiet);
     let mut lines: Vec<Line<'static>> = match item {
         TranscriptItem::User { text, author, .. } => {
@@ -401,7 +464,7 @@ fn item_lines(item: &TranscriptItem, width: usize, expanded: bool) -> Vec<Line<'
             lines
         }
         TranscriptItem::Thinking { text, .. } => thinking_lines(text, width, expanded),
-        TranscriptItem::Tool(call) => tool_lines(call, width, expanded),
+        TranscriptItem::Tool(call) => tool_lines(call, width, expanded, unfinished),
         TranscriptItem::System { text, .. } => plain(text, width, quiet).collect(),
     };
     lines.push(Line::raw(""));
@@ -447,7 +510,12 @@ fn input_summary(input: &Value) -> String {
     )
 }
 
-fn tool_head(call: &ToolCall, width: usize, expanded: bool) -> Line<'static> {
+fn tool_head(
+    call: &ToolCall,
+    width: usize,
+    expanded: bool,
+    unfinished: Unfinished,
+) -> Line<'static> {
     let (status, tone) = match (&call.outcome, call.denied) {
         (_, true)
         | (
@@ -457,7 +525,11 @@ fn tool_head(call: &ToolCall, width: usize, expanded: bool) -> Line<'static> {
             },
             false,
         ) => ("denied", Tone::Warn),
-        (ToolOutcome::Running, false) => ("running", Tone::Quiet),
+        (ToolOutcome::Running, false) => match unfinished {
+            Unfinished::Running => ("running", Tone::Quiet),
+            Unfinished::Interrupted => ("interrupted", Tone::Warn),
+            Unfinished::Quiet => ("", Tone::Quiet),
+        },
         (
             ToolOutcome::NeedsApproval {
                 status: ApprovalStatus::Pending,
@@ -497,8 +569,13 @@ fn tool_head(call: &ToolCall, width: usize, expanded: bool) -> Line<'static> {
     ])
 }
 
-fn tool_lines(call: &ToolCall, width: usize, expanded: bool) -> Vec<Line<'static>> {
-    let mut lines = vec![tool_head(call, width, expanded)];
+fn tool_lines(
+    call: &ToolCall,
+    width: usize,
+    expanded: bool,
+    unfinished: Unfinished,
+) -> Vec<Line<'static>> {
+    let mut lines = vec![tool_head(call, width, expanded, unfinished)];
     if !expanded {
         return lines;
     }
@@ -525,7 +602,7 @@ fn tool_lines(call: &ToolCall, width: usize, expanded: bool) -> Vec<Line<'static
         lines.extend(indented(result, Style::new()));
     }
     for child in &call.children {
-        let mut head = tool_head(child, indent, false);
+        let mut head = tool_head(child, indent, false, unfinished);
         head.spans.insert(0, Span::raw("  "));
         lines.push(head);
     }

@@ -38,7 +38,8 @@
 				"result": "ok"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		},
 		{
 			"kind": "tool",
@@ -52,7 +53,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		},
 		{
 			"kind": "system",
@@ -72,7 +74,8 @@
 				"result": "Base directory for this skill: /skills/commit\n\nWrite the commit"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		},
 		{
 			"kind": "user",
@@ -97,7 +100,8 @@
 				"result": null
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		},
 		{
 			"kind": "assistant",
@@ -124,7 +128,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		}
 	],
 	"artifactGroups": {

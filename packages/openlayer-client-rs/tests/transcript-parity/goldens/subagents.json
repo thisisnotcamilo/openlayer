@@ -83,7 +83,8 @@
 						}
 					]
 				}
-			]
+			],
+			"currentTurn": true
 		},
 		{
 			"kind": "tool",
@@ -97,7 +98,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		},
 		{
 			"kind": "tool",
@@ -113,7 +115,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": true
 		}
 	],
 	"artifactGroups": {

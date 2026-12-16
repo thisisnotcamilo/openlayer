@@ -452,6 +452,21 @@ fn is_compaction(event: &ConversationEvent) -> bool {
             .is_some_and(|v| v.get("kind").and_then(Value::as_str) == Some("context_compaction"))
 }
 
+/// The web's `isForkExcludedMessage`: a user row the harness wrote, not one the user typed.
+pub(crate) fn is_injected_user_text(text: &str) -> bool {
+    text.trim_start().starts_with("<local-command-stdout>")
+        || is_synthetic_skill_prompt(Some(text))
+        || text.to_lowercase().contains("request interrupted by user")
+}
+
+/// The index of the item that opens the web's current turn (`getCurrentTurnEventIds`): the
+/// latest user message the user typed. With none, no item is in the current turn.
+pub fn current_turn_start(items: &[TranscriptItem]) -> Option<usize> {
+    items.iter().rposition(
+        |item| matches!(item, TranscriptItem::User { text, .. } if !is_injected_user_text(text)),
+    )
+}
+
 pub(crate) fn is_synthetic_skill_prompt(content: Option<&str>) -> bool {
     static CODELAYER: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^\s*<skill\s+name=").expect("valid regex"));

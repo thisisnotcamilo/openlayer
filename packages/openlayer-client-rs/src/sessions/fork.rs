@@ -2,7 +2,7 @@
 //! (ADR-52). The server checks again; this keeps the key from offering a fork it refuses.
 
 use crate::domain::EventId;
-use crate::sessions::transcript::is_synthetic_skill_prompt;
+use crate::sessions::transcript::is_injected_user_text;
 use crate::sessions::transcript::{Transcript, TranscriptItem};
 
 /// The agents the daemon launches, the only ones `sessions.fork` accepts
@@ -41,17 +41,10 @@ pub fn fork_point(
     if first == Some(index) {
         return Err(ForkRefusal::FirstMessage);
     }
-    if injected(text) {
+    if is_injected_user_text(text) {
         return Err(ForkRefusal::NotTyped);
     }
     Ok((id.clone(), text.clone()))
-}
-
-/// The web's `isForkExcludedMessage`.
-fn injected(text: &str) -> bool {
-    text.trim_start().starts_with("<local-command-stdout>")
-        || is_synthetic_skill_prompt(Some(text))
-        || text.to_lowercase().contains("request interrupted by user")
 }
 
 #[cfg(test)]

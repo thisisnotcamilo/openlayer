@@ -15,7 +15,7 @@ use openlayer_client::parity::domain::{
 };
 use openlayer_client::parity::transcript::{
     ArtifactChange, FoldInput, ToolCall, ToolOutcome, Transcript, TranscriptItem, artifact_groups,
-    fold,
+    current_turn_start, fold,
 };
 use serde_json::{Value, json};
 
@@ -144,10 +144,12 @@ fn to_golden(transcript: &Transcript, artifacts: &[Artifact]) -> Value {
             "children": call.children.iter().map(tool).collect::<Vec<_>>(),
         })
     }
+    let current = current_turn_start(&transcript.items);
     let items: Vec<Value> = transcript
         .items
         .iter()
-        .map(|item| match item {
+        .enumerate()
+        .map(|(index, item)| match item {
             TranscriptItem::User { id, text, .. } => {
                 json!({ "kind": "user", "id": id, "text": text })
             }
@@ -160,7 +162,11 @@ fn to_golden(transcript: &Transcript, artifacts: &[Artifact]) -> Value {
             TranscriptItem::System { id, text } => {
                 json!({ "kind": "system", "id": id, "text": text })
             }
-            TranscriptItem::Tool(call) => tool(call),
+            TranscriptItem::Tool(call) => {
+                let mut golden = tool(call);
+                golden["currentTurn"] = json!(current.is_some_and(|start| index >= start));
+                golden
+            }
         })
         .collect();
     let groups = artifact_groups(transcript, artifacts);

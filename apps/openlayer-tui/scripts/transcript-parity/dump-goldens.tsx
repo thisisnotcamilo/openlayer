@@ -135,8 +135,11 @@ function dumpFixture(web: SessionEvents, fixture: Fixture) {
 	// The row the web draws for a root event: `WiredConversationEventRow` checks compaction first,
 	// then `ConversationEventRow` dispatches on tool call, user, assistant (thinking when it opens
 	// with `<thinking>`), and otherwise draws a bare header.
+	// `currentTurn` is the half of the agent group's running rule the web computes here
+	// (`AgentGroupEventRow`): an unfinished call shows running or interrupted only in it.
 	const itemOf = (event: WebEvent) => {
-		if (event.eventType === 'tool_call') return toolOf(event)
+		if (event.eventType === 'tool_call')
+			return { ...toolOf(event), currentTurn: web.currentTurnEventIds.has(event.id) }
 		const text = event.content ?? ''
 		if (parseContextCompaction(event)) return { kind: 'system', id: event.id, text }
 		if (event.role === 'user') return { kind: 'user', id: event.id, text }

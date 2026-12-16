@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::transcript::{self, FoldInput, TranscriptItem, is_synthetic_skill_prompt};
+use super::transcript::{self, FoldInput, TranscriptItem, is_injected_user_text};
 use crate::domain::{
     Approval, ApprovalStatus, ConversationEvent, EventId, EventType, QueuedMessage,
     QueuedMessageStatus, Role,
@@ -118,6 +118,13 @@ pub struct Turn {
     /// Holds the session's last compaction boundary or is before it: the web folds such
     /// turns behind a reveal control (transcript-compaction-fold).
     pub compacted: bool,
+}
+
+impl Turn {
+    /// The item that opens the session's current turn, when this is the last turn.
+    pub fn current_turn_start(&self) -> Option<usize> {
+        transcript::current_turn_start(&self.items)
+    }
 }
 
 /// A turn's place in the log, plus what tells whether its fold can be kept after a change.
@@ -344,16 +351,12 @@ fn item_id(item: &TranscriptItem) -> &EventId {
 
 /// The web's `getLatestRealRootUserMessage` test: a user message at the root that the user
 /// typed, not a skill prompt, local command output, or interrupt marker (`isForkExcludedMessage`,
-/// the same rule as `fork::injected`).
+/// `transcript::is_injected_user_text`).
 fn is_real_root_user_message(row: &ConversationEvent) -> bool {
     row.event_type == EventType::Message
         && row.role == Role::User
         && row.parent_tool_use_id.is_none()
-        && !row.content.as_deref().is_some_and(|text| {
-            text.trim_start().starts_with("<local-command-stdout>")
-                || is_synthetic_skill_prompt(Some(text))
-                || text.to_lowercase().contains("request interrupted by user")
-        })
+        && !row.content.as_deref().is_some_and(is_injected_user_text)
 }
 
 /// Splits the log at turn boundaries that no reference crosses.

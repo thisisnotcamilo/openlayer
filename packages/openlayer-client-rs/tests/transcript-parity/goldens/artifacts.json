@@ -18,7 +18,8 @@
 				"fileName": "prd.md",
 				"change": "created"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -36,7 +37,8 @@
 				"fileName": "research.md",
 				"change": "read"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -54,7 +56,8 @@
 				"fileName": "plan.md",
 				"change": "read"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -74,7 +77,8 @@
 				"fileName": "plan.md",
 				"change": "edited"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -94,7 +98,8 @@
 				"fileName": "notes.md",
 				"change": "edited"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -109,7 +114,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -128,7 +134,8 @@
 				"fileName": "Screenshot 2026 at 10.00 AM.png",
 				"change": "created"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -146,7 +153,8 @@
 				"fileName": "patch.md",
 				"change": "created"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -171,7 +179,8 @@
 				"fileName": "multi.md",
 				"change": "edited"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -189,7 +198,8 @@
 				"fileName": "context.md",
 				"change": "read"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -208,7 +218,8 @@
 				"fileName": "rel.md",
 				"change": "created"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -223,7 +234,8 @@
 				"state": "running"
 			},
 			"artifact": null,
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -243,7 +255,8 @@
 				"fileName": "prd.md",
 				"change": "edited"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -262,7 +275,8 @@
 				"fileName": "encoded.md",
 				"change": "created"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -297,7 +311,8 @@
 					},
 					"children": []
 				}
-			]
+			],
+			"currentTurn": false
 		},
 		{
 			"kind": "tool",
@@ -315,7 +330,8 @@
 				"fileName": "sub.md",
 				"change": "read"
 			},
-			"children": []
+			"children": [],
+			"currentTurn": false
 		}
 	],
 	"artifactGroups": {

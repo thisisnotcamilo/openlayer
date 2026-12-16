@@ -161,8 +161,10 @@ fn bash_row(fixture: &mut ClientFixture, target: &SessionTarget) -> String {
     screen
         .lines()
         .find_map(|line| line.find("Bash sleep 45").map(|at| &line[at..]))
-        .map(|row| row.trim_end_matches(|c| c == '"' || c == ' ').to_owned())
-        .unwrap_or_else(|| panic!("no Bash row in\n{screen}"))
+        .map_or_else(
+            || panic!("no Bash row in\n{screen}"),
+            |row| row.trim_end_matches(['"', ' ']).to_owned(),
+        )
 }
 
 #[test]
@@ -187,7 +189,11 @@ fn an_unfinished_call_shows_running_only_while_its_turn_runs() {
     let cases = [
         (SessionStatus::Running, false, "Bash sleep 45 · running"),
         (SessionStatus::Launching, false, "Bash sleep 45 · running"),
-        (SessionStatus::Interrupted, false, "Bash sleep 45 · interrupted"),
+        (
+            SessionStatus::Interrupted,
+            false,
+            "Bash sleep 45 · interrupted",
+        ),
         (
             SessionStatus::InterruptRequested,
             false,
