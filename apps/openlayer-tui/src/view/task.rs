@@ -69,7 +69,14 @@ pub(super) fn draw(
     let height = usize::from(list.height);
     let first = (at + 1).saturating_sub(height);
     let width = usize::from(list.width);
-    let status_width = 24;
+    let status_width = view
+        .sessions
+        .iter()
+        .skip(first)
+        .take(height)
+        .map(|session| text::width(copy::session_status(session.status).0) + 2)
+        .max()
+        .unwrap_or(0);
     let lines: Vec<Line> = view
         .sessions
         .iter()

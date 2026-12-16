@@ -73,13 +73,18 @@ pub(super) fn draw(
                 .map(|at| copy::age(now_ms, at))
                 .unwrap_or_default();
             let facts = format!("  {sessions} · {age}");
-            let slug = row
+            let mut slug = row
                 .task
                 .slug
                 .as_deref()
                 .map(|s| format!("  {s}"))
                 .unwrap_or_default();
-            let room = width.saturating_sub(2 + text::width(&facts) + text::width(&slug));
+            let mut room = width.saturating_sub(2 + text::width(&facts) + text::width(&slug));
+            // The name matters more than the slug: drop the slug before cutting the name.
+            if text::width(&row.task.name) > room {
+                room += text::width(&slug);
+                slug.clear();
+            }
             let name = text::truncate(&row.task.name, room);
             let pad = room.saturating_sub(text::width(&name));
             Line::from(vec![

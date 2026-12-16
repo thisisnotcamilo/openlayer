@@ -124,25 +124,43 @@ fn draw_header(
     health: &HealthLine,
     live: Option<&openlayer_client::view::LiveStatus>,
 ) {
-    let left = Line::from(vec![
+    let health = copy::health_line(health, live);
+    let right_width = health.as_ref().map_or(0, |(text, _)| {
+        text::width(text).min(usize::from(area.width))
+    });
+    // The health text wins the row; the left side gives way with an ellipsis and one space.
+    let mut room =
+        usize::from(area.width).saturating_sub(right_width + usize::from(right_width > 0));
+    let mut left = Vec::new();
+    for span in [
         Span::styled("openlayer", Style::new().add_modifier(Modifier::BOLD)),
         Span::styled(format!(" · {environment} · "), tone_style(Tone::Quiet)),
         Span::raw(title.to_owned()),
-    ]);
-    let Some((text, tone)) = copy::health_line(health, live) else {
-        frame.render_widget(Paragraph::new(left), area);
-        return;
-    };
-    let right_width = u16::try_from(text::width(&text))
-        .unwrap_or(u16::MAX)
-        .min(area.width);
-    let [left_area, right_area] =
-        Layout::horizontal([Constraint::Fill(1), Constraint::Length(right_width)]).areas(area);
-    frame.render_widget(Paragraph::new(left), left_area);
-    frame.render_widget(
-        Paragraph::new(Span::styled(text, tone_style(tone))),
-        right_area,
-    );
+    ] {
+        if room == 0 {
+            break;
+        }
+        let fitted = text::truncate(&span.content, room);
+        let cut = fitted != span.content;
+        room = room.saturating_sub(text::width(&fitted));
+        left.push(Span::styled(fitted, span.style));
+        if cut {
+            break;
+        }
+    }
+    let left = Line::from(left);
+    frame.render_widget(Paragraph::new(left), area);
+    if let Some((text, tone)) = health {
+        let [_, right_area] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(u16::try_from(right_width).unwrap_or(u16::MAX)),
+        ])
+        .areas(area);
+        frame.render_widget(
+            Paragraph::new(Span::styled(text, tone_style(tone))),
+            right_area,
+        );
+    }
 }
 
 /// The command line while it is open, else the last notice, else the layer's hint.
@@ -182,4 +200,3 @@ fn cursor_style(selected: bool) -> (Span<'static>, Style) {
         (Span::raw("  "), Style::new())
     }
 }
-

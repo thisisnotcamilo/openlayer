@@ -43,25 +43,32 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
         .map(|(keys, _)| text::width(keys))
         .max()
         .unwrap_or(0);
-    let lines: Vec<Line> = rows
-        .iter()
-        .skip(scroll)
-        .map(|(keys, help)| {
-            Line::from(vec![
-                Span::styled(
-                    format!("{keys:<key_width$}  "),
-                    Style::new().add_modifier(Modifier::BOLD),
-                ),
-                Span::raw(*help),
-            ])
-        })
-        .collect();
-    let height = u16::try_from(rows.len() + 2).unwrap_or(u16::MAX);
     let width = area.width.saturating_sub(4).min(72);
+    let help_width = usize::from(width.saturating_sub(2)).saturating_sub(key_width + 2);
+    let key_style = Style::new().add_modifier(Modifier::BOLD);
+    let mut lines: Vec<Line> = Vec::new();
+    for (keys, help) in &rows {
+        for (index, part) in text::wrap(help, help_width).into_iter().enumerate() {
+            let keys = if index == 0 { keys.as_str() } else { "" };
+            lines.push(Line::from(vec![
+                Span::styled(format!("{keys:<key_width$}  "), key_style),
+                Span::raw(part),
+            ]));
+        }
+    }
+    let height = u16::try_from(lines.len() + 2)
+        .unwrap_or(u16::MAX)
+        .min(area.height);
+    // The app scrolls over bindings; stopping at the last full page keeps the box filled.
+    let skip = scroll.min(
+        lines
+            .len()
+            .saturating_sub(usize::from(height.saturating_sub(2))),
+    );
     let rect = centered(area, width, height);
     frame.render_widget(Clear, rect);
     frame.render_widget(
-        Paragraph::new(lines).block(
+        Paragraph::new(lines.into_iter().skip(skip).collect::<Vec<_>>()).block(
             Block::bordered()
                 .title(" Keys ")
                 .title_bottom(Line::from(" Esc closes ").right_aligned()),
@@ -127,7 +134,7 @@ pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, envir
         .iter()
         .map(|line| text::wrap(&line.to_string(), inner).len())
         .sum();
-    let height = u16::try_from(wrapped + 4).unwrap_or(u16::MAX);
+    let height = u16::try_from(wrapped + 2).unwrap_or(u16::MAX);
     let rect = centered(area, width, height);
     frame.render_widget(Clear, area);
     frame.render_widget(
