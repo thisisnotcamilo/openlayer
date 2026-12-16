@@ -1,0 +1,15 @@
+[package]
+name = "openlayer-tui-app"
+description = "The TUI's state machine: state, messages, the pure update, derived focus, and the key tables"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No tokio and no terminal crate: `update` cannot spawn, await, or draw (ADR 0012).
+# `packages/openlayer-client-rs/scripts/check-no-terminal-deps.sh` and `deny.toml` enforce it.
+[dependencies]
+openlayer-client.workspace = true
+
+[lints]
+workspace = true

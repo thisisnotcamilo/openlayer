@@ -1,0 +1,313 @@
+//! The TUI's state and its pure update (ADR 0012).
+//!
+//! `update` takes the state, one message, and the time, and does no I/O. It cannot: this
+//! crate depends on neither tokio nor a terminal crate. Core effects go to the client's
+//! outbox; the loop drains it into the driver. The shell's own effects are the [`Flow`] it
+//! returns. After every message, `update` restates the focus from the screen
+//! ([`focus_of`]), so the screen is the only place a session identity lives: the client's
+//! running readers are derived from it, and every write takes its target from it.
+
+mod home;
+pub mod keys;
+mod overlay;
+mod session;
+mod task;
+
+use std::time::Instant;
+
+use openlayer_client::view::{ScopeMode, TaskScope};
+use openlayer_client::{AuthState, Client, Focus, Input, Settled, TaskId};
+
+pub use home::HomeState;
+use keys::{Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
+pub use overlay::Overlay;
+pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor};
+pub use task::TaskScreen;
+
+/// What the user is on. One variant at a time; each carries what that screen needs and
+/// nothing about another screen.
+#[derive(Debug)]
+pub enum Screen {
+    Home,
+    Task(TaskScreen),
+    Session(SessionScreen),
+}
+
+/// Everything the TUI knows.
+pub struct App {
+    pub client: Client,
+    pub screen: Screen,
+    /// Home's scope, cursor, and filter survive visits to a task.
+    pub home: HomeState,
+    pub overlay: Option<Overlay>,
+    pub keys: KeySeq,
+    /// The bottom line: what the last action did, or why it did nothing.
+    pub notice: Option<Notice>,
+    pub now: Instant,
+    pub size: (u16, u16),
+    /// The screen changed since the last frame.
+    pub dirty: bool,
+}
+
+/// One message into `update`. No `Debug`: a core input may carry a new session.
+pub enum Msg {
+    Key(Key),
+    /// A bracketed paste, delivered whole to an editor layer and dropped elsewhere.
+    Paste(String),
+    Resize(u16, u16),
+    Core(Input),
+    /// A deadline passed: a write timer, or the one-second tick while relative ages show.
+    Tick,
+}
+
+/// What the loop does after an update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    Quit,
+}
+
+/// The bottom line's content. Typed, so the copy lives in one view module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    /// A key bound nowhere in this layer.
+    Unbound {
+        key: Key,
+        layer: Layer,
+    },
+    /// `q` on the session list: `:q to quit` (ADR-41).
+    QuitHint,
+    Settled(Settled),
+    /// An unknown `:` command.
+    UnknownCommand(String),
+    /// A submit or an answer the client refused, with why.
+    Refused(Refused),
+}
+
+/// Why an action did nothing, for the copy module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    Submit(openlayer_client::SubmitRefused),
+    Answer(openlayer_client::AnswerRefused),
+    /// `y`, `n`, or `Y` with no approval waiting.
+    NothingWaits,
+    /// On the session list, the cursor's approvals have not loaded: open the session.
+    OpenTheSession,
+}
+
+impl App {
+    pub fn new(client: Client, screen: Screen, home: HomeState, now: Instant) -> Self {
+        Self {
+            client,
+            screen,
+            home,
+            overlay: None,
+            keys: KeySeq::default(),
+            notice: None,
+            now,
+            size: (80, 24),
+            dirty: true,
+        }
+    }
+
+    /// The one layer that receives keys, derived from state on every key. Never stored.
+    pub fn layer(&self) -> Layer {
+        if !matches!(self.client.auth(), AuthState::SignedIn) {
+            return Layer::SignIn;
+        }
+        match (&self.overlay, &self.screen) {
+            (Some(overlay), _) => overlay.layer(),
+            (None, Screen::Home) if self.home.filter_editing() => Layer::HomeFilter,
+            (None, Screen::Home) => Layer::HomeList,
+            (None, Screen::Task(_)) => Layer::SessionList,
+            (None, Screen::Session(screen)) => screen.layer(),
+        }
+    }
+
+    /// When the loop must wake without input: the client's timers, and the next whole
+    /// second while the screen shows relative ages.
+    pub fn next_deadline(&self) -> Option<Instant> {
+        // TODO: min(client.next_deadline(), the next second boundary while ages show).
+        self.client.next_deadline()
+    }
+}
+
+/// The single update. Pure: the time comes in, effects go out through the client's outbox
+/// and the returned `Flow`.
+pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
+    app.now = now;
+    let flow = match msg {
+        Msg::Key(key) => route_key(app, key),
+        Msg::Paste(text) => {
+            // TODO: hand to the composer, the filter, or the command line; elsewhere a notice.
+            let _ = text;
+            Flow::Continue
+        }
+        Msg::Resize(width, height) => {
+            app.size = (width, height);
+            app.dirty = true;
+            Flow::Continue
+        }
+        Msg::Core(input) => {
+            let applied = app.client.apply(input, now);
+            on_settled(app, applied.settled);
+            app.dirty |= applied.dirty;
+            follow_entry(app);
+            Flow::Continue
+        }
+        Msg::Tick => {
+            let applied = app.client.tick(now);
+            on_settled(app, applied.settled);
+            app.dirty = true;
+            Flow::Continue
+        }
+    };
+    let focus = focus_of(app);
+    app.client.focus(focus);
+    flow
+}
+
+/// The focus the screen implies. The only caller of `Client::focus`.
+pub fn focus_of(app: &App) -> Focus {
+    match &app.screen {
+        Screen::Home => Focus::Home(app.home.scope.clone()),
+        Screen::Task(screen) => Focus::Task {
+            task: screen.task.clone(),
+            approvals_of: screen.cursor_session_needing_approval(&app.client),
+        },
+        Screen::Session(screen) => Focus::Session(screen.target.clone()),
+    }
+}
+
+/// One key to exactly one handler: the mode layer for `Esc`, `ctrl-c`, and `:`, else the
+/// current layer's own table.
+///
+/// Each arm pairs one layer with its own table and its own handler; the compiler checks the
+/// match is exhaustive over `Layer`, and each handler is exhaustive over its action enum.
+fn route_key(app: &mut App, key: Key) -> Flow {
+    app.dirty = true;
+    let layer = app.layer();
+    if let Some(mode) = ModeKey::of(key)
+        && let Some(flow) = mode_key(app, layer, mode)
+    {
+        app.keys.reset();
+        return flow;
+    }
+    macro_rules! dispatch {
+        ($table:expr, |$action:ident, $count:ident| $handle:expr) => {
+            match app.keys.feed(&$table, key) {
+                Feed::Act {
+                    action: $action,
+                    count: $count,
+                } => $handle,
+                Feed::Pending => Flow::Continue,
+                Feed::Unbound(key) => {
+                    app.notice = Some(Notice::Unbound { key, layer });
+                    Flow::Continue
+                }
+            }
+        };
+    }
+    match layer {
+        Layer::SignIn => dispatch!(keys::SIGN_IN_KEYS, |a, _n| sign_in(app, a)),
+        Layer::HomeList => dispatch!(keys::HOME_KEYS, |a, n| home::list(app, a, n)),
+        Layer::HomeFilter => dispatch!(keys::HOME_FILTER_KEYS, |a, _n| home::filter(app, a)),
+        Layer::SessionList => dispatch!(keys::SESSION_LIST_KEYS, |a, n| task::list(app, a, n)),
+        Layer::Transcript => {
+            dispatch!(keys::TRANSCRIPT_KEYS, |a, n| session::transcript(app, a, n))
+        }
+        Layer::Composer => dispatch!(keys::COMPOSER_KEYS, |a, _n| session::composer(app, a)),
+        Layer::CommandLine => {
+            dispatch!(keys::COMMAND_LINE_KEYS, |a, _n| overlay::command_line(
+                app, a
+            ))
+        }
+        Layer::Help => dispatch!(keys::HELP_KEYS, |a, n| overlay::help(app, a, n)),
+        Layer::ConfirmQuit => dispatch!(keys::CONFIRM_KEYS, |a, _n| overlay::confirm(app, a)),
+    }
+}
+
+/// The mode layer: what `Esc`, `ctrl-c`, and `:` do in each layer. `None` hands the key to
+/// the layer's table, which only an editor's `:` needs (it is text there).
+fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
+    // `Esc` cancels and never navigates; `ctrl-c` quits from a non-editor layer and leaves an
+    // editor; `:` opens the command line from a non-editor layer and is text in an editor.
+    match (layer, mode) {
+        (Layer::HomeFilter | Layer::Composer | Layer::CommandLine, ModeKey::Command) => None,
+        (_, ModeKey::Interrupt) if !layer.is_editor() => Some(overlay::request_quit(app)),
+        // TODO: SignIn: Escape cancels the device grant.
+        (Layer::SignIn, _) => todo!(),
+        // TODO: HomeList: Escape clears the filter; Command opens the command line.
+        (Layer::HomeList, _) => todo!(),
+        // TODO: HomeFilter: Escape and Interrupt clear the filter and leave it.
+        (Layer::HomeFilter, _) => todo!(),
+        // TODO: SessionList and Transcript: Escape does nothing; Command opens the command line.
+        (Layer::SessionList | Layer::Transcript, _) => todo!(),
+        // TODO: Composer: Escape and Interrupt leave insert mode, keeping the draft.
+        (Layer::Composer, _) => todo!(),
+        // TODO: CommandLine: Escape and Interrupt cancel it.
+        (Layer::CommandLine, _) => todo!(),
+        // TODO: Help: Escape closes it; Command does nothing.
+        (Layer::Help, _) => todo!(),
+        // TODO: ConfirmQuit: Escape stays; Command does nothing.
+        (Layer::ConfirmQuit, _) => todo!(),
+    }
+}
+
+fn sign_in(app: &mut App, action: SignInAction) -> Flow {
+    match action {
+        SignInAction::Start => {
+            app.client.sign_in();
+            Flow::Continue
+        }
+    }
+}
+
+/// Reacts to writes that settled: a refused send gives its text back to the composer of its
+/// own target when that composer is empty; everything else is a notice.
+fn on_settled(app: &mut App, settled: Vec<Settled>) {
+    for event in settled {
+        if let Settled::SendRefused { target, text, .. } = &event
+            && let Screen::Session(screen) = &mut app.screen
+            && &screen.target == target
+        {
+            screen.composer.restore_if_empty(text);
+        }
+        app.notice = Some(Notice::Settled(event));
+    }
+}
+
+/// Moves Home to the task named on the command line once the tasks shape has it, and puts a
+/// newly opened session's cursor on its oldest pending approval, else the bottom
+/// (entry-target-pending-approval), once its shapes have loaded.
+fn follow_entry(app: &mut App) {
+    // TODO: Home with home.open_when_loaded = Some(slug) and client.task_by_slug(slug) ->
+    // Screen::Task(TaskScreen::new(task.id)). Session with cursor Entering and health Live ->
+    // cursor = the first pending approval's ItemKey, else Tail.
+    let _ = app;
+}
+
+/// A task named on the command line or by the working directory's `.openlayer/tasks/<slug>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenArg {
+    Task(TaskId),
+    Slug(String),
+}
+
+/// The first screen. Never waits on the network: a slug resolves when the tasks shape
+/// delivers it (no `tasks.list` paging, no `latest_session` call before the first frame).
+pub fn first_screen(open: Option<OpenArg>) -> (Screen, HomeState) {
+    let mut home = HomeState::new(TaskScope {
+        mode: ScopeMode::Mine,
+        selected_user_ids: Vec::new(),
+        current_user_id: None,
+    });
+    match open {
+        None => (Screen::Home, home),
+        Some(OpenArg::Task(task)) => (Screen::Task(TaskScreen::new(task)), home),
+        Some(OpenArg::Slug(slug)) => {
+            home.open_when_loaded = Some(slug);
+            (Screen::Home, home)
+        }
+    }
+}
