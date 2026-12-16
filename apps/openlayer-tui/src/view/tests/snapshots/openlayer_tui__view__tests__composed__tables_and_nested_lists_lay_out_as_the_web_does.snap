@@ -1,0 +1,24 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: terminal.backend().to_string()
+---
+"openlayer · devstack-fixture · Fi… · Running"
+"▌ Check       Result                    Took"
+"▌ ──────────────────────────────────────────"
+"▌ lint        passed with no warnings    2 s"
+"▌             at all                        "
+"▌ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
+"▌ unit tests  41 passed                 12 s"
+"                                            "
+"▌ • Ran the checks                          "
+"▌     • unit                                "
+"▌         • store                           "
+"▌         • fold                            "
+"▌     • e2e                                 "
+"▌ • Shipped                                 "
+"                                            "
+"                                            "
+"                                            "
+"                                            "
+"  Press i to write to the agent             "
+"i write · X interrupt · q back · ? keys     "

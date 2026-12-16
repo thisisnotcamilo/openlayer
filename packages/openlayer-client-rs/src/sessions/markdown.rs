@@ -2,7 +2,7 @@
 //! thinking text through remark-gfm and remark-breaks, so a single line break stays a break.
 //! This flattens it into blocks the shell styles and wraps; the shell picks glyphs and colors.
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
 
 /// One paragraph, heading, code block, or rule, with the quotes and list items around it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,27 @@ pub enum Body {
     /// A fenced or indented code block's lines, without the fence.
     Code(String),
     Rule,
+    Table(Table),
+}
+
+/// A GFM table: the header row and the body rows, each a list of cells.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Table {
+    /// One per column, from the delimiter row.
+    pub align: Vec<Align>,
+    pub head: Vec<Cell>,
+    pub rows: Vec<Vec<Cell>>,
+}
+
+/// A table cell's text; it never holds a line break.
+pub type Cell = Vec<Inline>;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +84,7 @@ pub struct InlineStyle {
 /// `text` as blocks, in order.
 pub fn parse(text: &str) -> Vec<Block> {
     let mut builder = Builder::default();
-    for event in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH) {
+    for event in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES) {
         builder.event(event);
     }
     builder.end_text();
@@ -80,7 +101,7 @@ pub fn first_line(text: &str) -> String {
                 let line = plain.lines().find(|line| !line.trim().is_empty())?;
                 Some(line.trim().to_owned())
             }
-            Body::Code(_) | Body::Rule => None,
+            Body::Code(_) | Body::Rule | Body::Table(_) => None,
         })
         .unwrap_or_default()
 }
@@ -100,6 +121,8 @@ struct Builder {
     lists: Vec<List>,
     text: Option<(Option<u8>, Vec<Inline>)>,
     code: Option<String>,
+    /// The open table and its row being read.
+    table: Option<(Table, Vec<Cell>)>,
     style: InlineStyle,
     /// Depths, so nested emphasis ends where it should.
     strong: u32,
@@ -212,14 +235,31 @@ impl Builder {
                 self.links.push((dest_url.into_string(), start));
                 self.restyle();
             }
+            Tag::Table(align) => {
+                self.end_text();
+                let align = align
+                    .into_iter()
+                    .map(|align| match align {
+                        Alignment::Center => Align::Center,
+                        Alignment::Right => Align::Right,
+                        Alignment::None | Alignment::Left => Align::Left,
+                    })
+                    .collect();
+                self.table = Some((
+                    Table {
+                        align,
+                        ..Table::default()
+                    },
+                    Vec::new(),
+                ));
+            }
+            Tag::TableCell => self.text = Some((None, Vec::new())),
             Tag::FootnoteDefinition(_)
             | Tag::DefinitionList
             | Tag::DefinitionListTitle
             | Tag::DefinitionListDefinition
-            | Tag::Table(_)
             | Tag::TableHead
             | Tag::TableRow
-            | Tag::TableCell
             | Tag::Superscript
             | Tag::Subscript
             | Tag::MetadataBlock(_) => {}
@@ -279,14 +319,31 @@ impl Builder {
                     }
                 }
             }
+            TagEnd::TableCell => {
+                let cell = self.text.take().map(|(_, inlines)| inlines);
+                if let Some((_, row)) = &mut self.table {
+                    row.push(cell.unwrap_or_default());
+                }
+            }
+            TagEnd::TableHead | TagEnd::TableRow => {
+                if let Some((table, row)) = &mut self.table {
+                    let row = std::mem::take(row);
+                    if table.head.is_empty() {
+                        table.head = row;
+                    } else {
+                        table.rows.push(row);
+                    }
+                }
+            }
+            TagEnd::Table => {
+                if let Some((table, _)) = self.table.take() {
+                    self.block(Body::Table(table));
+                }
+            }
             TagEnd::FootnoteDefinition
             | TagEnd::DefinitionList
             | TagEnd::DefinitionListTitle
             | TagEnd::DefinitionListDefinition
-            | TagEnd::Table
-            | TagEnd::TableHead
-            | TagEnd::TableRow
-            | TagEnd::TableCell
             | TagEnd::Superscript
             | TagEnd::Subscript
             | TagEnd::MetadataBlock(_) => {}
@@ -520,6 +577,30 @@ mod tests {
                 styled("https://x.dev", link),
                 text("."),
             ])
+        );
+    }
+
+    #[test]
+    fn a_table_keeps_its_header_rows_cells_and_alignment() {
+        let blocks = parse(
+            "Results:\n\n| Check | **Took** |\n|:--|--:|\n| `lint` | 2 s |\n| tests | |\n\nDone.",
+        );
+        let code = InlineStyle {
+            code: true,
+            ..InlineStyle::default()
+        };
+        assert_eq!(blocks.len(), 3);
+        assert!(blocks[1].gap_before && blocks[2].gap_before);
+        assert_eq!(
+            blocks[1].body,
+            Body::Table(Table {
+                align: vec![Align::Left, Align::Right],
+                head: vec![vec![text("Check")], vec![styled("Took", STRONG)]],
+                rows: vec![
+                    vec![vec![styled("lint", code)], vec![text("2 s")]],
+                    vec![vec![text("tests")], vec![]],
+                ],
+            })
         );
     }
 

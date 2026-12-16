@@ -655,3 +655,45 @@ fn messages_show_their_markdown_rendered_as_the_web_does() {
     );
     assert_eq!(style_of("https://ci").fg, Some(Color::DarkGray));
 }
+
+const TABLE_AND_NESTED_LIST: &str = "| Check | Result | Took |\n|---|---|--:|\n\
+| lint | passed with no warnings at all | 2 s |\n| unit tests | 41 passed | 12 s |\n\n\
+- Ran the checks\n  - unit\n    - store\n    - fold\n  - e2e\n- Shipped";
+
+#[test]
+fn tables_and_nested_lists_lay_out_as_the_web_does() {
+    // Given a reply with a three-column table too wide for a 44-column pane and a list three
+    // levels deep, when the session is drawn, then the table keeps its columns, sized to
+    // their content, with a rule under the bold header, the long cell wraps inside its own
+    // column, the number column stays right-aligned, no pipe shows, and each list level
+    // hangs further in than its parent's text.
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::Running, 0);
+    fixture.agent_message(&session, TABLE_AND_NESTED_LIST);
+    let target = SessionTarget { task, session };
+    let app = app_on(&mut fixture, session_screen(&target));
+    let mut terminal = Terminal::new(TestBackend::new(44, 20)).expect("a test terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, &app))
+        .expect("a frame");
+    insta::assert_snapshot!(terminal.backend().to_string());
+    let buffer = terminal.backend().buffer();
+    let header = (0..buffer.area.height)
+        .find(|&y| {
+            (0..buffer.area.width)
+                .map(|x| buffer[(x, y)].symbol())
+                .collect::<String>()
+                .contains("Check")
+        })
+        .expect("the header row");
+    let check = (0..buffer.area.width)
+        .find(|&x| buffer[(x, header)].symbol() == "C")
+        .expect("the header cell");
+    assert!(
+        buffer[(check, header)]
+            .style()
+            .add_modifier
+            .contains(Modifier::BOLD)
+    );
+}
