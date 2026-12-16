@@ -13,6 +13,9 @@ use super::{text, tone_style};
 /// Inline code and code blocks. Green is the one base color no other part of the screen uses.
 const CODE: Color = Color::Green;
 const CODE_INDENT: &str = "  ";
+/// How much further in a nested list starts than its parent item's text, as the web's
+/// nested `padding-left` does.
+const NESTED_LIST_INDENT: &str = "  ";
 
 /// `source`'s lines at `width` columns, each styled over `base`.
 pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static>> {
@@ -23,24 +26,28 @@ pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static
             out.push(Line::raw(""));
         }
         let lead = |first_row: bool| -> Vec<Span<'static>> {
-            block
-                .nesting
-                .iter()
-                .map(|nest| match *nest {
-                    Nest::Quote => Span::styled("│ ", quiet),
+            let mut spans = Vec::new();
+            let mut in_item = false;
+            for nest in &block.nesting {
+                match *nest {
+                    Nest::Quote => spans.push(Span::styled("│ ", quiet)),
                     Nest::Item { marker, first } => {
+                        if std::mem::replace(&mut in_item, true) {
+                            spans.push(Span::raw(NESTED_LIST_INDENT));
+                        }
                         let marker = match marker {
                             Marker::Bullet => "• ".to_owned(),
                             Marker::Number(n) => format!("{n}. "),
                         };
-                        if first && first_row {
+                        spans.push(if first && first_row {
                             Span::styled(marker, quiet)
                         } else {
                             Span::raw(" ".repeat(text::width(&marker)))
-                        }
+                        });
                     }
-                })
-                .collect()
+                }
+            }
+            spans
         };
         let indent: usize = lead(true).iter().map(Span::width).sum();
         let room = width.saturating_sub(indent).max(1);
