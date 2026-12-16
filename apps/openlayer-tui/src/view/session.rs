@@ -1,11 +1,10 @@
 //! The session pane: turns, the live tail, pending writes, the approval bar, the composer.
 //!
 //! Layout walks outward from the cursor (or up from the bottom on the tail) and stops once the
-//! pane is full, so only the turns in view are wrapped; each wrapped turn is cached by its
-//! `Arc` pointer, the width, and which of its items are expanded.
+//! pane is full, so only the items in view are wrapped; each wrapped item is cached by its
+//! turn's `Arc` pointer, the width, and whether it is expanded.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use ratatui::Frame;
@@ -35,8 +34,6 @@ const NOTE_LINES: usize = 3;
 /// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
 const QUEUED_ROWS: usize = 3;
 
-type ItemLines = Rc<Vec<Vec<Line<'static>>>>;
-
 /// What a call with no result says. The web decides it for an agent group from the session
 /// status and the current turn (`AgentGroupEventRow`); its plain tool rows pulse until a result
 /// arrives, which leaves a call cut off by an interrupt looking busy forever, so the TUI applies
@@ -65,8 +62,10 @@ impl Unfinished {
 /// The current turn's first item in a turn, and what its unfinished calls say.
 type CurrentTurn = Option<(usize, Unfinished)>;
 
-/// Wrapped items per turn. An entry holds its `Arc`, so the pointer it is keyed by cannot be
-/// reused by another turn while the entry lives; entries a frame did not touch are dropped.
+/// Wrapped items per turn, each wrapped the first time a frame shows it: a refolded turn, new
+/// on every load chunk and saved row, costs the items in view, not the turn. An entry holds
+/// its `Arc`, so the pointer it is keyed by cannot be reused by another turn while the entry
+/// lives; entries a frame did not touch are dropped.
 #[derive(Default)]
 pub(super) struct TurnCache {
     entries: HashMap<usize, CachedTurn>,
@@ -76,59 +75,46 @@ pub(super) struct TurnCache {
 struct CachedTurn {
     _turn: Arc<Turn>,
     width: usize,
-    expanded: Vec<usize>,
     current: CurrentTurn,
-    items: ItemLines,
+    /// Per item: whether it was wrapped expanded, and its lines.
+    items: Vec<Option<(bool, Vec<Line<'static>>)>>,
 }
 
 impl TurnCache {
-    fn items(
+    fn item(
         &mut self,
         turn: &Arc<Turn>,
+        index: usize,
         width: usize,
         expanded: &BTreeSet<ItemKey>,
         current: CurrentTurn,
-    ) -> ItemLines {
+    ) -> Vec<Line<'static>> {
         let key = Arc::as_ptr(turn).addr();
-        let open: Vec<usize> = turn
-            .keys
-            .iter()
-            .enumerate()
-            .filter(|(_, key)| expanded.contains(key))
-            .map(|(index, _)| index)
-            .collect();
         self.used.insert(key);
-        if let Some(entry) = self.entries.get(&key)
-            && entry.width == width
-            && entry.expanded == open
-            && entry.current == current
-        {
-            return Rc::clone(&entry.items);
+        let entry = self.entries.entry(key).or_insert_with(|| CachedTurn {
+            _turn: Arc::clone(turn),
+            width,
+            current,
+            items: vec![None; turn.items.len()],
+        });
+        if entry.width != width || entry.current != current {
+            entry.width = width;
+            entry.current = current;
+            entry.items = vec![None; turn.items.len()];
         }
-        let items: ItemLines = Rc::new(
-            turn.items
-                .iter()
-                .enumerate()
-                .map(|(index, item)| {
-                    let unfinished = match current {
-                        Some((start, unfinished)) if index >= start => unfinished,
-                        _ => Unfinished::Quiet,
-                    };
-                    item_lines(item, width, open.contains(&index), unfinished)
-                })
-                .collect(),
-        );
-        self.entries.insert(
-            key,
-            CachedTurn {
-                _turn: Arc::clone(turn),
-                width,
-                expanded: open,
-                current,
-                items: Rc::clone(&items),
-            },
-        );
-        items
+        let open = expanded.contains(&turn.keys[index]);
+        if let Some((was_open, lines)) = &entry.items[index]
+            && *was_open == open
+        {
+            return lines.clone();
+        }
+        let unfinished = match current {
+            Some((start, unfinished)) if index >= start => unfinished,
+            _ => Unfinished::Quiet,
+        };
+        let lines = item_lines(&turn.items[index], width, open, unfinished);
+        entry.items[index] = Some((open, lines.clone()));
+        lines
     }
 
     fn end_frame(&mut self) {
@@ -144,6 +130,14 @@ impl TurnCache {
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn wrapped_items(&self) -> usize {
+        self.entries
+            .values()
+            .map(|entry| entry.items.iter().flatten().count())
+            .sum()
     }
 }
 
@@ -339,10 +333,8 @@ impl Walker<'_> {
             ],
             Pos::Item(t, i) => {
                 let current = self.current.filter(|_| t + 1 == self.turns.len());
-                let items = self
-                    .cache
-                    .items(&self.turns[t], self.width, self.expanded, current);
-                items[i].clone()
+                self.cache
+                    .item(&self.turns[t], i, self.width, self.expanded, current)
             }
             Pos::Tail(k) => self.tail[k].clone(),
         }

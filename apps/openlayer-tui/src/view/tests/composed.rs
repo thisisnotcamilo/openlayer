@@ -504,6 +504,47 @@ fn the_turn_cache_draws_what_a_fresh_view_draws_and_lets_go_off_the_session() {
 }
 
 #[test]
+fn a_session_that_is_one_long_turn_wraps_only_the_items_in_view() {
+    // Given a session of one prompt and 400 agent replies, all one turn, when its tail and
+    // then its first item are drawn 16 rows high, then each frame equals a fresh view's and
+    // the view has wrapped only the replies those frames showed, not the whole turn (session
+    // readable 500 ms on ADR 0009's one-turn fixture).
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::Running, 0);
+    fixture.user_message(&session, "Fix the login redirect");
+    for n in 0..400 {
+        fixture.agent_message(&session, &format!("Step {n}: read the next file"));
+    }
+    let mut app = app_on(
+        &mut fixture,
+        session_screen(&SessionTarget { task, session }),
+    );
+    let mut view = View::default();
+
+    assert_eq!(
+        draw(&mut view, &app, 60, 16),
+        draw(&mut View::default(), &app, 60, 16)
+    );
+    let on_tail = view.turns.wrapped_items();
+    assert!(
+        (1..=16).contains(&on_tail),
+        "the tail frame wrapped {on_tail} of 401 items"
+    );
+
+    update(&mut app, Msg::Key(key_of('g')), Instant::now());
+    update(&mut app, Msg::Key(key_of('g')), Instant::now());
+    let top = draw(&mut view, &app, 60, 16);
+    assert_eq!(top, draw(&mut View::default(), &app, 60, 16));
+    assert!(top.contains("Fix the login redirect"), "{top}");
+    let wrapped = view.turns.wrapped_items();
+    assert!(
+        wrapped <= on_tail + 32,
+        "the tail and top frames wrapped {wrapped} of 401 items"
+    );
+}
+
+#[test]
 fn home_rows_show_each_tasks_sessions_rolled_up_as_the_web_ranks_them() {
     // Given four tasks: one with a session waiting on approval beside a running one, one
     // running, one whose only failed session is archived, and one idle, when Home is drawn,
