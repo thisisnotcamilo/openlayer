@@ -23,7 +23,7 @@ use ratatui::widgets::Paragraph;
 use openlayer_client::AuthState;
 use openlayer_client::view::HealthLine;
 use openlayer_tui_app::keys::Layer;
-use openlayer_tui_app::{App, Overlay, Screen};
+use openlayer_tui_app::{App, Connection, Overlay, Screen};
 
 use self::copy::Tone;
 
@@ -46,7 +46,7 @@ impl View {
             Constraint::Length(1),
         ])
         .areas(frame.area());
-        let environment = app.client.environment().key();
+        let environment = app.client.environment().label();
         if !matches!(app.screen, Screen::Session(_)) {
             self.turns.clear();
         }
@@ -112,7 +112,9 @@ impl View {
             }
             Some(Overlay::CommandLine(_)) | None => {}
         }
-        if !matches!(app.client.auth(), AuthState::SignedIn) {
+        if let Connection::Failed(error) = &app.connection {
+            overlay::disconnected(frame, frame.area(), error, &environment);
+        } else if !matches!(app.client.auth(), AuthState::SignedIn) {
             overlay::sign_in(frame, frame.area(), app.client.auth(), &environment);
         }
     }
@@ -208,7 +210,8 @@ fn hint(app: &App) -> &'static str {
         Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
         Layer::Transcript => "i write · y approve · n deny · q back · ? keys",
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
-        Layer::SignIn
+        Layer::Disconnected
+        | Layer::SignIn
         | Layer::Help
         | Layer::ConfirmQuit
         | Layer::ConfirmInterrupt

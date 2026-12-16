@@ -25,7 +25,7 @@ use generated::types;
 
 use crate::auth::{Credential, SavedSession};
 use crate::domain::{ApprovalId, Decision, SessionId, TxId};
-use crate::env::Environment;
+use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
 
 /// `sessions.v2.continue` intents.
@@ -100,7 +100,7 @@ impl Api {
     /// The generated client has no per-request hook, so the header is a default of a
     /// `reqwest::Client` built for this credential.
     pub(crate) fn new(
-        environment: &Environment,
+        origins: &Origins,
         credential: Option<&Credential>,
     ) -> Result<Self, ApiError> {
         let mut headers = HeaderMap::new();
@@ -116,10 +116,7 @@ impl Api {
             .timeout(CALL_TIMEOUT)
             .build()
             .map_err(|_| ApiError::Unreachable)?;
-        let base = format!(
-            "{}/rpc/api/v1",
-            environment.api_origin().as_str().trim_end_matches('/')
-        );
+        let base = format!("{}/rpc/api/v1", origins.api.as_str().trim_end_matches('/'));
         Ok(Self {
             client: generated::Client::new_with_client(&base, http),
             credential: credential.cloned(),

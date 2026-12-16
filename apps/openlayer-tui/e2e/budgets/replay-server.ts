@@ -3,6 +3,8 @@
  * devstack. It answers only what openlayer-tui asks on Home, a task's session list, and a
  * followed session, the way the devstack spike measured the real servers answer:
  *
+ * - `/.well-known/openlayer` names this server as every origin, with the contract hash the
+ *   binary was built from, so the binary reaches it through `--server` as it reaches a real one.
  * - A shape at `offset=-1` is one gzipped response with every row and `snapshot-end`; the next
  *   request is `up-to-date` at `0_inf`; a `live=true` request is held, then `up-to-date` again.
  * - A session's durable stream writes one `text_delta` every `liveIntervalMs`, in blocks of
@@ -11,6 +13,7 @@
  */
 import { gzipSync } from 'bun'
 
+import { CONTRACT_HASH } from '../../../../contracts/openlayer-api-contract/src/contract-hash.generated'
 import { type Fixture, type Row, SCHEMAS, type Schema } from './fixture'
 
 const DELTAS_PER_BLOCK = 100
@@ -195,6 +198,10 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 			const url = new URL(request.url)
 			const path = url.pathname
 			const gzip = (request.headers.get('accept-encoding') ?? '').includes('gzip')
+			if (path === '/.well-known/openlayer') {
+				const origin = url.origin
+				return json({ apiOrigin: origin, syncOrigin: origin, appOrigin: origin, contractHash: CONTRACT_HASH })
+			}
 			if (path === '/rpc/api/v1/auth/session/me') {
 				return json({
 					administers: false,

@@ -10,8 +10,12 @@ use openlayer_client::fixtures::{self, Call, ClientFixture, Reply};
 use openlayer_client::view::{
     LiveBlockKind, ScopeMode, SessionErrorReason, SessionStatus, TaskScope,
 };
-use openlayer_client::{Client, Delivery, Focus, SessionTarget, SyncFault};
-use openlayer_tui_app::{App, Msg, Screen, SessionScreen, first_screen, focus_of, update};
+use openlayer_client::{
+    Client, Delivery, DiscoveryError, Focus, OriginRefusal, SessionTarget, SyncFault,
+};
+use openlayer_tui_app::{
+    App, Connection, Msg, Screen, SessionScreen, first_screen, focus_of, update,
+};
 
 use crate::view::View;
 
@@ -517,4 +521,27 @@ fn home_says_it_is_loading_then_that_it_is_reconnecting() {
     }
     let retrying = draw(&mut View::default(), &app, 64, 6);
     insta::assert_snapshot!(format!("{loading}\n{retrying}"));
+}
+
+#[test]
+fn an_unreachable_server_says_what_failed_and_how_to_try_again() {
+    // Given a server whose discovery document names an API on another host, and one that
+    // runs another contract, when the panel is drawn over Home, then each says what is wrong
+    // and that Enter tries again
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let mut app = app_on(&mut fixture, Screen::Home);
+    let mut frames = Vec::new();
+    for error in [
+        DiscoveryError::Origin {
+            field: "apiOrigin",
+            refusal: OriginRefusal::OtherHost,
+        },
+        DiscoveryError::IncompatibleContract {
+            server_hash: "0".repeat(64),
+        },
+    ] {
+        app.connection = Connection::Failed(error);
+        frames.push(draw(&mut View::default(), &app, 80, 12));
+    }
+    insta::assert_snapshot!(frames.join("\n"));
 }

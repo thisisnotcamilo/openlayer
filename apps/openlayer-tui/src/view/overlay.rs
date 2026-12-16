@@ -1,4 +1,5 @@
-//! What draws over a screen: key help, the quit question, the command line, and sign-in.
+//! What draws over a screen: key help, the quit question, the command line, sign-in, and an
+//! unreachable server.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
@@ -6,7 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
-use openlayer_client::AuthState;
+use openlayer_client::{AuthState, DiscoveryError};
 use openlayer_tui_app::keys::{Layer, table_rows};
 
 use super::copy::{self, Tone};
@@ -142,6 +143,44 @@ pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, envir
             _ => Style::new(),
         };
         lines.push(Line::styled(line, style));
+    }
+    panel(frame, area, " Sign in to openlayer ", environment, lines);
+}
+
+/// Covers the screen while the server's discovery fails; nothing beneath can load until it
+/// passes.
+pub(super) fn disconnected(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    error: &DiscoveryError,
+    environment: &str,
+) {
+    let lines = copy::disconnected(error, environment)
+        .into_iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let style = if index == 0 {
+                Style::new().add_modifier(Modifier::BOLD)
+            } else {
+                Style::new()
+            };
+            Line::styled(line, style)
+        })
+        .collect();
+    panel(frame, area, " Could not connect ", environment, lines);
+}
+
+/// A bordered panel over the whole screen, a blank line between paragraphs.
+fn panel(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &str,
+    environment: &str,
+    paragraphs: Vec<Line<'_>>,
+) {
+    let mut lines = Vec::new();
+    for line in paragraphs {
+        lines.push(line);
         lines.push(Line::raw(""));
     }
     lines.pop();
@@ -161,7 +200,7 @@ pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, envir
         Paragraph::new(lines).wrap(Wrap { trim: false }).block(
             Block::bordered()
                 .title(Line::from(vec![
-                    Span::raw(" Sign in to openlayer "),
+                    Span::raw(title.to_owned()),
                     Span::styled(format!("({environment}) "), tone_style(Tone::Quiet)),
                 ]))
                 .padding(ratatui::widgets::Padding::horizontal(1)),

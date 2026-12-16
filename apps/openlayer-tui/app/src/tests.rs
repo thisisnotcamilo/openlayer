@@ -695,6 +695,26 @@ fn help_opens_for_the_layer_scrolls_and_closes() {
 }
 
 #[test]
+fn an_unreachable_server_holds_the_keys_until_enter_tries_again() {
+    // Given a signed-out app whose server's discovery failed
+    let mut app = signed_out_app();
+    app.connection = Connection::Failed(openlayer_client::DiscoveryError::Unreachable);
+    assert_eq!(app.layer(), Layer::Disconnected);
+    // When Esc and : are pressed, then nothing happens and no sign-in begins
+    press(&mut app, "<Esc>:");
+    assert!(app.overlay.is_none());
+    assert_eq!(calls(&mut app), []);
+    // When Enter is pressed, then discovery runs again and sign-in has the keys
+    assert_eq!(press(&mut app, "<Enter>"), Flow::Continue);
+    assert_eq!(app.connection, Connection::Connecting);
+    assert_eq!(app.layer(), Layer::SignIn);
+    assert_eq!(calls(&mut app), []);
+    // And ctrl-c quits from the panel
+    app.connection = Connection::Failed(openlayer_client::DiscoveryError::Unreachable);
+    assert_eq!(press(&mut app, "<C-c>"), Flow::Quit);
+}
+
+#[test]
 fn sign_in_starts_on_enter_and_esc_cancels_it() {
     let mut app = signed_out_app();
     press(&mut app, ":j<Enter>");

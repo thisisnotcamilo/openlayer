@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * The slice A budget checks of ADR 0005. Each runs the release binary, built with the `replay`
- * feature, on a pseudo-terminal against the local replay server, reads the binary's timing log,
+ * The slice A budget checks of ADR 0005. Each runs the shipped release binary on a
+ * pseudo-terminal with `--server` at the local replay server (ADR 0014), reads its timing log,
  * prints the number and its budget, and exits non-zero when any budget is exceeded.
  *
  * Usage: bun apps/openlayer-tui/e2e/budgets/run.ts [--binary PATH] [cold-start] [session-readable]
@@ -9,6 +9,7 @@
  * `follow` is one run that yields key to frame, live update to frame, and memory. With no
  * budget named, all run. `check:tui-budgets` builds the binary first.
  */
+import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -53,19 +54,20 @@ async function launch(context: Context, args: string[], wrap: string[] = []) {
 	const name = `run-${++runs}`
 	const home = join(context.dir, name)
 	const log = join(context.dir, `${name}.timing.jsonl`)
-	await Bun.write(join(home, 'tui-session-devstack-scripted.json'), JSON.stringify({ session: 'budget-session' }))
+	// The native app's server id of the base URL names the TUI's session file for it.
+	const serverId = createHash('sha256').update(context.server.origin).digest('hex').slice(0, 16)
+	await Bun.write(join(home, `tui-session-server-${serverId}.json`), JSON.stringify({ session: 'budget-session' }))
 	await writeFile(log, '')
 	const decoder = new TextDecoder()
 	const screen = new Screen(COLUMNS, ROWS)
 	let output = ''
 	let waiters: { text: string; found: (at: number) => void }[] = []
 	const spawnedAt = performance.now()
-	const child = Bun.spawn([...wrap, context.binary, ...args], {
+	const child = Bun.spawn([...wrap, context.binary, '--server', context.server.origin, ...args], {
 		env: {
 			PATH: Bun.env.PATH ?? '/usr/bin:/bin',
 			HOME: home,
 			TERM: 'xterm-256color',
-			OPENLAYER_TUI_REPLAY_ORIGIN: context.server.origin,
 			OPENLAYER_HOME: home,
 			OPENLAYER_TUI_TIMING_LOG: log,
 		},
@@ -247,7 +249,7 @@ async function main() {
 	if (unknown.length > 0) throw new Error(`unknown check ${unknown.join(' ')}; choose from ${CHECKS.join(', ')}`)
 	const checks = new Set<Check>(args.length === 0 ? CHECKS : (args as Check[]))
 	if (!(await Bun.file(binary).exists())) {
-		throw new Error(`${binary} is missing; build it with cargo build --release -p openlayer-tui --features replay`)
+		throw new Error(`${binary} is missing; build it with cargo build --release -p openlayer-tui`)
 	}
 
 	const fixture = buildFixture()

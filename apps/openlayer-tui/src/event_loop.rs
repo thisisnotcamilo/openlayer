@@ -1,19 +1,25 @@
 //! The loop: one thread owns the app; sources become messages; one pure update per message;
 //! commands go to the driver after every update; a frame is drawn when the screen changed.
 //!
+//! The driver exists only once its origins are known: a server's come from its discovery
+//! document, read here after the first frame (ADR 0014). Until then keys still work and the
+//! client's commands wait in its outbox.
+//!
 //! Wake sources, in priority order: terminal events, core inputs, and the earliest deadline.
 //! Keys are handled first and drawn at once (keypress to frame). Core inputs are drained in a
 //! burst of at most `INPUT_SLICE` before a frame, so a first load cannot starve the keys and
 //! a stream of deltas costs one frame, not one per delta (live update to frame).
 
+use std::future::Future;
 use std::io;
+use std::pin::Pin;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{Event, KeyEvent, KeyEventKind, KeyModifiers};
 use futures_util::StreamExt;
-use openlayer_client::{Driver, Inbox, Input, SessionTarget};
+use openlayer_client::{DiscoveryError, Driver, Environment, Inbox, Input, SessionTarget};
 use openlayer_tui_app::keys::{Key, KeyCode};
-use openlayer_tui_app::{App, Flow, Msg, Screen, TranscriptCursor, update};
+use openlayer_tui_app::{App, Connection, Flow, Msg, Screen, TranscriptCursor, update};
 
 use crate::terminal::Tui;
 use crate::timing::{Budget, Timing};
@@ -27,8 +33,9 @@ pub struct Start {
     pub app: App,
     pub terminal: Tui,
     pub view: View,
-    pub driver: Driver,
-    pub inbox: Inbox,
+    pub environment: Environment,
+    /// The server came from `--server`: once its discovery passes, a bare start opens it.
+    pub remember: bool,
     pub timing: Timing,
     /// Keys typed while the probe ran, handled before the first `EventStream` event.
     pub typed_input: Vec<Event>,
@@ -41,17 +48,18 @@ pub async fn run(start: Start) -> io::Result<()> {
         mut app,
         mut terminal,
         mut view,
-        mut driver,
-        mut inbox,
+        environment,
+        remember,
         mut timing,
         typed_input,
         synchronized,
     } = start;
     let mut marks = Marks::default();
-    drain_cmds(&mut app, &mut driver);
+    let mut link: Option<(Driver, Inbox)> = None;
+    let mut connecting: Option<Connecting> = None;
     for event in typed_input {
         if let Some(msg) = translate(event)
-            && step(&mut app, &mut driver, msg) == Flow::Quit
+            && step(&mut app, None, msg) == Flow::Quit
         {
             return Ok(());
         }
@@ -59,6 +67,9 @@ pub async fn run(start: Start) -> io::Result<()> {
     // Created only now: the probe read the same input until this point.
     let mut events = crossterm::event::EventStream::new();
     loop {
+        if link.is_none() && connecting.is_none() && app.connection == Connection::Connecting {
+            connecting = Some(connect(&environment, remember));
+        }
         let deadline = app.next_deadline();
         let mut key_read = None;
         let flow = tokio::select! {
@@ -66,10 +77,26 @@ pub async fn run(start: Start) -> io::Result<()> {
             Some(event) = events.next() => {
                 let Some(msg) = translate(event?) else { continue };
                 key_read = Some(Instant::now());
-                step(&mut app, &mut driver, msg)
+                step(&mut app, link.as_mut().map(|(driver, _)| driver), msg)
             }
-            Some(input) = inbox.recv() => apply_burst(&mut app, &mut driver, &mut inbox, input, &mut marks),
-            () = sleep_until(deadline) => step(&mut app, &mut driver, Msg::Tick),
+            connected = finished(&mut connecting) => {
+                connecting = None;
+                app.dirty = true;
+                match connected {
+                    Ok((mut driver, inbox)) => {
+                        app.connection = Connection::Connected;
+                        drain_cmds(&mut app, Some(&mut driver));
+                        link = Some((driver, inbox));
+                    }
+                    Err(error) => app.connection = Connection::Failed(error),
+                }
+                Flow::Continue
+            }
+            Some(input) = recv(&mut link) => match link.as_mut() {
+                Some((driver, inbox)) => apply_burst(&mut app, driver, inbox, input, &mut marks),
+                None => Flow::Continue,
+            },
+            () = sleep_until(deadline) => step(&mut app, link.as_mut().map(|(driver, _)| driver), Msg::Tick),
         };
         if flow == Flow::Quit {
             return Ok(());
@@ -106,16 +133,48 @@ pub async fn run(start: Start) -> io::Result<()> {
     }
 }
 
-/// One update, then its commands to the driver, so no command waits for the next wake.
-fn step(app: &mut App, driver: &mut Driver, msg: Msg) -> Flow {
+/// Discovery and the driver it builds, polled by the loop beside the keys.
+type Connecting = Pin<Box<dyn Future<Output = Result<(Driver, Inbox), DiscoveryError>>>>;
+
+fn connect(environment: &Environment, remember: bool) -> Connecting {
+    let environment = environment.clone();
+    Box::pin(async move {
+        let connected = Driver::connect(&environment).await?;
+        if remember {
+            // Failing to save the default costs only a --server on the next start.
+            let _ = environment.remember();
+        }
+        Ok(connected)
+    })
+}
+
+async fn finished(connecting: &mut Option<Connecting>) -> Result<(Driver, Inbox), DiscoveryError> {
+    match connecting {
+        Some(connecting) => connecting.as_mut().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn recv(link: &mut Option<(Driver, Inbox)>) -> Option<Input> {
+    match link {
+        Some((_, inbox)) => inbox.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// One update, then its commands to the driver, so no command waits for the next wake. With
+/// no driver yet, the commands wait in the client's outbox.
+fn step(app: &mut App, driver: Option<&mut Driver>, msg: Msg) -> Flow {
     let flow = update(app, msg, Instant::now());
     drain_cmds(app, driver);
     flow
 }
 
-fn drain_cmds(app: &mut App, driver: &mut Driver) {
-    for cmd in app.client.drain_cmds() {
-        driver.run(cmd);
+fn drain_cmds(app: &mut App, driver: Option<&mut Driver>) {
+    if let Some(driver) = driver {
+        for cmd in app.client.drain_cmds() {
+            driver.run(cmd);
+        }
     }
 }
 
@@ -133,7 +192,7 @@ fn apply_burst(
         if let Some(at) = input.received_at() {
             marks.live = Some(marks.live.map_or(at, |live| live.min(at)));
         }
-        if step(app, driver, Msg::Core(input)) == Flow::Quit {
+        if step(app, Some(&mut *driver), Msg::Core(input)) == Flow::Quit {
             return Flow::Quit;
         }
         next = if Instant::now() < slice_end {

@@ -40,6 +40,8 @@ pub enum KeyCode {
 /// The one layer that receives keys now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Layer {
+    /// Shown when the server's discovery failed, over whatever screen is beneath.
+    Disconnected,
     /// Shown whenever the client is not signed in, over whatever screen is beneath.
     SignIn,
     HomeList,
@@ -59,7 +61,8 @@ pub enum Layer {
 }
 
 impl Layer {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
+        Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
         Self::HomeFilter,
@@ -76,7 +79,8 @@ impl Layer {
     pub fn is_editor(self) -> bool {
         match self {
             Self::HomeFilter | Self::Composer | Self::CommandLine => true,
-            Self::SignIn
+            Self::Disconnected
+            | Self::SignIn
             | Self::HomeList
             | Self::SessionList
             | Self::Transcript
@@ -228,6 +232,12 @@ pub enum CommandLineAction {
     Type(char),
     Backspace,
     Run,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisconnectedAction {
+    /// Enter: read the server's discovery document again.
+    Retry,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -535,6 +545,17 @@ pub static COMMAND_LINE_KEYS: KeyTable<CommandLineAction> = KeyTable {
 
 // One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
+pub static DISCONNECTED_KEYS: KeyTable<DisconnectedAction> = KeyTable {
+    layer: Layer::Disconnected,
+    counts: false,
+    text: None,
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Enter)], action: DisconnectedAction::Retry, help: "Try to reach the server again" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
 pub static SIGN_IN_KEYS: KeyTable<SignInAction> = KeyTable {
     layer: Layer::SignIn,
     counts: false,
@@ -656,6 +677,7 @@ fn rows<A: Action>(table: &KeyTable<A>) -> Vec<Row> {
 /// A layer's bindings. Exhaustive over `Layer`, so a layer without a table does not compile.
 pub fn table_rows(layer: Layer) -> Vec<Row> {
     match layer {
+        Layer::Disconnected => rows(&DISCONNECTED_KEYS),
         Layer::SignIn => rows(&SIGN_IN_KEYS),
         Layer::HomeList => rows(&HOME_KEYS),
         Layer::HomeFilter => rows(&HOME_FILTER_KEYS),
@@ -719,6 +741,14 @@ impl Action for CommandLineAction {
         match self {
             Self::Type(_) | Self::Backspace => Reach::Text,
             Self::Run => Reach::Mode,
+        }
+    }
+}
+
+impl Action for DisconnectedAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Retry => Reach::Mode,
         }
     }
 }
@@ -978,6 +1008,7 @@ mod tests {
             );
         }
         let takes_text = |layer| match layer {
+            Layer::Disconnected => DISCONNECTED_KEYS.text.is_some(),
             Layer::SignIn => SIGN_IN_KEYS.text.is_some(),
             Layer::HomeList => HOME_KEYS.text.is_some(),
             Layer::HomeFilter => HOME_FILTER_KEYS.text.is_some(),
@@ -1135,6 +1166,7 @@ mod tests {
 
     fn heading(layer: Layer) -> &'static str {
         match layer {
+            Layer::Disconnected => "Server unreachable",
             Layer::SignIn => "Sign in",
             Layer::HomeList => "Home",
             Layer::HomeFilter => "Home filter",

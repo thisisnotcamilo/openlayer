@@ -1,9 +1,9 @@
 //! openlayer-tui, the terminal client.
 //!
 //! Startup to the first frame does no network I/O (cold start 150 ms): parse the arguments,
-//! resolve the environment from variables and at most one `.devstack.json`, read the TUI's own
-//! session file, enter the terminal, and draw. The probe, the runtime, the driver, and every
-//! shape start after that frame.
+//! resolve the environment from variables, the TUI's state file, and at most one
+//! `.devstack.json`, read the TUI's own session file, enter the terminal, and draw. The probe,
+//! the runtime, discovery, the driver, and every shape start after that frame.
 
 mod event_loop;
 mod terminal;
@@ -15,16 +15,15 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use openlayer_client::{
-    Client, Driver, EnvChoice, EnvError, Environment, Focus, SessionFile, TaskId,
-};
+use openlayer_client::{Client, EnvChoice, EnvError, Environment, Focus, SessionFile, TaskId};
 use openlayer_tui_app::{App, OpenArg, first_screen, focus_of};
 
 use crate::timing::{Budget, Timing};
 
-const USAGE: &str = "Usage: openlayer-tui [--env prod|devstack[:<stack>]] [<task-id-or-slug>]";
+const USAGE: &str =
+    "Usage: openlayer-tui [--server <url> | --env devstack[:<stack>]] [<task-id-or-slug>]";
 
-/// `openlayer-tui [--env prod|devstack[:<stack>]] [<task-id-or-slug>]`
+/// `openlayer-tui [--server <url> | --env devstack[:<stack>]] [<task-id-or-slug>]`
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     env: EnvChoice,
@@ -34,7 +33,7 @@ struct Args {
 #[derive(Debug, PartialEq, Eq)]
 enum ArgsError {
     Env(EnvError),
-    MissingEnvValue,
+    MissingValue(&'static str),
     UnknownFlag(String),
     ExtraArgument(String),
 }
@@ -43,8 +42,8 @@ impl fmt::Display for ArgsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Env(error) => write!(f, "Could not start openlayer-tui: {error}."),
-            Self::MissingEnvValue => {
-                write!(f, "Could not start openlayer-tui: --env needs a value.")
+            Self::MissingValue(flag) => {
+                write!(f, "Could not start openlayer-tui: {flag} needs a value.")
             }
             Self::UnknownFlag(flag) => {
                 write!(f, "Could not start openlayer-tui: {flag} is not an option.")
@@ -60,17 +59,22 @@ impl fmt::Display for ArgsError {
     }
 }
 
-/// Two flags do not need a parser crate. With no task named, the working directory's single
+/// Three arguments do not need a parser crate. With no task named, the working directory's single
 /// `.openlayer/tasks/<slug>` link names it (ADR-20).
 fn parse_args(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Args, ArgsError> {
     let mut env = None;
+    let mut server = None;
     let mut open = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--env" {
-            env = Some(args.next().ok_or(ArgsError::MissingEnvValue)?);
+            env = Some(args.next().ok_or(ArgsError::MissingValue("--env"))?);
         } else if let Some(value) = arg.strip_prefix("--env=") {
             env = Some(value.to_owned());
+        } else if arg == "--server" {
+            server = Some(args.next().ok_or(ArgsError::MissingValue("--server"))?);
+        } else if let Some(value) = arg.strip_prefix("--server=") {
+            server = Some(value.to_owned());
         } else if arg.starts_with('-') {
             return Err(ArgsError::UnknownFlag(arg));
         } else if open.is_some() {
@@ -83,7 +87,7 @@ fn parse_args(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Args
         }
     }
     Ok(Args {
-        env: EnvChoice::parse(env.as_deref()).map_err(ArgsError::Env)?,
+        env: EnvChoice::parse(env.as_deref(), server.as_deref()).map_err(ArgsError::Env)?,
         open: open.or_else(|| task_slug_from_directory(cwd).map(OpenArg::Slug)),
     })
 }
@@ -110,15 +114,6 @@ fn task_slug_from_directory(directory: &Path) -> Option<String> {
     None
 }
 
-/// The budget checks' replay server (`apps/openlayer-tui/e2e/budgets`), when a `replay` build
-/// is given its origin; the session file then lives in `OPENLAYER_HOME`.
-#[cfg(feature = "replay")]
-fn replay_environment() -> Option<Result<Environment, EnvError>> {
-    let origin = std::env::var("OPENLAYER_TUI_REPLAY_ORIGIN").ok()?;
-    let home = std::env::var_os("OPENLAYER_HOME")?;
-    Some(Environment::replay(&origin, home.into()))
-}
-
 fn main() -> ExitCode {
     let started = Instant::now();
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -129,11 +124,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    #[cfg(feature = "replay")]
-    let resolved = replay_environment().unwrap_or_else(|| Environment::resolve(args.env, &cwd));
-    #[cfg(not(feature = "replay"))]
-    let resolved = Environment::resolve(args.env, &cwd);
-    let environment = match resolved {
+    let remember = matches!(args.env, EnvChoice::Server(_));
+    let environment = match Environment::resolve(args.env, &cwd) {
         Ok(environment) => environment,
         Err(error) => {
             eprintln!("Could not start openlayer-tui: {error}.");
@@ -174,13 +166,12 @@ fn main() -> ExitCode {
     else {
         return ExitCode::FAILURE;
     };
-    let (driver, inbox) = Driver::new(&environment);
     let start = event_loop::Start {
         app,
         terminal,
         view,
-        driver,
-        inbox,
+        environment,
+        remember,
         timing,
         typed_input: probe.typed_input,
         synchronized: probe.capabilities.synchronized_output,
@@ -216,8 +207,18 @@ mod tests {
         let task = "0195f7a2-8d1e-7c3a-9b4f-2a6c1d0e5f71";
         let stack =
             |id| EnvChoice::Devstack(Some(openlayer_client::StackId::parse(id).expect("a stack")));
-        let cases: [(&[&str], Expected); 8] = [
-            (&["--env", "prod"], Ok((EnvChoice::Production, None))),
+        let url = "https://openlayer.acme.example";
+        let server = || EnvChoice::Server(openlayer_client::Server::parse(url).expect("a server"));
+        let cases: [(&[&str], Expected); 13] = [
+            (&[], Ok((EnvChoice::Remembered, None))),
+            (&["--server", url], Ok((server(), None))),
+            (
+                &[task, "--server=https://OPENLAYER.acme.example/"],
+                Ok((
+                    server(),
+                    Some(OpenArg::Task(TaskId::parse(task).expect("a task id"))),
+                )),
+            ),
             (
                 &["--env", "devstack"],
                 Ok((EnvChoice::Devstack(None), None)),
@@ -229,25 +230,35 @@ mod tests {
                     Some(OpenArg::Slug("fix-login-a1b2c3".to_owned())),
                 )),
             ),
+            (&["--env"], Err(ArgsError::MissingValue("--env"))),
+            (&["--server"], Err(ArgsError::MissingValue("--server"))),
             (
-                &[task, "--env", "prod"],
-                Ok((
-                    EnvChoice::Production,
-                    Some(OpenArg::Task(TaskId::parse(task).expect("a task id"))),
-                )),
+                &["--env", "prod"],
+                Err(ArgsError::Env(EnvError::Unknown("prod".to_owned()))),
             ),
-            (&["--env"], Err(ArgsError::MissingEnvValue)),
             (
-                &["--env", "staging"],
-                Err(ArgsError::Env(EnvError::Unknown("staging".to_owned()))),
+                &["--server", url, "--env", "devstack"],
+                Err(ArgsError::Env(EnvError::TwoTargets)),
+            ),
+            (
+                &["--server", "openlayer.acme.example/app"],
+                Err(ArgsError::Env(EnvError::InvalidServer(
+                    openlayer_client::OriginRefusal::NotUrl,
+                ))),
             ),
             (
                 &["--verbose"],
                 Err(ArgsError::UnknownFlag("--verbose".to_owned())),
             ),
             (
-                &["--env", "prod", "one", "two"],
+                &["--server", url, "one", "two"],
                 Err(ArgsError::ExtraArgument("two".to_owned())),
+            ),
+            (
+                &["--server", "http://openlayer.acme.example"],
+                Err(ArgsError::Env(EnvError::InvalidServer(
+                    openlayer_client::OriginRefusal::NotHttps,
+                ))),
             ),
         ];
         for (args, expected) in cases {
@@ -274,7 +285,8 @@ mod tests {
             task_slug_from_directory(&nested).as_deref(),
             Some("fix-login-a1b2c3")
         );
-        let args = parse_args(["--env".to_owned(), "prod".to_owned()], &nested).expect("args");
+        let args =
+            parse_args(["--env".to_owned(), "devstack:wt-a".to_owned()], &nested).expect("args");
         assert_eq!(
             args.open,
             Some(OpenArg::Slug("fix-login-a1b2c3".to_owned()))

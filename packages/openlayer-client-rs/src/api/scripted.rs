@@ -12,7 +12,7 @@ use url::Url;
 
 use super::Api;
 use crate::auth::{Credential, Epoch, SavedSession};
-use crate::env::Environment;
+use crate::env::Origins;
 
 pub(crate) struct Reply {
     status: u16,
@@ -28,6 +28,15 @@ impl Reply {
             status,
             headers: vec![("content-type".into(), "application/json".into())],
             body: body.to_string(),
+            truncated: false,
+        }
+    }
+
+    pub(crate) fn text(status: u16, body: String) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+            body,
             truncated: false,
         }
     }
@@ -147,9 +156,11 @@ pub(crate) fn credential(session: &str, epoch: u32) -> Credential {
 
 /// A procedure client for the scripted server, which is also its sync origin.
 pub(crate) fn api_at(origin: &Url, credential: Option<&Credential>) -> Api {
-    let environment =
-        Environment::scripted(origin.clone(), origin.clone(), std::path::PathBuf::new());
-    Api::new(&environment, credential).unwrap()
+    let origins = Origins {
+        api: origin.clone(),
+        sync: origin.clone(),
+    };
+    Api::new(&origins, credential).unwrap()
 }
 
 /// `getOrHydrate`'s answer for the session the tests follow.

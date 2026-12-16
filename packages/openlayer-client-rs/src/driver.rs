@@ -25,11 +25,12 @@ use crate::auth::{
     next_poll_interval,
 };
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
+use crate::discovery;
 use crate::domain::{
     Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task,
 };
-use crate::env::Environment;
-use crate::error::{ApiError, ErrorCode, LiveFault, SessionFileError, StopCause};
+use crate::env::{EnvKind, Environment, Origins};
+use crate::error::{ApiError, DiscoveryError, ErrorCode, LiveFault, SessionFileError, StopCause};
 use crate::sessions::live::{LiveStatus, StreamValue, stream_path};
 use crate::sync::follower::{FollowerCtx, follow};
 use crate::sync::{Route, Rows, SyncState};
@@ -54,7 +55,7 @@ impl Inbox {
 }
 
 pub struct Driver {
-    environment: Environment,
+    origins: Origins,
     file: SessionFile,
     /// Built on the first command, after the first frame: loading TLS roots is not free.
     http: Option<reqwest::Client>,
@@ -67,14 +68,24 @@ pub struct Driver {
 }
 
 impl Driver {
-    /// No I/O and no task: safe before the first frame.
-    pub fn new(environment: &Environment) -> (Self, Inbox) {
+    /// The driver for `environment`'s origins: derived for a devstack, read from the server's
+    /// discovery document for a server (ADR 0014). Call it after the first frame. No shape,
+    /// stream, or post can start before it returns, since only it builds a driver.
+    pub async fn connect(environment: &Environment) -> Result<(Self, Inbox), DiscoveryError> {
+        let origins = match environment.kind() {
+            EnvKind::Devstack(stack) => Origins::of_devstack(stack),
+            EnvKind::Server(server) => discovery::discover(server).await?,
+        };
+        Ok(Self::new(environment, origins))
+    }
+
+    fn new(environment: &Environment, origins: Origins) -> (Self, Inbox) {
         let (out, inbox) = mpsc::channel(INBOX_CAPACITY);
         let (credential, _) = watch::channel(None);
         let (api, _) = watch::channel(None);
         (
             Self {
-                environment: environment.clone(),
+                origins,
                 file: SessionFile::of(environment),
                 http: None,
                 credential,
@@ -185,7 +196,7 @@ impl Driver {
             AuthEffect::Use(credential) => {
                 let api = credential
                     .as_ref()
-                    .and_then(|credential| Api::new(&self.environment, Some(credential)).ok());
+                    .and_then(|credential| Api::new(&self.origins, Some(credential)).ok());
                 self.api.send_replace(api);
                 self.credential.send_replace(credential);
             }
@@ -195,7 +206,7 @@ impl Driver {
                 }
                 let out = self.out.clone();
                 let file = self.file.clone();
-                let api = Api::new(&self.environment, None);
+                let api = Api::new(&self.origins, None);
                 self.login = Some(self.spawn(
                     async move {
                         match api {
@@ -235,7 +246,7 @@ impl Driver {
             AuthEffect::EndSession(credential) => {
                 let file = self.file.clone();
                 let out = self.out.clone();
-                let api = Api::new(&self.environment, Some(&credential));
+                let api = Api::new(&self.origins, Some(&credential));
                 self.spawn(
                     async move {
                         // The user asked to sign out here: the file goes even if the server
@@ -257,7 +268,7 @@ impl Driver {
         // and its rustls default verifies against the platform roots, which hold Caddy's
         // local CA for devstack.
         let http = self.http.get_or_insert_with(reqwest::Client::new).clone();
-        let mut sync_origin = self.environment.sync_origin().clone();
+        let mut sync_origin = self.origins.sync.clone();
         if !sync_origin.path().ends_with('/') {
             sync_origin.set_path(&format!("{}/", sync_origin.path()));
         }
@@ -954,11 +965,7 @@ mod tests {
     ) -> (Log, mpsc::Receiver<Input>, SessionFile, tempfile::TempDir) {
         let (origin, log) = serve(script).await;
         let home = tempfile::tempdir().unwrap();
-        let file = SessionFile::of(&Environment::scripted(
-            origin.clone(),
-            origin.clone(),
-            home.path().to_owned(),
-        ));
+        let file = SessionFile::of(&Environment::scripted(home.path().to_owned()));
         let (out, inbox) = mpsc::channel(64);
         tokio::spawn(device_login(api_at(&origin, None), file.clone(), out));
         (log, inbox, file, home)
@@ -1024,5 +1031,42 @@ mod tests {
         )
         .await;
         assert!(file.load().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_server_is_reached_at_the_origins_its_discovery_document_names() {
+        // Given an API on one loopback port and, on another, a base URL whose discovery
+        // document names that API as both origins
+        let (api, api_log) = serve(vec![begin(5.0)]).await;
+        let api = api.origin().ascii_serialization();
+        let (base, base_log) = serve(vec![Reply::json(
+            200,
+            &json!({"apiOrigin": api, "syncOrigin": api, "appOrigin": api,
+                "contractHash": crate::discovery::CONTRACT_HASH}),
+        )])
+        .await;
+        let home = tempfile::tempdir().unwrap();
+        let server = crate::env::Server::parse(base.as_str()).unwrap();
+        let environment = Environment::at(EnvKind::Server(server), home.path().to_owned());
+        // When the driver connects and the client begins a sign-in
+        let Ok((mut driver, mut inbox)) = Driver::connect(&environment).await else {
+            panic!("discovery passes");
+        };
+        driver.run(Cmd(CmdKind::Auth(AuthEffect::BeginDeviceLogin)));
+        // Then discovery was read from the base URL and the grant went to the discovered API
+        let code = tokio::time::timeout(Duration::from_secs(5), inbox.recv())
+            .await
+            .expect("an input within 5 s")
+            .expect("the inbox is open");
+        assert_eq!(said(code), "code ABCD-EFGH");
+        let seen = |log: &Log| {
+            log.lock()
+                .unwrap()
+                .iter()
+                .map(|seen| format!("{} {}", seen.method, seen.target))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(seen(&base_log), ["GET /.well-known/openlayer"]);
+        assert_eq!(seen(&api_log)[0], "POST /rpc/api/v1/auth/device/begin");
     }
 }

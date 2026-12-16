@@ -85,8 +85,6 @@ jobs:
       - run: cargo build --workspace --all-targets
 
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Clippy on the budget checks' replay build
-        run: cargo clippy -p openlayer-tui --features replay --all-targets -- -D warnings
 
       - run: cargo fmt --all --check
 

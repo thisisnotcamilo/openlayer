@@ -2,7 +2,7 @@
 
 Vim-style modal keys for slice A. The source of truth is the key tables in `app/src/keys.rs`. A test there fails when a section below differs from its table, so a key bound in code is listed here, and a key listed here is bound.
 
-Exactly one layer takes the keys at a time: sign-in while signed out, else the open overlay (command line, key help, quit question, interrupt question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
+Exactly one layer takes the keys at a time: the unreachable-server panel while the server cannot be reached, sign-in while signed out, else the open overlay (command line, key help, quit question, interrupt question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
 
 A count typed before a motion repeats it: `3j` moves down three rows. A leading `0` is not a count. A sequence that matches no binding is dropped, with its count. A sequence or count is also dropped when the layer changes, so a `g` typed on one screen never joins an `h` typed on the next.
 
@@ -26,6 +26,7 @@ From prototype ADR-59.
 
 | Layer | `Esc` | `ctrl-c` | `:` |
 |---|---|---|---|
+| Server unreachable | Nothing | Quit | Nothing |
 | Sign in | Cancel the browser sign-in | Quit | Nothing |
 | Home | Clear the filter | Quit | Command line |
 | Home filter | Clear the filter and leave it | As `Esc` | Type it |
@@ -36,6 +37,12 @@ From prototype ADR-59.
 | Key help | Close | Quit | Nothing |
 | Quit question | Stay | Quit | Nothing |
 | Interrupt question | Cancel | Quit | Nothing |
+
+## Server unreachable
+
+| Keys | Action |
+|---|---|
+| `Enter` | Try to reach the server again |
 
 ## Sign in
 

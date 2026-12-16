@@ -49,6 +49,7 @@ mod client;
     )
 )]
 mod commands;
+mod discovery;
 #[cfg_attr(
     not(feature = "parity"),
     expect(
@@ -88,8 +89,11 @@ pub use auth::{AuthState, DeviceCode, LoginFailure, SavedSession, SessionFile, S
 pub use client::{Applied, Client, Cmd, Focus, Input};
 pub use domain::{ApprovalId, IdError, SessionId, TaskId};
 pub use driver::{Driver, Inbox};
-pub use env::{EnvChoice, EnvKind, Environment, StackId};
-pub use error::{ApiError, EnvError, ErrorCode, LiveFault, SessionFileError, StopCause, SyncFault};
+pub use env::{EnvChoice, EnvKind, Environment, Server, StackId};
+pub use error::{
+    ApiError, DiscoveryError, EnvError, ErrorCode, LiveFault, OriginRefusal, SessionFileError,
+    StopCause, SyncFault,
+};
 pub use writes::{
     AnswerRefused, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused, SessionTarget,
     Settled, SubmitRefused, Submitted, WriteId, WriteStatus,

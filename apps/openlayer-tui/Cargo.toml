@@ -11,10 +11,6 @@ license.workspace = true
 name = "openlayer-tui"
 path = "src/main.rs"
 
-[features]
-# Reads OPENLAYER_TUI_REPLAY_ORIGIN, so the budget checks run against a local replay server.
-replay = ["openlayer-client/replay"]
-
 [dependencies]
 # The core's facade only; its internals are private modules and the parity feature stays off.
 openlayer-client.workspace = true

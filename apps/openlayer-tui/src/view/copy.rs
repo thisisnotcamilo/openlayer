@@ -7,8 +7,9 @@ use openlayer_client::view::{
     SessionStatus, TaskStatus,
 };
 use openlayer_client::{
-    AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, QueuedRefused, Refusal,
-    SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
+    AnswerRefused, ApiError, AuthState, DiscoveryError, LiveFault, LoginFailure, OriginRefusal,
+    QueuedRefused, Refusal, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
+    SyncFault, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode};
 use openlayer_tui_app::{Notice, Refused};
@@ -272,6 +273,54 @@ pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
             };
             vec![why, enter]
         }
+    }
+}
+
+/// Why the server cannot be used, and what to do, for the unreachable-server panel.
+pub(super) fn disconnected(error: &DiscoveryError, server: &str) -> Vec<String> {
+    let not_openlayer = format!(
+        "{server} does not answer like an openlayer server. Check the address you passed to --server."
+    );
+    let why = match error {
+        DiscoveryError::Unreachable => {
+            format!("Could not reach {server}. Check the address and your connection.")
+        }
+        DiscoveryError::ServerFailed { status } => {
+            format!("{server} failed with HTTP {status}. Try again in a moment.")
+        }
+        DiscoveryError::Redirected { status } => format!(
+            "{server} redirects with HTTP {status} instead of answering. Pass the server's own address to --server."
+        ),
+        DiscoveryError::Status { status } => {
+            format!("{server} answered HTTP {status}. {not_openlayer}")
+        }
+        DiscoveryError::TooLarge | DiscoveryError::Malformed => not_openlayer,
+        DiscoveryError::Origin { field, refusal } => {
+            let address = match *field {
+                "apiOrigin" => "API",
+                "syncOrigin" => "sync",
+                _ => "app",
+            };
+            format!(
+                "{server} lists its {address} address in a form openlayer-tui refuses: {}. Ask the server's admin to fix /.well-known/openlayer.",
+                origin_refusal(*refusal)
+            )
+        }
+        DiscoveryError::IncompatibleContract { .. } => format!(
+            "{server} runs a different openlayer version than this build. Build openlayer-tui from the commit the server runs."
+        ),
+    };
+    vec![why, "Press Enter to try again. ctrl-c quits.".to_owned()]
+}
+
+fn origin_refusal(refusal: OriginRefusal) -> &'static str {
+    match refusal {
+        OriginRefusal::NotUrl => "it is not a full URL",
+        OriginRefusal::NotHttps => "it is not https",
+        OriginRefusal::Credentials => "it holds a user name or password",
+        OriginRefusal::PortZero => "it uses port 0",
+        OriginRefusal::NotOrigin => "it has a path",
+        OriginRefusal::OtherHost => "it is on another host",
     }
 }
 

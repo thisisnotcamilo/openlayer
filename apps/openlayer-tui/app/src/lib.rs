@@ -18,12 +18,12 @@ mod tests;
 use std::time::{Duration, Instant};
 
 use openlayer_client::view::{Health, ScopeMode, TaskScope};
-use openlayer_client::{AuthState, Focus, Settled, TaskId};
+use openlayer_client::{AuthState, DiscoveryError, Focus, Settled, TaskId};
 
 use openlayer_client::{Client, Input, Submitted};
 
 pub use home::HomeState;
-use keys::{Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
+use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
 pub use overlay::{Interrupting, Overlay};
 pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor};
 pub use task::TaskScreen;
@@ -37,9 +37,21 @@ pub enum Screen {
     Session(SessionScreen),
 }
 
+/// Whether the loop has a driver. A server's origins come from its discovery document after
+/// the first frame (ADR 0014); until then the client's commands wait in its outbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Connection {
+    /// Discovery runs, or is about to: the loop starts it whenever it sees this without a
+    /// driver.
+    Connecting,
+    Connected,
+    Failed(DiscoveryError),
+}
+
 /// Everything the TUI knows.
 pub struct App {
     pub client: Client,
+    pub connection: Connection,
     pub screen: Screen,
     /// Home's scope, cursor, and filter survive visits to a task.
     pub home: HomeState,
@@ -109,6 +121,7 @@ impl App {
     pub fn new(client: Client, screen: Screen, home: HomeState, now: Instant) -> Self {
         Self {
             client,
+            connection: Connection::Connecting,
             screen,
             home,
             overlay: None,
@@ -122,6 +135,9 @@ impl App {
 
     /// The one layer that receives keys, derived from state on every key. Never stored.
     pub fn layer(&self) -> Layer {
+        if matches!(self.connection, Connection::Failed(_)) {
+            return Layer::Disconnected;
+        }
         if !matches!(self.client.auth(), AuthState::SignedIn) {
             return Layer::SignIn;
         }
@@ -224,6 +240,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
         };
     }
     match layer {
+        Layer::Disconnected => dispatch!(keys::DISCONNECTED_KEYS, |a, _n| reconnect(app, a)),
         Layer::SignIn => dispatch!(keys::SIGN_IN_KEYS, |a, _n| sign_in(app, a)),
         Layer::HomeList => dispatch!(keys::HOME_KEYS, |a, n| home::list(app, a, n)),
         Layer::HomeFilter => dispatch!(keys::HOME_FILTER_KEYS, |a, _n| home::filter(app, a)),
@@ -253,7 +270,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
     let done = Some(Flow::Continue);
     match (layer, mode) {
         (
-            Layer::SignIn
+            Layer::Disconnected
+            | Layer::SignIn
             | Layer::HomeList
             | Layer::SessionList
             | Layer::Transcript
@@ -268,10 +286,14 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             done
         }
         (
-            Layer::SignIn | Layer::Help | Layer::ConfirmQuit | Layer::ConfirmInterrupt,
+            Layer::Disconnected
+            | Layer::SignIn
+            | Layer::Help
+            | Layer::ConfirmQuit
+            | Layer::ConfirmInterrupt,
             ModeKey::Command,
         )
-        | (Layer::SessionList | Layer::Transcript, ModeKey::Escape) => done,
+        | (Layer::Disconnected | Layer::SessionList | Layer::Transcript, ModeKey::Escape) => done,
         (Layer::SignIn, ModeKey::Escape) => {
             if matches!(app.client.auth(), AuthState::SigningIn(_)) {
                 app.client.cancel_sign_in();
@@ -317,7 +339,8 @@ fn paste(app: &mut App, text: &str) {
                 line.push_str(&one_line(text));
             }
         }
-        Layer::SignIn
+        Layer::Disconnected
+        | Layer::SignIn
         | Layer::HomeList
         | Layer::SessionList
         | Layer::Transcript
@@ -334,6 +357,15 @@ fn one_line(text: &str) -> String {
         .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
         .filter(|c| !c.is_control())
         .collect()
+}
+
+fn reconnect(app: &mut App, action: DisconnectedAction) -> Flow {
+    match action {
+        DisconnectedAction::Retry => {
+            app.connection = Connection::Connecting;
+            Flow::Continue
+        }
+    }
 }
 
 fn sign_in(app: &mut App, action: SignInAction) -> Flow {

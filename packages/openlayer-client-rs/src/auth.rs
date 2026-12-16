@@ -4,7 +4,7 @@
 //! The decisions are pure and live in [`Auth`], inside the `Client`. The I/O (polling
 //! `auth.device.poll`, writing and clearing the file) runs in the driver and comes back as
 //! inputs. Signing out of the TUI never touches the CLI's file: a [`SessionFile`] can only be
-//! built from an `Environment`, which only forms `tui-session-<env>.json`.
+//! built from an `Environment`, which only forms `tui-session-<server or stack>.json`.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -104,21 +104,7 @@ impl SessionFile {
             idle_expires_at: session.idle_expires_at_ms,
         })
         .map_err(|_| SessionFileError::Unwritable(ErrorKind::InvalidData))?;
-        if let Some(directory) = self.path.parent() {
-            std::fs::create_dir_all(directory).map_err(unwritable)?;
-            // create_dir_all leaves the mode of a directory that already exists alone.
-            restrict(directory, 0o700).map_err(unwritable)?;
-        }
-        let mut temporary = self.path.clone().into_os_string();
-        temporary.push(format!(".{}.tmp", uuid::Uuid::now_v7()));
-        let temporary = PathBuf::from(temporary);
-        let written =
-            write_private(&temporary, &body).and_then(|()| std::fs::rename(&temporary, &self.path));
-        if let Err(error) = written {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(unwritable(error));
-        }
-        Ok(())
+        save_private(&self.path, &body).map_err(unwritable)
     }
 
     /// The race guard: remove the file only if it still holds `sent`, the session the 401
@@ -135,6 +121,24 @@ impl SessionFile {
             },
         }
     }
+}
+
+/// Directory 0700, `<path>.<uuid>.tmp` written at 0600 and fsynced, then renamed over `path`.
+/// The session file and the TUI's state file are both written this way.
+pub(crate) fn save_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+        // create_dir_all leaves the mode of a directory that already exists alone.
+        restrict(directory, 0o700)?;
+    }
+    let mut temporary = path.to_owned().into_os_string();
+    temporary.push(format!(".{}.tmp", uuid::Uuid::now_v7()));
+    let temporary = PathBuf::from(temporary);
+    let written = write_private(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    written
 }
 
 #[cfg(unix)]
@@ -572,12 +576,7 @@ mod tests {
     }
 
     fn file_in(home: &Path) -> SessionFile {
-        let origin = url::Url::parse("https://api.example").unwrap();
-        SessionFile::of(&Environment::scripted(
-            origin.clone(),
-            origin,
-            home.to_owned(),
-        ))
+        SessionFile::of(&Environment::scripted(home.to_owned()))
     }
 
     #[cfg(unix)]
@@ -651,6 +650,28 @@ mod tests {
             file.load().err(),
             Some(SessionFileError::Unreadable(ErrorKind::PermissionDenied))
         );
+    }
+
+    #[test]
+    fn signing_out_of_one_server_leaves_every_other_session_file() {
+        // Given sessions saved for two servers and a devstack in one home
+        let home = tempfile::tempdir().unwrap();
+        let at = |kind| SessionFile::of(&Environment::at(kind, home.path().to_owned()));
+        let server = |url| crate::env::EnvKind::Server(crate::env::Server::parse(url).unwrap());
+        let acme = at(server("https://openlayer.acme.example"));
+        let globex = at(server("https://openlayer.globex.example"));
+        let stack = at(crate::env::EnvKind::Devstack(
+            crate::env::StackId::parse("wt-a").unwrap(),
+        ));
+        acme.save(&saved("a")).unwrap();
+        globex.save(&saved("g")).unwrap();
+        stack.save(&saved("d")).unwrap();
+        // When the first server's session is cleared, as `:logout` clears it
+        assert!(acme.clear_if(&saved("a")).unwrap() == Cleared::Removed);
+        // Then only its file is gone
+        assert!(acme.load().unwrap().is_none());
+        assert!(globex.load().unwrap() == Some(saved("g")));
+        assert!(stack.load().unwrap() == Some(saved("d")));
     }
 
     #[test]
