@@ -143,7 +143,7 @@ fn task_status_name(status: TaskStatus) -> &'static str {
         TaskStatus::Failed => "failed",
         TaskStatus::Lost => "lost",
         TaskStatus::Running => "running",
-        TaskStatus::Pending => "pending",
+        TaskStatus::Queued | TaskStatus::Starting => "pending",
         TaskStatus::InterruptRequested => "interrupt_requested",
     }
 }

@@ -54,13 +54,18 @@ pub struct TaskScope {
 }
 
 /// A task's sessions rolled up, as the web's sidebar and board badges show it.
+/// `Queued` and `Starting` together are the web's `pending`: it draws one icon for both, and a
+/// terminal needs a word that agrees with the session list's label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskStatus {
     NeedsApproval,
     Failed,
     Lost,
     Running,
-    Pending,
+    /// Every pending session is `ready_for_launch`.
+    Queued,
+    /// At least one pending session is `launching` or `resuming`.
+    Starting,
     InterruptRequested,
 }
 
@@ -103,17 +108,17 @@ pub fn activity_minute(timestamp_ms: i64) -> i64 {
 pub fn aggregate_task_status<'a>(
     sessions: impl IntoIterator<Item = &'a Session>,
 ) -> Option<TaskStatus> {
-    let (mut needs_approval, mut lost, mut running, mut pending, mut interrupt_requested) =
+    let (mut needs_approval, mut lost, mut running, mut queued, mut starting) =
         (false, false, false, false, false);
+    let mut interrupt_requested = false;
     let mut most_recent: Option<(i64, SessionStatus)> = None;
     for session in sessions {
         match session.status {
             SessionStatus::NeedsApproval => needs_approval = true,
             SessionStatus::Running | SessionStatus::WaitingForUsageLimit => running = true,
             SessionStatus::Lost => lost = true,
-            SessionStatus::ReadyForLaunch | SessionStatus::Launching | SessionStatus::Resuming => {
-                pending = true;
-            }
+            SessionStatus::ReadyForLaunch => queued = true,
+            SessionStatus::Launching | SessionStatus::Resuming => starting = true,
             SessionStatus::InterruptRequested => interrupt_requested = true,
             _ => {}
         }
@@ -132,8 +137,10 @@ pub fn aggregate_task_status<'a>(
         Some(TaskStatus::Lost)
     } else if running {
         Some(TaskStatus::Running)
-    } else if pending {
-        Some(TaskStatus::Pending)
+    } else if starting {
+        Some(TaskStatus::Starting)
+    } else if queued {
+        Some(TaskStatus::Queued)
     } else if interrupt_requested {
         Some(TaskStatus::InterruptRequested)
     } else {

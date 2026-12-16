@@ -438,6 +438,31 @@ fn home_rows_show_each_tasks_sessions_rolled_up_as_the_web_ranks_them() {
 }
 
 #[test]
+fn home_names_a_waiting_task_as_its_session_list_does() {
+    // Given a task whose only session is queued and one whose queued session sits beside a
+    // launching one, when Home is drawn, then the first says Queued, as its session list
+    // does, and the second says Starting.
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let queued = fixture.task("Queued task", "queued");
+    fixture.session(&queued, SessionStatus::ReadyForLaunch, 0);
+    let starting = fixture.task("Starting task", "starting");
+    fixture.session(&starting, SessionStatus::ReadyForLaunch, 0);
+    fixture.session(&starting, SessionStatus::Launching, 0);
+    let app = app_on(&mut fixture, Screen::Home);
+    let screen = draw(&mut View::default(), &app, 72, 5);
+    let row = |name: &str| {
+        screen
+            .lines()
+            .find(|line| line.contains(name))
+            .and_then(|line| line.split(" · ").next())
+            .map(|line| line.replacen(name, "", 1))
+            .unwrap_or_default()
+    };
+    assert!(row("Queued task").contains(" Queued "), "{screen}");
+    assert!(row("Starting task").contains(" Starting "), "{screen}");
+}
+
+#[test]
 fn home_says_it_is_loading_then_that_it_is_reconnecting() {
     // Given Home whose tasks shape started but delivered nothing, when it is drawn, then the
     // header says it is loading; when every shape then reports a failed connection, the

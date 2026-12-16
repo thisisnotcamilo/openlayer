@@ -194,7 +194,7 @@ pub(super) fn session_error(session: &Session) -> Option<(&str, Tone)> {
     Some((text, tone))
 }
 
-/// A task's sessions rolled up, in the words of the session labels; the web draws the same
+/// A task's sessions rolled up, in the words the session list uses; the web draws the same
 /// aggregate as an icon (renderTaskStatusIndicator).
 pub(super) fn task_status(status: TaskStatus) -> (&'static str, Tone) {
     match status {
@@ -202,7 +202,8 @@ pub(super) fn task_status(status: TaskStatus) -> (&'static str, Tone) {
         TaskStatus::Failed => ("Failed", Tone::Error),
         TaskStatus::Lost => ("Stalled", Tone::Error),
         TaskStatus::Running => ("Running", Tone::Quiet),
-        TaskStatus::Pending => ("Starting", Tone::Quiet),
+        TaskStatus::Queued => ("Queued", Tone::Quiet),
+        TaskStatus::Starting => ("Starting", Tone::Quiet),
         TaskStatus::InterruptRequested => ("Interrupting", Tone::Quiet),
     }
 }
