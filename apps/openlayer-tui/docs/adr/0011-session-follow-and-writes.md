@@ -22,7 +22,7 @@
 
 A send moves `Posting`, then `Accepted` or `Refused` or `Unresolved`. There is no edge from `Accepted` to a failure. Ten seconds after acceptance it shows `Unconfirmed`, which is display only, and it still confirms when the row arrives.
 
-**The ledger never retries `continue` by itself.** A transport error or 5xx leaves the send `Unresolved`. The ledger then watches for row X. If the row appears, the send is confirmed. If it does not, the text stays visible on the pending row, and the user can send it again as a new message with a new id. The draft returns to the composer only on a definite refusal before acceptance (a 4xx or `rejected`), and only into the empty composer of the same target. With an approval pending, submitting denies the oldest pending approval with the text as feedback (web rule `submit-with-approval-check`). The quit guard counts every write whose outcome is unknown, from this one ledger, so slice B's feedback writes count with no new code.
+**The ledger retries only what the server can match.** `continue` is idempotent per message id on `main` (`bd4f57d`, `7ad898d`), so a transport error, 5xx or contract failure on a send or answer reposts the same request up to three times (0.5, 1 and 2 s). An interrupt carries no id, so it is never reposted. After the last attempt the write is `Unresolved` and the ledger watches for row X. Against a server without the idempotent `continue`, a repost can wedge the session, so the production deploy of those commits must precede the TUI's first production write. If the row appears, the send is confirmed. If it does not, the text stays visible on the pending row, and the user can send it again as a new message with a new id. The draft returns to the composer only on a definite refusal before acceptance (a 4xx or `rejected`), and only into the empty composer of the same target. With an approval pending, submitting denies the oldest pending approval with the text as feedback (web rule `submit-with-approval-check`). The quit guard counts every write whose outcome is unknown, from this one ledger, so slice B's feedback writes count with no new code.
 
 ## Why
 
@@ -34,5 +34,5 @@ A send moves `Posting`, then `Accepted` or `Refused` or `Unresolved`. There is n
 
 ## Open
 
-- **`continue` becomes idempotent server side** (accepted at gate 2). When a `messageId` already exists as a queued row or event, `continue` returns the earlier outcome instead of writing. It lands on `main` as its own commit. Once it is deployed, the ledger may retry a transport error or 5xx with the same request. Until then the rule above stands.
+- **`continue` becomes idempotent server side** (accepted at gate 2). When a `messageId` already exists as a queued row or event, `continue` returns the earlier outcome instead of writing. It lands on `main` as its own commit. The retry rule above depends on it being deployed.
 - Is a turn boundary a fold boundary for every web rule (compaction, current turn, agent groups)? The differential test over the corpus decides.
