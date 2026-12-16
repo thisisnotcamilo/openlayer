@@ -90,11 +90,19 @@ fn run() -> io::Result<Probe> {
         ..Capabilities::default()
     };
     if inside_tmux {
-        let outer = [KITTY_QUERY, PLACEHOLDER_QUERY, RGB, XTVERSION, DA1]
-            .map(tmux_passthrough)
-            .concat();
-        let queries = [SYNCHRONIZED_OUTPUT, CELL_SIZE, &outer].concat();
-        if !round(&mut out, input, &queries, &mut second)? {
+        // The outer terminal is asked only when tmux lets its replies through. Otherwise the
+        // sentinel is tmux's own DA1, so the round never waits on a reply that cannot come.
+        let passthrough = tmux_allows_passthrough();
+        let sentinel = if passthrough == Some(true) {
+            [KITTY_QUERY, PLACEHOLDER_QUERY, RGB, XTVERSION, DA1]
+                .map(tmux_passthrough)
+                .concat()
+        } else {
+            DA1.to_owned()
+        };
+        let queries = [SYNCHRONIZED_OUTPUT, CELL_SIZE, &sentinel].concat();
+        round(&mut out, input, &queries, &mut second)?;
+        if passthrough == Some(false) {
             notices.push(format!(
                 "Images are off because tmux blocks passthrough. Add `{TMUX_PASSTHROUGH_LINE}` to ~/.tmux.conf, then restart."
             ));
@@ -153,11 +161,29 @@ fn finish(mut capabilities: Capabilities, typed: &[u8], notices: Vec<String>) ->
     }
 }
 
+/// Reads this pane's `allow-passthrough` from the tmux server named by `TMUX`; never sets it.
+/// `None` when this host's tmux cannot say, as when tmux runs on the other end of an SSH link.
+fn tmux_allows_passthrough() -> Option<bool> {
+    std::env::var_os("TMUX")?;
+    let pane = std::env::var("TMUX_PANE").ok()?;
+    let output = std::process::Command::new("tmux")
+        .args(["display-message", "-p", "-t", &pane, "#{allow-passthrough}"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| matches!(output.stdout.trim_ascii(), b"on" | b"all"))
+}
+
 fn colorterm_true_color() -> bool {
     std::env::var("COLORTERM").is_ok_and(|value| value == "truecolor" || value == "24bit")
 }
 
-/// Writes `queries`, then reads until a DA1 reply or `PROBE_TIMEOUT`. Returns whether DA1 came.
+/// Writes `queries`, then reads until their DA1 sentinel is answered or `PROBE_TIMEOUT`.
+/// Returns whether DA1 came.
 fn round(
     out: &mut impl Write,
     input: BorrowedFd<'_>,

@@ -184,7 +184,7 @@ impl<'a> KittyReply<'a> {
 /// Turns bytes typed during the probe into crossterm events, so the event loop handles them
 /// like any other key.
 // shortcut: decodes printable text, Enter, Tab, Backspace, Escape, Ctrl and Alt letters,
-// arrows, and Page Up/Down; other keys typed in the 50 ms probe window are dropped. Upgrade
+// arrows, and Page Up/Down; other keys typed while the probe runs are dropped. Upgrade
 // if users report lost keys at startup.
 pub(crate) fn decode_keys(bytes: &[u8]) -> Vec<Event> {
     let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));

@@ -155,8 +155,8 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     timing.record(Budget::ColdStart, started, Instant::now());
-    // After the first frame, so its up to two 50 ms rounds never delay it, and before the
-    // loop's EventStream, because both read the same input.
+    // After the first frame, so its rounds never delay it, and before the loop's EventStream,
+    // because both read the same input.
     let probe = terminal::probe();
 
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()

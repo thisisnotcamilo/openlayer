@@ -17,8 +17,11 @@ use ratatui::backend::CrosstermBackend;
 pub use guard::TerminalGuard;
 pub use probe::Probe;
 
-/// Replies slower than this are treated as unsupported, to keep cold start under budget.
-pub const PROBE_TIMEOUT: Duration = Duration::from_millis(50);
+/// How long a probe round waits for its DA1 sentinel. A terminal answers DA1 after every reply
+/// before it, so until the sentinel comes the input may still hold replies, and crossterm would
+/// read a late one as keystrokes (an XTVERSION reply types its letters). Over SSH a round takes
+/// a round trip. The first frame is already drawn, and keys typed meanwhile are replayed.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The `~/.tmux.conf` line that lets kitty graphics through tmux.
 pub const TMUX_PASSTHROUGH_LINE: &str = "set -g allow-passthrough on";
