@@ -5,6 +5,7 @@ version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 
 # No tokio and no terminal crate: `update` cannot spawn, await, or draw (ADR 0012).
 # `packages/openlayer-client-rs/scripts/check-no-terminal-deps.sh` and `deny.toml` enforce it.

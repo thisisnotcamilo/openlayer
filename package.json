@@ -38,6 +38,7 @@
     "check:doc-links": "bun run scripts/check-doc-links.ts",
     "check:ignored-tracked": "git ls-files -i -c --exclude-standard | awk '{ print \"tracked file matches .gitignore: \" $0; found = 1 } END { exit found }'",
     "check:rust": "sh scripts/heavy-lock.sh env CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} bun run scripts/run-silent.ts 'rust checks passed' turbo run lint:rust check:contract-drift check:no-terminal-deps --concurrency=1",
+    "check:rust-deny": "cargo deny check",
     "check:tui-anchor-parity": "sh scripts/heavy-lock.sh bash apps/openlayer-tui/scripts/check-anchor-parity.sh",
     "check:tui-launch-parity": "sh scripts/heavy-lock.sh bash apps/openlayer-tui/scripts/check-launch-parity.sh",
     "check:tui-slash-command-parity": "sh scripts/heavy-lock.sh bash apps/openlayer-tui/scripts/check-slash-command-parity.sh",
