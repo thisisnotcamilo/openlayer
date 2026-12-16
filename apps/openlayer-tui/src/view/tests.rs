@@ -138,11 +138,14 @@ fn sign_in_on_first_run_asks_for_a_browser_sign_in() {
 fn sign_in_shows_the_link_and_the_code_while_waiting() {
     let auth = AuthState::SigningIn(DeviceCode {
         user_code: "WDJB-MJHT".to_owned(),
-        verification_uri: "https://api.wt-a.localhost/device".to_owned(),
+        verification_uri:
+            "https://auth.tui-session-slice.localhost/ui/v2/login/device?user_code=WDJB-MJHT"
+                .to_owned(),
         expires_at: UNIX_EPOCH,
     });
-    let terminal = render(64, 13, |frame| {
-        overlay::sign_in(frame, frame.area(), &auth, "devstack-wt-a");
+    // Wider than the usual panel, so the link must stay on one line to be clicked or copied.
+    let terminal = render(96, 13, |frame| {
+        overlay::sign_in(frame, frame.area(), &auth, "devstack-tui-session-slice");
     });
     insta::assert_snapshot!(terminal.backend());
 }

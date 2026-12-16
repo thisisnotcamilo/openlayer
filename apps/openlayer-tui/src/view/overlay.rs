@@ -128,7 +128,10 @@ pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, envir
         lines.push(Line::raw(""));
     }
     lines.pop();
-    let width = area.width.saturating_sub(4).min(72);
+    // A link cut by the border cannot be clicked or copied, so the panel grows to hold it.
+    let longest = lines.iter().map(Line::width).max().unwrap_or(0);
+    let fit = u16::try_from(longest + 4).unwrap_or(u16::MAX).max(72);
+    let width = area.width.saturating_sub(4).min(fit);
     let inner = usize::from(width.saturating_sub(4)).max(1);
     let wrapped: usize = lines
         .iter()
