@@ -45,7 +45,9 @@
 		"/v2/artifact-comments": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments."
+			"reason": "Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments.",
+			"planned": true,
+			"remaining": "Route has no artifact-comments variant."
 		},
 		"/v2/diff-comments": {
 			"status": "deferred",
@@ -90,7 +92,9 @@
 		"/v2/tasks/:taskId/artifacts": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "The task's artifact list and bodies. On main."
+			"reason": "The task's artifact list and bodies. On main.",
+			"planned": true,
+			"remaining": "Route has no artifacts variant."
 		},
 		"/v3/hosts": {
 			"status": "deferred",
@@ -99,12 +103,16 @@
 		"/v3/session-hosts": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet."
+			"reason": "Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet.",
+			"planned": true,
+			"remaining": "Route has no session-hosts variant; the host-state rules read it."
 		},
 		"/v3/agent-slash-commands": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity)."
+			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity).",
+			"planned": true,
+			"remaining": "Route has no agent-slash-commands variant; the composer has no slash command list."
 		},
 		"/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status": {
 			"status": "deferred",
@@ -131,7 +139,8 @@
 			"planned": true,
 			"status": "covered",
 			"slice": "B",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+			"reason": "Prototype-only, not on main: must land on main before the slice ships.",
+			"remaining": "Not on main yet, and Route has no variant for it."
 		},
 		"/v2/tasks/:taskId/sessions": {
 			"status": "covered",
@@ -419,7 +428,9 @@
 		"sessions.update": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later."
+			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later.",
+			"planned": true,
+			"remaining": "No api.rs call: permission mode, rename, archive, and model changes."
 		},
 		"sessions.continue": {
 			"status": "excluded",
@@ -432,7 +443,9 @@
 		"sessions.list": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "The prototype finds a task's latest session through it when opened from a slug; the web reads shapes instead."
+			"reason": "The prototype finds a task's latest session through it when opened from a slug; the web reads shapes instead.",
+			"planned": true,
+			"remaining": "No api.rs call. The TUI finds sessions through the /v2/tasks/:taskId/sessions shape; call it or reclassify."
 		},
 		"sessions.multiplayerPrompting.update": {
 			"status": "deferred",
@@ -445,17 +458,23 @@
 		"sessions.queuedMessages.update": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Queued messages under the followed session."
+			"reason": "Queued messages under the followed session.",
+			"planned": true,
+			"remaining": "No api.rs call: editing a queued message."
 		},
 		"sessions.queuedMessages.delete": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Queued messages under the followed session."
+			"reason": "Queued messages under the followed session.",
+			"planned": true,
+			"remaining": "No api.rs call: deleting a queued message."
 		},
 		"sessions.queuedMessages.sendNow": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Queued messages under the followed session."
+			"reason": "Queued messages under the followed session.",
+			"planned": true,
+			"remaining": "No api.rs call: sending a queued message now."
 		},
 		"tasks.create": {
 			"status": "deferred",
@@ -488,7 +507,9 @@
 		"tasks.list": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Resolves a task slug (argument or working directory) to its id."
+			"reason": "Resolves a task slug (argument or working directory) to its id.",
+			"planned": true,
+			"remaining": "No api.rs call. The TUI resolves a slug from the /v2/tasks shape (home.rs task_by_slug); call it or reclassify."
 		},
 		"tasks.v2.create": {
 			"status": "deferred",
@@ -553,7 +574,9 @@
 		"organization.members.list": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript."
+			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript.",
+			"planned": true,
+			"remaining": "No api.rs call: owner names and the owner filter on Home."
 		},
 		"organization.members.listActive": {
 			"status": "deferred",
@@ -582,7 +605,9 @@
 		},
 		"comments.create": {
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No api.rs call."
 		},
 		"comments.resolve": {
 			"status": "deferred",
@@ -595,7 +620,9 @@
 		"comments.resolveBatch": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Send-and-resolve: resolves the delivered roots after the feedback txid confirms."
+			"reason": "Send-and-resolve: resolves the delivered roots after the feedback txid confirms.",
+			"planned": true,
+			"remaining": "No api.rs call."
 		},
 		"comments.delete": {
 			"status": "deferred",
@@ -688,7 +715,9 @@
 		"agentCommands.discoverWorkspace": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Asks the host to report a workspace's slash commands for the composer list."
+			"reason": "Asks the host to report a workspace's slash commands for the composer list.",
+			"planned": true,
+			"remaining": "No api.rs call: asking the host for a workspace slash command list."
 		},
 		"ai.generateTitle": {
 			"status": "deferred",
@@ -777,7 +806,9 @@
 		"uploads.downloadUrl": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups)."
+			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups).",
+			"planned": true,
+			"remaining": "No api.rs call."
 		},
 		"uploads.upsertText": {
 			"status": "deferred",
@@ -902,14 +933,16 @@
 			"file": "apps/openlayer-ui/src/lib/tasks/tasksByRecency.ts",
 			"what": "Most recently active tasks first; drafts hidden except in the archive; filter is all, owned-by, owned-by-or-has-sessions-from, or a scope.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:task_list"
 		},
 		"session-order-activity-minute": {
 			"fn": "compareSessionsByActivityMinute",
 			"file": "apps/openlayer-ui/src/lib/activitySorting.ts",
 			"what": "Sessions by last-activity minute, newest first, created_at desc as the tie-break.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/home.rs:sessions_of"
 		},
 		"standalone-session-bucket-order": {
 			"fn": "byRecentActivityBucket",
@@ -965,14 +998,19 @@
 			"file": "packages/ui/src/artifact-viewer-v2/comments/project-comments.ts",
 			"what": "Located threads by document position then creation time, then Outdated threads by creation time.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
+			"planned": true,
+			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
 		},
 		"comment-visibility-filter": {
 			"fn": "visibleThreads",
 			"file": "packages/ui/src/artifact-viewer-v2/comments/comment-visibility.ts",
 			"what": "The open, resolved, or all filter; all merges both and re-sorts with compareThreads.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"comment-dismiss-in-place": {
 			"fn": "mergeDismissingThreads",
@@ -986,21 +1024,24 @@
 			"file": "apps/openlayer-ui/src/hooks/useSessionEvents.ts",
 			"what": "Events by created_at, system rows dropped except compaction boundaries, approvals joined by tool_use_id, top-level synthetic skill prompts hidden.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/turns.rs:display_order"
 		},
 		"transcript-agent-groups": {
 			"fn": "buildAgentGroups",
 			"file": "packages/ui/src/components/conversation-stream/utils/agent-grouping.ts",
 			"what": "Subagent events fold under their parent Agent call; tool_result rows leave the root list.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/transcript.rs:is_agent_tool"
 		},
 		"transcript-compaction-fold": {
 			"fn": "getCompactedHistory",
 			"file": "apps/openlayer-ui/src/utils/compacted-history.ts",
 			"what": "Root events before the last compaction boundary fold behind a reveal control.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/transcript.rs:is_compaction"
 		},
 		"transcript-compaction-reveal": {
 			"fn": "revealedHistoryStart",
@@ -1014,21 +1055,24 @@
 			"file": "apps/openlayer-ui/src/utils/current-turn.ts",
 			"what": "The current turn starts at the latest real root user message; local commands, skill prompts, and interrupt markers do not count.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/turns.rs:is_real_root_user_message"
 		},
 		"transcript-skill-prompt-results": {
 			"fn": "mapSyntheticSkillPromptsToToolResults",
 			"file": "apps/openlayer-ui/src/utils/sidebar-transforms.ts",
 			"what": "A synthetic skill prompt becomes its Skill tool call's result.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/transcript.rs:tool_results"
 		},
 		"transcript-synthetic-skill-detect": {
 			"fn": "isSyntheticSkillPromptMessage",
 			"file": "apps/openlayer-ui/src/utils/sidebar-transforms.ts",
 			"what": "Detects synthetic skill prompts by content shape, because isSynthetic is not stored.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/transcript.rs:is_synthetic_skill_prompt"
 		},
 		"transcript-sender-names": {
 			"fn": "hasMultipleResolvedSenders",
@@ -1042,28 +1086,34 @@
 			"file": "apps/openlayer-ui/src/hooks/useSessionPermissions.ts",
 			"what": "Prompt access allows sending and resolving approvals; owner access allows managing the session; includes the multiplayer window.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/access.rs:cannot_prompt"
 		},
 		"task-permissions": {
 			"fn": "useTaskPermissions",
 			"file": "apps/openlayer-ui/src/hooks/useTaskPermissions.ts",
 			"what": "Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"comment-bulk-access": {
 			"fn": "useCommentBulkActionAccess",
 			"file": "apps/openlayer-ui/src/hooks/useCommentBulkActionAccess.ts",
 			"what": "Bulk send needs prompt access to the session; resolve-all needs prompt access to the task.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"multiplayer-window": {
 			"fn": "isMultiplayerPromptingActive",
 			"file": "apps/openlayer-ui/src/hooks/useMultiplayerPromptingNow.ts",
 			"what": "Multiplayer prompting is active only with a user, a start time passed, and no expiry or a future one.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/access.rs:invited"
 		},
 		"shared-response-eligible": {
 			"fn": "isSharedResponseEligible",
@@ -1077,7 +1127,8 @@
 			"file": "apps/openlayer-ui/src/lib/tasks/taskScope.ts",
 			"what": "Archived tasks are hidden; drafts are private to their owner.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:is_eligible"
 		},
 		"task-eligible-board": {
 			"fn": "isTaskEligibleForBoard",
@@ -1091,7 +1142,9 @@
 			"file": "apps/openlayer-ui/src/lib/tasks/taskScope.ts",
 			"what": "mine means owned by the user or holding one of their sessions; everything filters by selected owners.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty."
 		},
 		"draft-tasks-owner-only": {
 			"fn": "draftTasksQuery",
@@ -1140,28 +1193,33 @@
 			"file": "apps/openlayer-ui/src/components/providers/SyncProvider.tsx",
 			"what": "confirmTx waits for the txid on that collection with a timeout; a timeout rolls the optimistic write back.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:confirmation"
 		},
 		"continue-v2-optimistic": {
 			"fn": "createSessionV2Actions",
 			"file": "apps/openlayer-ui/src/actions/sessions.ts",
 			"what": "Queue inserts a queued_messages row, send inserts a user event with a shared eventId; confirms the collection the server named; on failure deletes the row and restores the draft.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:of_session"
 		},
 		"continue-accept-before-sync": {
 			"fn": "requestResponseContinuation",
 			"file": "apps/openlayer-ui/src/actions/sessions.ts",
 			"what": "rejected throws; acceptance precedes Electric confirmation, so a later sync failure does not restore the text.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:posted"
 		},
 		"session-mutations-optimistic": {
 			"fn": "createSessionActions",
 			"file": "apps/openlayer-ui/src/actions/sessions.ts",
 			"what": "Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice."
 		},
 		"task-mutations-optimistic": {
 			"fn": "createTaskActions",
@@ -1182,28 +1240,35 @@
 			"file": "apps/openlayer-ui/src/actions/approvals.ts",
 			"what": "Status, responded_at, and applied_suggestions set optimistically, confirmed on approvals.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:confirmation"
 		},
 		"comment-v2-optimistic": {
 			"fn": "createArtifactCommentV2Actions",
 			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts",
 			"what": "Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"comment-v2-persistence": {
 			"fn": "createV2CommentPersistence",
 			"file": "packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts",
 			"what": "Inserts the full row locally, persists it, then confirms the txid.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"comment-task-scope": {
 			"fn": "requireTaskScope",
 			"file": "packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts",
 			"what": "A comment write must carry resourceOwnerUserId, taskId, and createdByUserId.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"diff-comment-optimistic": {
 			"fn": "createDiffCommentActions",
@@ -1224,21 +1289,24 @@
 			"file": "apps/openlayer-ui/src/hooks/useApprovalActions.ts",
 			"what": "A module-level guard stops two surfaces resolving one approval at once; approve-with-suggestions drops setMode suggestions.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:answering"
 		},
 		"submit-with-approval-check": {
 			"fn": "useSessionSubmitWithApprovalCheck",
 			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionSubmitWithApprovalCheck.ts",
 			"what": "With an approval pending, submit denies the oldest pending approval with the typed text as feedback instead of sending.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/mod.rs:decide_submit"
 		},
 		"entry-target-pending-approval": {
 			"fn": "selectSmartEntryTarget",
 			"file": "apps/openlayer-ui/src/hooks/selectSmartEntryTarget.ts",
 			"what": "Opening a session focuses the oldest pending approval, or the bottom.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "apps/openlayer-tui/app/src/session.rs:key_of_approval"
 		},
 		"approval-notifications": {
 			"fn": "approvalRows",
@@ -1280,14 +1348,18 @@
 			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts",
 			"what": "Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "Send is built. Nothing builds Delivery::InterruptAndSend, interrupt does not ask while subagents run, and QUEUED_MESSAGE_SEND_FAILED needs sendNow."
 		},
 		"queue-vs-send-capability": {
 			"fn": "getSessionDeliveryCapability",
 			"file": "apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts",
 			"what": "running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "sessions::can_deliver only refuses copy-only statuses; the queue-or-send choice by status is not derived, the key picks it."
 		},
 		"fork-rules": {
 			"fn": "useSessionForkMode",
@@ -1308,84 +1380,115 @@
 			"file": "apps/openlayer-ui/src/utils/tiptap-content.ts",
 			"what": "/bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:message_text",
+			"planned": true,
+			"remaining": "commands::message_text exists but nothing calls it: sends go out as typed."
 		},
 		"slash-command-merge": {
 			"fn": "mergeAgentSlashCommands",
 			"file": "apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts",
 			"what": "Workspace row, then host row, then fallback list; skills win over same-named commands.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:available",
+			"planned": true,
+			"remaining": "commands::available exists but only commands::matching, itself unused, calls it."
 		},
 		"slash-command-match": {
 			"fn": "matchSlashCommands",
 			"file": "packages/ui/src/lib/slash-command-match.ts",
 			"what": "Filters and ranks slash commands for the typed query.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:matching",
+			"planned": true,
+			"remaining": "commands::matching exists but nothing calls it: the composer has no slash command menu."
 		},
 		"anchor-create-range": {
 			"fn": "createRangeAnchor",
 			"file": "packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts",
 			"what": "A range anchor with quote and context for a selection.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"anchor-create-block": {
 			"fn": "createWholeBlockAnchor",
 			"file": "packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts",
 			"what": "A whole-block anchor for keyboard or block comments.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"rust": "packages/openlayer-client-rs/src/document/mod.rs:anchor_block",
+			"planned": true,
+			"remaining": "Document::anchor_block exists but nothing calls it."
 		},
 		"anchor-parse": {
 			"fn": "parseAnchorV2",
 			"file": "packages/ui/src/artifact-viewer-v2/anchor/resolve.ts",
 			"what": "Validates stored anchor_json; any other shape is not v2.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"anchor-resolve": {
 			"fn": "resolveAnchor",
 			"file": "packages/ui/src/artifact-viewer-v2/anchor/resolve.ts",
 			"what": "Exact, then normalized, then Outdated; a range never widens to a block.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"anchor-approximate": {
 			"fn": "resolveApproximateAnchor",
 			"file": "packages/ui/src/artifact-viewer-v2/anchor/resolve.ts",
 			"what": "A location hint for an Outdated anchor without decorating the document.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"comment-format-partition": {
 			"fn": "partitionCommentRowsByRootFormat",
 			"file": "packages/ui/src/lib/artifact-comment-format.ts",
 			"what": "Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
+			"planned": true,
+			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
 		},
 		"comment-projection": {
 			"fn": "projectArtifactComments",
 			"file": "packages/ui/src/artifact-viewer-v2/comments/project-comments.ts",
 			"what": "Replies under roots, deleted dropped; only open roots highlight.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
+			"planned": true,
+			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
 		},
 		"thread-resolution-by-root": {
 			"fn": "isThreadResolved",
 			"file": "packages/ui/src/artifact-viewer-v2/comments/resolution.ts",
 			"what": "Only the root's is_resolved decides a thread's state.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"feedback-export": {
 			"fn": "exportFeedbackMarkdown",
 			"file": "packages/ui/src/artifact-viewer-v2/export/export-feedback.ts",
 			"what": "Feedback holds only open, non-deleted threads and returns their root ids for the resolve.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
+			"planned": true,
+			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
 		},
 		"feedback-export-thread": {
 			"fn": "exportThreadFeedbackMarkdown",
@@ -1399,35 +1502,46 @@
 			"file": "packages/ui/src/lib/comment-utils.ts",
 			"what": "The comments-for-file and comment markup the agent receives; exportFeedbackMarkdown calls it.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
+			"planned": true,
+			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
 		},
 		"artifact-delivery-capability": {
 			"fn": "getArtifactDeliveryCapability",
 			"file": "apps/openlayer-ui/src/components/comment-delivery/useArtifactDeliveryCapability.ts",
 			"what": "Copy instead of send with no session, a session of another task, or no prompt access.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"send-capable": {
 			"fn": "isSendCapable",
 			"file": "packages/ui/src/artifact-viewer-v2/delivery/types.ts",
 			"what": "Only send and queue capabilities dispatch.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"bulk-delivery": {
 			"fn": "executeBulkArtifactDelivery",
 			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.ts",
 			"what": "Send-and-resolve adds the resolved note, dispatches, confirms the txid, then batch-resolves, reporting a resolve failure apart.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"session-delivery-dispatch": {
 			"fn": "useSessionDelivery",
 			"file": "apps/openlayer-ui/src/components/comment-delivery/useSessionDelivery.ts",
 			"what": "sessions.v2.continue with queue or send; the notice follows the server's answer; confirms the matching collection.",
 			"status": "covered",
-			"slice": "B"
+			"slice": "B",
+			"planned": true,
+			"remaining": "No wired Rust: the artifact views are not built."
 		},
 		"diff-feedback-delivery": {
 			"fn": "executeDiffFeedbackDelivery",
@@ -1616,14 +1730,19 @@
 			"file": "apps/openlayer-ui/src/lib/session-status-label.ts",
 			"what": "ready_for_launch reads Waiting for the host to start, update, or reconnect by host state.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "No Rust: needs session host state."
 		},
 		"task-status-aggregate": {
 			"fn": "aggregateTaskStatus",
 			"file": "apps/openlayer-ui/src/lib/taskStatus.ts",
 			"what": "needs_approval, then failed if most recent, lost, running, pending, interrupt_requested.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "board::aggregate_task_status is called only by board::columns, which nothing calls: Home list rows carry no status.",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:aggregate_task_status"
 		},
 		"mark-unread": {
 			"fn": "shouldMarkSessionUnread",
@@ -1651,7 +1770,9 @@
 			"file": "apps/openlayer-ui/src/lib/host-status.ts",
 			"what": "Offline if recorded offline, stale if last_seen is 30 s old or more, else online.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "No Rust: needs the /v3/session-hosts shape."
 		},
 		"host-state": {
 			"fn": "deriveHostState",
@@ -1665,49 +1786,59 @@
 			"file": "apps/openlayer-ui/src/lib/session-host-state.ts",
 			"what": "For a session, removed counts as offline and online-but-stale as online.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "No Rust: needs the /v3/session-hosts shape."
 		},
 		"session-host-view": {
 			"fn": "deriveSessionHostView",
 			"file": "apps/openlayer-ui/src/lib/session-host-state.ts",
 			"what": "Offline, starting, and updating flags; local daemon launch only when local and offline.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "No Rust: needs the /v3/session-hosts shape."
 		},
 		"stream-liveness": {
 			"fn": "useStreamLiveness",
 			"file": "apps/openlayer-ui/src/hooks/useStreamLiveness.ts",
 			"what": "Probes the durable stream every 30 s, exposes staleSince, and reports a lost stream on not-found.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/driver.rs:read_or_probe"
 		},
 		"stream-probe": {
 			"fn": "probeStream",
 			"file": "apps/openlayer-ui/src/lib/stream-liveness-probe.ts",
 			"what": "Each probe times out after 10 s.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/driver.rs:liveness"
 		},
 		"in-progress-text-blocks": {
 			"fn": "useInProgressTextBlocks",
 			"file": "apps/openlayer-ui/src/hooks/useInProgressTextBlocks.ts",
 			"what": "Stream text blocks by message_seq then block_seq, dropped once their event is persisted.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/live.rs:handoff"
 		},
 		"stream-handoff-suppression": {
 			"fn": "shouldHideStreamBlockBecauseNewerSyncRowsRendered",
 			"file": "apps/openlayer-ui/src/components/conversation-stream/streamingHandoffSuppression.ts",
 			"what": "Hides a stream block once a newer synced row rendered past it.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"rust": "packages/openlayer-client-rs/src/sessions/live.rs:suppress_passed"
 		},
 		"session-error-message": {
 			"fn": "getSessionErrorDisplayMessage",
 			"file": "apps/openlayer-ui/src/utils/session-error-messages.ts",
 			"what": "Maps error_reason to the error copy shown.",
 			"status": "covered",
-			"slice": "A"
+			"slice": "A",
+			"planned": true,
+			"remaining": "No Rust: a failed session shows no error copy."
 		},
 		"task-slug": {
 			"fn": "generateTaskSlug",

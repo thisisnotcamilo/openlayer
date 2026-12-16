@@ -1,13 +1,19 @@
 // Client surface inventory for openlayer-tui (gate 1).
 // Enumerates Electric proxy routes and UI-side oRPC procedures from source, joins them and the
 // hand-listed web rules against classification.json, and prints the inventory as markdown.
-// Exits 1 when a surface is unclassified, a classified surface no longer exists, or an entry is malformed.
+// Exits 1 when a surface is unclassified, a classified surface no longer exists, an entry is
+// malformed, or "covered" and the Rust client disagree: a covered row must be built (its shape
+// followed by `Route`, its procedure called from api.rs, its rule's `rust` symbol reached from
+// production code) unless it is `planned`, and a planned row must not be built yet.
 //
 // Usage: bun inventory.ts [--repo <path>] [--base <ref, default HEAD>] [--head <ref>] > inventory.md
+//        bun inventory.ts --gate <A|B>   fails while any row of that slice is still planned
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+
+import { clientCalls, loadRustSources, pathLiterals, symbolProblem } from './rust-sources'
 
 const args = process.argv.slice(2)
 const flag = (name: string, fallback: string) => {
@@ -19,6 +25,8 @@ const repo = path.resolve(flag('--repo', path.join(import.meta.dir, '../../../..
 const baseRef = flag('--base', 'HEAD')
 const headRef = flag('--head', 'HEAD')
 const classificationPath = path.join(import.meta.dir, 'classification.json')
+const gateSlice = args.includes('--gate') ? flag('--gate', '') : undefined
+if (gateSlice !== undefined && gateSlice !== 'A' && gateSlice !== 'B') throw new Error('--gate takes A or B')
 
 // The root resolves TypeScript 7, which has no JS compiler API; take the first workspace whose copy has one.
 // shortcut: depends on some workspace still pinning TypeScript 5; switch to oxc-parser if none does.
@@ -290,14 +298,35 @@ const rustOperations = new Set(
 )
 if (rustOperations.size === 0) throw new Error('cannot read OPERATIONS from codegen/generate-openapi.ts')
 
-const rustSync = ['packages/openlayer-client-rs/src/sync/mod.rs', 'packages/openlayer-client-rs/src/sessions/live.rs']
-	.map((f) => readFileSync(path.join(repo, f), 'utf8'))
-	.join('\n')
-// The Rust ShapeSpec writes `v2/tasks/{task}/artifacts`; compare with params blanked on both sides.
-const rustShapePaths = new Set(
-	[...rustSync.matchAll(/"\/?((?:v[0-9]|streams)\/[^"?]+)/g)].map((m) => `/${m[1]}`.replace(/\{[^}]+\}/g, ':')),
-)
-const rustFollows = (id: string) => rustShapePaths.has(id.replace(/:[A-Za-z]+/g, ':'))
+// What the Rust client builds: the crates the TUI binary links, production code only.
+const CLIENT = 'packages/openlayer-client-rs/src'
+const rust = loadRustSources(repo, [
+	CLIENT,
+	'apps/openlayer-tui/src',
+	'apps/openlayer-tui/app/src',
+	'packages/openlayer-render-rs/src',
+])
+const rustSource = (file: string) => {
+	const source = rust.get(file)
+	if (!source) throw new Error(`${file} is missing`)
+	return source
+}
+// Route ids with params blanked, as the Rust paths write `{task}` where the proxy writes `:taskId`.
+const blankParams = (id: string) => id.replace(/:[A-Za-z]+/g, ':')
+const rustRoutes = pathLiterals(rustSource(`${CLIENT}/sync/mod.rs`), 'path', /\bimpl\s+Route\b/)
+const rustStreams = pathLiterals(rustSource(`${CLIENT}/sessions/live.rs`), 'stream_path')
+if (rustRoutes.length === 0 || rustStreams.length === 0)
+	throw new Error('cannot read the paths of Route::path in sync/mod.rs or stream_path in sessions/live.rs')
+const rustFollowed = new Set([...rustRoutes, ...rustStreams])
+const rustFollows = (id: string) => rustFollowed.has(blankParams(id))
+
+// `sessions.queuedMessages.sendNow` is generated as `sessions_queued_messages_send_now`.
+const operationName = (id: string) =>
+	id
+		.split('.')
+		.map((part) => part.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`))
+		.join('_')
+const apiCalls = clientCalls(rust, `${CLIENT}/api.rs`)
 
 const parityDirs = readdirSync(path.join(repo, 'apps/openlayer-tui/scripts')).filter((d) => d.endsWith('-parity'))
 const paritySources = parityDirs.map(
@@ -315,9 +344,11 @@ const parityFor = (fn: string) =>
 // ---------- classification ----------
 
 type Status = 'covered' | 'deferred' | 'web-only' | 'excluded'
-// planned marks a shape route its slice still has to add; once the route exists the flag must go.
-type Entry = { status: Status; slice?: 'A' | 'B'; reason?: string; planned?: true }
-type RuleEntry = Entry & { fn: string; file: string; what: string }
+// planned marks a covered row its slice has not built yet; remaining says what is missing.
+// Once the row is built the flag must go, so the list of planned rows only shrinks.
+type Entry = { status: Status; slice?: 'A' | 'B'; reason?: string; planned?: true; remaining?: string }
+// rust names the implementing symbol as `<file.rs>:<name>`; a planned row names it when it exists.
+type RuleEntry = Entry & { fn: string; file: string; what: string; rust?: string }
 type Classification = {
 	shapes: Record<string, Entry>
 	procedures: Record<string, Entry>
@@ -333,6 +364,16 @@ function check(kind: string, id: string, e: Entry) {
 		errors.push(`${kind} ${id}: covered needs slice A or B`)
 	if (e.status !== 'covered' && e.slice) errors.push(`${kind} ${id}: only covered rows take a slice`)
 	if (e.status !== 'covered' && !e.reason?.trim()) errors.push(`${kind} ${id}: ${e.status} needs a reason`)
+	if (e.planned && e.status !== 'covered') errors.push(`${kind} ${id}: only covered rows can be planned`)
+	if (Boolean(e.planned) !== Boolean(e.remaining?.trim()))
+		errors.push(`${kind} ${id}: planned and remaining (what is missing) go together`)
+}
+
+// A covered row is built or planned, never both, never neither.
+function ratchet(kind: string, id: string, e: Entry, built: boolean, missing: string) {
+	if (e.status !== 'covered') return
+	if (e.planned && built) errors.push(`${kind} ${id}: built now, drop its planned flag`)
+	if (!e.planned && !built) errors.push(`${kind} ${id}: covered but ${missing}; build it or mark it planned`)
 }
 
 const baseRoutes = proxyRoutes(baseRef)
@@ -355,9 +396,22 @@ for (const r of clientRoutes) {
 }
 for (const [id, e] of Object.entries(classification.shapes)) {
 	const exists = clientRoutes.some((r) => r.id === id)
-	if (e.planned && exists) errors.push(`shape ${id}: route now exists, drop its planned flag`)
-	else if (!e.planned && !exists)
+	if (!e.planned && !exists)
 		errors.push(`shape ${id}: classified but no longer a client route at ${baseRef} or ${headRef}`)
+	else
+		ratchet(
+			'shape',
+			id,
+			e,
+			exists && rustFollows(id),
+			exists ? 'neither Route::path nor stream_path follows it' : 'the proxy has no such route',
+		)
+}
+for (const followed of rustFollowed) {
+	const covered = Object.entries(classification.shapes).some(
+		([id, e]) => e.status === 'covered' && blankParams(id) === followed,
+	)
+	if (!covered) errors.push(`shape ${followed}: the Rust client follows it, yet no covered shape matches`)
 }
 for (const p of uiProcedures) {
 	const e = classification.procedures[p.id]
@@ -383,11 +437,31 @@ for (const op of rustOperations)
 	if (classification.procedures[op]?.status === 'web-only')
 		errors.push(`procedure ${op}: the prototype's Rust client calls it, yet it is classified web-only`)
 
+// A call from a fn production code never reaches is not a call the client makes.
+const called = new Set<string>()
+for (const call of apiCalls) {
+	const p = uiProcedures.find((u) => operationName(u.id) === call.operation)
+	if (!p) errors.push(`api.rs ${call.caller}: calls ${call.operation}, which is no OpenlayerApiContract procedure`)
+	else if (call.reachable) called.add(p.id)
+}
+for (const id of called)
+	if (classification.procedures[id]?.status !== 'covered')
+		errors.push(`procedure ${id}: api.rs calls it, yet it is not classified covered`)
+for (const [id, e] of Object.entries(classification.procedures))
+	ratchet('procedure', id, e, called.has(id), 'no reachable fn in api.rs calls it')
+
+for (const [id, rule] of Object.entries(classification.rules)) {
+	if (rule.rust && rule.status !== 'covered') errors.push(`rule ${id}: only covered rows name a rust symbol`)
+	if (rule.status !== 'covered') continue
+	const problem = rule.rust ? symbolProblem(rust, rule.rust) : 'it names no rust symbol'
+	ratchet('rule', id, rule, problem === undefined, problem ?? '')
+}
+
 // ---------- markdown ----------
 
 const cell = (s: string | undefined) => (s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 const statusCell = (e: Entry | undefined) =>
-	e ? (e.status === 'covered' ? `covered (${e.slice})` : e.status) : '**UNCLASSIFIED**'
+	e ? (e.status === 'covered' ? `covered (${e.slice})${e.planned ? ', planned' : ''}` : e.status) : '**UNCLASSIFIED**'
 const counts = (entries: (Entry | undefined)[]) => {
 	const c: Record<string, number> = { covered: 0, deferred: 0, 'web-only': 0, excluded: 0 }
 	for (const e of entries) if (e) c[e.status] = (c[e.status] ?? 0) + 1
@@ -433,7 +507,7 @@ out()
 out('## 1. Electric shapes and streams')
 out()
 out(
-	`Client-readable routes mounted in \`${PROXY}/server.ts\`. "Base" means the route exists on \`${baseRef}\`; a route only on \`${headRef}\` is prototype-only. "Web reads" means an openlayer-ui collection or \`\${SYNC_ORIGIN}\` URL reads it (a blank can still be read through a constant or a computed path; the reason says so); "Rust" means the prototype's client follows it.`,
+	`Client-readable routes mounted in \`${PROXY}/server.ts\`. "Base" means the route exists on \`${baseRef}\`; a route only on \`${headRef}\` is prototype-only. "Web reads" means an openlayer-ui collection or \`\${SYNC_ORIGIN}\` URL reads it (a blank can still be read through a constant or a computed path; the reason says so); "Rust" means \`Route::path\` (shapes) or \`stream_path\` (streams) in \`${CLIENT}\` follows it. A covered route must be followed unless it is planned.`,
 )
 out()
 out('| Route | Kind | Table | Audience | Base | Web reads | Rust | Status | Reason |')
@@ -459,7 +533,7 @@ out(
 	'`OpenlayerApiContract` in `contracts/openlayer-api-contract/src/contract-router.ts` (UI to API). The daemon contract, `OpenlayerDaemonApiContract` in the same file, is a separate export served behind daemon authorization and is not listed here.',
 )
 out(
-	`It has ${daemonProcedures.length} procedures. "Web files" counts openlayer-ui and packages/ui files that name the dotted path; "Rust" means it is in the prototype's \`codegen/generate-openapi.ts\` OPERATIONS list, so \`check:contract-drift\` already guards it.`,
+	`It has ${daemonProcedures.length} procedures. "Web files" counts openlayer-ui and packages/ui files that name the dotted path; "Rust" is \`called\` when a fn in \`${CLIENT}/api.rs\` that production code reaches calls its generated operation, and \`generated\` when it is only in \`codegen/generate-openapi.ts\` OPERATIONS (so \`check:contract-drift\` guards its types). A covered procedure must be called unless it is planned.`,
 )
 out()
 out('| Procedure | HTTP | Web files | Rust | Status | Reason |')
@@ -468,7 +542,7 @@ for (const p of uiProcedures) {
 	const e = classification.procedures[p.id]
 	const webFiles = uiFilesMatching(new RegExp(`\\.${escape(p.id)}\\b`))
 	out(
-		`| \`${p.id}\` | ${p.method} ${p.path} | ${webFiles} | ${rustOperations.has(p.id) ? 'yes' : ''} | ${statusCell(e)} | ${cell(e?.reason)} |`,
+		`| \`${p.id}\` | ${p.method} ${p.path} | ${webFiles} | ${called.has(p.id) ? 'called' : rustOperations.has(p.id) ? 'generated' : ''} | ${statusCell(e)} | ${cell(e?.reason)} |`,
 	)
 }
 
@@ -476,18 +550,47 @@ out()
 out('## 3. Web rules')
 out()
 out(
-	'Hand-listed; the script checks each function is still exported from its file. "Parity" lists the `apps/openlayer-tui/scripts/*-parity` dumpers that call the function, so a committed golden holds the TUI to it.',
+	'Hand-listed; the script checks each function is still exported from its file. "Parity" lists the `apps/openlayer-tui/scripts/*-parity` dumpers that call the function, so a committed golden holds the TUI to it. "Rust" is the implementing symbol: a covered rule that is not planned must name one that is defined once in the Rust crates and reached from production code (`rust-sources.ts` says how, and what it cannot see).',
 )
 out()
-out('| Rule | Function | File | What it enforces | Parity | Status | Reason |')
-out('|---|---|---|---|---|---|---|')
+out('| Rule | Function | File | What it enforces | Parity | Rust | Status | Reason |')
+out('|---|---|---|---|---|---|---|---|')
 for (const [id, rule] of Object.entries(classification.rules)) {
 	out(
-		`| ${id} | \`${rule.fn}\` | \`${rule.file}\` | ${cell(rule.what)} | ${parityFor(rule.fn).join(', ')} | ${statusCell(rule)} | ${cell(rule.reason)} |`,
+		`| ${id} | \`${rule.fn}\` | \`${rule.file}\` | ${cell(rule.what)} | ${parityFor(rule.fn).join(', ')} | ${rule.rust ? `\`${rule.rust.replace(/^.*\/src\//, '')}\`` : ''} | ${statusCell(rule)} | ${cell(rule.reason)} |`,
 	)
 }
 
-console.log(lines.join('\n'))
+const planned = (slice: string) =>
+	[
+		...Object.entries(classification.shapes).map(([id, e]) => ['shape', id, e] as const),
+		...Object.entries(classification.procedures).map(([id, e]) => ['procedure', id, e] as const),
+		...Object.entries(classification.rules).map(([id, e]) => ['rule', id, e] as const),
+	].filter(([, , e]) => e.status === 'covered' && e.slice === slice && e.planned)
+
+out()
+out('## 4. Not built yet')
+out()
+out(
+	'Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink. Gate 3 runs `bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts --gate A`, which fails while slice A lists anything.',
+)
+for (const slice of ['A', 'B']) {
+	const rows = planned(slice)
+	out()
+	out(`### Slice ${slice}: ${rows.length} planned`)
+	if (rows.length === 0) continue
+	out()
+	out('| Kind | Row | What remains |')
+	out('|---|---|---|')
+	for (const [kind, id, e] of rows) out(`| ${kind} | \`${id}\` | ${cell(e.remaining)} |`)
+}
+
+if (gateSlice) {
+	const rows = planned(gateSlice)
+	console.log(`slice ${gateSlice}: ${rows.length} planned row(s)`)
+	for (const [kind, id, e] of rows) console.log(`  ${kind} ${id}: ${e.remaining}`)
+	if (rows.length > 0) errors.push(`gate: slice ${gateSlice} still has ${rows.length} planned row(s)`)
+} else console.log(lines.join('\n'))
 if (errors.length > 0) {
 	console.error(`inventory: ${errors.length} problem(s)`)
 	for (const e of errors) console.error(`  ${e}`)
