@@ -5,11 +5,15 @@
 //! on that turn's contiguous slice of events. A differential test folds every corpus session
 //! whole and by turns and expects equal items, so the parity goldens keep checking both.
 
-use std::collections::HashMap;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::transcript::TranscriptItem;
-use crate::domain::{Approval, ConversationEvent, EventId, QueuedMessage};
+use super::transcript::{self, FoldInput, TranscriptItem, is_synthetic_skill_prompt};
+use crate::domain::{
+    Approval, ApprovalStatus, ConversationEvent, EventId, EventType, QueuedMessage,
+    QueuedMessageStatus, Role,
+};
 
 /// One session's saved events in the web's display order, `(created_at, id)`.
 ///
@@ -17,21 +21,17 @@ use crate::domain::{Approval, ConversationEvent, EventId, QueuedMessage};
 /// case, are O(1); an out-of-order insert shifts the tail, which happens during a first load
 /// (sorted once per partial delta instead) and on rare backdated rows.
 #[derive(Debug, Default)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct EventLog {
     rows: Vec<ConversationEvent>,
     /// `created_at` by id, so an update or delete finds its row by binary search.
     created_at: HashMap<EventId, i64>,
 }
 
+fn display_order(row: &ConversationEvent, created_at_ms: i64, id: &str) -> Ordering {
+    (row.created_at_ms, row.id.as_str()).cmp(&(created_at_ms, id))
+}
+
 impl EventLog {
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn rows(&self) -> &[ConversationEvent] {
         &self.rows
     }
@@ -47,44 +47,89 @@ impl EventLog {
         self.created_at.contains_key(id)
     }
 
-    /// Inserts or replaces; returns the row's position.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    /// The row's position, for a `TranscriptChange::Events` built after a batch of upserts.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "scaffold: the filled-in body moves it"
+    pub(crate) fn position(&self, id: &str) -> Option<usize> {
+        let created_at_ms = *self.created_at.get(id)?;
+        self.rows
+            .binary_search_by(|row| display_order(row, created_at_ms, id))
+            .ok()
+    }
+
+    /// Inserts or replaces; returns the row's position.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn upsert(&mut self, row: ConversationEvent) -> usize {
-        // TODO: if the id exists with a different created_at, remove it first; then
-        // partition_point by (created_at_ms, id) and insert (or replace in place).
-        let _ = row;
-        todo!()
+        if self
+            .created_at
+            .get(&row.id)
+            .is_some_and(|&at| at != row.created_at_ms)
+        {
+            self.remove(&row.id);
+        }
+        match self
+            .rows
+            .binary_search_by(|old| display_order(old, row.created_at_ms, &row.id))
+        {
+            Ok(position) => {
+                self.rows[position] = row;
+                position
+            }
+            Err(position) => {
+                self.created_at.insert(row.id.clone(), row.created_at_ms);
+                self.rows.insert(position, row);
+                position
+            }
+        }
     }
 
     /// Removes by id; returns the position it held.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn remove(&mut self, id: &str) -> Option<usize> {
-        let _ = id;
-        todo!()
+        let position = self.position(id)?;
+        self.rows.remove(position);
+        self.created_at.remove(id);
+        Some(position)
     }
 
-    /// Bulk load for `Partial` and `Replace` deltas: extend, then one sort.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "scaffold: the filled-in body moves it"
+    /// Bulk load for `Partial` and `Replace` deltas: extend, then one sort. A row whose id is
+    /// already held replaces it, so overlapping snapshot chunks cannot duplicate a row.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn extend_and_sort(&mut self, rows: Vec<ConversationEvent>) {
-        let _ = rows;
-        todo!()
+        let incoming: HashMap<EventId, ConversationEvent> =
+            rows.into_iter().map(|row| (row.id.clone(), row)).collect();
+        self.rows.retain(|row| !incoming.contains_key(&row.id));
+        self.rows.extend(incoming.into_values());
+        self.rows
+            .sort_unstable_by(|a, b| display_order(a, b.created_at_ms, &b.id));
+        self.created_at = self
+            .rows
+            .iter()
+            .map(|row| (row.id.clone(), row.created_at_ms))
+            .collect();
     }
 }
 
@@ -110,25 +155,22 @@ pub struct Turn {
     pub compacted: bool,
 }
 
+/// A turn's place in the log, plus what tells whether its fold can be kept after a change.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 struct TurnSpan {
     /// `EventLog` positions, half open.
     start: usize,
     end: usize,
-    folded: Arc<Turn>,
+    first: EventId,
+    last: EventId,
+    /// Holds a compaction boundary.
+    compaction: bool,
 }
 
 /// The folded transcript of one followed session, kept current by the store as deltas land.
 #[derive(Debug, Default)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct TranscriptCache {
+    /// `spans[i]` is where `turns[i]` sits in the log.
     spans: Vec<TurnSpan>,
     turns: Vec<Arc<Turn>>,
     /// Pending approvals, oldest first. An approval can wait with no event linked to it (a
@@ -139,10 +181,13 @@ pub(crate) struct TranscriptCache {
 }
 
 /// Which session rows changed in one delta.
-#[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
 )]
 pub(crate) enum TranscriptChange<'a> {
     /// Rows inserted, updated, or removed at these log positions (after the change).
@@ -170,9 +215,16 @@ impl TranscriptCache {
 
     /// Applies one change. The only writer of the cache; called by the store right after it
     /// applied the delta that caused the change, so a view never sees rows and turns disagree.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    ///
+    /// The log is repartitioned on every events change (one linear pass, no fold). A turn is
+    /// refolded only when its span holds a changed position or no longer has the rows it had;
+    /// every other turn keeps its `Arc`, so the shell's per-turn layout cache stays valid.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn update(
         &mut self,
@@ -181,45 +233,224 @@ impl TranscriptCache {
         approvals: &[Approval],
         queued: &[QueuedMessage],
     ) {
-        // TODO:
-        // Rebuild: partition(log) then fold each span.
-        // Events{positions}: find each position's span by binary search on `start`.
-        //   If every position is >= the last span's start and none is a new turn boundary
-        //   whose events reference calls before it, refold only the last span (the live case).
-        //   A new real root user message at the end opens a new span.
-        //   Anything else (a backdated insert, a reference across spans): shift span bounds by
-        //   the insert/remove count and refold the touched spans, merging spans when a
-        //   reference now crosses a boundary.
-        // Approvals{tool_use_ids}: map each id to the span holding its tool call and refold
-        //   those spans; rebuild pending_approvals (O(approvals), small).
-        // Queued: rebuild `queued`, hiding rows whose id is in the log.
-        // Refold one span = transcript::fold(FoldInput { events: &log.rows()[start..end],
-        //   approvals, queued: &[], artifacts: &[] (slice B), live: None, session: None }).items.
-        let _ = (change, log, approvals, queued, &mut self.spans);
-        todo!()
+        // Both lists are small and an events change can hide a queued row, so they are rebuilt
+        // on every change instead of tracking which change touches them.
+        self.queued = queued
+            .iter()
+            .filter(|m| m.status == QueuedMessageStatus::Pending && !log.contains(&m.id))
+            .cloned()
+            .collect();
+        self.queued.sort_by_key(|m| m.created_at_ms);
+        self.pending_approvals = approvals
+            .iter()
+            .filter(|a| a.status == ApprovalStatus::Pending)
+            .cloned()
+            .collect();
+        self.pending_approvals
+            .sort_by(|a, b| (a.created_at_ms, &a.id).cmp(&(b.created_at_ms, &b.id)));
+
+        match change {
+            TranscriptChange::Queued => {}
+            TranscriptChange::Events { positions } => self.refold(log, approvals, Some(positions)),
+            TranscriptChange::Approvals { tool_use_ids } => {
+                let ids: HashSet<&str> = tool_use_ids.iter().map(String::as_str).collect();
+                let positions: Vec<usize> = log
+                    .rows()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| {
+                        row.tool_call_id
+                            .as_deref()
+                            .is_some_and(|id| ids.contains(id))
+                    })
+                    .map(|(position, _)| position)
+                    .collect();
+                self.refold(log, approvals, Some(&positions));
+            }
+            TranscriptChange::Rebuild => self.refold(log, approvals, None),
+        }
     }
+
+    /// `changed: None` refolds every turn and keeps an old `Arc` only where the fold is equal.
+    fn refold(&mut self, log: &EventLog, approvals: &[Approval], changed: Option<&[usize]>) {
+        let rows = log.rows();
+        let old_spans = std::mem::take(&mut self.spans);
+        let old_turns = std::mem::take(&mut self.turns);
+        let old_by_first: HashMap<&str, usize> = old_spans
+            .iter()
+            .enumerate()
+            .map(|(index, span)| (span.first.as_str(), index))
+            .collect();
+
+        for (start, end) in partition(log) {
+            let slice = &rows[start..end];
+            let (first, last) = (&slice[0], &slice[slice.len() - 1]);
+            let old = old_by_first
+                .get(first.id.as_str())
+                .copied()
+                .filter(|&index| {
+                    let span = &old_spans[index];
+                    span.end - span.start == slice.len() && span.last == last.id
+                });
+            let untouched = changed.is_some_and(|positions| {
+                !positions
+                    .iter()
+                    .any(|&position| (start..end).contains(&position))
+            });
+            let (turn, compaction) = match old {
+                Some(index) if untouched => {
+                    (Arc::clone(&old_turns[index]), old_spans[index].compaction)
+                }
+                _ => {
+                    let (folded, compaction) = fold_turn(slice, approvals);
+                    match old {
+                        Some(index)
+                            if old_turns[index].items == folded.items
+                                && old_turns[index].keys == folded.keys =>
+                        {
+                            (Arc::clone(&old_turns[index]), compaction)
+                        }
+                        _ => (Arc::new(folded), compaction),
+                    }
+                }
+            };
+            self.spans.push(TurnSpan {
+                start,
+                end,
+                first: first.id.clone(),
+                last: last.id.clone(),
+                compaction,
+            });
+            self.turns.push(turn);
+        }
+
+        let last_compaction = self.spans.iter().rposition(|span| span.compaction);
+        for (index, turn) in self.turns.iter_mut().enumerate() {
+            let compacted = last_compaction.is_some_and(|last| index <= last);
+            if turn.compacted != compacted {
+                *turn = Arc::new(Turn {
+                    compacted,
+                    ..Turn::clone(turn)
+                });
+            }
+        }
+    }
+}
+
+/// Folds one turn's rows with the carried fold. Returns the turn, its `compacted` flag still
+/// unset, and whether it holds a compaction boundary.
+fn fold_turn(rows: &[ConversationEvent], approvals: &[Approval]) -> (Turn, bool) {
+    let items = transcript::fold(
+        FoldInput {
+            session: None,
+            events: rows,
+            queued: &[],
+            approvals,
+            artifacts: &[],
+            live: None,
+        },
+        0,
+    )
+    .items;
+    // The fold keeps the log's order and drops rows, so its items are a subsequence of `rows`.
+    let mut rest = rows.iter();
+    let mut compaction = false;
+    let keys = items
+        .iter()
+        .map(|item| {
+            let id = item_id(item);
+            let row = rest
+                .find(|row| row.id == *id)
+                .expect("every folded item comes from a row of its turn, in order");
+            // The fold drops `system` rows other than compaction boundaries.
+            compaction |= matches!(item, TranscriptItem::System { .. })
+                && row.event_type == EventType::System;
+            ItemKey {
+                created_at_ms: row.created_at_ms,
+                id: id.clone(),
+            }
+        })
+        .collect();
+    (
+        Turn {
+            items,
+            keys,
+            compacted: false,
+        },
+        compaction,
+    )
+}
+
+fn item_id(item: &TranscriptItem) -> &EventId {
+    match item {
+        TranscriptItem::User { id, .. }
+        | TranscriptItem::Assistant { id, .. }
+        | TranscriptItem::Thinking { id, .. }
+        | TranscriptItem::System { id, .. } => id,
+        TranscriptItem::Tool(call) => &call.id,
+    }
+}
+
+/// The web's `getLatestRealRootUserMessage` test: a user message at the root that the user
+/// typed, not a skill prompt, local command output, or interrupt marker (`isForkExcludedMessage`,
+/// the same rule as `fork::injected`).
+fn is_real_root_user_message(row: &ConversationEvent) -> bool {
+    row.event_type == EventType::Message
+        && row.role == Role::User
+        && row.parent_tool_use_id.is_none()
+        && !row.content.as_deref().is_some_and(|text| {
+            text.trim_start().starts_with("<local-command-stdout>")
+                || is_synthetic_skill_prompt(Some(text))
+                || text.to_lowercase().contains("request interrupted by user")
+        })
 }
 
 /// Splits the log at turn boundaries that no reference crosses.
 ///
 /// A boundary is a real root user message (not a synthetic skill prompt, a local command,
-/// or an interrupt marker: transcript-current-turn). It is kept only if no event at or after
-/// it names, by `tool_result_for_id` or `parent_tool_use_id`, a call that sits before it, so
-/// every turn is closed under the fold's joins and folding it alone equals folding it in
-/// place.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
+/// or an interrupt marker: transcript-current-turn). It is kept only if no reference crosses
+/// it: every row naming a call id (`tool_call_id`, `tool_result_for_id`,
+/// `parent_tool_use_id`) sits on the same side, so every turn is closed under the fold's
+/// joins and folding it alone equals folding it in place.
 fn partition(log: &EventLog) -> Vec<(usize, usize)> {
-    // TODO: one pass recording each call id's position, then one backward pass computing,
-    // for each candidate boundary, the minimum referenced call position at or after it.
-    let _ = log;
-    todo!()
+    let rows = log.rows();
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    let mut reach: HashMap<&str, (usize, usize)> = HashMap::new();
+    for (position, row) in rows.iter().enumerate() {
+        let ids = [
+            &row.tool_call_id,
+            &row.tool_result_for_id,
+            &row.parent_tool_use_id,
+        ];
+        for id in ids.into_iter().filter_map(|id| id.as_deref()) {
+            if id.is_empty() {
+                continue;
+            }
+            let span = reach.entry(id).or_insert((position, position));
+            span.1 = position;
+        }
+    }
+    // The furthest position any call id first named at `p` reaches.
+    let mut furthest = vec![0; rows.len()];
+    for (first, last) in reach.into_values() {
+        furthest[first] = furthest[first].max(last);
+    }
+
+    let mut spans = Vec::new();
+    let mut start = 0;
+    let mut open_until = 0;
+    for (position, row) in rows.iter().enumerate() {
+        if position > start && open_until < position && is_real_root_user_message(row) {
+            spans.push((start, position));
+            start = position;
+        }
+        open_until = open_until.max(furthest[position]);
+    }
+    spans.push((start, rows.len()));
+    spans
 }
 
-// TODO(tests): the differential test of ADR 0011 over the transcript-parity fixtures and the
-// private corpus: fold(whole) equals the concatenated turns of TranscriptCache built in one
-// Rebuild, and equals the turns after feeding the same events as shuffled delta splits
-// (Partial, then UpToDate inserts in random order). Plus: a result for an earlier turn's call
-// merges the spans, and a backdated insert moves no ItemKey of an unchanged item.
+#[cfg(test)]
+mod tests;
