@@ -911,8 +911,11 @@
 			"reason": "Host management in settings."
 		},
 		"hosts.alias.list": {
-			"status": "deferred",
-			"reason": "Host display names in session host labels and the launch host picker, after A+B."
+			"status": "covered",
+			"slice": "B",
+			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status).",
+			"planned": true,
+			"remaining": "No api.rs call; host labels show the host name, else the first six characters of its id."
 		}
 	},
 	"rules": {
@@ -1340,6 +1343,16 @@
 			"status": "covered",
 			"slice": "A",
 			"rust": "apps/openlayer-tui/app/src/session.rs:interrupt_and_send"
+		},
+		"interrupt-confirm-lists-subagents": {
+			"fn": "InterruptConfirmDialog",
+			"file": "apps/openlayer-ui/src/components/InterruptConfirmDialog.tsx",
+			"what": "The interrupt question lists each running subagent by name and description.",
+			"status": "covered",
+			"slice": "B",
+			"reason": "Owner moved naming each subagent to slice B at slice A gate 3.",
+			"planned": true,
+			"remaining": "The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none."
 		},
 		"queue-vs-send-capability": {
 			"fn": "getSessionDeliveryCapability",
