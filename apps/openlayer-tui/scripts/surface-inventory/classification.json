@@ -383,8 +383,9 @@
 			"reason": "Settings: listing sign-in sessions. No client calls it today."
 		},
 		"auth.session.end": {
-			"status": "excluded",
-			"reason": "Sign-out, called by auth-client and the Claude Code plugin. The TUI's login belongs to the CLI, which signs out."
+			"status": "covered",
+			"slice": "A",
+			"reason": "Logout ends the TUI's own session; ADR 0001 requires it to leave the CLI's session alone."
 		},
 		"sessions.create": {
 			"status": "deferred",
