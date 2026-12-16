@@ -174,7 +174,10 @@ pub(super) fn host_note(host: HostView<'_>) -> Option<(String, Tone)> {
 
 /// What went wrong with a failed or stalled session, from the web's
 /// `getSessionErrorDisplayMessage`; `None` for any other status or when nothing was saved.
-pub(super) fn session_error(session: &Session) -> Option<(&str, Tone)> {
+pub(super) fn session_error(
+    session: &Session,
+    host: Option<HostView<'_>>,
+) -> Option<(String, Tone)> {
     let tone = match session.status {
         SessionStatus::Failed => Tone::Error,
         SessionStatus::Lost => Tone::Warn,
@@ -185,11 +188,19 @@ pub(super) fn session_error(session: &Session) -> Option<(&str, Tone)> {
     let text = match session.resolved_error_reason() {
         Some(SessionErrorReason::StartFailed) => {
             "Claude Code failed to start. Try updating Claude Code and create a new session."
+                .to_owned()
         }
+        // The web links this to its sign-in dialog for any session with a host; the dialog's
+        // terminal fallback is `claude /login` on that host (CLAUDE_SIGN_IN_VARIANT).
+        Some(SessionErrorReason::AuthRequired) if session.host_id.is_some() => format!(
+            "Claude needs you to sign in. Run claude /login on {}.",
+            host.map_or("the session's host", |host| host.label)
+        ),
         Some(SessionErrorReason::AuthRequired) | None => session
             .error_message
             .as_deref()
-            .filter(|m| !m.trim().is_empty())?,
+            .filter(|m| !m.trim().is_empty())?
+            .to_owned(),
     };
     Some((text, tone))
 }

@@ -160,8 +160,7 @@ pub(super) fn draw(
     // Why it failed, then whether its host can take a message: what a send now would meet.
     let notes: Vec<(String, Tone)> = view
         .session()
-        .and_then(copy::session_error)
-        .map(|(message, tone)| (message.to_owned(), tone))
+        .and_then(|session| copy::session_error(session, view.host(now_ms)))
         .into_iter()
         .chain(view.host(now_ms).and_then(copy::host_note))
         .collect();

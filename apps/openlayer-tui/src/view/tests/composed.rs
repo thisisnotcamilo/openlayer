@@ -288,6 +288,42 @@ fn a_failed_session_says_why_above_the_composer() {
 }
 
 #[test]
+fn a_session_that_needs_a_claude_sign_in_says_where_to_sign_in() {
+    // Given a session on host "laptop" that failed because Claude is signed out, when it is
+    // drawn, then the web's sign-in copy names the command and the host in place of the
+    // daemon's message; given the same failure with no host, then the message shows as saved.
+    let (mut fixture, target) = session_world(2);
+    fixture.host(&target.session, "laptop", true, 0);
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::Failed;
+        session.error_reason = Some(SessionErrorReason::AuthRequired);
+        session.error_message = Some("Invalid API key · Please run /login".into());
+    });
+    let with_host = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        72,
+        9,
+    );
+    assert!(
+        with_host.contains("Claude needs you to sign in. Run claude /login on laptop."),
+        "{with_host}"
+    );
+    assert!(!with_host.contains("Invalid API key"), "{with_host}");
+    fixture.edit_session(&target.session, |session| session.host_id = None);
+    let without_host = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        72,
+        9,
+    );
+    assert!(
+        without_host.contains("Invalid API key · Please run /login"),
+        "{without_host}"
+    );
+}
+
+#[test]
 fn a_failed_session_without_a_message_shows_no_error_line() {
     let (mut fixture, target) = session_world(2);
     fixture.edit_session(&target.session, |session| {
