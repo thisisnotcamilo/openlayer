@@ -133,13 +133,6 @@ fn strings(value: &Value) -> Vec<String> {
 }
 
 impl Shape {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub fn new() -> Self {
         Self {
             handle: None,

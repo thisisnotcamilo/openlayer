@@ -78,13 +78,6 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// The oRPC error's `code`, as the server's `errors.<CODE>()` names it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn parse(code: &str) -> Self {
         match code {
             "NOT_FOUND" => Self::NotFound,

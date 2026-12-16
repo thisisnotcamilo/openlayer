@@ -82,13 +82,6 @@ fn classify(status: u16, scoped: bool) -> Answer {
 ///
 /// The protocol loop runs as its own task so a panic in it (a decoder bug) is reported as
 /// `Stopped(Panicked)` instead of a reader that silently vanished.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) async fn follow<R: ShapeRow>(
     route: Route,
     sub: SubId,

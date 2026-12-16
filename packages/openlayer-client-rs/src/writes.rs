@@ -124,13 +124,6 @@ pub(crate) enum Request {
 
 /// What a successful post returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: the driver builds it once wave 2 wires posts"
-    )
-)]
 pub(crate) enum Posted {
     Continue(ContinueOutcome),
     Txid(TxId),
@@ -574,13 +567,6 @@ pub(crate) struct Ledger {
 
 /// A post the driver must make now. Exactly one `Posted` input answers it.
 #[derive(Debug)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: the driver reads it once wave 2 wires posts"
-    )
-)]
 pub(crate) struct Post {
     pub(crate) write: WriteId,
     pub(crate) request: Request,

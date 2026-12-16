@@ -45,10 +45,6 @@ const MAX_UNSAVED_EVENTS: usize = 1_024;
 
 /// The durable stream of one session, relative to the sync origin. The driver's reader
 /// long-polls it, and the HEAD liveness probe asks it.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) fn stream_path(session: &SessionId) -> String {
     format!("streams/sessions/{session}")
 }
