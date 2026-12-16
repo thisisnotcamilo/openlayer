@@ -195,3 +195,166 @@ fn round(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! The test runs itself again as a child on a fresh pseudo-terminal and plays the terminal
+    //! on the other side, so the probe and crossterm read real bytes with real timing.
+
+    use std::fs::File;
+    use std::io::Read;
+    use std::os::fd::{AsFd, OwnedFd};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    use crossterm::event::{Event, KeyEventKind};
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+
+    const SCENARIO: &str = "OPENLAYER_TUI_PROBE_SCENARIO";
+    /// Longer than a local terminal takes, as on an SSH link.
+    const REPLY_LATENCY: Duration = Duration::from_millis(150);
+    /// The user's first key, sent once the terminal has answered every round.
+    const KEY_AT: Duration = Duration::from_millis(900);
+    /// What an xterm-like terminal answers, query by query.
+    const ANSWERS: [(&str, &str); 6] = [
+        ("\x1b[>c", "\x1b[>1;0;0c"),
+        ("\x1b[>q", "\x1bP>|xterm(390)\x1b\\"),
+        ("\x1b[?u", "\x1b[?0u"),
+        ("\x1b[?2026$p", "\x1b[?2026;2$y"),
+        ("\x1b[16t", "\x1b[6;16;8t"),
+        ("\x1b[c", "\x1b[?62;22c"),
+    ];
+
+    /// In the child: probes, then reads keys the way the event loop does until the first `z`,
+    /// and reports both on stderr. Returns whether this process is the child.
+    fn act_as_child() -> bool {
+        if std::env::var(SCENARIO).as_deref() != Ok("slow-terminal") {
+            return false;
+        }
+        let probe = super::probe().expect("the probe runs on the pty");
+        crossterm::terminal::enable_raw_mode().expect("raw mode");
+        let mut keys: Vec<Event> = probe.typed_input;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline
+            && !keys.iter().any(
+                |e| matches!(e, Event::Key(k) if k.code == crossterm::event::KeyCode::Char('z')),
+            )
+        {
+            if crossterm::event::poll(Duration::from_millis(50)).expect("poll") {
+                keys.push(crossterm::event::read().expect("read"));
+            }
+        }
+        crossterm::terminal::disable_raw_mode().expect("cooked mode");
+        let keys: Vec<String> = keys
+            .iter()
+            .filter_map(|event| match event {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    Some(format!("{:?}+{:?}", key.code, key.modifiers))
+                }
+                _ => None,
+            })
+            .collect();
+        eprintln!(
+            "synchronized={} keys={}",
+            probe.capabilities.synchronized_output,
+            keys.join(" ")
+        );
+        true
+    }
+
+    /// Runs the child on a pty and answers each probe round `REPLY_LATENCY` after its DA1
+    /// sentinel, then types `z`. Returns the child's report.
+    fn run_behind_slow_terminal(test: &str) -> String {
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("a pty");
+        grantpt(&master).expect("grantpt");
+        unlockpt(&master).expect("unlockpt");
+        let name = ptsname(&master, Vec::new()).expect("the pty's name");
+        let slave = File::options()
+            .read(true)
+            .write(true)
+            .open(name.to_str().expect("a utf-8 path"))
+            .expect("the pty's terminal side");
+        let stdio = || Stdio::from(OwnedFd::from(slave.try_clone().expect("a dup")));
+        let mut child = Command::new(std::env::current_exe().expect("the test binary"))
+            .args([test, "--exact", "--nocapture", "--test-threads=1"])
+            .env(SCENARIO, "slow-terminal")
+            .stdin(stdio())
+            .stdout(stdio())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the child runs");
+        let started = Instant::now();
+        let mut written = Vec::new();
+        let mut answered_upto = 0;
+        let mut due: Vec<(Instant, Vec<u8>)> = Vec::new();
+        let mut key_sent = false;
+        let mut chunk = [0u8; 4096];
+        let tick = Timespec::try_from(Duration::from_millis(5)).expect("a timeout");
+        while child.try_wait().expect("the child's status").is_none() {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the child hangs"
+            );
+            let mut fds = [PollFd::new(&master, PollFlags::IN)];
+            if poll(&mut fds, Some(&tick)).unwrap_or(0) > 0
+                && let Ok(read) = rustix::io::read(master.as_fd(), &mut chunk)
+            {
+                written.extend_from_slice(&chunk[..read]);
+            }
+            // Each DA1 closes a round: answer its queries in order, late.
+            while let Some(end) = find(&written[answered_upto..], b"\x1b[c") {
+                let round = &written[answered_upto..answered_upto + end + 3];
+                let mut reply = Vec::new();
+                for at in 0..round.len() {
+                    for (query, answer) in ANSWERS {
+                        if round[at..].starts_with(query.as_bytes()) {
+                            reply.extend_from_slice(answer.as_bytes());
+                        }
+                    }
+                }
+                due.push((Instant::now() + REPLY_LATENCY, reply));
+                answered_upto += end + 3;
+            }
+            let now = Instant::now();
+            for (_, reply) in due.iter().filter(|(at, _)| *at <= now) {
+                rustix::io::write(&master, reply).expect("a reply");
+            }
+            due.retain(|(at, _)| *at > now);
+            if !key_sent && started.elapsed() >= KEY_AT {
+                rustix::io::write(&master, b"z").expect("the key");
+                key_sent = true;
+            }
+        }
+        let mut report = String::new();
+        child
+            .stderr
+            .take()
+            .expect("the child's stderr")
+            .read_to_string(&mut report)
+            .expect("the report");
+        report
+    }
+
+    fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack.windows(needle.len()).position(|w| w == needle)
+    }
+
+    #[test]
+    fn replies_slower_than_a_local_terminal_never_reach_the_keys() {
+        if act_as_child() {
+            return;
+        }
+        // Given a terminal that answers each probe round 150 ms late, as over SSH,
+        // when the probe runs and the user then types z
+        let report = run_behind_slow_terminal(
+            "terminal::probe::tests::replies_slower_than_a_local_terminal_never_reach_the_keys",
+        );
+        // Then the late replies are read as replies, and the only key the app gets is z
+        let report = report.lines().last().unwrap_or_default();
+        assert_eq!(
+            report, "synchronized=true keys=Char('z')+KeyModifiers(0x0)",
+            "the app must see exactly the key the user typed"
+        );
+    }
+}
