@@ -23,7 +23,7 @@ use openlayer_client::view::{
 use openlayer_tui_app::{SessionMode, SessionScreen, TranscriptCursor};
 
 use super::copy::{self, Tone};
-use super::{text, tone_style};
+use super::{markdown, text, tone_style};
 
 /// Lines of a tool's input or result shown when it is expanded.
 const EXPANDED_LINES: usize = 30;
@@ -452,11 +452,11 @@ fn item_lines(
                 name,
                 Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
             ))
-            .chain(plain(text, width, Style::new()))
+            .chain(markdown::lines(text, width, Style::new()))
             .collect()
         }
         TranscriptItem::Assistant { text, live, .. } => {
-            let mut lines: Vec<Line<'static>> = plain(text, width, Style::new()).collect();
+            let mut lines = markdown::lines(text, width, Style::new());
             if *live && let Some(last) = lines.last_mut() {
                 last.spans.push(Span::styled("▍", quiet));
             }
@@ -474,13 +474,10 @@ fn thinking_lines(text: &str, width: usize, expanded: bool) -> Vec<Line<'static>
     let style = tone_style(Tone::Quiet).add_modifier(Modifier::ITALIC);
     if expanded {
         std::iter::once(Line::styled("Thinking", style))
-            .chain(plain(text, width, style))
+            .chain(markdown::lines(text, width, style))
             .collect()
     } else {
-        let first = text
-            .lines()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or("");
+        let first = markdown::first_line(text);
         let label = if first.is_empty() {
             "Thinking".to_owned()
         } else {
@@ -612,7 +609,7 @@ fn live_lines(block: &LiveBlock, width: usize) -> Vec<Line<'static>> {
     let mut lines = match block.kind {
         LiveBlockKind::Thinking => thinking_lines(&block.text, width, false),
         LiveBlockKind::Text => {
-            let mut lines: Vec<Line<'static>> = plain(&block.text, width, Style::new()).collect();
+            let mut lines = markdown::lines(&block.text, width, Style::new());
             if !block.finished
                 && let Some(last) = lines.last_mut()
             {

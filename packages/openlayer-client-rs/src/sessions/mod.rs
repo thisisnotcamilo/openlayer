@@ -17,6 +17,7 @@ pub(crate) mod fork;
 )]
 pub(crate) mod launch;
 pub(crate) mod live;
+pub mod markdown;
 pub(crate) mod transcript;
 pub(crate) mod turns;
 #[cfg(test)]

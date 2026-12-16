@@ -1,5 +1,7 @@
 //! Terminal-width text: measuring and greedy word wrap.
 
+use ratatui::style::Style;
+use ratatui::text::Span;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 pub(super) fn width(text: &str) -> usize {
@@ -47,6 +49,114 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     out
 }
 
+/// Wraps styled runs at word boundaries to `width` columns, as [`wrap`] wraps plain text: a
+/// `\n` in a run ends the line, and a word wider than a line is split. A word may span runs
+/// (`**bold**,`), so it is measured whole.
+pub(super) fn wrap_styled(runs: &[(&str, Style)], width: usize) -> Vec<Vec<Span<'static>>> {
+    let mut wrapper = Wrapper {
+        width: width.max(1),
+        ..Wrapper::default()
+    };
+    for &(text, style) in runs {
+        for c in text.chars() {
+            match c {
+                '\n' => {
+                    wrapper.end_word();
+                    wrapper.end_line();
+                }
+                ' ' => {
+                    wrapper.end_word();
+                    wrapper.gap.push((c, style));
+                }
+                c => match wrapper.word.last_mut() {
+                    Some((text, last)) if *last == style => text.push(c),
+                    _ => wrapper.word.push((c.to_string(), style)),
+                },
+            }
+        }
+    }
+    wrapper.end_word();
+    wrapper.end_line();
+    wrapper.lines
+}
+
+#[derive(Default)]
+struct Wrapper {
+    width: usize,
+    lines: Vec<Vec<Span<'static>>>,
+    line: Vec<Span<'static>>,
+    used: usize,
+    /// Spaces since the last word; dropped when the next word starts a new line.
+    gap: Vec<(char, Style)>,
+    word: Vec<(String, Style)>,
+}
+
+impl Wrapper {
+    fn end_word(&mut self) {
+        if self.word.is_empty() {
+            return;
+        }
+        let word = std::mem::take(&mut self.word);
+        let gap = std::mem::take(&mut self.gap);
+        let word_width: usize = word.iter().map(|(text, _)| text.width()).sum();
+        if self.used > 0 && self.used + gap.len() + word_width <= self.width {
+            for (c, style) in gap {
+                self.put(&c.to_string(), style, 1);
+            }
+        } else if self.used > 0 {
+            self.end_line();
+        }
+        if self.used + word_width <= self.width {
+            for (text, style) in &word {
+                self.put(text, *style, text.width());
+            }
+            return;
+        }
+        for (text, style) in &word {
+            for c in text.chars() {
+                let w = c.width().unwrap_or(0);
+                if self.used + w > self.width && self.used > 0 {
+                    self.end_line();
+                }
+                self.put(&c.to_string(), *style, w);
+            }
+        }
+    }
+
+    fn put(&mut self, text: &str, style: Style, width: usize) {
+        match self.line.last_mut() {
+            Some(span) if span.style == style => span.content.to_mut().push_str(text),
+            _ => self.line.push(Span::styled(text.to_owned(), style)),
+        }
+        self.used += width;
+    }
+
+    fn end_line(&mut self) {
+        self.gap.clear();
+        self.lines.push(std::mem::take(&mut self.line));
+        self.used = 0;
+    }
+}
+
+/// Splits `line` into rows of `width` columns at any character, keeping its spaces: code.
+pub(super) fn wrap_chars(line: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut rows = vec![String::new()];
+    let mut used = 0;
+    for c in line.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w > width && used > 0 {
+            rows.push(String::new());
+            used = 0;
+        }
+        if let Some(row) = rows.last_mut() {
+            row.push(c);
+        }
+        used += w;
+    }
+    rows
+}
+
 /// `text` on one line: each control character, a line break or a tab, becomes a space, as the
 /// terminal would otherwise drop it and join the words around it.
 pub(super) fn one_line(text: &str) -> String {
@@ -91,6 +201,43 @@ mod tests {
         assert_eq!(wrap("", 10), [""]);
         // Given wide characters, then columns are counted, not chars
         assert_eq!(wrap("日本語の文", 4), ["日本", "語の", "文"]);
+    }
+
+    #[test]
+    fn wrap_styled_keeps_a_word_across_runs_whole_and_breaks_at_line_breaks() {
+        use ratatui::style::{Modifier, Style};
+        let bold = Style::new().add_modifier(Modifier::BOLD);
+        let rows = |runs: &[(&str, Style)], width| -> Vec<Vec<(String, Style)>> {
+            wrap_styled(runs, width)
+                .into_iter()
+                .map(|row| {
+                    row.into_iter()
+                        .map(|span| (span.content.into_owned(), span.style))
+                        .collect()
+                })
+                .collect()
+        };
+        let plain = Style::new();
+        // Given "the **agent**, then" at 9 columns, then "agent," moves down whole, in two styles
+        assert_eq!(
+            rows(&[("the ", plain), ("agent", bold), (", then", plain)], 9),
+            [
+                vec![("the".to_owned(), plain)],
+                vec![("agent".to_owned(), bold), (",".to_owned(), plain)],
+                vec![("then".to_owned(), plain)],
+            ]
+        );
+        // Given a line break and a word wider than the line, then both start a new row
+        assert_eq!(
+            rows(&[("a\nabcdefg", plain)], 4),
+            [
+                vec![("a".to_owned(), plain)],
+                vec![("abcd".to_owned(), plain)],
+                vec![("efg".to_owned(), plain)],
+            ]
+        );
+        // Given code, then it splits at any character and keeps its spaces
+        assert_eq!(wrap_chars("    x = 1", 6), ["    x ", "= 1"]);
     }
 
     #[test]

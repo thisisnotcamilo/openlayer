@@ -22,6 +22,7 @@ pub use crate::domain::{
 pub use crate::domain::{HostState, SessionHost};
 pub use crate::sessions::HostView;
 pub use crate::sessions::live::{LiveBlock, LiveBlockKind, LiveStatus};
+pub use crate::sessions::markdown;
 pub use crate::sessions::transcript::{
     ArtifactChange, ArtifactRef, ToolCall, ToolOutcome, TranscriptItem,
 };

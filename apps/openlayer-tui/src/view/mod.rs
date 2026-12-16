@@ -7,6 +7,7 @@
 
 mod copy;
 mod home;
+mod markdown;
 mod overlay;
 mod session;
 mod task;

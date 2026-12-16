@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::style::{Color, Modifier};
 
 use openlayer_client::fixtures::{self, Call, ClientFixture, Reply};
 use openlayer_client::view::{
@@ -589,4 +590,68 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
         hint(SessionStatus::Running, false, true),
         "S send now · dd remove · q back · ? keys"
     );
+}
+
+const AGENT_MARKDOWN: &str = "## Login fix\n\n**Where it stands:** the redirect drops the \
+`next` parameter when the session cookie expires before the token does.\n\n\
+- Fixed `auth.rs` so the redirect keeps it, and added a test that fails without the fix\n\
+- Ran [the suite](https://ci.example.dev/runs/42)\n  1. unit\n  2. e2e\n\n\
+> The old cookie path stays for one release.\n\n\
+```rust\nfn keep(next: &str) {\n    redirect(next);\n}\n```\n\n---\n\nShip it?";
+
+#[test]
+fn messages_show_their_markdown_rendered_as_the_web_does() {
+    // Given a prompt and a reply written in markdown and a live thinking block that opens
+    // with a bold line, when the session is drawn at 60 columns, then no markup shows: the
+    // heading and bold text are bold, code is green, list items hang under their markers,
+    // the quote has a bar, the code block keeps its indent, the link shows its address, a
+    // rule crosses the pane, and the thinking label reads its bold line as plain text.
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::Running, 0);
+    fixture.user_message(&session, "Fix the redirect in `auth.rs`, it drops **next**");
+    fixture.agent_message(&session, AGENT_MARKDOWN);
+    let target = SessionTarget { task, session };
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let thinking = fixtures::live_block(
+        &app.client,
+        &target.session,
+        1,
+        LiveBlockKind::Thinking,
+        "**Checking the cookie path**\n\nThe token outlives it.",
+    )
+    .expect("the session's live reader runs");
+    update(&mut app, Msg::Core(thinking), Instant::now());
+    let mut terminal = Terminal::new(TestBackend::new(60, 40)).expect("a test terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, &app))
+        .expect("a frame");
+    insta::assert_snapshot!(terminal.backend().to_string());
+    let buffer = terminal.backend().buffer();
+    let style_of = |needle: &str| {
+        (0..buffer.area.height)
+            .find_map(|y| {
+                let row: String = (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect();
+                let at = row.find(needle)?;
+                let x = u16::try_from(row[..at].chars().count()).ok()?;
+                Some(buffer[(x, y)].style())
+            })
+            .unwrap_or_else(|| panic!("{needle:?} is not on the screen"))
+    };
+    assert!(
+        style_of("Where it stands:")
+            .add_modifier
+            .contains(Modifier::BOLD)
+    );
+    assert!(style_of("Login fix").add_modifier.contains(Modifier::BOLD));
+    assert_eq!(style_of("auth.rs so").fg, Some(Color::Green));
+    assert_eq!(style_of("redirect(next)").fg, Some(Color::Green));
+    assert!(
+        style_of("the suite")
+            .add_modifier
+            .contains(Modifier::UNDERLINED)
+    );
+    assert_eq!(style_of("https://ci").fg, Some(Color::DarkGray));
 }
