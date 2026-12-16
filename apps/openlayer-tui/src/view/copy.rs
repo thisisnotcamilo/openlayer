@@ -2,7 +2,7 @@
 //! `Could not <verb> <object>` plus what is true now (ui-copy). Nothing here calls
 //! `to_string()` on an error to show it.
 
-use openlayer_client::view::{Health, HealthLine, LiveStatus, SessionStatus};
+use openlayer_client::view::{Health, HealthLine, LiveStatus, SessionStatus, TaskStatus};
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, Refusal, SessionFileError,
     Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
@@ -125,6 +125,19 @@ pub(super) fn session_status(status: SessionStatus) -> (&'static str, Tone) {
         SessionStatus::Interrupted => ("Interrupted", Tone::Quiet),
         SessionStatus::Failed => ("Failed", Tone::Error),
         SessionStatus::Lost => ("Stalled", Tone::Error),
+    }
+}
+
+/// A task's sessions rolled up, in the words of the session labels; the web draws the same
+/// aggregate as an icon (renderTaskStatusIndicator).
+pub(super) fn task_status(status: TaskStatus) -> (&'static str, Tone) {
+    match status {
+        TaskStatus::NeedsApproval => ("Needs approval", Tone::Warn),
+        TaskStatus::Failed => ("Failed", Tone::Error),
+        TaskStatus::Lost => ("Stalled", Tone::Error),
+        TaskStatus::Running => ("Running", Tone::Quiet),
+        TaskStatus::Pending => ("Starting", Tone::Quiet),
+        TaskStatus::InterruptRequested => ("Interrupting", Tone::Quiet),
     }
 }
 

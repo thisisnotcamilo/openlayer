@@ -123,6 +123,14 @@ fn tone_style(tone: Tone) -> Style {
     }
 }
 
+/// A status label: quiet reads as plain text, so only warnings and errors take color.
+fn label_style(tone: Tone) -> Style {
+    match tone {
+        Tone::Quiet => Style::new(),
+        tone => tone_style(tone),
+    }
+}
+
 /// `openlayer · <env> · <where> · <status>` on the left, the worst health of the screen on the
 /// right. The status keeps its room when the title is cut.
 fn draw_header(
@@ -139,13 +147,7 @@ fn draw_header(
         text::width(text).min(usize::from(area.width))
     });
     // The health text wins the row; the left side gives way with an ellipsis and one space.
-    let status = status.map(|(label, tone)| {
-        let style = match tone {
-            Tone::Quiet => Style::new(),
-            tone => tone_style(tone),
-        };
-        Span::styled(format!(" · {label}"), style)
-    });
+    let status = status.map(|(label, tone)| Span::styled(format!(" · {label}"), label_style(tone)));
     let status_width = status.as_ref().map_or(0, |span| text::width(&span.content));
     let mut room = usize::from(area.width)
         .saturating_sub(right_width + usize::from(right_width > 0) + status_width);

@@ -59,6 +59,7 @@ fn task_row(n: u32, name: &str, slug: &str, sessions: usize, active_minutes_ago:
         // A task with no sessions has no session activity, as `board` derives it.
         latest_session_activity_ms: (sessions > 0).then(|| NOW_MS - active_minutes_ago * MINUTE_MS),
         session_count: sessions,
+        status: None,
     }
 }
 

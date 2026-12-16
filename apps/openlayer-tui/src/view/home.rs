@@ -9,7 +9,7 @@ use openlayer_client::view::{HomeView, ScopeMode};
 use openlayer_tui_app::HomeState;
 
 use super::copy::{self, Tone};
-use super::{cursor_style, text, tone_style};
+use super::{cursor_style, label_style, text, tone_style};
 
 pub(super) fn title(home: &HomeState) -> String {
     match home.scope.mode {
@@ -72,13 +72,21 @@ pub(super) fn draw(
                 Some(at) => format!("  {sessions} · {}", copy::age(now_ms, at)),
                 None => format!("  {sessions}"),
             };
+            let (status, status_tone) = row.status.map_or(("", Tone::Quiet), copy::task_status);
+            let status = if status.is_empty() {
+                String::new()
+            } else {
+                format!("  {status}")
+            };
             let mut slug = row
                 .task
                 .slug
                 .as_deref()
                 .map(|s| format!("  {s}"))
                 .unwrap_or_default();
-            let mut room = width.saturating_sub(2 + text::width(&facts) + text::width(&slug));
+            let mut room = width.saturating_sub(
+                2 + text::width(&status) + text::width(&facts) + text::width(&slug),
+            );
             // The name matters more than the slug: drop the slug before cutting the name.
             if text::width(&row.task.name) > room {
                 room += text::width(&slug);
@@ -91,6 +99,7 @@ pub(super) fn draw(
                 Span::styled(name, style),
                 Span::styled(slug, tone_style(Tone::Quiet)),
                 Span::raw(" ".repeat(pad)),
+                Span::styled(status, label_style(status_tone)),
                 Span::styled(facts, tone_style(Tone::Quiet)),
             ])
         })

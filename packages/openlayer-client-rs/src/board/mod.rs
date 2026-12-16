@@ -90,6 +90,8 @@ pub struct ListRow {
     pub latest_session_activity_ms: Option<i64>,
     /// Every session of the task, archived ones included, as the web counts them.
     pub session_count: usize,
+    /// `aggregateTaskStatus` over its active sessions, as the web's sidebar row shows it.
+    pub status: Option<TaskStatus>,
 }
 
 /// `activityMinute`: rows active within one minute sort as equals.
@@ -307,6 +309,10 @@ pub fn task_list(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec
                         .filter_map(|session| session.last_activity_at_ms)
                         .max(),
                     session_count: task_sessions.len(),
+                    // useSidebarTaskTreeQuery leaves out archived and draft sessions.
+                    status: aggregate_task_status(task_sessions.iter().copied().filter(
+                        |session| !session.archived && session.status != SessionStatus::Draft,
+                    )),
                 }
             })
         })

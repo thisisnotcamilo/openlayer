@@ -212,6 +212,33 @@ fn the_turn_cache_draws_what_a_fresh_view_draws_and_lets_go_off_the_session() {
 }
 
 #[test]
+fn home_rows_show_each_tasks_sessions_rolled_up_as_the_web_ranks_them() {
+    // Given four tasks: one with a session waiting on approval beside a running one, one
+    // running, one whose only failed session is archived, and one idle, when Home is drawn,
+    // then the first says it needs approval, the second that it runs, and the archived
+    // failure and the idle task show no status.
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let idle = fixture.task("Idle task", "idle");
+    fixture.session(&idle, SessionStatus::ReadyForInput, 0);
+    let archived = fixture.task("Archived failure", "archived");
+    let failed = fixture.session(&archived, SessionStatus::Failed, 0);
+    fixture.edit_session(&failed, |session| session.archived = true);
+    let running = fixture.task("Running task", "running");
+    fixture.session(&running, SessionStatus::Running, 0);
+    let waiting = fixture.task("Waiting task", "waiting");
+    fixture.session(&waiting, SessionStatus::Running, 0);
+    fixture.session(&waiting, SessionStatus::NeedsApproval, 0);
+    let app = app_on(&mut fixture, Screen::Home);
+    let screen = draw(&mut View::default(), &app, 72, 7);
+    // The ages depend on the wall clock, so the snapshot keeps the names and labels only.
+    let rows: Vec<&str> = screen
+        .lines()
+        .map(|line| line.split(" · ").next().unwrap_or(line))
+        .collect();
+    insta::assert_snapshot!(rows.join("\n"));
+}
+
+#[test]
 fn home_says_it_is_loading_then_that_it_is_reconnecting() {
     // Given Home whose tasks shape started but delivered nothing, when it is drawn, then the
     // header says it is loading; when every shape then reports a failed connection, the
