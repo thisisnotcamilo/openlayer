@@ -107,8 +107,8 @@
 		},
 		"/v3/agent-slash-commands": {
 			"status": "covered",
-			"slice": "A",
-			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity).",
+			"slice": "B",
+			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
 			"planned": true,
 			"remaining": "Route has no agent-slash-commands variant; the composer has no slash command list."
 		},
@@ -425,8 +425,8 @@
 		},
 		"sessions.update": {
 			"status": "covered",
-			"slice": "A",
-			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later.",
+			"slice": "B",
+			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
 			"planned": true,
 			"remaining": "No api.rs call: permission mode, rename, archive, and model changes."
 		},
@@ -439,11 +439,8 @@
 			"slice": "A"
 		},
 		"sessions.list": {
-			"status": "covered",
-			"slice": "A",
-			"reason": "The prototype finds a task's latest session through it when opened from a slug; the web reads shapes instead.",
-			"planned": true,
-			"remaining": "No api.rs call. The TUI finds sessions through the /v2/tasks/:taskId/sessions shape; call it or reclassify."
+			"status": "excluded",
+			"reason": "The TUI reads tasks and sessions from the /v2/tasks, /v2/sessions and scoped session shapes it already follows; a list call would duplicate them."
 		},
 		"sessions.multiplayerPrompting.update": {
 			"status": "deferred",
@@ -455,8 +452,8 @@
 		},
 		"sessions.queuedMessages.update": {
 			"status": "covered",
-			"slice": "A",
-			"reason": "Queued messages under the followed session.",
+			"slice": "B",
+			"reason": "Queued messages under the followed session. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
 			"planned": true,
 			"remaining": "No api.rs call: editing a queued message."
 		},
@@ -499,11 +496,8 @@
 			"reason": "Archive from Home, after A+B. The prototype calls it."
 		},
 		"tasks.list": {
-			"status": "covered",
-			"slice": "A",
-			"reason": "Resolves a task slug (argument or working directory) to its id.",
-			"planned": true,
-			"remaining": "No api.rs call. The TUI resolves a slug from the /v2/tasks shape (home.rs task_by_slug); call it or reclassify."
+			"status": "excluded",
+			"reason": "The TUI reads tasks and sessions from the /v2/tasks, /v2/sessions and scoped session shapes it already follows; a list call would duplicate them."
 		},
 		"tasks.v2.create": {
 			"status": "deferred",
@@ -567,8 +561,8 @@
 		},
 		"organization.members.list": {
 			"status": "covered",
-			"slice": "A",
-			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript.",
+			"slice": "B",
+			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
 			"planned": true,
 			"remaining": "No api.rs call: owner names and the owner filter on Home."
 		},
@@ -708,8 +702,8 @@
 		},
 		"agentCommands.discoverWorkspace": {
 			"status": "covered",
-			"slice": "A",
-			"reason": "Asks the host to report a workspace's slash commands for the composer list.",
+			"slice": "B",
+			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
 			"planned": true,
 			"remaining": "No api.rs call: asking the host for a workspace slash command list."
 		},
@@ -1136,9 +1130,10 @@
 			"file": "apps/openlayer-ui/src/lib/tasks/taskScope.ts",
 			"what": "mine means owned by the user or holding one of their sessions; everything filters by selected owners.",
 			"status": "covered",
-			"slice": "A",
+			"slice": "B",
 			"planned": true,
-			"remaining": "The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty."
+			"remaining": "The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty.",
+			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"draft-tasks-owner-only": {
 			"fn": "draftTasksQuery",
@@ -1211,9 +1206,10 @@
 			"file": "apps/openlayer-ui/src/actions/sessions.ts",
 			"what": "Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions.",
 			"status": "covered",
-			"slice": "A",
+			"slice": "B",
 			"planned": true,
-			"remaining": "Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice."
+			"remaining": "Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice.",
+			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"task-mutations-optimistic": {
 			"fn": "createTaskActions",
@@ -1380,20 +1376,22 @@
 			"file": "apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts",
 			"what": "Workspace row, then host row, then fallback list; skills win over same-named commands.",
 			"status": "covered",
-			"slice": "A",
+			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:available",
 			"planned": true,
-			"remaining": "commands::available exists but only commands::matching, itself unused, calls it."
+			"remaining": "commands::available exists but only commands::matching, itself unused, calls it.",
+			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"slash-command-match": {
 			"fn": "matchSlashCommands",
 			"file": "packages/ui/src/lib/slash-command-match.ts",
 			"what": "Filters and ranks slash commands for the typed query.",
 			"status": "covered",
-			"slice": "A",
+			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:matching",
 			"planned": true,
-			"remaining": "commands::matching exists but nothing calls it: the composer has no slash command menu."
+			"remaining": "commands::matching exists but nothing calls it: the composer has no slash command menu.",
+			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"anchor-create-range": {
 			"fn": "createRangeAnchor",
@@ -1757,9 +1755,10 @@
 			"file": "apps/openlayer-ui/src/lib/host-status.ts",
 			"what": "Offline if recorded offline, stale if last_seen is 30 s old or more, else online.",
 			"status": "covered",
-			"slice": "A",
+			"slice": "B",
 			"planned": true,
-			"remaining": "The web reads the 30 s stale state only on surfaces slice A lacks: the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen, the only TUI surface that shows a host, follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16), as SessionHost::state does. Build it with the launch slice or reclassify."
+			"remaining": "The web reads the 30 s stale state only on surfaces slice A lacks: the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen, the only TUI surface that shows a host, follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16), as SessionHost::state does. Build it with the launch slice or reclassify.",
+			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"host-state": {
 			"fn": "deriveHostState",
