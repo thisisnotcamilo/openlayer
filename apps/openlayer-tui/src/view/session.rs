@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use openlayer_client::view::{
     Approval, ApprovalStatus, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
-    SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn, WriteRow,
+    QueuedMessage, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn, WriteRow,
 };
 use openlayer_tui_app::{SessionMode, SessionScreen, TranscriptCursor};
 
@@ -29,6 +29,8 @@ const EXPANDED_LINES: usize = 30;
 /// Composer lines shown in insert mode before it scrolls.
 const COMPOSER_LINES: usize = 8;
 const GUTTER: usize = 2;
+/// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
+const QUEUED_ROWS: usize = 3;
 
 type ItemLines = Rc<Vec<Vec<Line<'static>>>>;
 
@@ -97,15 +99,25 @@ pub(super) fn draw(
     cache: &mut TurnCache,
 ) {
     let approvals = view.pending_approvals();
+    let queued = view.queued();
     let composer_height = composer_height(screen, area.width);
-    let [transcript, bar, composer] = Layout::vertical([
+    let queued_height = if queued.is_empty() {
+        0
+    } else {
+        1 + queued.len().min(QUEUED_ROWS)
+    };
+    let [transcript, bar, queue, composer] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(if approvals.is_empty() { 0 } else { 2 }),
+        Constraint::Length(u16::try_from(queued_height).unwrap_or(0)),
         Constraint::Length(composer_height),
     ])
     .areas(area);
     if !approvals.is_empty() {
         draw_approval_bar(frame, bar, approvals);
+    }
+    if !queued.is_empty() {
+        draw_queued(frame, queue, queued);
     }
     draw_composer(frame, composer, screen);
 
@@ -537,6 +549,34 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
             tone_style(Tone::Quiet),
         ),
     ];
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// Pending queued messages, oldest first, docked on the composer as the web docks its pane.
+fn draw_queued(frame: &mut Frame<'_>, area: Rect, queued: &[QueuedMessage]) {
+    let quiet = tone_style(Tone::Quiet);
+    let width = usize::from(area.width);
+    let tag = " · queued";
+    let mut lines = vec![Line::styled(
+        format!(
+            "  {}",
+            copy::plural(queued.len(), "queued message", "queued messages")
+        ),
+        quiet,
+    )];
+    lines.extend(queued.iter().take(QUEUED_ROWS).map(|message| {
+        let first = message.content.lines().next().unwrap_or("");
+        let text = match &message.author_display_name {
+            Some(author) => format!("{author}: {first}"),
+            None => first.to_owned(),
+        };
+        let room = width.saturating_sub(GUTTER + 2 + text::width(tag));
+        Line::from(vec![
+            Span::styled("  ◷ ", quiet),
+            Span::raw(text::truncate(&text, room)),
+            Span::styled(tag, quiet),
+        ])
+    }));
     frame.render_widget(Paragraph::new(lines), area);
 }
 
