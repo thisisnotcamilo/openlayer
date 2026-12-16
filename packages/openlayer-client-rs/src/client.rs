@@ -57,13 +57,6 @@ pub(crate) struct SubId(pub(crate) u64);
 
 /// A long-running reader the client may want.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum Want {
     Shape(Route),
     Live(SessionId),
