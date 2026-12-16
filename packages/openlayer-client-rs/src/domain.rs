@@ -329,13 +329,6 @@ pub struct TaskUserSettings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub enum EventType {
     Message,
     ToolCall,
@@ -345,13 +338,6 @@ pub enum EventType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub enum Role {
     User,
     Assistant,

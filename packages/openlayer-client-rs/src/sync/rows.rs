@@ -150,6 +150,13 @@ fn bool_column(row: &Map<String, Value>, what: &'static str, column: &str) -> Re
 }
 
 /// The web's extension checks (`packages/ui/src/lib/file-types.ts`).
+#[cfg_attr(
+    not(any(test, feature = "parity")),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once the driver follows an artifact route"
+    )
+)]
 fn artifact_kind(file_name: &str) -> ArtifactKind {
     let extension = file_name
         .rsplit_once('.')
