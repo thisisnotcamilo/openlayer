@@ -75,7 +75,7 @@ export const SCHEMAS = {
 } as const
 
 /** mulberry32: small, seedable, and the same on every platform. */
-export function random(seed: number) {
+function random(seed: number) {
 	let state = seed >>> 0
 	const next = () => {
 		state = (state + 0x6d2b79f5) >>> 0
