@@ -193,8 +193,16 @@ impl Environment {
         }
     }
 
+    /// Every origin at one local replay server, for the budget checks: CI runs them with no
+    /// devstack. Only a `replay` build has it; the shipped binary cannot name an origin.
+    #[cfg(feature = "replay")]
+    pub fn replay(origin: &str, home: PathBuf) -> Result<Self, EnvError> {
+        let origin = parse_origin("OPENLAYER_TUI_REPLAY_ORIGIN", origin)?;
+        Ok(Self::scripted(origin.clone(), origin, home))
+    }
+
     /// An environment at arbitrary origins, for tests that talk to a scripted local server.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "replay"))]
     pub(crate) fn scripted(api_origin: Url, sync_origin: Url, home: PathBuf) -> Self {
         Self {
             kind: EnvKind::Devstack(StackId("scripted".to_owned())),

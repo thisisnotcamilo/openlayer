@@ -31,6 +31,9 @@ parity = []
 # A builder that feeds synthetic deltas through the real store, for the shell's insta view
 # tests. Dev-dependency only; resolver 3 keeps it out of the shipped binary.
 fixtures = []
+# `Environment::replay`: the budget checks point a release build at a local replay server.
+# Only `check:tui-budgets` builds with it.
+replay = []
 
 [dev-dependencies]
 # The crate's own tests and the parity goldens see the pure modules through `parity`; the
