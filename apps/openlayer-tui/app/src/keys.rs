@@ -54,10 +54,12 @@ pub enum Layer {
     Help,
     /// "A sent message is not confirmed yet. Quit anyway?"
     ConfirmQuit,
+    /// "Interrupt 2 running subagents?" before an interrupt that would stop them.
+    ConfirmInterrupt,
 }
 
 impl Layer {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::SignIn,
         Self::HomeList,
         Self::HomeFilter,
@@ -67,6 +69,7 @@ impl Layer {
         Self::CommandLine,
         Self::Help,
         Self::ConfirmQuit,
+        Self::ConfirmInterrupt,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
@@ -78,7 +81,8 @@ impl Layer {
             | Self::SessionList
             | Self::Transcript
             | Self::Help
-            | Self::ConfirmQuit => false,
+            | Self::ConfirmQuit
+            | Self::ConfirmInterrupt => false,
         }
     }
 }
@@ -195,6 +199,8 @@ pub enum TranscriptAction {
     Send,
     Queue,
     Interrupt,
+    /// Interrupt the turn and send the composer's text in its place.
+    InterruptAndSend,
     Approve,
     Deny,
     ApproveAll,
@@ -237,6 +243,12 @@ pub enum HelpAction {
 pub enum ConfirmAction {
     Yes,
     No,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmInterruptAction {
+    Interrupt,
+    Cancel,
 }
 
 /// One binding: a key sequence (`gg`, `gh`) to an action, with its help line.
@@ -424,6 +436,7 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('S')], action: TranscriptAction::Send, help: "Send the composer's text" },
         Binding { keys: &[ch('Q')], action: TranscriptAction::Queue, help: "Queue the composer's text" },
         Binding { keys: &[ch('X')], action: TranscriptAction::Interrupt, help: "Interrupt the agent's turn" },
+        Binding { keys: &[ch('I')], action: TranscriptAction::InterruptAndSend, help: "Interrupt the agent's turn and send the composer's text; asks first while subagents run" },
         Binding { keys: &[ch('y')], action: TranscriptAction::Approve, help: "Approve the tool call under the cursor, else the oldest waiting" },
         Binding { keys: &[ch('n')], action: TranscriptAction::Deny, help: "Deny the tool call under the cursor, else the oldest waiting" },
         Binding { keys: &[ch('Y')], action: TranscriptAction::ApproveAll, help: "Approve every tool call waiting now" },
@@ -554,6 +567,18 @@ pub static CONFIRM_KEYS: KeyTable<ConfirmAction> = KeyTable {
     ],
 };
 
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static CONFIRM_INTERRUPT_KEYS: KeyTable<ConfirmInterruptAction> = KeyTable {
+    layer: Layer::ConfirmInterrupt,
+    counts: false,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('y')], action: ConfirmInterruptAction::Interrupt, help: "Interrupt and send" },
+        Binding { keys: &[ch('n')], action: ConfirmInterruptAction::Cancel, help: "Keep the subagents running" },
+    ],
+};
+
 /// A `:` command. Rare or irreversible actions live here, never on a single key (ADR-59 rule 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
@@ -636,6 +661,7 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::CommandLine => rows(&COMMAND_LINE_KEYS),
         Layer::Help => rows(&HELP_KEYS),
         Layer::ConfirmQuit => rows(&CONFIRM_KEYS),
+        Layer::ConfirmInterrupt => rows(&CONFIRM_INTERRUPT_KEYS),
     }
 }
 
@@ -645,7 +671,11 @@ impl Action for TranscriptAction {
             Self::Move(_) => Reach::Move,
             Self::Insert | Self::Back | Self::GoHome | Self::Help => Reach::Mode,
             Self::Toggle | Self::Approve | Self::Deny => Reach::Item,
-            Self::Send | Self::Queue | Self::Interrupt | Self::ApproveAll => Reach::Session,
+            Self::Send
+            | Self::Queue
+            | Self::Interrupt
+            | Self::InterruptAndSend
+            | Self::ApproveAll => Reach::Session,
         }
     }
 }
@@ -711,6 +741,15 @@ impl Action for ConfirmAction {
         match self {
             Self::Yes => Reach::Quit,
             Self::No => Reach::Mode,
+        }
+    }
+}
+
+impl Action for ConfirmInterruptAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Interrupt => Reach::Session,
+            Self::Cancel => Reach::Mode,
         }
     }
 }
@@ -808,7 +847,7 @@ mod tests {
 
     #[test]
     fn rule_2_a_lowercase_letter_moves_changes_mode_or_acts_on_the_item() {
-        // The quit question is the exception: its `y` answers it.
+        // The questions are the exception: their `y` answers them.
         for (layer, row) in every_row() {
             if let Some(c) = single_char(&row)
                 && c.is_ascii_lowercase()
@@ -817,7 +856,7 @@ mod tests {
                     matches!(
                         row.reach,
                         Reach::Move | Reach::Mode | Reach::Item | Reach::View
-                    ) || layer == Layer::ConfirmQuit,
+                    ) || matches!(layer, Layer::ConfirmQuit | Layer::ConfirmInterrupt),
                     "{layer:?}: {c} is {:?}",
                     row.reach
                 );
@@ -928,6 +967,7 @@ mod tests {
             Layer::CommandLine => COMMAND_LINE_KEYS.text.is_some(),
             Layer::Help => HELP_KEYS.text.is_some(),
             Layer::ConfirmQuit => CONFIRM_KEYS.text.is_some(),
+            Layer::ConfirmInterrupt => CONFIRM_INTERRUPT_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
@@ -1084,6 +1124,7 @@ mod tests {
             Layer::CommandLine => "Command line",
             Layer::Help => "Key help",
             Layer::ConfirmQuit => "Quit question",
+            Layer::ConfirmInterrupt => "Interrupt question",
         }
     }
 

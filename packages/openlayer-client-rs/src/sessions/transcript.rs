@@ -90,6 +90,16 @@ pub struct ToolCall {
     pub children: Vec<ToolCall>,
 }
 
+impl ToolCall {
+    /// A subagent the agent started that has made calls and not finished: the web's running
+    /// agent group (`groupAgentEvents`, `!parentAgent.isCompleted`).
+    pub fn is_running_subagent(&self) -> bool {
+        is_agent_tool(&self.name)
+            && !self.children.is_empty()
+            && !matches!(self.outcome, ToolOutcome::Done { .. })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolOutcome {
     Running,

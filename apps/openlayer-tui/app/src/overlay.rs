@@ -12,6 +12,11 @@ pub enum Overlay {
         scroll: usize,
     },
     ConfirmQuit,
+    /// An interrupt that would stop `subagents` running subagents, held until the user says
+    /// yes. The draft stays in the composer meanwhile.
+    ConfirmInterrupt {
+        subagents: usize,
+    },
 }
 
 impl Overlay {
@@ -24,6 +29,7 @@ impl Overlay {
             Self::CommandLine(_) => Layer::CommandLine,
             Self::Help { .. } => Layer::Help,
             Self::ConfirmQuit => Layer::ConfirmQuit,
+            Self::ConfirmInterrupt { .. } => Layer::ConfirmInterrupt,
         }
     }
 }

@@ -233,6 +233,9 @@ fn route_key(app: &mut App, key: Key) -> Flow {
         }
         Layer::Help => dispatch!(keys::HELP_KEYS, |a, n| overlay::help(app, a, n)),
         Layer::ConfirmQuit => dispatch!(keys::CONFIRM_KEYS, |a, _n| overlay::confirm(app, a)),
+        Layer::ConfirmInterrupt => dispatch!(keys::CONFIRM_INTERRUPT_KEYS, |a, _n| {
+            session::confirm_interrupt(app, a)
+        }),
     }
 }
 
@@ -249,7 +252,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::SessionList
             | Layer::Transcript
             | Layer::Help
-            | Layer::ConfirmQuit,
+            | Layer::ConfirmQuit
+            | Layer::ConfirmInterrupt,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
         (Layer::HomeFilter | Layer::Composer | Layer::CommandLine, ModeKey::Command) => None,
@@ -257,7 +261,10 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             app.overlay = Some(Overlay::command_line());
             done
         }
-        (Layer::SignIn | Layer::Help | Layer::ConfirmQuit, ModeKey::Command)
+        (
+            Layer::SignIn | Layer::Help | Layer::ConfirmQuit | Layer::ConfirmInterrupt,
+            ModeKey::Command,
+        )
         | (Layer::SessionList | Layer::Transcript, ModeKey::Escape) => done,
         (Layer::SignIn, ModeKey::Escape) => {
             if matches!(app.client.auth(), AuthState::SigningIn(_)) {
@@ -276,7 +283,10 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             }
             done
         }
-        (Layer::CommandLine | Layer::Help | Layer::ConfirmQuit, ModeKey::Escape)
+        (
+            Layer::CommandLine | Layer::Help | Layer::ConfirmQuit | Layer::ConfirmInterrupt,
+            ModeKey::Escape,
+        )
         | (Layer::CommandLine, ModeKey::Interrupt) => {
             app.overlay = None;
             done
@@ -306,7 +316,8 @@ fn paste(app: &mut App, text: &str) {
         | Layer::SessionList
         | Layer::Transcript
         | Layer::Help
-        | Layer::ConfirmQuit => return,
+        | Layer::ConfirmQuit
+        | Layer::ConfirmInterrupt => return,
     }
     app.dirty = true;
 }

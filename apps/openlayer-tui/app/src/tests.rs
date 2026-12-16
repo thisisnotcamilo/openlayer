@@ -723,3 +723,91 @@ fn the_loop_wakes_each_second_only_while_ages_show() {
     press(&mut app, "gh");
     assert_eq!(app.next_deadline(), Some(repost));
 }
+
+/// A running session of its own world, with one subagent still working when `subagent`.
+fn interrupt_app(subagent: bool) -> App {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::Running, 2);
+    if subagent {
+        fixture.subagent(&session, "Read the auth tests", false);
+    }
+    let screen = Screen::Session(SessionScreen::open(SessionTarget { task, session }));
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        screen,
+        home,
+        Instant::now(),
+    );
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    send(&mut app, Msg::Tick);
+    app
+}
+
+#[test]
+fn capital_i_interrupts_and_sends_the_draft_at_once_when_no_subagent_runs() {
+    // Given a running session with no subagent and a draft
+    let mut app = interrupt_app(false);
+    press(&mut app, "istop and fix the test first<Esc>");
+    // When the user presses I
+    press(&mut app, "I");
+    // Then the draft goes out as an interrupt-and-send, with no question
+    assert!(app.overlay.is_none());
+    let sends: Vec<_> = calls(&mut app).iter().filter_map(sent).collect();
+    assert_eq!(sends.len(), 1);
+    assert_eq!(
+        (sends[0].1.as_str(), sends[0].2),
+        ("stop and fix the test first", Delivery::InterruptAndSend)
+    );
+    assert_eq!(session_screen(&app).composer.text(), "");
+}
+
+#[test]
+fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
+    // Given a running session whose subagent still works, and a draft
+    let mut app = interrupt_app(true);
+    press(&mut app, "istop<Esc>");
+    // When the user presses I, then the interrupt question names the subagent and nothing posts
+    press(&mut app, "I");
+    assert!(matches!(
+        app.overlay,
+        Some(Overlay::ConfirmInterrupt { subagents: 1 })
+    ));
+    assert_eq!(app.layer(), Layer::ConfirmInterrupt);
+    assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
+    // When the user answers n, then nothing posts and the draft stays
+    press(&mut app, "n");
+    assert!(app.overlay.is_none());
+    assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
+    assert_eq!(session_screen(&app).composer.text(), "stop");
+    // When the user asks again and Esc cancels, then the same holds
+    press(&mut app, "I<Esc>");
+    assert!(app.overlay.is_none());
+    assert!(calls(&mut app).is_empty());
+    // When the user asks again and answers y, then the draft interrupts and sends
+    press(&mut app, "Iy");
+    let sends: Vec<_> = calls(&mut app).iter().filter_map(sent).collect();
+    assert_eq!(
+        sends
+            .iter()
+            .map(|(_, text, delivery)| (text.as_str(), *delivery))
+            .collect::<Vec<_>>(),
+        [("stop", Delivery::InterruptAndSend)]
+    );
+}
+
+#[test]
+fn capital_i_with_an_empty_composer_sends_nothing_even_while_a_subagent_runs() {
+    let mut app = interrupt_app(true);
+    press(&mut app, "I");
+    assert!(app.overlay.is_none());
+    assert!(calls(&mut app).is_empty());
+    assert_eq!(
+        app.notice,
+        Some(Notice::Refused(Refused::Submit(
+            openlayer_client::SubmitRefused::Empty
+        )))
+    );
+}

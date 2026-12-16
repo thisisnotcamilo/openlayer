@@ -7,7 +7,7 @@ use openlayer_client::view::{Decision, ItemKey, ToolOutcome, TranscriptItem, Tur
 use openlayer_client::{ApprovalId, Delivery, SessionTarget};
 
 use super::{App, Client, Flow, Notice, Overlay, Refused, Screen, Submitted, TaskScreen};
-use crate::keys::{ComposerAction, Layer, Motion, TranscriptAction};
+use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
 
 /// Normal or insert, the only two modes of this screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,6 +189,16 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
             let target = screen.target.clone();
             app.client.interrupt(target);
         }
+        TranscriptAction::InterruptAndSend => {
+            // useSessionSendControls: a draft that would interrupt running subagents asks
+            // first; an empty draft falls through to the submit's own refusal.
+            let subagents = app.client.session_view(&screen.target).running_subagents();
+            if subagents > 0 && !screen.composer.text().trim().is_empty() {
+                app.overlay = Some(Overlay::ConfirmInterrupt { subagents });
+            } else {
+                submit(app, Delivery::InterruptAndSend);
+            }
+        }
         TranscriptAction::Approve => answer(app, Decision::Approve),
         TranscriptAction::Deny => answer(app, Decision::Deny),
         TranscriptAction::ApproveAll => {
@@ -207,6 +217,16 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
                 scroll: 0,
             });
         }
+    }
+    Flow::Continue
+}
+
+/// The interrupt question. Yes sends the composer's draft as it is now.
+pub(super) fn confirm_interrupt(app: &mut App, action: ConfirmInterruptAction) -> Flow {
+    app.overlay = None;
+    match action {
+        ConfirmInterruptAction::Interrupt => submit(app, Delivery::InterruptAndSend),
+        ConfirmInterruptAction::Cancel => {}
     }
     Flow::Continue
 }

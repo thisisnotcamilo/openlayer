@@ -1,0 +1,18 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "draw(&mut View::default(), &app, 64, 14)"
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Running  "
+"  You                                                           "
+"  Message 1                                                     "
+"                                                                "
+"  ● ┌ Interrupt 2 running subagents? ──────────────────────┐    "
+"    │Interrupting stops them. Running subagents cannot be  │    "
+"▌ ● │resumed once interrupted.                             │    "
+"    │                                                      │    "
+"    │y interrupt and send · n cancel                       │    "
+"    └──────────────────────────────────────────────────────┘    "
+"                                                                "
+"                                                                "
+"  Draft: stop · i edits                                         "
+"                                                                "

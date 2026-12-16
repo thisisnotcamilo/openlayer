@@ -2,7 +2,7 @@
 
 Vim-style modal keys for slice A. The source of truth is the key tables in `app/src/keys.rs`. A test there fails when a section below differs from its table, so a key bound in code is listed here, and a key listed here is bound.
 
-Exactly one layer takes the keys at a time: sign-in while signed out, else the open overlay (command line, key help, quit question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
+Exactly one layer takes the keys at a time: sign-in while signed out, else the open overlay (command line, key help, quit question, interrupt question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
 
 A count typed before a motion repeats it: `3j` moves down three rows. A leading `0` is not a count. A sequence that matches no binding is dropped, with its count. A sequence or count is also dropped when the layer changes, so a `g` typed on one screen never joins an `h` typed on the next.
 
@@ -14,7 +14,7 @@ From prototype ADR-59.
 
 1. Movement, modes, `q`, and `Esc` follow vim. `q` goes back one level and never quits; `:q` and `ctrl-c` quit. `Esc` cancels a prompt, a mode, or a filter, and never otherwise navigates.
 2. A lowercase letter acts on the item under the cursor and stays local: `y`, `n`.
-3. A capital changes the session or talks to the agent: `S`, `Q`, `X`, `Y`.
+3. A capital changes the session or talks to the agent: `S`, `Q`, `X`, `I`, `Y`.
 4. `g` and a letter move the keys somewhere: `gh`. `gg` goes to the top.
 5. Rare, cascading, or irreversible actions are `:` commands only: `:logout`.
 6. One key per action. Arrow and page keys may repeat a letter's motion.
@@ -35,6 +35,7 @@ From prototype ADR-59.
 | Command line | Cancel | As `Esc` | Type it |
 | Key help | Close | Quit | Nothing |
 | Quit question | Stay | Quit | Nothing |
+| Interrupt question | Cancel | Quit | Nothing |
 
 ## Sign in
 
@@ -106,6 +107,7 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `S` | Send the composer's text |
 | `Q` | Queue the composer's text |
 | `X` | Interrupt the agent's turn |
+| `I` | Interrupt the agent's turn and send the composer's text; asks first while subagents run |
 | `y` | Approve the tool call under the cursor, else the oldest waiting |
 | `n` | Deny the tool call under the cursor, else the oldest waiting |
 | `Y` | Approve every tool call waiting now |
@@ -151,6 +153,15 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 |---|---|
 | `y` | Quit anyway |
 | `n` | Stay |
+
+## Interrupt question
+
+| Keys | Action |
+|---|---|
+| `y` | Interrupt and send |
+| `n` | Keep the subagents running |
+
+`I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed. `y` sends the composer's text as it is then. An interrupt with `X` never asks, as on the web.
 
 ## Commands
 

@@ -186,6 +186,15 @@ pub(super) fn quit_question(unknown_outcome: usize) -> String {
     format!("{changes} not confirmed yet. Quit anyway?")
 }
 
+/// The interrupt question's title and body (InterruptConfirmDialog).
+pub(super) fn interrupt_question(subagents: usize) -> (String, &'static str) {
+    let running = plural(subagents, "running subagent", "running subagents");
+    (
+        format!("Interrupt {running}?"),
+        "Interrupting stops them. Running subagents cannot be resumed once interrupted.",
+    )
+}
+
 /// The sign-in panel: what is true, then what to do.
 pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
     let enter = "Press Enter to sign in with a browser. ctrl-c quits.".to_owned();

@@ -12,5 +12,5 @@ expression: terminal.backend()
 "  │S         Send the composer's text                    │  "
 "  │Q         Queue the composer's text                   │  "
 "  │X         Interrupt the agent's turn                  │  "
-"  │y         Approve the tool call under the cursor, else│  "
+"  │I         Interrupt the agent's turn and send the     │  "
 "  └────────────────────────────────────────── Esc closes ┘  "

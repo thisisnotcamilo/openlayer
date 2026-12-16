@@ -107,6 +107,9 @@ impl View {
                     .map_or(0, |risk| risk.unknown_outcome);
                 overlay::confirm_quit(frame, body, risk);
             }
+            Some(Overlay::ConfirmInterrupt { subagents }) => {
+                overlay::confirm_interrupt(frame, body, *subagents);
+            }
             Some(Overlay::CommandLine(_)) | None => {}
         }
         if !matches!(app.client.auth(), AuthState::SignedIn) {
@@ -205,7 +208,11 @@ fn hint(app: &App) -> &'static str {
         Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
         Layer::Transcript => "i write · y approve · n deny · q back · ? keys",
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
-        Layer::SignIn | Layer::Help | Layer::ConfirmQuit | Layer::CommandLine => "",
+        Layer::SignIn
+        | Layer::Help
+        | Layer::ConfirmQuit
+        | Layer::ConfirmInterrupt
+        | Layer::CommandLine => "",
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
     }
 }

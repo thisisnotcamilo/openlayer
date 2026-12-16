@@ -15,6 +15,22 @@ use openlayer_tui_app::{App, Msg, Screen, SessionScreen, first_screen, focus_of,
 
 use crate::view::View;
 
+fn key_of(c: char) -> openlayer_tui_app::keys::Key {
+    openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Char(c),
+        ctrl: false,
+        alt: false,
+    }
+}
+
+fn esc() -> openlayer_tui_app::keys::Key {
+    openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Esc,
+        ctrl: false,
+        alt: false,
+    }
+}
+
 fn mine() -> TaskScope {
     TaskScope {
         mode: ScopeMode::Mine,
@@ -226,6 +242,22 @@ fn a_failed_session_without_a_message_shows_no_error_line() {
         failed.lines().skip(1).collect::<Vec<_>>(),
         idle.lines().skip(1).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn the_interrupt_question_names_the_running_subagents() {
+    // Given a running session whose two subagents still work and a draft, when the user
+    // presses I, then a box asks before interrupting them and names the keys.
+    let (mut fixture, target) = session_world(1);
+    fixture.subagent(&target.session, "Read the auth tests", false);
+    fixture.subagent(&target.session, "Check the proxy", false);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    for key in "istop".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    update(&mut app, Msg::Key(esc()), Instant::now());
+    update(&mut app, Msg::Key(key_of('I')), Instant::now());
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 14));
 }
 
 #[test]

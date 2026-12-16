@@ -79,17 +79,34 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
 
 pub(super) fn confirm_quit(frame: &mut Frame<'_>, area: Rect, unknown_outcome: usize) {
     let question = copy::quit_question(unknown_outcome);
+    ask(frame, area, " Quit? ", &question, "quit anyway", "stay");
+}
+
+pub(super) fn confirm_interrupt(frame: &mut Frame<'_>, area: Rect, subagents: usize) {
+    let (title, body) = copy::interrupt_question(subagents);
+    ask(
+        frame,
+        area,
+        &format!(" {title} "),
+        body,
+        "interrupt and send",
+        "cancel",
+    );
+}
+
+/// A yes-or-no question in a box: the body, then what `y` and `n` do.
+fn ask(frame: &mut Frame<'_>, area: Rect, title: &str, question: &str, yes: &str, no: &str) {
     let width = area.width.saturating_sub(4).min(56);
     let inner = usize::from(width.saturating_sub(2)).max(1);
-    let height = u16::try_from(text::wrap(&question, inner).len() + 4).unwrap_or(u16::MAX);
+    let height = u16::try_from(text::wrap(question, inner).len() + 4).unwrap_or(u16::MAX);
     let lines = vec![
-        Line::raw(question),
+        Line::raw(question.to_owned()),
         Line::raw(""),
         Line::from(vec![
             Span::styled("y", Style::new().add_modifier(Modifier::BOLD)),
-            Span::raw(" quit anyway · "),
+            Span::raw(format!(" {yes} · ")),
             Span::styled("n", Style::new().add_modifier(Modifier::BOLD)),
-            Span::raw(" stay"),
+            Span::raw(format!(" {no}")),
         ]),
     ];
     let rect = centered(area, width, height);
@@ -97,7 +114,7 @@ pub(super) fn confirm_quit(frame: &mut Frame<'_>, area: Rect, unknown_outcome: u
     frame.render_widget(
         Paragraph::new(lines)
             .wrap(Wrap { trim: true })
-            .block(Block::bordered().title(" Quit? ")),
+            .block(Block::bordered().title(title.to_owned())),
         rect,
     );
 }

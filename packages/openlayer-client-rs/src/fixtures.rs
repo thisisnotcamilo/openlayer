@@ -174,6 +174,46 @@ impl ClientFixture {
         approval
     }
 
+    /// A subagent the agent started in `session`, with one call of its own; `finished` adds
+    /// its result, as the daemon saves it when the subagent returns.
+    pub fn subagent(&mut self, session: &SessionId, description: &str, finished: bool) {
+        let input = Value::Object(Map::from_iter([
+            (
+                "description".to_owned(),
+                Value::String(description.to_owned()),
+            ),
+            (
+                "subagent_type".to_owned(),
+                Value::String("Explore".to_owned()),
+            ),
+        ]));
+        let call = self.event(session, EventType::ToolCall, Role::Assistant);
+        let tool_use_id = format!("toolu_{}", call.id);
+        self.events.push(ConversationEvent {
+            tool_call_id: Some(tool_use_id.clone()),
+            tool_name: Some("Agent".to_owned()),
+            tool_input_json: Some(input),
+            ..call
+        });
+        let child = self.event(session, EventType::ToolCall, Role::Assistant);
+        let child_id = format!("toolu_{}", child.id);
+        self.events.push(ConversationEvent {
+            tool_call_id: Some(child_id),
+            tool_name: Some("Grep".to_owned()),
+            tool_input_json: Some(Value::Object(Map::new())),
+            parent_tool_use_id: Some(tool_use_id.clone()),
+            ..child
+        });
+        if finished {
+            let result = self.event(session, EventType::ToolResult, Role::User);
+            self.events.push(ConversationEvent {
+                tool_result_for_id: Some(tool_use_id),
+                tool_result_content: Some("Done".to_owned()),
+                ..result
+            });
+        }
+    }
+
     /// A pending queued message in `session`, as `continue` with `intent: queue` leaves it.
     pub fn queued_message(&mut self, session: &SessionId, text: &str) {
         let (id, at) = self.mint();

@@ -799,6 +799,22 @@ fn a_skill_typed_as_a_slash_command_reaches_the_agent_as_the_web_sends_it() {
 }
 
 #[test]
+fn only_subagents_that_are_still_working_count_as_running() {
+    // Given a session where one subagent returned and two still work
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::Running, 1);
+    fixture.subagent(&session, "Find the cookie code", true);
+    fixture.subagent(&session, "Read the auth tests", false);
+    fixture.subagent(&session, "Check the proxy", false);
+    let target = SessionTarget { task, session };
+    fixture.focus(Focus::Session(target.clone()));
+    let client = fixture.build(fixtures::environment());
+    // Then an interrupt would stop two
+    assert_eq!(client.session_view(&target).running_subagents(), 2);
+}
+
+#[test]
 fn a_refused_slash_command_comes_back_as_typed() {
     // Given a session that is starting, which takes no messages
     let Opened {

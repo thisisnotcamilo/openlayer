@@ -131,6 +131,15 @@ impl<'a> SessionView<'a> {
             .as_ref()
     }
 
+    /// Subagents still working, which an interrupt would stop for good; the web asks first.
+    pub fn running_subagents(&self) -> usize {
+        self.turns()
+            .iter()
+            .flat_map(|turn| &turn.items)
+            .filter(|item| matches!(item, TranscriptItem::Tool(call) if call.is_running_subagent()))
+            .count()
+    }
+
     /// Oldest first; the composer bar shows the first (ADR-40).
     pub fn pending_approvals(&self) -> &'a [Approval] {
         self.client
