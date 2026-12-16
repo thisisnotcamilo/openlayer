@@ -1,0 +1,1828 @@
+{
+	"shapes": {
+		"/v2/collaboration/sessions/:sessionId/response/docs/response-v1": {
+			"status": "web-only",
+			"reason": "Yjs collaborative editing of the shared response composer. Rich collaborative editing stays web-only; the TUI composes locally and sends through sessions.v2.continue."
+		},
+		"/v1/shared/artifacts/:artifactId": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page keyed by x-share-key, for people without an account. A TUI user is signed in and reads the task's own shapes."
+		},
+		"/v1/shared/artifacts/:artifactId/comments": {
+			"status": "web-only",
+			"reason": "Comments on the anonymous share-link page; same reason as the shared artifact route."
+		},
+		"/v1/tasks": {
+			"status": "excluded",
+			"reason": "Legacy v1 route: no openlayer-ui read; test fixtures and older daemons use it. Users read /v2/tasks."
+		},
+		"/v1/tasks/:taskId/artifacts": {
+			"status": "excluded",
+			"reason": "Legacy v1 route: no openlayer-ui read; superseded by /v2/tasks/:taskId/artifacts."
+		},
+		"/v1/sessions/:hostId": {
+			"status": "excluded",
+			"reason": "Per-host session inbox read by session-sdk-sessions (the plugin and daemon side), not by a user client."
+		},
+		"/v2/sessions": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Home: every visible session, for task status and the session list order."
+		},
+		"/v2/tasks": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Home: the task list."
+		},
+		"/v2/events": {
+			"status": "excluded",
+			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/events."
+		},
+		"/v2/approvals": {
+			"status": "excluded",
+			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/approvals."
+		},
+		"/v2/artifact-comments": {
+			"status": "covered",
+			"slice": "B",
+			"reason": "Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments."
+		},
+		"/v2/diff-comments": {
+			"status": "deferred",
+			"reason": "Diff review comments. Review of diffs is on the developer loop but after A+B."
+		},
+		"/v2/artifacts": {
+			"status": "excluded",
+			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/tasks/:taskId/artifacts."
+		},
+		"/v2/hosts": {
+			"status": "excluded",
+			"reason": "Kept for released clients; /v3/hosts superseded it. The prototype still reads v2 for launch defaults and should move to v3."
+		},
+		"/v2/queued-messages": {
+			"status": "excluded",
+			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/queued-messages."
+		},
+		"/v2/task-organization-acls": {
+			"status": "deferred",
+			"reason": "Sharing grants that feed the web's permission gates up front. Until then the TUI shows the API's 403 reason (ADR-26)."
+		},
+		"/v2/task-user-acls": {
+			"status": "deferred",
+			"reason": "Same as task-organization-acls: per-user grants for shared tasks."
+		},
+		"/v2/task-user-settings": {
+			"status": "deferred",
+			"reason": "A non-owner's auto-advance switches (ADR-58). Auto-advance comes after A+B."
+		},
+		"/v2/task-workspace-setup-for-host": {
+			"status": "deferred",
+			"reason": "Workspace setup progress shown before a new session's first event. Needed with launch, after A+B."
+		},
+		"/v2/provider-login-requests": {
+			"status": "web-only",
+			"reason": "Signing a host in to an agent provider is onboarding."
+		},
+		"/v2/artifacts/metadata": {
+			"status": "excluded",
+			"reason": "Metadata of every visible artifact for the web sidebar and search. The TUI lists one task's artifacts through /v2/tasks/:taskId/artifacts."
+		},
+		"/v2/tasks/:taskId/artifacts": {
+			"status": "covered",
+			"slice": "B",
+			"reason": "The task's artifact list and bodies. On main."
+		},
+		"/v3/hosts": {
+			"status": "deferred",
+			"reason": "The caller's own hosts: launch defaults and host checks. Launch comes after A+B."
+		},
+		"/v3/session-hosts": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet."
+		},
+		"/v3/agent-slash-commands": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity)."
+		},
+		"/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status": {
+			"status": "deferred",
+			"reason": "PR checks and the merge row. Part of review, after A+B. The web builds this URL from a computed streamPath."
+		},
+		"/v2/streams/tasks/:taskId/diff-files": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"/v2/streams/tasks/:taskId/diff-patches": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"/v2/streams/tasks/:taskId/diff-file-versions": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"/streams/sessions/:sessionId": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Durable-stream token text and thinking on top of the saved rows."
+		},
+		"/v2/tasks/:taskId/artifact-comments": {
+			"planned": true,
+			"status": "covered",
+			"slice": "B",
+			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+		},
+		"/v2/tasks/:taskId/sessions": {
+			"planned": true,
+			"status": "covered",
+			"slice": "A",
+			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+		},
+		"/v2/sessions/:sessionId/events": {
+			"planned": true,
+			"status": "covered",
+			"slice": "A",
+			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+		},
+		"/v2/sessions/:sessionId/queued-messages": {
+			"planned": true,
+			"status": "covered",
+			"slice": "A",
+			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+		},
+		"/v2/sessions/:sessionId/approvals": {
+			"planned": true,
+			"status": "covered",
+			"slice": "A",
+			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+		}
+	},
+	"procedures": {
+		"public.artifacts.info": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page for people without an account; a TUI user is signed in."
+		},
+		"public.artifacts.downloadUrl": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page for people without an account; a TUI user is signed in."
+		},
+		"public.artifacts.resolve": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page for people without an account; a TUI user is signed in."
+		},
+		"public.artifacts.commentAuthors": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page for people without an account; a TUI user is signed in."
+		},
+		"public.artifacts.createComment": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page for people without an account; a TUI user is signed in."
+		},
+		"public.artifacts.undoComment": {
+			"status": "web-only",
+			"reason": "Anonymous share-link page for people without an account; a TUI user is signed in."
+		},
+		"metrics.activeUsersCollaborationInbound": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.activeUsersCollaborationOutbound": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.activeUsersComments": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.activeUsersSessions": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.agentCommitsByRepo": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.costPerKlocByModel": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.dailyActiveUsers": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.modeSpendTrend": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.modelSpendTrend": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.rangeOverview": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.scatterFilterOptions": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.sessionsPerDay": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.sessionsPerWeek": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.stageSpendTrend": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.taskFanOut": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.tokenUseByTask": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.unitCostTrend": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.usersScatter": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.userStageSpend": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.userModeSpend": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"metrics.weeklyActiveUsers": {
+			"status": "web-only",
+			"reason": "Org analytics dashboards: charts for admins and leads, not the developer loop."
+		},
+		"automation.run.prepare": {
+			"status": "excluded",
+			"reason": "No client calls it (no caller in apps/ or packages/ outside the API)."
+		},
+		"auth.user.info": {
+			"status": "deferred",
+			"reason": "Profile details. The TUI takes the user id from auth.session.me."
+		},
+		"auth.user.personalAccessTokens.create": {
+			"status": "web-only",
+			"reason": "Settings: personal access token management."
+		},
+		"auth.user.personalAccessTokens.list": {
+			"status": "web-only",
+			"reason": "Settings: personal access token management."
+		},
+		"auth.user.personalAccessTokens.revoke": {
+			"status": "web-only",
+			"reason": "Settings: personal access token management."
+		},
+		"auth.user.settings.get": {
+			"status": "deferred",
+			"reason": "Launch defaults (model, effort, agent). The prototype calls it for launch, which comes after A+B."
+		},
+		"auth.user.settings.update": {
+			"status": "web-only",
+			"reason": "Settings screen."
+		},
+		"auth.admin.invitations.list": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.invitations.create": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.invitations.revoke": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.invitations.reissueSetupLink": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.users.list": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.users.updateRole": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.users.remove": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.users.deactivate": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.users.reactivate": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.users.setMetricsAdvancedEnabled": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.organizations.settings.get": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.admin.organizations.settings.set": {
+			"status": "web-only",
+			"reason": "Admin: invitations, users, and org settings."
+		},
+		"auth.daemon.token.create": {
+			"status": "web-only",
+			"reason": "Onboarding: the web mints a daemon token to connect a host."
+		},
+		"auth.daemon.token.exchange": {
+			"status": "excluded",
+			"reason": "Called by the CLI's daemon-launch, not by a user client."
+		},
+		"auth.daemon.launchToken.create": {
+			"status": "web-only",
+			"reason": "Onboarding: launching a local daemon from the web or native app."
+		},
+		"auth.daemon.hosts.revoke": {
+			"status": "web-only",
+			"reason": "Host management in settings."
+		},
+		"auth.login.begin": {
+			"status": "excluded",
+			"reason": "Browser sign-in flow in auth-client. The TUI reuses the CLI login (ADR-04)."
+		},
+		"auth.login.complete": {
+			"status": "excluded",
+			"reason": "Browser sign-in flow in auth-client. The TUI reuses the CLI login (ADR-04)."
+		},
+		"auth.device.begin": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "The TUI owns its login: device grant with client tui and its own tui-session file, so a TUI logout never stops daemons launched from the CLI login. Replaces prototype ADR-04."
+		},
+		"auth.device.poll": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "The TUI owns its login: device grant with client tui and its own tui-session file, so a TUI logout never stops daemons launched from the CLI login. Replaces prototype ADR-04."
+		},
+		"auth.session.me": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "The signed-in user's id: scope for Home's mine filter and comment authorship."
+		},
+		"auth.session.list": {
+			"status": "web-only",
+			"reason": "Settings: listing sign-in sessions. No client calls it today."
+		},
+		"auth.session.end": {
+			"status": "excluded",
+			"reason": "Sign-out, called by auth-client and the Claude Code plugin. The TUI's login belongs to the CLI, which signs out."
+		},
+		"sessions.create": {
+			"status": "deferred",
+			"reason": "New session on a task, with launch, after A+B."
+		},
+		"sessions.fork": {
+			"status": "deferred",
+			"reason": "Fork, after A+B. The prototype calls v1; the web's main path (useSessionActions) moved to sessions.v2.fork, so the TUI should too."
+		},
+		"sessions.handoff": {
+			"status": "deferred",
+			"reason": "Handoff to another agent harness, after A+B."
+		},
+		"sessions.v2.fork": {
+			"status": "deferred",
+			"reason": "Fork, after A+B. The web's main fork path."
+		},
+		"sessions.v2.continue": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Send, queue, and interrupt-and-send; also carries artifact feedback in slice B."
+		},
+		"sessions.v2.create": {
+			"status": "deferred",
+			"reason": "New session on a task, with launch, after A+B."
+		},
+		"sessions.launch": {
+			"status": "deferred",
+			"reason": "Launch a session on a host, after A+B. The prototype calls it."
+		},
+		"sessions.update": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later."
+		},
+		"sessions.continue": {
+			"status": "excluded",
+			"reason": "Legacy continue kept in createSessionActions; the web's send controls use sessions.v2.continue."
+		},
+		"sessions.interrupt": {
+			"status": "covered",
+			"slice": "A"
+		},
+		"sessions.list": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "The prototype finds a task's latest session through it when opened from a slug; the web reads shapes instead."
+		},
+		"sessions.multiplayerPrompting.update": {
+			"status": "deferred",
+			"reason": "Opening a shared session to others' prompts, after A+B."
+		},
+		"sessions.events.list": {
+			"status": "excluded",
+			"reason": "The daemon calls it; clients read events from the shape."
+		},
+		"sessions.queuedMessages.update": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Queued messages under the followed session."
+		},
+		"sessions.queuedMessages.delete": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Queued messages under the followed session."
+		},
+		"sessions.queuedMessages.sendNow": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Queued messages under the followed session."
+		},
+		"tasks.create": {
+			"status": "deferred",
+			"reason": "Older task create path (mobile page, useTaskActions). New tasks come with launch, after A+B."
+		},
+		"tasks.createDraft": {
+			"status": "web-only",
+			"reason": "Drafts are composed in the web's rich launcher. The TUI only launches an existing draft (tasks.launchDraft)."
+		},
+		"tasks.launchDraft": {
+			"status": "deferred",
+			"reason": "Launch a draft, after A+B. The prototype calls it."
+		},
+		"tasks.saveDraft": {
+			"status": "web-only",
+			"reason": "Drafts are composed in the web's rich launcher."
+		},
+		"tasks.update": {
+			"status": "deferred",
+			"reason": "Rename and auto-advance switches, after A+B. The prototype calls it."
+		},
+		"tasks.reassignOwner": {
+			"status": "web-only",
+			"reason": "Ownership transfer is a team-management action (owner or admin only), rare and not on the loop."
+		},
+		"tasks.archive": {
+			"status": "deferred",
+			"reason": "Archive from Home, after A+B. The prototype calls it."
+		},
+		"tasks.list": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Resolves a task slug (argument or working directory) to its id."
+		},
+		"tasks.v2.create": {
+			"status": "deferred",
+			"reason": "The web launcher's task create, after A+B."
+		},
+		"projects.v2.list": {
+			"status": "deferred",
+			"reason": "Launching into a project workspace reads the project, after A+B."
+		},
+		"projects.v2.get": {
+			"status": "deferred",
+			"reason": "Launching into a project workspace reads the project, after A+B."
+		},
+		"projects.v2.create": {
+			"status": "web-only",
+			"reason": "Project configuration is a settings screen."
+		},
+		"projects.v2.update": {
+			"status": "web-only",
+			"reason": "Project configuration is a settings screen."
+		},
+		"projects.v2.archive": {
+			"status": "web-only",
+			"reason": "Project configuration is a settings screen."
+		},
+		"projects.v2.locations.upsert": {
+			"status": "web-only",
+			"reason": "Project configuration is a settings screen."
+		},
+		"projects.v2.repositorySources.upsert": {
+			"status": "web-only",
+			"reason": "Project configuration is a settings screen."
+		},
+		"projects.v2.repositorySources.get": {
+			"status": "deferred",
+			"reason": "Launch reads the project's repository sources, after A+B."
+		},
+		"projectWorkspaces.getStatus": {
+			"status": "deferred",
+			"reason": "Launch guard: the workspace setup state a launch needs, after A+B."
+		},
+		"projectWorkspaces.repositorySources.get": {
+			"status": "deferred",
+			"reason": "Launch guard: the workspace setup state a launch needs, after A+B."
+		},
+		"projectWorkspaces.repositorySources.upsert": {
+			"status": "web-only",
+			"reason": "Workspace setup and recovery are settings screens."
+		},
+		"projectWorkspaces.repositorySources.recover": {
+			"status": "web-only",
+			"reason": "Workspace setup and recovery are settings screens."
+		},
+		"projectWorkspaces.retryRepositorySetup": {
+			"status": "web-only",
+			"reason": "Workspace setup and recovery are settings screens."
+		},
+		"projectWorkspaces.skipRepositorySetupStep": {
+			"status": "web-only",
+			"reason": "Workspace setup and recovery are settings screens."
+		},
+		"organization.members.list": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript."
+		},
+		"organization.members.listActive": {
+			"status": "deferred",
+			"reason": "Active members for sharing and mention pickers, after A+B."
+		},
+		"sharing.organization.update": {
+			"status": "web-only",
+			"reason": "Sharing dialogs manage other people's access; a TUI user shares from the web."
+		},
+		"sharing.user.update": {
+			"status": "web-only",
+			"reason": "Sharing dialogs manage other people's access; a TUI user shares from the web."
+		},
+		"sharing.artifact.update": {
+			"status": "web-only",
+			"reason": "Creates or revokes an artifact's public share link; the link opens in a browser."
+		},
+		"approvals.resolve": {
+			"status": "covered",
+			"slice": "A"
+		},
+		"durableStreams.sessions.getOrHydrate": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Hydrates the session's durable stream before following it."
+		},
+		"comments.create": {
+			"status": "covered",
+			"slice": "B"
+		},
+		"comments.resolve": {
+			"status": "deferred",
+			"reason": "Resolve one thread by hand, after A+B."
+		},
+		"comments.resolveAll": {
+			"status": "deferred",
+			"reason": "Resolve every thread on an artifact, after A+B."
+		},
+		"comments.resolveBatch": {
+			"status": "covered",
+			"slice": "B",
+			"reason": "Send-and-resolve: resolves the delivered roots after the feedback txid confirms."
+		},
+		"comments.delete": {
+			"status": "deferred",
+			"reason": "Delete a comment, after A+B. The prototype calls it."
+		},
+		"comments.edit": {
+			"status": "deferred",
+			"reason": "Edit a comment, after A+B."
+		},
+		"comments.publicCommentGuestIdentity": {
+			"status": "web-only",
+			"reason": "Guest identity for comments on the anonymous share-link page."
+		},
+		"diffComments.create": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"diffComments.reply": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"diffComments.edit": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"diffComments.delete": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"diffComments.resolve": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"diffComments.resolveBatch": {
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"artifacts.list": {
+			"status": "excluded",
+			"reason": "No client calls it (only a TUI spike did); artifacts come from shapes."
+		},
+		"artifacts.get": {
+			"status": "excluded",
+			"reason": "No client calls it (only a TUI spike did); artifacts come from shapes."
+		},
+		"artifacts.versions.list": {
+			"status": "deferred",
+			"reason": "Artifact version history, after A+B."
+		},
+		"artifacts.versions.get": {
+			"status": "deferred",
+			"reason": "Artifact version history, after A+B."
+		},
+		"artifacts.updateDeletionStatus": {
+			"status": "deferred",
+			"reason": "Delete or restore an artifact, after A+B."
+		},
+		"taskUserSettings.upsert": {
+			"status": "excluded",
+			"reason": "No client calls it by this path today. How the web writes task_user_settings was not traced."
+		},
+		"workspaceSetup.retryStep": {
+			"status": "excluded",
+			"reason": "No client calls it by this path today."
+		},
+		"workspaceSetup.skipStep": {
+			"status": "excluded",
+			"reason": "No client calls it by this path today."
+		},
+		"workspaceSetup.updateRepositoryDirectory": {
+			"status": "excluded",
+			"reason": "No client calls it by this path today."
+		},
+		"providerLogin.create": {
+			"status": "web-only",
+			"reason": "Signing a host in to an agent provider is onboarding."
+		},
+		"providerLogin.submitCode": {
+			"status": "web-only",
+			"reason": "Signing a host in to an agent provider is onboarding."
+		},
+		"providerLogin.cancel": {
+			"status": "web-only",
+			"reason": "Signing a host in to an agent provider is onboarding."
+		},
+		"providerLogin.list": {
+			"status": "web-only",
+			"reason": "Signing a host in to an agent provider is onboarding."
+		},
+		"agentCommands.discoverWorkspace": {
+			"status": "covered",
+			"slice": "A",
+			"reason": "Asks the host to report a workspace's slash commands for the composer list."
+		},
+		"ai.generateTitle": {
+			"status": "deferred",
+			"reason": "Title suggestion in the launcher, after A+B."
+		},
+		"sync.v2.sessions": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.tasks": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.conversationEvents": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.approvals": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.artifactComments": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.diffComments": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.artifacts": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.artifactsMetadata": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.queuedMessages": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.taskOrganizationAcls": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.taskUserAcls": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.taskUserSettings": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.taskWorkspaceSetupForHost": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.onlineHosts": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.sessionHosts": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.agentSlashCommands": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"sync.v2.providerLoginRequests": {
+			"status": "deferred",
+			"reason": "Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed."
+		},
+		"uploads.create": {
+			"status": "deferred",
+			"reason": "Uploading files or images into a prompt, after A+B."
+		},
+		"uploads.getPresignedUrl": {
+			"status": "deferred",
+			"reason": "Uploading files or images into a prompt, after A+B."
+		},
+		"uploads.v2.getPresignedUrl": {
+			"status": "deferred",
+			"reason": "Uploading files or images into a prompt, after A+B."
+		},
+		"uploads.downloadUrl": {
+			"status": "covered",
+			"slice": "B",
+			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups)."
+		},
+		"uploads.upsertText": {
+			"status": "deferred",
+			"reason": "Text attachments in the composer, after A+B."
+		},
+		"integrations.github.createInstallUrl": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.getStatus": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.listConnections": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.getConnection": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.refreshConnection": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.disconnect": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.listRepositories": {
+			"status": "web-only",
+			"reason": "GitHub integration setup is settings and onboarding."
+		},
+		"integrations.github.getIssuePreview": {
+			"status": "deferred",
+			"reason": "Issue preview in the launcher, after A+B."
+		},
+		"integrations.github.pullRequests.ensureStream": {
+			"status": "deferred",
+			"reason": "Pull request status and merge, part of review, after A+B."
+		},
+		"integrations.github.pullRequests.listPullRequestBranches": {
+			"status": "deferred",
+			"reason": "Pull request status and merge, part of review, after A+B."
+		},
+		"integrations.github.pullRequests.mutate": {
+			"status": "deferred",
+			"reason": "Pull request status and merge, part of review, after A+B."
+		},
+		"integrations.linear.createInstallUrl": {
+			"status": "web-only",
+			"reason": "Linear integration setup is settings and onboarding."
+		},
+		"integrations.linear.getStatus": {
+			"status": "web-only",
+			"reason": "Linear integration setup is settings and onboarding."
+		},
+		"integrations.linear.disconnect": {
+			"status": "web-only",
+			"reason": "Linear integration setup is settings and onboarding."
+		},
+		"integrations.linear.getIssue": {
+			"status": "deferred",
+			"reason": "Ticket lookup in the launcher, after A+B."
+		},
+		"integrations.linear.getIssueMetadata": {
+			"status": "deferred",
+			"reason": "Ticket lookup in the launcher, after A+B."
+		},
+		"integrations.slack.createInstallUrl": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.getStatus": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.disconnect": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.listChannels": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.listAutomations": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.createAutomation": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.updateAutomation": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"integrations.slack.deleteAutomation": {
+			"status": "web-only",
+			"reason": "Slack integration and automations are admin settings."
+		},
+		"hosts.delete": {
+			"status": "web-only",
+			"reason": "Host management in settings."
+		},
+		"hosts.alias.upsert": {
+			"status": "web-only",
+			"reason": "Host management in settings."
+		},
+		"hosts.update.request": {
+			"status": "web-only",
+			"reason": "Host management in settings."
+		},
+		"hosts.alias.list": {
+			"status": "deferred",
+			"reason": "Host display names in session host labels and the launch host picker, after A+B."
+		}
+	},
+	"rules": {
+		"task-list-recency": {
+			"fn": "tasksByRecency",
+			"file": "apps/openlayer-ui/src/lib/tasks/tasksByRecency.ts",
+			"what": "Most recently active tasks first; drafts hidden except in the archive; filter is all, owned-by, owned-by-or-has-sessions-from, or a scope.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"session-order-activity-minute": {
+			"fn": "compareSessionsByActivityMinute",
+			"file": "apps/openlayer-ui/src/lib/activitySorting.ts",
+			"what": "Sessions by last-activity minute, newest first, created_at desc as the tie-break.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"standalone-session-bucket-order": {
+			"fn": "byRecentActivityBucket",
+			"file": "apps/openlayer-ui/src/lib/activitySorting.ts",
+			"what": "Rows active within the same 15-second bucket keep creation order.",
+			"status": "deferred",
+			"reason": "The standalone sessions page; the TUI reaches sessions through their task."
+		},
+		"kanban-column-assign": {
+			"fn": "assignColumn",
+			"file": "apps/openlayer-ui/src/lib/kanban/columnEngine.ts",
+			"what": "A task's column is the highest-ranked rpi label on its winning session; no label goes to todo.",
+			"status": "deferred",
+			"reason": "Home's board view; slice A ships Home's list view. The prototype already has board parity."
+		},
+		"kanban-columns-build": {
+			"fn": "buildKanbanColumns",
+			"file": "apps/openlayer-ui/src/lib/kanban/columnEngine.ts",
+			"what": "Cards carry aggregated status, unread, and owners from non-archived sessions, sorted by activity minute then created_at.",
+			"status": "deferred",
+			"reason": "Home's board view; slice A ships Home's list view."
+		},
+		"kanban-scoped-board": {
+			"fn": "buildScopedKanbanColumns",
+			"file": "apps/openlayer-ui/src/lib/kanban/scopedColumns.ts",
+			"what": "Board eligibility and scope filtering before the columns are built.",
+			"status": "deferred",
+			"reason": "Home's board view; slice A ships Home's list view."
+		},
+		"task-group-by-workflow": {
+			"fn": "groupTasksByWorkflow",
+			"file": "apps/openlayer-ui/src/lib/tasks/groupTasksByWorkflow.ts",
+			"what": "Groups task ids into the kanban column definitions in column order.",
+			"status": "deferred",
+			"reason": "Home's board view; slice A ships Home's list view."
+		},
+		"project-sidebar-task-order": {
+			"fn": "selectProjectSidebarTasks",
+			"file": "apps/openlayer-ui/src/components/project-sidebar/derive-project-sidebar.ts",
+			"what": "Project sidebar tasks by latest session activity, then task time, then created desc, then id.",
+			"status": "web-only",
+			"reason": "The project sidebar is web navigation; the TUI navigates through Home."
+		},
+		"host-order": {
+			"fn": "sortHostsByState",
+			"file": "apps/openlayer-ui/src/lib/host-state.ts",
+			"what": "Hosts online first, then starting or updating, offline, removed, then by label.",
+			"status": "deferred",
+			"reason": "The host picker in launch, after A+B."
+		},
+		"comment-thread-order": {
+			"fn": "compareThreads",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/project-comments.ts",
+			"what": "Located threads by document position then creation time, then Outdated threads by creation time.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-visibility-filter": {
+			"fn": "visibleThreads",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/comment-visibility.ts",
+			"what": "The open, resolved, or all filter; all merges both and re-sorts with compareThreads.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-dismiss-in-place": {
+			"fn": "mergeDismissingThreads",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/thread-dismissal.ts",
+			"what": "A just-resolved thread keeps its index while it collapses, so other cards do not jump.",
+			"status": "web-only",
+			"reason": "A collapse animation in the web rail. The TUI keeps its cursor on the next thread instead."
+		},
+		"transcript-event-order": {
+			"fn": "useSessionEvents",
+			"file": "apps/openlayer-ui/src/hooks/useSessionEvents.ts",
+			"what": "Events by created_at, system rows dropped except compaction boundaries, approvals joined by tool_use_id, top-level synthetic skill prompts hidden.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"transcript-agent-groups": {
+			"fn": "buildAgentGroups",
+			"file": "packages/ui/src/components/conversation-stream/utils/agent-grouping.ts",
+			"what": "Subagent events fold under their parent Agent call; tool_result rows leave the root list.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"transcript-compaction-fold": {
+			"fn": "getCompactedHistory",
+			"file": "apps/openlayer-ui/src/utils/compacted-history.ts",
+			"what": "Root events before the last compaction boundary fold behind a reveal control.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"transcript-compaction-reveal": {
+			"fn": "revealedHistoryStart",
+			"file": "apps/openlayer-ui/src/utils/compacted-history.ts",
+			"what": "Folded history reveals in pages of 25.",
+			"status": "deferred",
+			"reason": "Paging through folded history, after A+B."
+		},
+		"transcript-current-turn": {
+			"fn": "getCurrentTurnEventIds",
+			"file": "apps/openlayer-ui/src/utils/current-turn.ts",
+			"what": "The current turn starts at the latest real root user message; local commands, skill prompts, and interrupt markers do not count.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"transcript-skill-prompt-results": {
+			"fn": "mapSyntheticSkillPromptsToToolResults",
+			"file": "apps/openlayer-ui/src/utils/sidebar-transforms.ts",
+			"what": "A synthetic skill prompt becomes its Skill tool call's result.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"transcript-synthetic-skill-detect": {
+			"fn": "isSyntheticSkillPromptMessage",
+			"file": "apps/openlayer-ui/src/utils/sidebar-transforms.ts",
+			"what": "Detects synthetic skill prompts by content shape, because isSynthetic is not stored.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"transcript-sender-names": {
+			"fn": "hasMultipleResolvedSenders",
+			"file": "apps/openlayer-ui/src/lib/sender-presentation.ts",
+			"what": "Sender names show only when authors resolve to more than one org member.",
+			"status": "deferred",
+			"reason": "Sender names in shared sessions, after A+B."
+		},
+		"session-permissions": {
+			"fn": "computeSessionPermissions",
+			"file": "apps/openlayer-ui/src/hooks/useSessionPermissions.ts",
+			"what": "Prompt access allows sending and resolving approvals; owner access allows managing the session; includes the multiplayer window.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"task-permissions": {
+			"fn": "useTaskPermissions",
+			"file": "apps/openlayer-ui/src/hooks/useTaskPermissions.ts",
+			"what": "Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-bulk-access": {
+			"fn": "useCommentBulkActionAccess",
+			"file": "apps/openlayer-ui/src/hooks/useCommentBulkActionAccess.ts",
+			"what": "Bulk send needs prompt access to the session; resolve-all needs prompt access to the task.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"multiplayer-window": {
+			"fn": "isMultiplayerPromptingActive",
+			"file": "apps/openlayer-ui/src/hooks/useMultiplayerPromptingNow.ts",
+			"what": "Multiplayer prompting is active only with a user, a start time passed, and no expiry or a future one.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"shared-response-eligible": {
+			"fn": "isSharedResponseEligible",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/use-response-editor-collaboration.ts",
+			"what": "The collaborative response editor needs a desktop session, active sharing, and the org flag.",
+			"status": "web-only",
+			"reason": "Gates the Yjs collaborative response editor, which stays web-only."
+		},
+		"task-eligible": {
+			"fn": "isTaskEligible",
+			"file": "apps/openlayer-ui/src/lib/tasks/taskScope.ts",
+			"what": "Archived tasks are hidden; drafts are private to their owner.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"task-eligible-board": {
+			"fn": "isTaskEligibleForBoard",
+			"file": "apps/openlayer-ui/src/lib/tasks/taskScope.ts",
+			"what": "The board never shows drafts.",
+			"status": "deferred",
+			"reason": "Home's board view."
+		},
+		"task-scope-match": {
+			"fn": "matchesTaskScope",
+			"file": "apps/openlayer-ui/src/lib/tasks/taskScope.ts",
+			"what": "mine means owned by the user or holding one of their sessions; everything filters by selected owners.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"draft-tasks-owner-only": {
+			"fn": "draftTasksQuery",
+			"file": "apps/openlayer-ui/src/lib/tasks/draftTasksQuery.ts",
+			"what": "The drafts list holds the user's own non-archived drafts.",
+			"status": "deferred",
+			"reason": "Home's drafts view; the TUI launches drafts but never creates them."
+		},
+		"sidebar-session-eligible": {
+			"fn": "isEligibleSession",
+			"file": "apps/openlayer-ui/src/components/project-sidebar/derive-project-sidebar.ts",
+			"what": "A sidebar session row shows only if not a draft and unread, active, or setting up.",
+			"status": "web-only",
+			"reason": "The project sidebar is web navigation."
+		},
+		"task-owner-reassign": {
+			"fn": "canReassignTaskOwner",
+			"file": "apps/openlayer-ui/src/lib/tasks/can-reassign-task-owner.ts",
+			"what": "Only the owner or an admin can reassign the owner.",
+			"status": "web-only",
+			"reason": "Ownership transfer is a team-management action, rare and not on the loop."
+		},
+		"task-owner": {
+			"fn": "isTaskOwner",
+			"file": "apps/openlayer-ui/src/lib/task-settings.ts",
+			"what": "Ownership means resource_owner_user_id equals the user.",
+			"status": "deferred",
+			"reason": "Owner checks for archive and per-user task settings, after A+B."
+		},
+		"handoff-gate": {
+			"fn": "handoffBlockedReason",
+			"file": "apps/openlayer-ui/src/lib/harness-handoff.ts",
+			"what": "Handoff needs the owner, an unarchived session, a supported agent, an online host, and ready_for_input or interrupted.",
+			"status": "deferred",
+			"reason": "Harness handoff, after A+B."
+		},
+		"handoff-target": {
+			"fn": "handoffTarget",
+			"file": "apps/openlayer-ui/src/lib/harness-handoff.ts",
+			"what": "claude hands off to codelayer, codelayer with codex to claude; others cannot.",
+			"status": "deferred",
+			"reason": "Harness handoff, after A+B."
+		},
+		"confirm-tx-per-collection": {
+			"fn": "useSyncInternal",
+			"file": "apps/openlayer-ui/src/components/providers/SyncProvider.tsx",
+			"what": "confirmTx waits for the txid on that collection with a timeout; a timeout rolls the optimistic write back.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"continue-v2-optimistic": {
+			"fn": "createSessionV2Actions",
+			"file": "apps/openlayer-ui/src/actions/sessions.ts",
+			"what": "Queue inserts a queued_messages row, send inserts a user event with a shared eventId; confirms the collection the server named; on failure deletes the row and restores the draft.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"continue-accept-before-sync": {
+			"fn": "requestResponseContinuation",
+			"file": "apps/openlayer-ui/src/actions/sessions.ts",
+			"what": "rejected throws; acceptance precedes Electric confirmation, so a later sync failure does not restore the text.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"session-mutations-optimistic": {
+			"fn": "createSessionActions",
+			"file": "apps/openlayer-ui/src/actions/sessions.ts",
+			"what": "Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"task-mutations-optimistic": {
+			"fn": "createTaskActions",
+			"file": "apps/openlayer-ui/src/actions/tasks.ts",
+			"what": "Create, rename, auto-advance, archive (cascading to sessions), reassign, and drafts confirm on tasks, plus sessions when written.",
+			"status": "deferred",
+			"reason": "Rename, archive, and auto-advance on tasks, after A+B."
+		},
+		"task-draft-launch-optimistic": {
+			"fn": "applyOptimisticTaskDraftLaunch",
+			"file": "apps/openlayer-ui/src/actions/tasks.ts",
+			"what": "Launching a draft writes the task, first session, and first event optimistically.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"approval-resolve-optimistic": {
+			"fn": "createApprovalActions",
+			"file": "apps/openlayer-ui/src/actions/approvals.ts",
+			"what": "Status, responded_at, and applied_suggestions set optimistically, confirmed on approvals.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"comment-v2-optimistic": {
+			"fn": "createArtifactCommentV2Actions",
+			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts",
+			"what": "Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-v2-persistence": {
+			"fn": "createV2CommentPersistence",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts",
+			"what": "Inserts the full row locally, persists it, then confirms the txid.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-task-scope": {
+			"fn": "requireTaskScope",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts",
+			"what": "A comment write must carry resourceOwnerUserId, taskId, and createdByUserId.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"diff-comment-optimistic": {
+			"fn": "createDiffCommentActions",
+			"file": "apps/openlayer-ui/src/actions/diff-comments.ts",
+			"what": "Diff comment writes are optimistic and confirmed by txid.",
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"multiplayer-update-confirm": {
+			"fn": "createMultiplayerPromptingActions",
+			"file": "apps/openlayer-ui/src/actions/multiplayer-prompting.ts",
+			"what": "Updating multiplayer prompting waits for the sessions txid.",
+			"status": "deferred",
+			"reason": "Multiplayer prompting control, after A+B."
+		},
+		"approval-resolve-once": {
+			"fn": "useApprovalActions",
+			"file": "apps/openlayer-ui/src/hooks/useApprovalActions.ts",
+			"what": "A module-level guard stops two surfaces resolving one approval at once; approve-with-suggestions drops setMode suggestions.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"submit-with-approval-check": {
+			"fn": "useSessionSubmitWithApprovalCheck",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionSubmitWithApprovalCheck.ts",
+			"what": "With an approval pending, submit denies the oldest pending approval with the typed text as feedback instead of sending.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"entry-target-pending-approval": {
+			"fn": "selectSmartEntryTarget",
+			"file": "apps/openlayer-ui/src/hooks/selectSmartEntryTarget.ts",
+			"what": "Opening a session focuses the oldest pending approval, or the bottom.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"approval-notifications": {
+			"fn": "approvalRows",
+			"file": "apps/openlayer-ui/src/lib/notifications/rows/approval-rows.ts",
+			"what": "The inbox shows pending approvals on non-archived sessions the user created.",
+			"status": "deferred",
+			"reason": "The notification inbox, after A+B."
+		},
+		"permission-mode-on-model-change": {
+			"fn": "resolvePermissionsModeForSelectedModel",
+			"file": "apps/openlayer-ui/src/lib/model-permissions.ts",
+			"what": "Bypass is sticky; an auto-default model upgrades default or accept_edits to auto; auto falls back on a model without it.",
+			"status": "deferred",
+			"reason": "Model change on a session, after A+B."
+		},
+		"auto-mode-support": {
+			"fn": "supportsAutoMode",
+			"file": "apps/openlayer-ui/src/lib/model-permissions.ts",
+			"what": "Auto mode per the catalog entry, else a hard-coded Opus list.",
+			"status": "deferred",
+			"reason": "Model change on a session, after A+B."
+		},
+		"bypass-nudge": {
+			"fn": "usePermissionNudge",
+			"file": "apps/openlayer-ui/src/hooks/usePermissionNudge.ts",
+			"what": "Suggests bypass after 5 approvals in default mode unless silenced.",
+			"status": "deferred",
+			"reason": "A suggestion, not a gate, after A+B."
+		},
+		"bypass-toggle": {
+			"fn": "useSessionPermissionControls",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts",
+			"what": "Bypass off applies at once with rollback; bypass on needs a confirmation.",
+			"status": "deferred",
+			"reason": "Turning bypass on or off, after A+B. The prototype has :bypass."
+		},
+		"send-interrupt-controls": {
+			"fn": "useSessionSendControls",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts",
+			"what": "Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"queue-vs-send-capability": {
+			"fn": "getSessionDeliveryCapability",
+			"file": "apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts",
+			"what": "running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"fork-rules": {
+			"fn": "useSessionForkMode",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts",
+			"what": "Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source.",
+			"status": "deferred",
+			"reason": "Fork, after A+B."
+		},
+		"fork-excluded-messages": {
+			"fn": "isForkExcludedMessage",
+			"file": "apps/openlayer-ui/src/utils/sidebar-transforms.ts",
+			"what": "Local command, synthetic skill prompt, and interrupted messages are not fork points.",
+			"status": "deferred",
+			"reason": "Fork, after A+B."
+		},
+		"slash-command-rewrite": {
+			"fn": "getTextFromContent",
+			"file": "apps/openlayer-ui/src/utils/tiptap-content.ts",
+			"what": "/bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"slash-command-merge": {
+			"fn": "mergeAgentSlashCommands",
+			"file": "apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts",
+			"what": "Workspace row, then host row, then fallback list; skills win over same-named commands.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"slash-command-match": {
+			"fn": "matchSlashCommands",
+			"file": "packages/ui/src/lib/slash-command-match.ts",
+			"what": "Filters and ranks slash commands for the typed query.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"anchor-create-range": {
+			"fn": "createRangeAnchor",
+			"file": "packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts",
+			"what": "A range anchor with quote and context for a selection.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"anchor-create-block": {
+			"fn": "createWholeBlockAnchor",
+			"file": "packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts",
+			"what": "A whole-block anchor for keyboard or block comments.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"anchor-parse": {
+			"fn": "parseAnchorV2",
+			"file": "packages/ui/src/artifact-viewer-v2/anchor/resolve.ts",
+			"what": "Validates stored anchor_json; any other shape is not v2.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"anchor-resolve": {
+			"fn": "resolveAnchor",
+			"file": "packages/ui/src/artifact-viewer-v2/anchor/resolve.ts",
+			"what": "Exact, then normalized, then Outdated; a range never widens to a block.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"anchor-approximate": {
+			"fn": "resolveApproximateAnchor",
+			"file": "packages/ui/src/artifact-viewer-v2/anchor/resolve.ts",
+			"what": "A location hint for an Outdated anchor without decorating the document.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-format-partition": {
+			"fn": "partitionCommentRowsByRootFormat",
+			"file": "packages/ui/src/lib/artifact-comment-format.ts",
+			"what": "Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"comment-projection": {
+			"fn": "projectArtifactComments",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/project-comments.ts",
+			"what": "Replies under roots, deleted dropped; only open roots highlight.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"thread-resolution-by-root": {
+			"fn": "isThreadResolved",
+			"file": "packages/ui/src/artifact-viewer-v2/comments/resolution.ts",
+			"what": "Only the root's is_resolved decides a thread's state.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"feedback-export": {
+			"fn": "exportFeedbackMarkdown",
+			"file": "packages/ui/src/artifact-viewer-v2/export/export-feedback.ts",
+			"what": "Feedback holds only open, non-deleted threads and returns their root ids for the resolve.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"feedback-export-thread": {
+			"fn": "exportThreadFeedbackMarkdown",
+			"file": "packages/ui/src/artifact-viewer-v2/export/export-feedback.ts",
+			"what": "Per-thread delivery refuses a resolved or deleted root.",
+			"status": "deferred",
+			"reason": "Per-thread delivery; slice B sends the artifact's open threads together."
+		},
+		"feedback-llm-format": {
+			"fn": "formatAllThreadsForLlm",
+			"file": "packages/ui/src/lib/comment-utils.ts",
+			"what": "The comments-for-file and comment markup the agent receives; exportFeedbackMarkdown calls it.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"artifact-delivery-capability": {
+			"fn": "getArtifactDeliveryCapability",
+			"file": "apps/openlayer-ui/src/components/comment-delivery/useArtifactDeliveryCapability.ts",
+			"what": "Copy instead of send with no session, a session of another task, or no prompt access.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"send-capable": {
+			"fn": "isSendCapable",
+			"file": "packages/ui/src/artifact-viewer-v2/delivery/types.ts",
+			"what": "Only send and queue capabilities dispatch.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"bulk-delivery": {
+			"fn": "executeBulkArtifactDelivery",
+			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.ts",
+			"what": "Send-and-resolve adds the resolved note, dispatches, confirms the txid, then batch-resolves, reporting a resolve failure apart.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"session-delivery-dispatch": {
+			"fn": "useSessionDelivery",
+			"file": "apps/openlayer-ui/src/components/comment-delivery/useSessionDelivery.ts",
+			"what": "sessions.v2.continue with queue or send; the notice follows the server's answer; confirms the matching collection.",
+			"status": "covered",
+			"slice": "B"
+		},
+		"diff-feedback-delivery": {
+			"fn": "executeDiffFeedbackDelivery",
+			"file": "apps/openlayer-ui/src/components/diffs/delivery/executeDiffFeedbackDelivery.ts",
+			"what": "Deliver-then-resolve for diff comment feedback.",
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"diff-comment-projection": {
+			"fn": "projectDiffComments",
+			"file": "packages/ui/src/lib/diff-review/project-diff-comments.ts",
+			"what": "Diff comments into threads per file and line.",
+			"status": "deferred",
+			"reason": "Diff review, after A+B."
+		},
+		"task-open-comment-summary": {
+			"fn": "summarizeTaskComments",
+			"file": "apps/openlayer-ui/src/lib/kanban/summarizeTaskComments.ts",
+			"what": "Card count covers open, non-deleted roots only.",
+			"status": "deferred",
+			"reason": "Board card counts, with the board view."
+		},
+		"artifact-open-comment-counts": {
+			"fn": "countOpenCommentsByArtifact",
+			"file": "apps/openlayer-ui/src/hooks/live-queries/useArtifactCommentCounts.ts",
+			"what": "Open comment counts per shown artifact.",
+			"status": "deferred",
+			"reason": "Open counts in the artifact list, after A+B."
+		},
+		"session-auto-advance-config": {
+			"fn": "sessionAutoAdvanceConfig",
+			"file": "apps/openlayer-ui/src/lib/auto-advance-policy.ts",
+			"what": "A session's rpi label decides which auto-advance switch shows.",
+			"status": "deferred",
+			"reason": "Auto-advance, after A+B."
+		},
+		"auto-advance-field": {
+			"fn": "findAutoAdvanceField",
+			"file": "apps/openlayer-ui/src/lib/auto-advance-policy.ts",
+			"what": "Maps a session label to its auto_advance_* task field.",
+			"status": "deferred",
+			"reason": "Auto-advance, after A+B."
+		},
+		"visible-auto-advance-toggles": {
+			"fn": "getVisibleAutoAdvanceToggles",
+			"file": "apps/openlayer-ui/src/lib/workflow-auto-advance.ts",
+			"what": "Toggles shown by workflow type and worktree timing.",
+			"status": "deferred",
+			"reason": "Auto-advance, after A+B."
+		},
+		"task-settings-per-user": {
+			"fn": "resolveTaskSettings",
+			"file": "apps/openlayer-ui/src/lib/task-settings.ts",
+			"what": "The owner gets the task's settings; others get task_user_settings, falling back per field.",
+			"status": "deferred",
+			"reason": "Auto-advance switches for non-owners, after A+B."
+		},
+		"workflow-phases": {
+			"fn": "getWorkflowPhases",
+			"file": "apps/openlayer-ui/src/lib/workflow-phases.ts",
+			"what": "Phase list per workflow type, with a synthetic worktree phase by timing.",
+			"status": "deferred",
+			"reason": "Workflow phases, after A+B."
+		},
+		"launcher-auto-advance-flags": {
+			"fn": "projectTaskAutoAdvanceFlags",
+			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow.ts",
+			"what": "Launcher per-phase auto-advance flags by workflow; after-plan is always false.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"session-auto-advance": {
+			"fn": "useSessionAutoAdvance",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionAutoAdvance.ts",
+			"what": "Toggles the session's phase switch and handles iterate-phase slash commands.",
+			"status": "deferred",
+			"reason": "Auto-advance, after A+B."
+		},
+		"session-next-step": {
+			"fn": "useSessionNextStep",
+			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionNextStep.ts",
+			"what": "Only the last next_step_found event counts; dismissable per event id.",
+			"status": "deferred",
+			"reason": "Next step, after A+B."
+		},
+		"next-step-indicator": {
+			"fn": "useNextStepIndicatorVisible",
+			"file": "apps/openlayer-ui/src/hooks/useNextStepIndicatorVisible.ts",
+			"what": "The next-step pill shows when ready_for_input, not dismissed, and off-screen.",
+			"status": "deferred",
+			"reason": "Next step, after A+B."
+		},
+		"next-step-existing-sibling": {
+			"fn": "useExistingSessionForNextStep",
+			"file": "apps/openlayer-ui/src/hooks/live-queries/useExistingSessionForNextStep.ts",
+			"what": "An existing sibling session for the next phase is opened instead of a new one.",
+			"status": "deferred",
+			"reason": "Next step, after A+B."
+		},
+		"task-has-next-step": {
+			"fn": "useTaskHasNextStep",
+			"file": "apps/openlayer-ui/src/hooks/live-queries/useTaskHasNextStep.ts",
+			"what": "Whether a task has a next step available.",
+			"status": "deferred",
+			"reason": "Next step, after A+B."
+		},
+		"first-session-params": {
+			"fn": "getFirstSessionParams",
+			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
+			"what": "The first session's skill and bypass by workflow.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"default-effort": {
+			"fn": "getDefaultSessionEffort",
+			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
+			"what": "Configured effort if the model supports it, else the model default, else none.",
+			"status": "deferred",
+			"reason": "Launch defaults, after A+B."
+		},
+		"default-fast-mode": {
+			"fn": "getDefaultSessionFastMode",
+			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
+			"what": "Fast mode defaults only where the model supports it.",
+			"status": "deferred",
+			"reason": "Launch defaults, after A+B."
+		},
+		"default-model-for-provider": {
+			"fn": "getDefaultModelForProvider",
+			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
+			"what": "Configured model per provider, else the first MODEL_OPTIONS entry.",
+			"status": "deferred",
+			"reason": "Launch defaults, after A+B."
+		},
+		"default-launch-config": {
+			"fn": "getDefaultLaunchConfiguration",
+			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
+			"what": "Resolves agent, provider, and model; the fold flag swaps codelayer to fold.",
+			"status": "deferred",
+			"reason": "Launch defaults, after A+B."
+		},
+		"fold-no-fast-mode": {
+			"fn": "resolveNewSessionFastMode",
+			"file": "apps/openlayer-ui/src/lib/resolve-new-codex-backend.ts",
+			"what": "Fast mode is off for fold sessions.",
+			"status": "deferred",
+			"reason": "Launch defaults, after A+B."
+		},
+		"model-slug-resolve": {
+			"fn": "resolveModelSlug",
+			"file": "apps/openlayer-ui/src/lib/model-registry.ts",
+			"what": "Stored model tag to a picker option: host catalog, then legacy aliases, then opus.",
+			"status": "deferred",
+			"reason": "Model display and choice, after A+B."
+		},
+		"context-warning-threshold": {
+			"fn": "getContextWarningThreshold",
+			"file": "apps/openlayer-ui/src/lib/context-warning.ts",
+			"what": "Warns at 200k tokens for windows over 168k, else 100k.",
+			"status": "deferred",
+			"reason": "Context warning in the composer bar, after A+B."
+		},
+		"context-warning-shown": {
+			"fn": "isContextWarningShown",
+			"file": "apps/openlayer-ui/src/lib/context-warning.ts",
+			"what": "The warning shows when enabled and its 7-day hide has passed.",
+			"status": "deferred",
+			"reason": "Context warning in the composer bar, after A+B."
+		},
+		"token-usage-level": {
+			"fn": "tokenUsageLevel",
+			"file": "apps/openlayer-ui/src/lib/token-usage.ts",
+			"what": "60 percent is warning, 90 percent critical.",
+			"status": "deferred",
+			"reason": "Context use in the composer bar, after A+B."
+		},
+		"token-count-format": {
+			"fn": "formatCondensedTokenCount",
+			"file": "apps/openlayer-ui/src/lib/token-usage.ts",
+			"what": "Counts as k or M; 999,500 and above is M.",
+			"status": "deferred",
+			"reason": "Context use in the composer bar, after A+B."
+		},
+		"session-status-label": {
+			"fn": "sessionStatusLabel",
+			"file": "apps/openlayer-ui/src/lib/session-status-label.ts",
+			"what": "ready_for_launch reads Waiting for the host to start, update, or reconnect by host state.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"task-status-aggregate": {
+			"fn": "aggregateTaskStatus",
+			"file": "apps/openlayer-ui/src/lib/taskStatus.ts",
+			"what": "needs_approval, then failed if most recent, lost, running, pending, interrupt_requested.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"mark-unread": {
+			"fn": "shouldMarkSessionUnread",
+			"file": "apps/openlayer-ui/src/lib/shouldMarkSessionUnread.ts",
+			"what": "Unread on a transition into ready_for_input, for the user's sessions, when not viewing it.",
+			"status": "deferred",
+			"reason": "Unread state lives in browser memory only; the TUI would track transitions itself, after A+B."
+		},
+		"mark-read": {
+			"fn": "useMarkSessionRead",
+			"file": "apps/openlayer-ui/src/hooks/useMarkSessionRead.ts",
+			"what": "Viewing a session marks it read.",
+			"status": "deferred",
+			"reason": "Unread state, after A+B."
+		},
+		"unread-task-ids": {
+			"fn": "useUnreadTaskIds",
+			"file": "apps/openlayer-ui/src/hooks/live-queries/useUnreadTaskIds.ts",
+			"what": "A task is unread when any of the user's active sessions on it is.",
+			"status": "deferred",
+			"reason": "Unread state, after A+B."
+		},
+		"host-status-stale": {
+			"fn": "getHostStatus",
+			"file": "apps/openlayer-ui/src/lib/host-status.ts",
+			"what": "Offline if recorded offline, stale if last_seen is 30 s old or more, else online.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"host-state": {
+			"fn": "deriveHostState",
+			"file": "apps/openlayer-ui/src/lib/host-state.ts",
+			"what": "removed, then updating, online, starting, else offline.",
+			"status": "deferred",
+			"reason": "Host state for launch, after A+B."
+		},
+		"session-host-state": {
+			"fn": "deriveSessionHostState",
+			"file": "apps/openlayer-ui/src/lib/session-host-state.ts",
+			"what": "For a session, removed counts as offline and online-but-stale as online.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"session-host-view": {
+			"fn": "deriveSessionHostView",
+			"file": "apps/openlayer-ui/src/lib/session-host-state.ts",
+			"what": "Offline, starting, and updating flags; local daemon launch only when local and offline.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"stream-liveness": {
+			"fn": "useStreamLiveness",
+			"file": "apps/openlayer-ui/src/hooks/useStreamLiveness.ts",
+			"what": "Probes the durable stream every 30 s, exposes staleSince, and reports a lost stream on not-found.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"stream-probe": {
+			"fn": "probeStream",
+			"file": "apps/openlayer-ui/src/lib/stream-liveness-probe.ts",
+			"what": "Each probe times out after 10 s.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"in-progress-text-blocks": {
+			"fn": "useInProgressTextBlocks",
+			"file": "apps/openlayer-ui/src/hooks/useInProgressTextBlocks.ts",
+			"what": "Stream text blocks by message_seq then block_seq, dropped once their event is persisted.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"stream-handoff-suppression": {
+			"fn": "shouldHideStreamBlockBecauseNewerSyncRowsRendered",
+			"file": "apps/openlayer-ui/src/components/conversation-stream/streamingHandoffSuppression.ts",
+			"what": "Hides a stream block once a newer synced row rendered past it.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"session-error-message": {
+			"fn": "getSessionErrorDisplayMessage",
+			"file": "apps/openlayer-ui/src/utils/session-error-messages.ts",
+			"what": "Maps error_reason to the error copy shown.",
+			"status": "covered",
+			"slice": "A"
+		},
+		"task-slug": {
+			"fn": "generateTaskSlug",
+			"file": "apps/openlayer-ui/src/lib/task-slug.ts",
+			"what": "Lowercase, hyphenated, a-z0-9 and hyphen only, capped at 100.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"launcher-task-slug": {
+			"fn": "generateLauncherTaskSlug",
+			"file": "apps/openlayer-ui/src/lib/launcher-task-slug.ts",
+			"what": "Slug prefix plus a 6-character random suffix within the cap.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"launcher-draft-meaningful": {
+			"fn": "launcherV3DraftIsMeaningful",
+			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-form.ts",
+			"what": "A launcher draft saves only with meaningful content.",
+			"status": "web-only",
+			"reason": "Draft saving belongs to the web's rich launcher; the TUI never saves drafts."
+		},
+		"launch-readiness": {
+			"fn": "getLaunchReadiness",
+			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-form.ts",
+			"what": "Launch blocked without title, slug, or model, or while the host blocks it.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"create-task-input": {
+			"fn": "buildCreateTaskV2Input",
+			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-launch.ts",
+			"what": "The canonical tasks.v2.create payload from the launcher form.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"resolve-task-workflow": {
+			"fn": "resolveTaskWorkflow",
+			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow.ts",
+			"what": "Workflow choice to workflow type and auto-advance.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"host-accepts-launch": {
+			"fn": "hostAcceptsLaunch",
+			"file": "apps/openlayer-ui/src/lib/host-state.ts",
+			"what": "Only a registered host accepts a launch; under queue policy an unavailable host still accepts.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"host-launch-blocker": {
+			"fn": "describeHostLaunchBlocker",
+			"file": "apps/openlayer-ui/src/lib/host-state.ts",
+			"what": "The blocker text for a host that cannot take a launch.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"preferred-host": {
+			"fn": "pickPreferredHostId",
+			"file": "apps/openlayer-ui/src/hooks/use-effective-host.ts",
+			"what": "Selection, else last-used, else local, else first online; attached-only hosts skipped.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"workspace-launch-choices": {
+			"fn": "deriveWorkspaceLaunchChoices",
+			"file": "apps/openlayer-ui/src/lib/workspace-launch.ts",
+			"what": "Per-repo launch directories for a workspace.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"requires-repo-dir": {
+			"fn": "requiresRepositoryDirectoryForLaunch",
+			"file": "apps/openlayer-ui/src/lib/workspace-launch.ts",
+			"what": "When a launch must have a repository directory.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"draft-working-directory": {
+			"fn": "resolveDraftWorkingDirectory",
+			"file": "apps/openlayer-ui/src/lib/draft-working-directory.ts",
+			"what": "Selected directory, else the planned workspace directory, else empty.",
+			"status": "deferred",
+			"reason": "Launch, after A+B."
+		},
+		"composer-drafts": {
+			"fn": "useDraftsStore",
+			"file": "apps/openlayer-ui/src/hooks/stores/draftsStore.ts",
+			"what": "Per-session composer drafts in localStorage, cleared after an accepted send, restored on failure.",
+			"status": "deferred",
+			"reason": "Keeping unsent composer text across restarts, after A+B. Restoring text after a failed send is part of continue-v2-optimistic (A)."
+		},
+		"archive-task-owner-only": {
+			"fn": "useArchiveTaskAction",
+			"file": "apps/openlayer-ui/src/hooks/useArchiveActions.ts",
+			"what": "Only the owner archives a task; it cascades to sessions and offers undo.",
+			"status": "deferred",
+			"reason": "Archive, after A+B."
+		},
+		"archive-session-owner-only": {
+			"fn": "useArchiveSessionAction",
+			"file": "apps/openlayer-ui/src/hooks/useArchiveActions.ts",
+			"what": "Only the owner archives a session; undo offered.",
+			"status": "deferred",
+			"reason": "Archive, after A+B."
+		},
+		"archive-task-cleanup": {
+			"fn": "archiveTaskWithCleanup",
+			"file": "apps/openlayer-ui/src/actions/archiveTaskWithCleanup.ts",
+			"what": "Archive passes cascadeToSessions and session ids, clears terminal and diff state; undo reverses it.",
+			"status": "deferred",
+			"reason": "Archive, after A+B."
+		}
+	}
+}
