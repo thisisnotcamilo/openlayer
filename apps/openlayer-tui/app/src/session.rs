@@ -3,10 +3,12 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use openlayer_client::view::{Decision, ItemKey, ToolOutcome, TranscriptItem, Turn};
+use openlayer_client::view::{Decision, ItemKey, QueuedMessage, ToolOutcome, TranscriptItem, Turn};
 use openlayer_client::{ApprovalId, Delivery, SessionTarget};
 
-use super::{App, Client, Flow, Notice, Overlay, Refused, Screen, Submitted, TaskScreen};
+use super::{
+    App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
+};
 use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
 
 /// Normal or insert, the only two modes of this screen.
@@ -25,6 +27,9 @@ pub enum TranscriptCursor {
     Tail,
     /// On one item by its stable key, so it stays put when rows load above it.
     At(ItemKey),
+    /// On a pending queued message, by its id, in the queue below the transcript. A message
+    /// that left the queue reads as the tail.
+    Queued(String),
 }
 
 /// The composer's draft. Owned by the screen of the session it is for, so a draft can never
@@ -110,8 +115,20 @@ impl SessionScreen {
         match &self.cursor {
             TranscriptCursor::At(key) => Some(key),
             TranscriptCursor::Tail => turns.iter().rev().find_map(|turn| turn.keys.last()),
-            TranscriptCursor::Entering => None,
+            TranscriptCursor::Entering | TranscriptCursor::Queued(_) => None,
         }
+    }
+
+    /// The queued message under the cursor, while it is still in the queue.
+    fn queued_target(&self, client: &Client) -> Option<String> {
+        let TranscriptCursor::Queued(id) = &self.cursor else {
+            return None;
+        };
+        let view = client.session_view(&self.target);
+        view.queued()
+            .iter()
+            .any(|message| message.id == *id)
+            .then(|| id.clone())
     }
 }
 
@@ -136,25 +153,34 @@ pub(super) fn key_of_approval(turns: &[Arc<Turn>], approval: &ApprovalId) -> Opt
     })
 }
 
-/// The cursor after `count` motions over the items in order. The last item is the tail, which
-/// follows new items; a key that left the transcript stands at the next item after it.
+/// The cursor after `count` motions over the items, then the queued messages, in order. The
+/// last item is the tail, which follows new items; a key that left the transcript stands at
+/// the next item after it, and a message that left the queue at the tail.
 fn moved(
     cursor: &TranscriptCursor,
     turns: &[Arc<Turn>],
+    queued: &[&QueuedMessage],
     motion: Motion,
     count: u32,
     page: usize,
 ) -> TranscriptCursor {
     let keys: Vec<&ItemKey> = turns.iter().flat_map(|turn| &turn.keys).collect();
-    let Some(last) = keys.len().checked_sub(1) else {
-        return TranscriptCursor::Tail;
-    };
+    let tail = keys.len().saturating_sub(1);
     let at = match cursor {
-        TranscriptCursor::At(key) => keys.iter().position(|k| *k >= key).unwrap_or(last),
-        TranscriptCursor::Entering | TranscriptCursor::Tail => last,
+        TranscriptCursor::At(key) => keys.iter().position(|k| *k >= key).unwrap_or(tail),
+        TranscriptCursor::Queued(id) => queued
+            .iter()
+            .position(|message| message.id == *id)
+            .map_or(tail, |index| keys.len() + index),
+        TranscriptCursor::Entering | TranscriptCursor::Tail => tail,
     };
-    match motion.apply(at, keys.len(), count, page) {
-        to if to == last => TranscriptCursor::Tail,
+    match motion.apply(at, keys.len() + queued.len(), count, page) {
+        to if to >= keys.len() => queued
+            .get(to - keys.len())
+            .map_or(TranscriptCursor::Tail, |message| {
+                TranscriptCursor::Queued(message.id.clone())
+            }),
+        to if to == tail => TranscriptCursor::Tail,
         to => TranscriptCursor::At(keys[to].clone()),
     }
 }
@@ -167,8 +193,15 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
     };
     match action {
         TranscriptAction::Move(motion) => {
-            let turns = app.client.session_view(&screen.target).turns();
-            screen.cursor = moved(&screen.cursor, turns, motion, count, page);
+            let view = app.client.session_view(&screen.target);
+            screen.cursor = moved(
+                &screen.cursor,
+                view.turns(),
+                &view.queued(),
+                motion,
+                count,
+                page,
+            );
         }
         TranscriptAction::Insert => screen.mode = SessionMode::Insert,
         TranscriptAction::Toggle => {
@@ -183,7 +216,20 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
                 screen.expanded.insert(key);
             }
         }
-        TranscriptAction::Send => submit(app, Delivery::Send),
+        TranscriptAction::Send => match screen.queued_target(&app.client) {
+            Some(queued) => send_queued_now(app, queued),
+            None => submit(app, Delivery::Send),
+        },
+        TranscriptAction::Remove => match screen.queued_target(&app.client) {
+            Some(queued) => {
+                let target = screen.target.clone();
+                screen.cursor = past_queued(&app.client, &target, &queued);
+                if let Err(refused) = app.client.remove_queued(target, &queued) {
+                    app.notice = Some(Notice::Refused(Refused::Queued(refused)));
+                }
+            }
+            None => app.notice = Some(Notice::Refused(Refused::NoQueuedMessage)),
+        },
         TranscriptAction::Queue => submit(app, Delivery::Queue),
         TranscriptAction::Interrupt => {
             let target = screen.target.clone();
@@ -194,7 +240,10 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
             // first; an empty draft falls through to the submit's own refusal.
             let subagents = app.client.session_view(&screen.target).running_subagents();
             if subagents > 0 && !screen.composer.text().trim().is_empty() {
-                app.overlay = Some(Overlay::ConfirmInterrupt { subagents });
+                app.overlay = Some(Overlay::ConfirmInterrupt {
+                    subagents,
+                    then: Interrupting::SendDraft,
+                });
             } else {
                 submit(app, Delivery::InterruptAndSend);
             }
@@ -223,12 +272,63 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
 
 /// The interrupt question. Yes sends the composer's draft as it is now.
 pub(super) fn confirm_interrupt(app: &mut App, action: ConfirmInterruptAction) -> Flow {
-    app.overlay = None;
-    match action {
-        ConfirmInterruptAction::Interrupt => submit(app, Delivery::InterruptAndSend),
-        ConfirmInterruptAction::Cancel => {}
+    let Some(Overlay::ConfirmInterrupt { then, .. }) = app.overlay.take() else {
+        return Flow::Continue;
+    };
+    match (action, then) {
+        (ConfirmInterruptAction::Interrupt, Interrupting::SendDraft) => {
+            submit(app, Delivery::InterruptAndSend);
+        }
+        (ConfirmInterruptAction::Interrupt, Interrupting::SendQueued(queued)) => {
+            deliver_queued_now(app, &queued);
+        }
+        (ConfirmInterruptAction::Cancel, _) => {}
     }
     Flow::Continue
+}
+
+/// `S` on a queued message. While subagents run it asks first, as the web's send-now does
+/// (useSessionSendControls `queued_send_now`), because delivering it interrupts the turn.
+fn send_queued_now(app: &mut App, queued: String) {
+    let Screen::Session(screen) = &app.screen else {
+        return;
+    };
+    let subagents = app.client.session_view(&screen.target).running_subagents();
+    if subagents > 0 {
+        app.overlay = Some(Overlay::ConfirmInterrupt {
+            subagents,
+            then: Interrupting::SendQueued(queued),
+        });
+    } else {
+        deliver_queued_now(app, &queued);
+    }
+}
+
+fn deliver_queued_now(app: &mut App, queued: &str) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let target = screen.target.clone();
+    screen.cursor = past_queued(&app.client, &target, queued);
+    if let Err(refused) = app.client.send_queued_now(target, queued) {
+        app.notice = Some(Notice::Refused(Refused::Queued(refused)));
+    }
+}
+
+/// Where the cursor goes when `queued` leaves the queue: the next message, else the one
+/// before, else the tail.
+fn past_queued(client: &Client, target: &SessionTarget, queued: &str) -> TranscriptCursor {
+    let view = client.session_view(target);
+    let messages = view.queued();
+    let Some(index) = messages.iter().position(|message| message.id == queued) else {
+        return TranscriptCursor::Tail;
+    };
+    messages
+        .get(index + 1)
+        .or_else(|| index.checked_sub(1).and_then(|before| messages.get(before)))
+        .map_or(TranscriptCursor::Tail, |message| {
+            TranscriptCursor::Queued(message.id.clone())
+        })
 }
 
 /// Insert mode.

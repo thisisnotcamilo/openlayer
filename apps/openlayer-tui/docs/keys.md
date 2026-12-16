@@ -13,7 +13,7 @@ A paste is text, never keys. In the composer it keeps its line breaks. On the fi
 From prototype ADR-59.
 
 1. Movement, modes, `q`, and `Esc` follow vim. `q` goes back one level and never quits; `:q` and `ctrl-c` quit. `Esc` cancels a prompt, a mode, or a filter, and never otherwise navigates.
-2. A lowercase letter acts on the item under the cursor and stays local: `y`, `n`.
+2. A lowercase letter acts on the item under the cursor and stays local: `y`, `n`. A doubled one does too, as vim's `dd` does.
 3. A capital changes the session or talks to the agent: `S`, `Q`, `X`, `I`, `Y`.
 4. `g` and a letter move the keys somewhere: `gh`. `gg` goes to the top.
 5. Rare, cascading, or irreversible actions are `:` commands only: `:logout`.
@@ -104,18 +104,21 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `PageUp` | A screen up |
 | `i` | Write in the composer |
 | `Enter` | Expand or collapse |
-| `S` | Send the composer's text |
+| `S` | Send the composer's text; on a queued message, send it now |
 | `Q` | Queue the composer's text |
 | `X` | Interrupt the agent's turn |
 | `I` | Interrupt the agent's turn and send the composer's text; asks first while subagents run |
 | `y` | Approve the tool call under the cursor, else the oldest waiting |
 | `n` | Deny the tool call under the cursor, else the oldest waiting |
 | `Y` | Approve every tool call waiting now |
+| `dd` | Remove the queued message under the cursor |
 | `q` | Back to the session list |
 | `gh` | Home |
 | `?` | Show these keys |
 
 A session opens on its oldest tool call waiting for approval, else on the last item. `Enter` expands or collapses a tool call or a thinking block. `q` returns to the session list with the cursor on this session.
+
+Queued messages are rows after the last item: `j` from the last item moves into the queue, and `G` goes to the newest queued message. On a queued message, `S` sends it now, interrupting the turn, as the web's send-now does; while subagents run it asks first. `dd` removes it at once. Either takes the message off the queue at once and puts it back if the server refuses. If the message was already delivered, the bottom line says so. Editing a queued message is not bound.
 
 ## Composer (insert mode)
 
@@ -161,7 +164,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `y` | Interrupt and send |
 | `n` | Keep the subagents running |
 
-`I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed. `y` sends the composer's text as it is then. An interrupt with `X` never asks, as on the web.
+`I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed; `S` on a queued message asks it while subagents work. `y` sends the composer's text as it is then, or the queued message. An interrupt with `X` never asks, as on the web.
 
 ## Commands
 

@@ -107,7 +107,7 @@ impl View {
                     .map_or(0, |risk| risk.unknown_outcome);
                 overlay::confirm_quit(frame, body, risk);
             }
-            Some(Overlay::ConfirmInterrupt { subagents }) => {
+            Some(Overlay::ConfirmInterrupt { subagents, .. }) => {
                 overlay::confirm_interrupt(frame, body, *subagents);
             }
             Some(Overlay::CommandLine(_)) | None => {}

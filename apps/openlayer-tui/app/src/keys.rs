@@ -196,7 +196,10 @@ pub enum TranscriptAction {
     Insert,
     /// Expand or collapse a tool call or thinking block.
     Toggle,
+    /// Send the composer's text; on a queued message, send that message now.
     Send,
+    /// `dd`: take the queued message under the cursor off the queue.
+    Remove,
     Queue,
     Interrupt,
     /// Interrupt the turn and send the composer's text in its place.
@@ -433,13 +436,14 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[code(KeyCode::PageUp)], action: TranscriptAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[ch('i')], action: TranscriptAction::Insert, help: "Write in the composer" },
         Binding { keys: &[code(KeyCode::Enter)], action: TranscriptAction::Toggle, help: "Expand or collapse" },
-        Binding { keys: &[ch('S')], action: TranscriptAction::Send, help: "Send the composer's text" },
+        Binding { keys: &[ch('S')], action: TranscriptAction::Send, help: "Send the composer's text; on a queued message, send it now" },
         Binding { keys: &[ch('Q')], action: TranscriptAction::Queue, help: "Queue the composer's text" },
         Binding { keys: &[ch('X')], action: TranscriptAction::Interrupt, help: "Interrupt the agent's turn" },
         Binding { keys: &[ch('I')], action: TranscriptAction::InterruptAndSend, help: "Interrupt the agent's turn and send the composer's text; asks first while subagents run" },
         Binding { keys: &[ch('y')], action: TranscriptAction::Approve, help: "Approve the tool call under the cursor, else the oldest waiting" },
         Binding { keys: &[ch('n')], action: TranscriptAction::Deny, help: "Deny the tool call under the cursor, else the oldest waiting" },
         Binding { keys: &[ch('Y')], action: TranscriptAction::ApproveAll, help: "Approve every tool call waiting now" },
+        Binding { keys: &[ch('d'), ch('d')], action: TranscriptAction::Remove, help: "Remove the queued message under the cursor" },
         Binding { keys: &[ch('q')], action: TranscriptAction::Back, help: "Back to the session list" },
         Binding { keys: &[ch('g'), ch('h')], action: TranscriptAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: TranscriptAction::Help, help: "Show these keys" },
@@ -670,7 +674,7 @@ impl Action for TranscriptAction {
         match self {
             Self::Move(_) => Reach::Move,
             Self::Insert | Self::Back | Self::GoHome | Self::Help => Reach::Mode,
-            Self::Toggle | Self::Approve | Self::Deny => Reach::Item,
+            Self::Toggle | Self::Approve | Self::Deny | Self::Remove => Reach::Item,
             Self::Send
             | Self::Queue
             | Self::Interrupt
@@ -891,6 +895,22 @@ mod tests {
                     Reach::Mode
                 };
                 assert_eq!(row.reach, expected, "{layer:?}: g{second:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn rule_2_a_doubled_lowercase_letter_acts_on_the_item_under_the_cursor() {
+        // Vim's `dd` acts on the line under the cursor; a doubled letter here does the same.
+        // `gg` is a motion (rule 4).
+        for (layer, row) in every_row() {
+            if let [first, second] = row.keys
+                && first == second
+                && *first != ch('g')
+                && let KeyCode::Char(c) = first.code
+                && c.is_ascii_lowercase()
+            {
+                assert_eq!(row.reach, Reach::Item, "{layer:?}: {c}{c}");
             }
         }
     }

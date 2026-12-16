@@ -9,6 +9,8 @@ struct Shapes {
     rows: HashSet<(Route, String)>,
     txids: HashSet<(Route, u64)>,
     approvals: HashMap<ApprovalId, ApprovalStatus>,
+    /// `None` until the queued shape loaded; a missing id is a row that left it.
+    queued_rows: Option<HashMap<String, QueuedMessageStatus>>,
 }
 
 impl Evidence for Shapes {
@@ -26,6 +28,10 @@ impl Evidence for Shapes {
         approval: &ApprovalId,
     ) -> Option<ApprovalStatus> {
         self.approvals.get(approval).copied()
+    }
+
+    fn queued_pending(&self, _session: &SessionId, queued: &str) -> Option<bool> {
+        Some(self.queued_rows.as_ref()?.get(queued) == Some(&QueuedMessageStatus::Pending))
     }
 }
 
@@ -620,4 +626,154 @@ fn refused_writes_are_shown_for_thirty_seconds_then_pruned() {
     ledger.tick(t0 + SETTLED_KEPT_FOR);
     assert_eq!(status(&ledger, write), None);
     assert_eq!(ledger.next_deadline(), None);
+}
+
+fn with_pending_queued(id: &str) -> Shapes {
+    Shapes {
+        queued_rows: Some(HashMap::from([(
+            id.to_owned(),
+            QueuedMessageStatus::Pending,
+        )])),
+        ..Shapes::default()
+    }
+}
+
+#[test]
+fn a_removed_queued_message_stays_hidden_until_its_row_leaves_and_comes_back_if_refused() {
+    // Given a pending queued message q1 and a remove of it
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, post) = ledger.open(
+        target(),
+        WriteKind::RemoveQueued {
+            queued: "q1".into(),
+        },
+    );
+    assert_eq!(
+        post.request,
+        Request::RemoveQueued {
+            session: "s1".into(),
+            queued: "q1".into()
+        }
+    );
+    // Then it is hidden from the queue at once and gets no pending row of its own
+    assert!(ledger.taking_queued("q1"));
+    assert_eq!(status(&ledger, write), None);
+
+    // When the API accepts it while the row is still pending, then nothing settles yet
+    assert_eq!(
+        ledger.posted(write, Ok(Posted::Txid(TxId(5))), &shapes, now),
+        []
+    );
+    // When the row leaves the queued shape, then it confirms
+    shapes.queued_rows = Some(HashMap::new());
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+
+    // Given a second remove of a pending q2 that the API refuses (already delivered)
+    let shapes = with_pending_queued("q2");
+    let (second, _) = ledger.open(
+        target(),
+        WriteKind::RemoveQueued {
+            queued: "q2".into(),
+        },
+    );
+    let settled = ledger.posted(
+        second,
+        Err(ApiError::Refused {
+            status: 404,
+            code: ErrorCode::NotFound,
+            message: "Queued message not found or already delivered".to_owned(),
+        }),
+        &shapes,
+        now,
+    );
+    // Then it is refused and q2 is back in the queue
+    assert!(matches!(settled.as_slice(), [Settled::Refused { write, .. }] if *write == second));
+    assert!(!ledger.taking_queued("q2"));
+}
+
+#[test]
+fn a_send_now_on_a_working_session_confirms_on_its_txid_while_the_row_stays_pending() {
+    // Given a send-now of q1; on a working session the server only flags q1 for the
+    // interrupt's drain, so the row stays pending
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::SendQueuedNow {
+            queued: "q1".into(),
+        },
+    );
+    assert_eq!(
+        ledger.posted(write, Ok(Posted::Txid(TxId(12))), &shapes, now),
+        []
+    );
+
+    // When txid 12 reaches the queued shape, then it confirms
+    shapes.txids.insert((queued(), 12));
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+}
+
+#[test]
+fn a_send_now_of_a_message_already_delivered_settles_as_done() {
+    // Given a send-now of q1 that the server answers with QUEUED_MESSAGE_SEND_FAILED
+    let mut ledger = Ledger::default();
+    let shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::SendQueuedNow {
+            queued: "q1".into(),
+        },
+    );
+    let settled = ledger.posted(
+        write,
+        Err(ApiError::Refused {
+            status: 409,
+            code: ErrorCode::QueuedMessageSendFailed,
+            message: String::new(),
+        }),
+        &shapes,
+        now,
+    );
+    // Then it says the message was already delivered, as the web does, and is not a failure
+    assert_eq!(settled, [Settled::AlreadyDelivered { write }]);
+    assert_eq!(ledger.quit_risk(), None);
+}
+
+#[test]
+fn a_remove_whose_outcome_is_unknown_is_not_reposted_and_gives_the_row_back() {
+    // Given a remove of a pending q1 whose post fails in transit
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::RemoveQueued {
+            queued: "q1".into(),
+        },
+    );
+    // Then it is unresolved at once: a repeat that committed would be refused as not found
+    assert_eq!(
+        ledger.posted(write, Err(ApiError::Unreachable), &shapes, now),
+        [Settled::Unresolved { write }]
+    );
+    assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
+    // And q1, still pending, is back in the queue
+    assert!(!ledger.taking_queued("q1"));
+
+    // When the row leaves the shape after all, then it confirms
+    shapes.queued_rows = Some(HashMap::new());
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
 }

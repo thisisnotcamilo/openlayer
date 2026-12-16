@@ -91,8 +91,8 @@ pub use driver::{Driver, Inbox};
 pub use env::{EnvChoice, EnvKind, Environment, StackId};
 pub use error::{ApiError, EnvError, ErrorCode, LiveFault, SessionFileError, StopCause, SyncFault};
 pub use writes::{
-    AnswerRefused, Delivery, QuitRisk, Refusal, ResendRefused, SessionTarget, Settled,
-    SubmitRefused, Submitted, WriteId, WriteStatus,
+    AnswerRefused, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused, SessionTarget,
+    Settled, SubmitRefused, Submitted, WriteId, WriteStatus,
 };
 
 /// The pure modules the parity goldens check from outside the crate. Off by default; the

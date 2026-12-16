@@ -16,7 +16,17 @@ pub enum Overlay {
     /// yes. The draft stays in the composer meanwhile.
     ConfirmInterrupt {
         subagents: usize,
+        then: Interrupting,
     },
+}
+
+/// What a yes to the interrupt question sends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Interrupting {
+    /// The composer's draft as it is then.
+    SendDraft,
+    /// A queued message, by its id.
+    SendQueued(String),
 }
 
 impl Overlay {

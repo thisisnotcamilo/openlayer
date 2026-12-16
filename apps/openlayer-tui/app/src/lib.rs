@@ -24,7 +24,7 @@ use openlayer_client::{Client, Input, Submitted};
 
 pub use home::HomeState;
 use keys::{Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
-pub use overlay::Overlay;
+pub use overlay::{Interrupting, Overlay};
 pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor};
 pub use task::TaskScreen;
 
@@ -97,6 +97,10 @@ pub enum Refused {
     NothingWaits,
     /// On the session list, the cursor's approvals have not loaded: open the session.
     OpenTheSession,
+    /// A remove or send-now of a message that is no longer queued.
+    Queued(openlayer_client::QueuedRefused),
+    /// `dd` with the cursor off the queue.
+    NoQueuedMessage,
 }
 
 impl App {

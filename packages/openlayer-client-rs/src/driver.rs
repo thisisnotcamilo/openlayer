@@ -310,6 +310,12 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
         Request::Continue(request) => api.continue_session(request).await.map(Posted::Continue),
         Request::Resolve(request) => api.resolve_approval(request).await.map(Posted::Txid),
         Request::Interrupt(session) => api.interrupt(session).await.map(Posted::Txid),
+        Request::RemoveQueued { session, queued } => {
+            api.delete_queued(session, queued).await.map(Posted::Txid)
+        }
+        Request::SendQueuedNow { session, queued } => {
+            api.send_queued_now(session, queued).await.map(Posted::Txid)
+        }
     }
 }
 

@@ -16,7 +16,8 @@ pub use crate::domain::{
     Approval, AutoAdvanceFlags, MultiplayerPrompting, QueuedMessage, Session, Task,
 };
 pub use crate::domain::{
-    ApprovalStatus, Decision, PermissionsMode, SessionErrorReason, SessionLabel, SessionStatus,
+    ApprovalStatus, Decision, PermissionsMode, QueuedMessageStatus, SessionErrorReason,
+    SessionLabel, SessionStatus,
 };
 pub use crate::domain::{HostState, SessionHost};
 pub use crate::sessions::HostView;
@@ -158,12 +159,17 @@ impl<'a> SessionView<'a> {
             .map_or(&[], |followed| followed.transcript.pending_approvals())
     }
 
-    pub fn queued(&self) -> &'a [QueuedMessage] {
+    /// Pending queued messages, oldest first, without those being removed or sent now.
+    pub fn queued(&self) -> Vec<&'a QueuedMessage> {
+        let ledger = self.client.ledger();
         self.client
             .store()
             .sessions
             .followed(&self.target.session)
-            .map_or(&[], |followed| followed.transcript.queued())
+            .map_or(&[][..], |followed| followed.transcript.queued())
+            .iter()
+            .filter(|message| !ledger.taking_queued(&message.id))
+            .collect()
     }
 
     /// Sends, answers, and interrupts of this session that are open or recently settled.

@@ -190,6 +190,36 @@ impl Api {
         parse_txid(&call(self.client.sessions_interrupt(&body).await)?.transaction_id)
     }
 
+    /// `sessions.queuedMessages.delete`: removes a message still pending. A delivered one is
+    /// `NOT_FOUND`.
+    pub(crate) async fn delete_queued(
+        &self,
+        session: &SessionId,
+        queued: &str,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsQueuedMessagesDeleteBody {
+            queued_message_id: uuid(queued)?,
+            session_id: uuid(session.as_str())?,
+        };
+        parse_txid(&call(self.client.sessions_queued_messages_delete(&body).await)?.transaction_id)
+    }
+
+    /// `sessions.queuedMessages.sendNow`: delivers a pending message now, interrupting a
+    /// working session. `QUEUED_MESSAGE_SEND_FAILED` means it was already delivered.
+    pub(crate) async fn send_queued_now(
+        &self,
+        session: &SessionId,
+        queued: &str,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsQueuedMessagesSendNowBody {
+            queued_message_id: uuid(queued)?,
+            session_id: uuid(session.as_str())?,
+        };
+        parse_txid(
+            &call(self.client.sessions_queued_messages_send_now(&body).await)?.transaction_id,
+        )
+    }
+
     /// `durableStreams.sessions.getOrHydrate`, retrying `ErrorCode::NotFound` up to ten times
     /// at 150 ms doubling to 500 ms (useStreamDB). Branches on the typed code, not on text.
     pub(crate) async fn hydrate_stream(&self, session: &SessionId) -> Result<(), ApiError> {
@@ -633,6 +663,61 @@ mod tests {
             seen[1].body,
             serde_json::json!({"approvalId": MESSAGE, "decision": "deny", "comment": "use the other file"})
         );
+    }
+
+    #[tokio::test]
+    async fn queued_message_removes_and_sends_now_post_their_ids_and_keep_already_delivered_typed()
+    {
+        // Given the server deletes one message, sends one now, and finds a third delivered
+        let (api, seen) = scripted_api(vec![
+            Reply::json(
+                200,
+                &serde_json::json!({"success": true, "transactionId": "41"}),
+            ),
+            Reply::json(
+                200,
+                &serde_json::json!({"success": true, "transactionId": "42"}),
+            ),
+            Reply::json(
+                409,
+                &serde_json::json!({"defined": true, "code": "QUEUED_MESSAGE_SEND_FAILED", "status": 409, "message": "Could not send queued message", "data": {"reason": "already_delivered"}}),
+            ),
+        ])
+        .await;
+        // Then each returns its txid, and the delivered one is the typed refusal the ledger
+        // settles as done
+        assert_eq!(
+            api.delete_queued(&SESSION.into(), MESSAGE).await,
+            Ok(TxId(41))
+        );
+        assert_eq!(
+            api.send_queued_now(&SESSION.into(), MESSAGE).await,
+            Ok(TxId(42))
+        );
+        assert!(matches!(
+            api.send_queued_now(&SESSION.into(), MESSAGE).await,
+            Err(ApiError::Refused {
+                code: ErrorCode::QueuedMessageSendFailed,
+                ..
+            })
+        ));
+        // And every body names the session and the queued message
+        let seen = seen.lock().unwrap();
+        let targets: Vec<&str> = seen.iter().map(|s| s.target.as_str()).collect();
+        assert_eq!(
+            targets,
+            [
+                "/rpc/api/v1/sessions/queuedMessages/delete",
+                "/rpc/api/v1/sessions/queuedMessages/sendNow",
+                "/rpc/api/v1/sessions/queuedMessages/sendNow",
+            ]
+        );
+        for seen in seen.iter() {
+            assert_eq!(
+                seen.body,
+                serde_json::json!({"sessionId": SESSION, "queuedMessageId": MESSAGE})
+            );
+        }
     }
 
     #[tokio::test]

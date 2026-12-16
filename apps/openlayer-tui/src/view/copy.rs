@@ -7,8 +7,8 @@ use openlayer_client::view::{
     SessionStatus, TaskStatus,
 };
 use openlayer_client::{
-    AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, Refusal, SessionFileError,
-    Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
+    AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, QueuedRefused, Refusal,
+    SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode};
 use openlayer_tui_app::{Notice, Refused};
@@ -332,6 +332,9 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 "Could not confirm the request. It may have arrived; check the transcript before trying again.".to_owned(),
                 Tone::Error,
             ),
+            Settled::AlreadyDelivered { .. } => {
+                ("That message was already delivered.".to_owned(), Tone::Quiet)
+            }
             Settled::InterruptQueued { .. } => (
                 "The message was queued instead of interrupting. It runs after the current turn.".to_owned(),
                 Tone::Warn,
@@ -345,6 +348,10 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 Refused::OpenTheSession => {
                     "Approvals are still loading. Open the session to answer.".to_owned()
                 }
+                Refused::Queued(QueuedRefused::NotPending) => {
+                    "That message is no longer queued.".to_owned()
+                }
+                Refused::NoQueuedMessage => "Move to a queued message to remove it.".to_owned(),
             },
             Tone::Warn,
         ),

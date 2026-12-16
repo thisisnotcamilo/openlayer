@@ -401,6 +401,14 @@ pub enum Call {
         write: WriteId,
         session: SessionId,
     },
+    RemoveQueued {
+        write: WriteId,
+        queued: String,
+    },
+    SendQueuedNow {
+        write: WriteId,
+        queued: String,
+    },
     BeginSignIn,
     CancelSignIn,
     EndSession,
@@ -433,6 +441,14 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
                     write: post.write,
                     session,
                 },
+                Request::RemoveQueued { queued, .. } => Call::RemoveQueued {
+                    write: post.write,
+                    queued,
+                },
+                Request::SendQueuedNow { queued, .. } => Call::SendQueuedNow {
+                    write: post.write,
+                    queued,
+                },
             }),
             CmdKind::Auth(crate::auth::AuthEffect::BeginDeviceLogin) => Some(Call::BeginSignIn),
             CmdKind::Auth(crate::auth::AuthEffect::CancelDeviceLogin) => Some(Call::CancelSignIn),
@@ -457,9 +473,11 @@ pub enum Reply {
 /// The driver's one reply to a posted call. `None` for a call that is not a post.
 pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
     let write = match call {
-        Call::Send { write, .. } | Call::Answer { write, .. } | Call::Interrupt { write, .. } => {
-            *write
-        }
+        Call::Send { write, .. }
+        | Call::Answer { write, .. }
+        | Call::Interrupt { write, .. }
+        | Call::RemoveQueued { write, .. }
+        | Call::SendQueuedNow { write, .. } => *write,
         Call::BeginSignIn | Call::CancelSignIn | Call::EndSession => return None,
     };
     let result = match (reply, call) {

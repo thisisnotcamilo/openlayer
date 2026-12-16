@@ -22,8 +22,11 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::api::{ContinueIntent, ContinueOutcome, ContinueRequest, ResolveRequest};
-use crate::domain::{ApprovalId, ApprovalStatus, Decision, SessionId, TaskId, TxId};
-use crate::error::ApiError;
+use crate::domain::{
+    ApprovalId, ApprovalStatus, Decision, QueuedMessageId, QueuedMessageStatus, SessionId, TaskId,
+    TxId,
+};
+use crate::error::{ApiError, ErrorCode};
 use crate::store::Store;
 use crate::sync::Route;
 
@@ -92,6 +95,13 @@ pub enum SubmitRefused {
     },
 }
 
+/// Why removing or sending a queued message now did nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedRefused {
+    /// The message is delivered, gone, or already being removed or sent.
+    NotPending,
+}
+
 /// Why a resend did nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResendRefused {
@@ -117,6 +127,14 @@ pub(crate) enum Request {
     Continue(ContinueRequest),
     Resolve(ResolveRequest),
     Interrupt(SessionId),
+    RemoveQueued {
+        session: SessionId,
+        queued: QueuedMessageId,
+    },
+    SendQueuedNow {
+        session: SessionId,
+        queued: QueuedMessageId,
+    },
 }
 
 /// What a successful post returned.
@@ -141,6 +159,10 @@ pub(crate) enum WriteKind {
     },
     /// Interrupt the running turn. The sessions journey.
     Interrupt,
+    /// Take a pending queued message off the queue. The sessions journey.
+    RemoveQueued { queued: QueuedMessageId },
+    /// Deliver a pending queued message now. The sessions journey.
+    SendQueuedNow { queued: QueuedMessageId },
 }
 
 impl WriteKind {
@@ -203,6 +225,15 @@ pub(crate) enum Confirmation {
     /// The transaction reached this shape (headers.txids or snapshot-end visibility). `None`
     /// until the post returns the txid.
     Txid { route: Route, txid: Option<TxId> },
+    /// The queued row left the pending state or the shape (removed, or delivered), or the
+    /// txid reached the queued shape. A send-now on a working session only flags the row for
+    /// the interrupt's drain, so the row stays pending until the turn stops; the txid is the
+    /// web's evidence for both kinds (sendQueuedMessageNowAndAwaitSync).
+    QueuedSettled {
+        route: Route,
+        queued: QueuedMessageId,
+        txid: Option<TxId>,
+    },
 }
 
 /// The one place that decides how a write confirms. Every write kind, every outcome.
@@ -239,6 +270,16 @@ pub(crate) fn confirmation(
             approval: approval.clone(),
             decision: *decision,
         },
+        WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
+            Confirmation::QueuedSettled {
+                route: Route::SessionQueued(target.session.clone()),
+                queued: queued.clone(),
+                txid: match posted {
+                    Some(Posted::Txid(txid)) => Some(*txid),
+                    Some(Posted::Continue(_)) | None => None,
+                },
+            }
+        }
         WriteKind::Interrupt => Confirmation::Txid {
             route: Route::TaskSessions(target.task.clone()),
             txid: match posted {
@@ -256,9 +297,9 @@ impl Confirmation {
                 rows.iter().any(|(row_route, _)| row_route == route)
                     || txid.as_ref().is_some_and(|(tx_route, _)| tx_route == route)
             }
-            Self::ApprovalSettled { route: read, .. } | Self::Txid { route: read, .. } => {
-                read == route
-            }
+            Self::ApprovalSettled { route: read, .. }
+            | Self::Txid { route: read, .. }
+            | Self::QueuedSettled { route: read, .. } => read == route,
         }
     }
 
@@ -288,6 +329,16 @@ impl Confirmation {
             Self::Txid { route, txid } => txid
                 .is_some_and(|txid| evidence.has_txid(route, txid))
                 .then_some(Outcome::Confirmed),
+            Self::QueuedSettled {
+                route,
+                queued,
+                txid,
+            } => {
+                if txid.is_some_and(|txid| evidence.has_txid(route, txid)) {
+                    return Some(Outcome::Confirmed);
+                }
+                (!evidence.queued_pending(&target.session, queued)?).then_some(Outcome::Confirmed)
+            }
         }
     }
 }
@@ -299,6 +350,9 @@ pub(crate) trait Evidence {
     /// `None` while the session's approvals are not followed or the row is not in them.
     fn approval_status(&self, session: &SessionId, approval: &ApprovalId)
     -> Option<ApprovalStatus>;
+    /// Whether the queued row is still pending; `false` once it is delivered or gone, `None`
+    /// while the session's queued messages are not loaded.
+    fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool>;
 }
 
 impl Evidence for Store {
@@ -317,6 +371,15 @@ impl Evidence for Store {
     ) -> Option<ApprovalStatus> {
         let approvals = self.sessions.followed(session)?.approvals.as_ref()?;
         approvals.table.get(approval.as_str()).map(|row| row.status)
+    }
+
+    fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool> {
+        let rows = self.sessions.followed(session)?.queued.as_ref()?;
+        rows.health.loaded.then(|| {
+            rows.table
+                .get(queued)
+                .is_some_and(|row| row.status == QueuedMessageStatus::Pending)
+        })
     }
 }
 
@@ -421,20 +484,46 @@ impl Entry {
             WriteKind::Send { request } => Request::Continue(request.clone()),
             WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
             WriteKind::Interrupt => Request::Interrupt(self.target.session.clone()),
+            WriteKind::RemoveQueued { queued } => Request::RemoveQueued {
+                session: self.target.session.clone(),
+                queued: queued.clone(),
+            },
+            WriteKind::SendQueuedNow { queued } => Request::SendQueuedNow {
+                session: self.target.session.clone(),
+                queued: queued.clone(),
+            },
         }
     }
 
     fn text(&self) -> Option<&str> {
         match &self.kind {
             WriteKind::Send { request } => Some(&request.text),
-            WriteKind::Answer { .. } | WriteKind::Interrupt => None,
+            WriteKind::Answer { .. }
+            | WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => None,
+        }
+    }
+
+    /// The queued message this write takes off the queue, hidden from the queue while it is
+    /// open, as the web removes it at once.
+    fn queued(&self) -> Option<&str> {
+        match &self.kind {
+            WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
+                Some(queued)
+            }
+            WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt => None,
         }
     }
 
     fn retryable(&self) -> bool {
         match &self.kind {
             WriteKind::Send { .. } | WriteKind::Answer { .. } => true,
-            WriteKind::Interrupt => false,
+            // A repeat of a delete or send-now that committed is refused as not found or
+            // already delivered, so the row is left to confirm it instead.
+            WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => false,
         }
     }
 
@@ -474,7 +563,10 @@ impl Entry {
                 text: request.text.clone(),
                 why,
             },
-            WriteKind::Answer { .. } | WriteKind::Interrupt => Settled::Refused { write, why },
+            WriteKind::Answer { .. }
+            | WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => Settled::Refused { write, why },
         }
     }
 }
@@ -507,6 +599,11 @@ pub enum Settled {
     },
     /// The server queued an interrupt-and-send (send-interrupt-controls says it must not).
     InterruptQueued {
+        write: WriteId,
+    },
+    /// A send-now found its queued message already delivered (`QUEUED_MESSAGE_SEND_FAILED`):
+    /// what the user wanted happened, so it settles as done.
+    AlreadyDelivered {
         write: WriteId,
     },
 }
@@ -622,6 +719,13 @@ impl Ledger {
                 entry.state = State::Accepted { since: now };
                 settled.extend(entry.check(write, evidence, now));
             }
+            Err(ApiError::Refused {
+                code: ErrorCode::QueuedMessageSendFailed,
+                ..
+            }) if matches!(entry.kind, WriteKind::SendQueuedNow { .. }) => {
+                entry.state = State::Confirmed { at: now };
+                settled.push(Settled::AlreadyDelivered { write });
+            }
             Err(ApiError::Unauthorized) => entry.state = State::WaitingForSignIn,
             Err(cause) if cause.outcome_unknown() => {
                 if let Some(confirmed) = entry.check(write, evidence, now) {
@@ -709,6 +813,18 @@ impl Ledger {
             .collect()
     }
 
+    /// Whether a write is taking `queued` off the queue (removing or sending it now). A refused
+    /// or unresolved one gives the row back, so a message that is still queued stays in view.
+    pub(crate) fn taking_queued(&self, queued: &str) -> bool {
+        self.entries.values().any(|entry| {
+            entry.queued() == Some(queued)
+                && !matches!(
+                    entry.state,
+                    State::Refused { .. } | State::Unresolved { .. }
+                )
+        })
+    }
+
     /// The text of an unresolved send, for `Client::resend`; the entry is dismissed.
     pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
         let entry = self.entries.get(&write)?;
@@ -751,6 +867,8 @@ impl Ledger {
         self.entries
             .iter()
             .filter(move |(_, entry)| entry.target.session == *session)
+            // The queue shows these by leaving the row out, so they get no pending row.
+            .filter(|(_, entry)| entry.queued().is_none())
             .filter_map(|(write, entry)| {
                 Some((*write, entry.text().unwrap_or(""), entry.state.status()?))
             })

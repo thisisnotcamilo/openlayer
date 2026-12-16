@@ -11,8 +11,8 @@ use ratatui::style::{Color, Modifier};
 
 use openlayer_client::view::{
     Approval, ApprovalStatus, AutoAdvanceFlags, Health, HealthLine, HomeView, ListRow, LiveStatus,
-    MultiplayerPrompting, PermissionsMode, ScopeMode, Session, SessionStatus, Task, TaskScope,
-    TaskView,
+    MultiplayerPrompting, PermissionsMode, QueuedMessage, QueuedMessageStatus, ScopeMode, Session,
+    SessionStatus, Task, TaskScope, TaskView,
 };
 use openlayer_client::{
     ApprovalId, AuthState, DeviceCode, LiveFault, LoginFailure, SessionFileError, SessionId,
@@ -460,6 +460,39 @@ fn composer_in_normal_mode_shows_the_draft_and_in_insert_mode_its_last_lines() {
     // Then the terminal cursor sits after the last character typed
     let cursor = insert.get_cursor_position().expect("a cursor");
     assert_eq!((cursor.x, cursor.y), (22, 2));
+}
+
+#[test]
+fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
+    // Given four queued messages, the second from Alex
+    let queued: Vec<QueuedMessage> = [
+        "Run the login tests",
+        "Then the e2e suite",
+        "Push",
+        "Open a PR",
+    ]
+    .iter()
+    .zip(31..)
+    .map(|(text, n)| QueuedMessage {
+        id: uuid(n),
+        session_id: SessionId::parse(&uuid(11)).expect("a session id"),
+        content: (*text).to_owned(),
+        status: QueuedMessageStatus::Pending,
+        author_display_name: (n == 32).then(|| "Alex".to_owned()),
+        created_at_ms: NOW_MS,
+    })
+    .collect();
+    let queued: Vec<&QueuedMessage> = queued.iter().collect();
+    // When the cursor is off the queue, then the oldest three show without keys
+    let off = render(50, 4, |frame| {
+        session::draw_queued(frame, frame.area(), &queued, None);
+    });
+    // When it is on the fourth, then the rows scroll to it, it is marked, and the title
+    // names the keys that act on it
+    let on = render(50, 4, |frame| {
+        session::draw_queued(frame, frame.area(), &queued, Some(3));
+    });
+    insta::assert_snapshot!(format!("{}\n{}", off.backend(), on.backend()));
 }
 
 mod composed;

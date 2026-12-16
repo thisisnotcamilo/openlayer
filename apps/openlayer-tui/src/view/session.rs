@@ -151,7 +151,11 @@ pub(super) fn draw(
         draw_approval_bar(frame, bar, approvals);
     }
     if !queued.is_empty() {
-        draw_queued(frame, queue, queued);
+        let selected = match &screen.cursor {
+            TranscriptCursor::Queued(id) => queued.iter().position(|message| message.id == *id),
+            TranscriptCursor::Entering | TranscriptCursor::Tail | TranscriptCursor::At(_) => None,
+        };
+        draw_queued(frame, queue, &queued, selected);
     }
     draw_composer(frame, composer, screen);
 
@@ -313,7 +317,7 @@ impl Walker<'_> {
     /// sits a third of the way down, or lower when there is too little below it.
     fn window(&mut self, cursor: &TranscriptCursor, height: usize) -> Vec<Line<'static>> {
         let (anchor, highlight) = match cursor {
-            TranscriptCursor::Entering => (None, None),
+            TranscriptCursor::Entering | TranscriptCursor::Queued(_) => (None, None),
             TranscriptCursor::Tail => (None, self.last_item_before(self.turns.len())),
             TranscriptCursor::At(key) => {
                 let pos = self.find(key).or_else(|| self.last());
@@ -589,30 +593,50 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
 }
 
 /// Pending queued messages, oldest first, docked on the composer as the web docks its pane.
-fn draw_queued(frame: &mut Frame<'_>, area: Rect, queued: &[QueuedMessage]) {
+/// With the cursor on one, the rows scroll to keep it in view and the title names its keys.
+pub(super) fn draw_queued(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    queued: &[&QueuedMessage],
+    selected: Option<usize>,
+) {
     let quiet = tone_style(Tone::Quiet);
     let width = usize::from(area.width);
     let tag = " · queued";
+    let keys = if selected.is_some() {
+        " · S send now · dd remove"
+    } else {
+        ""
+    };
     let mut lines = vec![Line::styled(
         format!(
-            "  {}",
+            "  {}{keys}",
             copy::plural(queued.len(), "queued message", "queued messages")
         ),
         quiet,
     )];
-    lines.extend(queued.iter().take(QUEUED_ROWS).map(|message| {
-        let first = message.content.lines().next().unwrap_or("");
-        let text = match &message.author_display_name {
-            Some(author) => format!("{author}: {first}"),
-            None => first.to_owned(),
-        };
-        let room = width.saturating_sub(GUTTER + 2 + text::width(tag));
-        Line::from(vec![
-            Span::styled("  ◷ ", quiet),
-            Span::raw(text::truncate(&text, room)),
-            Span::styled(tag, quiet),
-        ])
-    }));
+    let first = selected.map_or(0, |at| (at + 1).saturating_sub(QUEUED_ROWS));
+    lines.extend(queued.iter().enumerate().skip(first).take(QUEUED_ROWS).map(
+        |(index, message)| {
+            let first = message.content.lines().next().unwrap_or("");
+            let text = match &message.author_display_name {
+                Some(author) => format!("{author}: {first}"),
+                None => first.to_owned(),
+            };
+            let room = width.saturating_sub(GUTTER + 2 + text::width(tag));
+            let gutter = if selected == Some(index) {
+                Span::styled("▌ ", Style::new().fg(Color::Cyan))
+            } else {
+                Span::raw("  ")
+            };
+            Line::from(vec![
+                gutter,
+                Span::styled("◷ ", quiet),
+                Span::raw(text::truncate(&text, room)),
+                Span::styled(tag, quiet),
+            ])
+        },
+    ));
     frame.render_widget(Paragraph::new(lines), area);
 }
 

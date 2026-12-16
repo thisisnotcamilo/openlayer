@@ -27,13 +27,15 @@ use std::time::Instant;
 
 use crate::client::Want;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, Decision, HostState, QueuedMessage, Session, SessionHost,
-    SessionId, SessionStatus,
+    Approval, ApprovalId, ApprovalStatus, Decision, HostState, QueuedMessage, QueuedMessageStatus,
+    Session, SessionHost, SessionId, SessionStatus,
 };
 use crate::error::LiveFault;
 use crate::store::{Store, Synced, Table};
 use crate::sync::{Delta, DeltaKind, Route, Rows};
-use crate::writes::{AnswerRefused, Delivery, Ledger, SessionTarget, SubmitRefused, WriteKind};
+use crate::writes::{
+    AnswerRefused, Delivery, Ledger, QueuedRefused, SessionTarget, SubmitRefused, WriteKind,
+};
 use live::{LiveStatus, LiveTextState, StreamValue};
 use turns::{EventLog, TranscriptCache, TranscriptChange};
 
@@ -244,6 +246,27 @@ fn decide_submit(
 /// (`captureResponseSubmission` in ContinueSessionInput.tsx).
 fn sent_text(draft: &str) -> String {
     crate::commands::message_text(draft).trim().to_owned()
+}
+
+/// The queued message a remove or send-now takes: only one still pending in the store and
+/// not already being taken, so a second key press posts nothing.
+pub(crate) fn take_queued(
+    store: &Store,
+    ledger: &Ledger,
+    target: &SessionTarget,
+    queued: &str,
+) -> Result<String, QueuedRefused> {
+    let pending = store
+        .sessions
+        .followed(&target.session)
+        .and_then(|followed| followed.queued.as_ref())
+        .and_then(|rows| rows.table.get(queued))
+        .is_some_and(|row| row.status == QueuedMessageStatus::Pending);
+    if pending && !ledger.taking_queued(queued) {
+        Ok(queued.to_owned())
+    } else {
+        Err(QueuedRefused::NotPending)
+    }
 }
 
 /// An answer to one approval. Refused locally when the row is not pending, so the

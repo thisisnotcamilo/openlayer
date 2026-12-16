@@ -726,11 +726,19 @@ fn the_loop_wakes_each_second_only_while_ages_show() {
 
 /// A running session of its own world, with one subagent still working when `subagent`.
 fn interrupt_app(subagent: bool) -> App {
+    queue_app(subagent, &[])
+}
+
+/// As [`interrupt_app`], with `queued` messages waiting behind the turn, oldest first.
+fn queue_app(subagent: bool, queued: &[&str]) -> App {
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
     let task = fixture.task("Fix login", "fix-login");
     let session = fixture.session(&task, SessionStatus::Running, 2);
     if subagent {
         fixture.subagent(&session, "Read the auth tests", false);
+    }
+    for text in queued {
+        fixture.queued_message(&session, text);
     }
     let screen = Screen::Session(SessionScreen::open(SessionTarget { task, session }));
     let (_, home) = first_screen(None);
@@ -773,7 +781,10 @@ fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
     press(&mut app, "I");
     assert!(matches!(
         app.overlay,
-        Some(Overlay::ConfirmInterrupt { subagents: 1 })
+        Some(Overlay::ConfirmInterrupt {
+            subagents: 1,
+            then: Interrupting::SendDraft
+        })
     ));
     assert_eq!(app.layer(), Layer::ConfirmInterrupt);
     assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
@@ -810,4 +821,127 @@ fn capital_i_with_an_empty_composer_sends_nothing_even_while_a_subagent_runs() {
             openlayer_client::SubmitRefused::Empty
         )))
     );
+}
+
+/// The ids of the messages queued now, oldest first, as the queue shows them.
+fn queued_ids(app: &App) -> Vec<String> {
+    let screen = session_screen(app);
+    app.client
+        .session_view(&screen.target)
+        .queued()
+        .iter()
+        .map(|message| message.id.clone())
+        .collect()
+}
+
+#[test]
+fn the_cursor_moves_from_the_last_item_into_the_queue_and_back() {
+    // Given a running session with two queued messages, the cursor on the last item
+    let mut app = queue_app(false, &["first", "second"]);
+    let ids = queued_ids(&app);
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+    // When the user presses j, then the cursor is on the oldest queued message
+    press(&mut app, "j");
+    assert_eq!(
+        session_screen(&app).cursor,
+        TranscriptCursor::Queued(ids[0].clone())
+    );
+    // When G, then on the newest; when 2k, then back on the last item, which follows
+    press(&mut app, "G");
+    assert_eq!(
+        session_screen(&app).cursor,
+        TranscriptCursor::Queued(ids[1].clone())
+    );
+    press(&mut app, "2k");
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+}
+
+#[test]
+fn dd_removes_the_queued_message_under_the_cursor_at_once() {
+    // Given the cursor on the oldest of two queued messages
+    let mut app = queue_app(false, &["first", "second"]);
+    let ids = queued_ids(&app);
+    press(&mut app, "j");
+    // When the user presses dd
+    press(&mut app, "dd");
+    // Then a remove of that message posts, it leaves the queue at once, and the cursor moves
+    // to the next one
+    assert!(matches!(
+        calls(&mut app).as_slice(),
+        [Call::RemoveQueued { queued, .. }] if *queued == ids[0]
+    ));
+    assert_eq!(queued_ids(&app), [ids[1].clone()]);
+    assert_eq!(
+        session_screen(&app).cursor,
+        TranscriptCursor::Queued(ids[1].clone())
+    );
+}
+
+#[test]
+fn dd_off_the_queue_removes_nothing_and_says_where_it_works() {
+    let mut app = queue_app(false, &["first"]);
+    press(&mut app, "dd");
+    assert_eq!(calls(&mut app), []);
+    assert_eq!(app.notice, Some(Notice::Refused(Refused::NoQueuedMessage)));
+    assert_eq!(queued_ids(&app).len(), 1);
+}
+
+#[test]
+fn capital_s_on_a_queued_message_sends_that_message_now_not_the_draft() {
+    // Given a draft and the cursor on a queued message, no subagent running
+    let mut app = queue_app(false, &["run the tests"]);
+    let ids = queued_ids(&app);
+    press(&mut app, "ia draft<Esc>j");
+    // When the user presses S
+    press(&mut app, "S");
+    // Then that message is sent now, the draft stays, and the queue is empty
+    assert!(matches!(
+        calls(&mut app).as_slice(),
+        [Call::SendQueuedNow { queued, .. }] if *queued == ids[0]
+    ));
+    assert_eq!(session_screen(&app).composer.text(), "a draft");
+    assert_eq!(queued_ids(&app), Vec::<String>::new());
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+}
+
+#[test]
+fn capital_s_on_a_queued_message_asks_first_while_a_subagent_runs() {
+    // Given a working subagent and the cursor on a queued message
+    let mut app = queue_app(true, &["run the tests"]);
+    let ids = queued_ids(&app);
+    press(&mut app, "j");
+    // When the user presses S, then the interrupt question shows and nothing posts
+    press(&mut app, "S");
+    assert_eq!(app.layer(), Layer::ConfirmInterrupt);
+    assert_eq!(calls(&mut app), []);
+    // When the user answers n, then nothing posts and the message stays queued
+    press(&mut app, "n");
+    assert_eq!(calls(&mut app), []);
+    assert_eq!(queued_ids(&app), ids);
+    // When the user asks again and answers y, then that message is sent now
+    press(&mut app, "Sy");
+    assert!(matches!(
+        calls(&mut app).as_slice(),
+        [Call::SendQueuedNow { queued, .. }] if *queued == ids[0]
+    ));
+}
+
+#[test]
+fn a_queued_message_already_being_taken_cannot_be_taken_again() {
+    // Given a remove of the one queued message, not yet confirmed
+    let mut app = queue_app(false, &["first"]);
+    let ids = queued_ids(&app);
+    let target = session_screen(&app).target.clone();
+    assert!(app.client.remove_queued(target.clone(), &ids[0]).is_ok());
+    // When a second remove or a send-now of it comes in, then both are refused and only the
+    // first posts
+    assert_eq!(
+        app.client.remove_queued(target.clone(), &ids[0]),
+        Err(openlayer_client::QueuedRefused::NotPending)
+    );
+    assert_eq!(
+        app.client.send_queued_now(target, &ids[0]),
+        Err(openlayer_client::QueuedRefused::NotPending)
+    );
+    assert_eq!(calls(&mut app).len(), 1);
 }

@@ -26,8 +26,8 @@ use crate::sessions::live::{LiveStatus, StreamValue};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
 use crate::writes::{
-    AnswerRefused, Delivery, Ledger, Post, Posted, QuitRisk, ResendRefused, SessionTarget, Settled,
-    SubmitRefused, Submitted, WriteId, WriteKind,
+    AnswerRefused, Delivery, Ledger, Post, Posted, QueuedRefused, QuitRisk, ResendRefused,
+    SessionTarget, Settled, SubmitRefused, Submitted, WriteId, WriteKind,
 };
 
 /// What the user is looking at. The shell derives it from its screen after every update
@@ -325,7 +325,10 @@ impl Client {
         )?;
         let denied = match &kind {
             WriteKind::Answer { approval, .. } => Some(approval.clone()),
-            WriteKind::Send { .. } | WriteKind::Interrupt => None,
+            WriteKind::Send { .. }
+            | WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => None,
         };
         let write = self.open(target, kind);
         Ok(match denied {
@@ -381,6 +384,29 @@ impl Client {
 
     pub fn interrupt(&mut self, target: SessionTarget) -> WriteId {
         self.open(target, WriteKind::Interrupt)
+    }
+
+    /// Takes a pending queued message off `target`'s queue. It leaves the queue at once and
+    /// comes back if the server refuses.
+    pub fn remove_queued(
+        &mut self,
+        target: SessionTarget,
+        queued: &str,
+    ) -> Result<WriteId, QueuedRefused> {
+        let kind = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)
+            .map(|queued| WriteKind::RemoveQueued { queued })?;
+        Ok(self.open(target, kind))
+    }
+
+    /// Delivers a pending queued message now, interrupting the turn if the agent works.
+    pub fn send_queued_now(
+        &mut self,
+        target: SessionTarget,
+        queued: &str,
+    ) -> Result<WriteId, QueuedRefused> {
+        let kind = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)
+            .map(|queued| WriteKind::SendQueuedNow { queued })?;
+        Ok(self.open(target, kind))
     }
 
     pub fn sign_in(&mut self) {
