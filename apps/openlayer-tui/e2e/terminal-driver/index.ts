@@ -126,21 +126,15 @@ export function forwardedEnvironment(env: Record<string, string | undefined>): R
 	)
 }
 
-/** The id of the devstack running in stackRoot, as `--env devstack:<id>` takes it. */
-export async function devstackId(stackRoot: string): Promise<string> {
-	const status = JSON.parse(
-		await run(['bun', '--bun', 'run', 'devstack', 'status', '--json'], { cwd: stackRoot }),
-	) as {
-		id: string
-	}
-	return status.id
-}
-
 /**
  * How a run reaches the devstack in stackRoot: the TUI arguments that pick it, and
  * `DEVSTACK_ID`, which makes the TUI read that stack's `host_id_<id>` for launches.
  */
 export async function devstackRun(stackRoot: string): Promise<{ args: string[]; environment: Record<string, string> }> {
-	const id = await devstackId(stackRoot)
+	const { id } = JSON.parse(
+		await run(['bun', '--bun', 'run', 'devstack', 'status', '--json'], { cwd: stackRoot }),
+	) as {
+		id: string
+	}
 	return { args: ['--env', `devstack:${id}`], environment: { DEVSTACK_ID: id } }
 }
