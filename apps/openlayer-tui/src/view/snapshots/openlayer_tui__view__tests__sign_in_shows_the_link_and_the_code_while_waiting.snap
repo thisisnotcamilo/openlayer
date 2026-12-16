@@ -1,0 +1,17 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: terminal.backend()
+---
+"                                                                "
+"                                                                "
+"  ┌ Sign in to openlayer (devstack-wt-a) ────────────────────┐  "
+"  │ Open this link and enter the code to sign in:            │  "
+"  │                                                          │  "
+"  │ https://api.wt-a.localhost/device                        │  "
+"  │                                                          │  "
+"  │ WDJB-MJHT                                                │  "
+"  │                                                          │  "
+"  │ Waiting for you to approve in the browser. Esc cancels.  │  "
+"  └──────────────────────────────────────────────────────────┘  "
+"                                                                "
+"                                                                "

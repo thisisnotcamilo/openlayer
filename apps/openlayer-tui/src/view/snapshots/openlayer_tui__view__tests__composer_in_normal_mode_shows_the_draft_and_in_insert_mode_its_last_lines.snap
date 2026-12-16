@@ -1,0 +1,11 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: "format!(\"{}\\n{}\\n{}\", empty.backend(), draft.backend(), insert.backend())"
+---
+"  Press i to write to the agent                   "
+
+"  Draft: Run the login tests · i edits            "
+
+" Message ─────────────────────────────────────────"
+"  Run the login tests                             "
+"  then push the branch                            "

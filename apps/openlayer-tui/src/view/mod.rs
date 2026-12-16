@@ -200,3 +200,6 @@ fn cursor_style(selected: bool) -> (Span<'static>, Style) {
         (Span::raw("  "), Style::new())
     }
 }
+
+#[cfg(test)]
+mod tests;
