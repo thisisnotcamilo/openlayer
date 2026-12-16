@@ -45,7 +45,8 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
         .max()
         .unwrap_or(0);
     let width = area.width.saturating_sub(4).min(72);
-    let help_width = usize::from(width.saturating_sub(2)).saturating_sub(key_width + 2);
+    // One clear column inside each border, as the other panels keep.
+    let help_width = usize::from(width.saturating_sub(4)).saturating_sub(key_width + 2);
     let key_style = Style::new().add_modifier(Modifier::BOLD);
     let mut lines: Vec<Line> = Vec::new();
     for (keys, help) in &rows {
@@ -72,7 +73,8 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
         Paragraph::new(lines.into_iter().skip(skip).collect::<Vec<_>>()).block(
             Block::bordered()
                 .title(" Keys ")
-                .title_bottom(Line::from(" Esc closes ").right_aligned()),
+                .title_bottom(Line::from(" Esc closes ").right_aligned())
+                .padding(ratatui::widgets::Padding::horizontal(1)),
         ),
         rect,
     );

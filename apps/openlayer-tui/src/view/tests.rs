@@ -191,6 +191,30 @@ fn help_scrolls_the_transcript_keys() {
 }
 
 #[test]
+fn help_text_keeps_a_column_clear_inside_each_border() {
+    // Given the session list's key help at every pane width from 30 to 90 columns, then no
+    // key or description touches the box's left or right border.
+    for width in 30..=90 {
+        let terminal = render(width, 30, |frame| {
+            overlay::help(frame, frame.area(), Layer::SessionList, 0);
+        });
+        let screen = terminal.backend().to_string();
+        for line in screen.lines().filter(|line| line.contains('│')) {
+            let cells: Vec<char> = line.chars().collect();
+            let left = cells.iter().position(|&c| c == '│').expect("a left border");
+            let right = cells
+                .iter()
+                .rposition(|&c| c == '│')
+                .expect("a right border");
+            assert!(
+                cells[left + 1] == ' ' && cells[right - 1] == ' ',
+                "at {width} columns:\n{screen}"
+            );
+        }
+    }
+}
+
+#[test]
 fn command_line_shows_the_typed_command_with_the_cursor_after_it() {
     let mut terminal = render(30, 1, |frame| {
         overlay::command_line(frame, frame.area(), "logo");
