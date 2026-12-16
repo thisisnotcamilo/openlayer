@@ -120,10 +120,6 @@ pub(crate) enum Request {
 
 /// What a successful post returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) enum Posted {
     Continue(ContinueOutcome),
     Txid(TxId),
@@ -341,10 +337,6 @@ pub(crate) struct Ledger {
 
 /// A post the driver must make now. Exactly one `Posted` input answers it.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct Post {
     pub(crate) write: WriteId,
     pub(crate) request: Request,

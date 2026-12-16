@@ -69,10 +69,6 @@ enum Answer {
 
 /// Follows `route` until aborted. Generic over the row type the route carries; the driver
 /// picks `R` with one exhaustive match on `Route`.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) async fn follow<R: ShapeRow>(
     route: Route,
     sub: SubId,

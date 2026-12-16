@@ -28,13 +28,6 @@ use crate::error::DecodeError;
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
 /// Column name to Postgres type name, from the `electric-schema` header.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) type Schema = HashMap<String, String>;
 
 #[cfg_attr(
