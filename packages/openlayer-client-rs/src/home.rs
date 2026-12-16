@@ -38,9 +38,12 @@ pub(crate) fn wanted_for_task(task: &TaskId, approvals_of: Option<&SessionId>) -
 }
 
 impl HomeTables {
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         // TODO: Replace -> new table from rows; Partial -> bulk extend; UpToDate -> per-row

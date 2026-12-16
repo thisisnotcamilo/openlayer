@@ -33,14 +33,17 @@ use turns::{EventLog, TranscriptCache};
 /// and the one under the session list's cursor whose approvals are wanted.
 #[derive(Debug, Default)]
 pub(crate) struct SessionTables {
-    followed: HashMap<SessionId, Followed>,
+    pub(crate) followed: HashMap<SessionId, Followed>,
 }
 
 /// One followed session.
 #[derive(Debug, Default)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
 )]
 pub(crate) struct Followed {
     pub(crate) events: Option<Synced<EventLog>>,
@@ -106,9 +109,12 @@ pub(crate) fn answer(
 }
 
 impl SessionTables {
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         // TODO: events: extend_and_sort for Partial and Replace, upsert and remove for
