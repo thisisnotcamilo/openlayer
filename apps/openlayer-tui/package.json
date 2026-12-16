@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "lint:rust": "cargo clippy -p openlayer-tui -p openlayer-tui-app --all-targets -- -D warnings && cargo fmt -p openlayer-tui -p openlayer-tui-app --check",
-    "test": "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} cargo test -p openlayer-tui -p openlayer-tui-app && bun test ./scripts"
+    "test": "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} cargo test -p openlayer-tui -p openlayer-tui-app && bun test ./e2e ./scripts"
   },
   "devDependencies": {
     "@openlayer/openlayer-client-rs": "workspace:*",

@@ -36,7 +36,7 @@
     // Cargo links the crate; the package.json edge only orders turbo and marks the core reachable.
     // Shell scripts and developers run these directly, and knip does not read shell scripts.
     "apps/openlayer-tui": {
-      "entry": ["scripts/**/*.{ts,tsx}"],
+      "entry": ["scripts/**/*.{ts,tsx}", "e2e/*.ts"],
       "ignoreDependencies": ["@openlayer/openlayer-client-rs"]
     },
     "packages/openlayer-client-rs": { "entry": ["codegen/*.ts"] },
