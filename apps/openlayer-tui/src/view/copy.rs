@@ -2,42 +2,333 @@
 //! `Could not <verb> <object>` plus what is true now (ui-copy). Nothing here calls
 //! `to_string()` on an error to show it.
 
-use openlayer_client::view::Health;
-use openlayer_client::{StopCause, SyncFault};
+use openlayer_client::view::{Health, HealthLine, LiveStatus, SessionStatus};
+use openlayer_client::{
+    AnswerRefused, ApiError, AuthState, LiveFault, LoginFailure, Refusal, SessionFileError,
+    Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
+};
+use openlayer_tui_app::keys::{Key, KeyCode};
+use openlayer_tui_app::{Notice, Refused};
 
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
-pub(super) fn health(health: &Health) -> String {
-    match health {
-        Health::Live => String::new(),
-        // TODO: a real plural ("1 row").
-        Health::Loading { rows } => format!("Loading, {rows} rows so far"),
-        Health::Resyncing => "Resyncing".to_owned(),
-        Health::Retrying { attempt, fault, .. } => {
-            format!("Reconnecting ({}), try {attempt}", fault_reason(fault))
+/// How loud a line is. The health line draws `Error` apart from `Warn`, so a stopped shape
+/// never looks like one that is reconnecting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Tone {
+    Quiet,
+    Warn,
+    Error,
+}
+
+/// `1 row`, `2 rows`; zero is a word, so callers say `No rows` themselves.
+pub(super) fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// The screen's worst health, its skipped rows, and on a session the live text's state.
+pub(super) fn health_line(
+    screen: &HealthLine,
+    live: Option<&LiveStatus>,
+) -> Option<(String, Tone)> {
+    let mut parts: Vec<(String, Tone)> = Vec::new();
+    if let Some(part) = health(&screen.health) {
+        parts.push(part);
+    }
+    if screen.rejected_rows > 0 {
+        let rows = plural(screen.rejected_rows as usize, "row", "rows");
+        parts.push((format!("{rows} could not be read"), Tone::Warn));
+    }
+    if let Some(part) = live.and_then(live_status) {
+        parts.push(part);
+    }
+    let tone = parts.iter().map(|(_, tone)| *tone).max()?;
+    let text: Vec<String> = parts.into_iter().map(|(text, _)| text).collect();
+    Some((text.join(" · "), tone))
+}
+
+fn health(health: &Health) -> Option<(String, Tone)> {
+    Some(match health {
+        Health::Live => return None,
+        Health::Loading { rows: 0 } => ("Loading…".to_owned(), Tone::Quiet),
+        Health::Loading { rows } => (
+            format!("Loading, {} so far…", plural(*rows, "row", "rows")),
+            Tone::Quiet,
+        ),
+        Health::Resyncing => ("Reloading…".to_owned(), Tone::Quiet),
+        Health::Retrying { attempt, fault, .. } => (
+            format!("Reconnecting, {} (try {attempt})…", sync_fault(fault)),
+            Tone::Warn,
+        ),
+        Health::WaitingForSignIn => ("Paused until you sign in".to_owned(), Tone::Warn),
+        Health::Stopped(StopCause::RouteMissing) => (
+            "Stopped: the server can't serve this view. Update openlayer-tui.".to_owned(),
+            Tone::Error,
+        ),
+        Health::Stopped(StopCause::Panicked) => (
+            "Stopped: updates failed. Restart openlayer-tui to resume.".to_owned(),
+            Tone::Error,
+        ),
+    })
+}
+
+fn sync_fault(fault: &SyncFault) -> &'static str {
+    match fault {
+        SyncFault::Unreachable => "no connection",
+        SyncFault::Status { .. } => "the server failed",
+        SyncFault::BodyBroken => "the connection dropped",
+        SyncFault::Malformed => "the answer was unreadable",
+        SyncFault::Schema => "the data changed shape",
+    }
+}
+
+fn live_status(status: &LiveStatus) -> Option<(String, Tone)> {
+    Some(match status {
+        LiveStatus::Waiting | LiveStatus::Live => return None,
+        LiveStatus::Hydrating => ("Loading live text…".to_owned(), Tone::Quiet),
+        LiveStatus::Retrying { attempt, fault, .. } => (
+            format!(
+                "Live text reconnecting, {} (try {attempt})…",
+                live_fault(fault)
+            ),
+            Tone::Warn,
+        ),
+        LiveStatus::Gone { .. } => ("Live text expired, reloading…".to_owned(), Tone::Quiet),
+        LiveStatus::WaitingForSignIn => {
+            ("Live text paused until you sign in".to_owned(), Tone::Warn)
         }
-        Health::WaitingForSignIn => "Signed out. Sign in to continue.".to_owned(),
-        Health::Stopped(StopCause::RouteMissing) => {
-            "Could not follow this session. The server has no route for it.".to_owned()
-        }
-        Health::Stopped(StopCause::Panicked) => {
-            "Could not follow this session. Restart openlayer-tui to try again.".to_owned()
+    })
+}
+
+fn live_fault(fault: &LiveFault) -> &'static str {
+    match fault {
+        LiveFault::Unreachable => "no connection",
+        LiveFault::Status { .. } => "the server failed",
+        LiveFault::BodyBroken => "the connection dropped",
+        LiveFault::Gone => "the stream ended",
+        LiveFault::HydrateFailed(_) => "it could not be loaded",
+        LiveFault::Malformed => "the answer was unreadable",
+        LiveFault::Gap => "updates were missed",
+    }
+}
+
+pub(super) fn session_status(status: SessionStatus) -> (&'static str, Tone) {
+    match status {
+        SessionStatus::Draft => ("Draft", Tone::Quiet),
+        SessionStatus::ReadyForLaunch => ("Queued", Tone::Quiet),
+        SessionStatus::WaitingForWorkspace => ("Preparing workspace", Tone::Quiet),
+        SessionStatus::Launching | SessionStatus::Resuming => ("Starting", Tone::Quiet),
+        SessionStatus::Running => ("Running", Tone::Quiet),
+        SessionStatus::ReadyForInput => ("Idle", Tone::Quiet),
+        SessionStatus::NeedsApproval => ("Needs approval", Tone::Warn),
+        SessionStatus::WaitingForUsageLimit => ("Waiting for usage limit", Tone::Warn),
+        SessionStatus::InterruptRequested => ("Interrupting", Tone::Quiet),
+        SessionStatus::Interrupted => ("Interrupted", Tone::Quiet),
+        SessionStatus::Failed => ("Failed", Tone::Error),
+        SessionStatus::Lost => ("Stalled", Tone::Error),
+    }
+}
+
+/// A pending write's row label. `Unresolved` says what the user must check, because the
+/// message may have arrived.
+pub(super) fn write_status(status: WriteStatus) -> (&'static str, Tone) {
+    match status {
+        WriteStatus::Posting => ("Sending…", Tone::Quiet),
+        WriteStatus::WaitingForSignIn => ("Waiting for sign-in", Tone::Warn),
+        WriteStatus::Accepted => ("Sent", Tone::Quiet),
+        WriteStatus::Unconfirmed => ("Not confirmed yet", Tone::Warn),
+        WriteStatus::Confirmed => ("Confirmed", Tone::Quiet),
+        WriteStatus::Refused => ("Not sent", Tone::Error),
+        WriteStatus::AnsweredElsewhere => ("Answered elsewhere", Tone::Quiet),
+        WriteStatus::Unresolved => (
+            "Could not confirm. It may have arrived; check the transcript before sending again.",
+            Tone::Error,
+        ),
+    }
+}
+
+pub(super) fn quit_question(unknown_outcome: usize) -> String {
+    let changes = plural(unknown_outcome, "change is", "changes are");
+    format!("{changes} not confirmed yet. Quit anyway?")
+}
+
+/// The sign-in panel: what is true, then what to do.
+pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
+    let enter = "Press Enter to sign in with a browser.".to_owned();
+    match state {
+        AuthState::SignedIn => Vec::new(),
+        AuthState::SigningOut => vec!["Signing out…".to_owned()],
+        AuthState::SigningIn(code) => vec![
+            "Open this link and enter the code to sign in:".to_owned(),
+            code.verification_uri.clone(),
+            code.user_code.clone(),
+            "Waiting for you to approve in the browser. Esc cancels.".to_owned(),
+        ],
+        AuthState::SignedOut(reason) => {
+            let why = match reason {
+                SignedOutReason::NoSession => "Sign in to use openlayer here.".to_owned(),
+                SignedOutReason::Rejected => "Your session ended. Sign in again.".to_owned(),
+                SignedOutReason::UserSignedOut => "You signed out.".to_owned(),
+                SignedOutReason::File(error) => session_file(error).to_owned(),
+                SignedOutReason::LoginFailed(failure) => login_failure(failure),
+            };
+            vec![why, enter]
         }
     }
 }
 
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
-fn fault_reason(fault: &SyncFault) -> &'static str {
-    match fault {
-        SyncFault::Unreachable => "no connection",
-        SyncFault::Status { .. } => "server error",
-        SyncFault::BodyBroken => "connection dropped",
-        SyncFault::Malformed => "bad response",
-        SyncFault::Schema => "bad schema",
+fn session_file(error: &SessionFileError) -> &'static str {
+    match error {
+        SessionFileError::Unreadable(_) => {
+            "Could not read your saved session. Check the permissions of the openlayer home directory, or sign in to replace it."
+        }
+        SessionFileError::Corrupt => {
+            "Could not read your saved session. The file is damaged; sign in to replace it."
+        }
+        SessionFileError::Unwritable(_) => {
+            "Could not save your session. Check that the openlayer home directory is writable, then sign in again."
+        }
+    }
+}
+
+fn login_failure(failure: &LoginFailure) -> String {
+    match failure {
+        LoginFailure::Rejected { reason } => format!("Could not sign in. {reason}"),
+        LoginFailure::Expired => {
+            "Could not sign in. The code expired before it was approved.".to_owned()
+        }
+        LoginFailure::Unavailable(error) => format!("Could not sign in. {}", api_error(error)),
+    }
+}
+
+fn api_error(error: &ApiError) -> String {
+    match error {
+        ApiError::Unreachable => {
+            "openlayer could not be reached. Check your connection.".to_owned()
+        }
+        ApiError::Server { .. } => "The server failed. Try again in a moment.".to_owned(),
+        ApiError::Unauthorized => "You are signed out. Sign in again.".to_owned(),
+        ApiError::Refused { message, .. } => message.clone(),
+        ApiError::Contract => {
+            "The server's answer was not understood. Update openlayer-tui.".to_owned()
+        }
+    }
+}
+
+fn refusal(why: &Refusal) -> String {
+    match why {
+        Refusal::Rejected { reason } => reason.clone(),
+        Refusal::Api(error) => api_error(error),
+    }
+}
+
+/// The bottom line for a typed notice.
+pub(super) fn notice(notice: &Notice) -> (String, Tone) {
+    match notice {
+        Notice::Unbound { key, .. } => (format!("{} does nothing here. ? lists the keys.", key_name(*key)), Tone::Quiet),
+        Notice::QuitHint => ("Type :q to quit".to_owned(), Tone::Quiet),
+        Notice::UnknownCommand(command) => (
+            format!("Could not run :{command}. There is no such command."),
+            Tone::Warn,
+        ),
+        Notice::Settled(settled) => match settled {
+            Settled::Confirmed { .. } => ("Confirmed".to_owned(), Tone::Quiet),
+            Settled::SendRefused { why, .. } => (
+                format!("Could not send the message. {} Your text is back in the composer.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::Refused { why, .. } => {
+                (format!("Could not complete the request. {}", refusal(why)), Tone::Error)
+            }
+            Settled::AnsweredElsewhere { .. } => {
+                ("Someone else answered this approval.".to_owned(), Tone::Quiet)
+            }
+            Settled::Unresolved { .. } => (
+                "Could not confirm the request. It may have arrived; check the transcript before trying again.".to_owned(),
+                Tone::Error,
+            ),
+            Settled::InterruptQueued { .. } => (
+                "The message was queued instead of interrupting. It runs after the current turn.".to_owned(),
+                Tone::Warn,
+            ),
+        },
+        Notice::Refused(refused) => (
+            match refused {
+                Refused::Submit(why) => submit_refused(why).to_owned(),
+                Refused::Answer(why) => answer_refused(*why).to_owned(),
+                Refused::NothingWaits => "No approval is waiting.".to_owned(),
+                Refused::OpenTheSession => {
+                    "Approvals are still loading. Open the session to answer.".to_owned()
+                }
+            },
+            Tone::Warn,
+        ),
+    }
+}
+
+fn submit_refused(why: &SubmitRefused) -> &'static str {
+    match why {
+        SubmitRefused::Empty => "Nothing to send. Type a message first.",
+        SubmitRefused::CannotDeliver { .. } => {
+            "Could not send now. The session can't take messages while it starts or stops."
+        }
+        SubmitRefused::NoPromptAccess { .. } => {
+            "Could not send. You don't have access to message this session."
+        }
+        SubmitRefused::NotLoaded { .. } => "Could not send yet. The session is still loading.",
+    }
+}
+
+fn answer_refused(why: AnswerRefused) -> &'static str {
+    match why {
+        AnswerRefused::NotPending => "Could not answer. The approval is no longer waiting.",
+        AnswerRefused::AlreadyAnswering => "This approval is already being answered.",
+        AnswerRefused::NotLoaded => "Could not answer yet. Approvals are still loading.",
+    }
+}
+
+/// A key as `docs/keys.md` writes it: `j`, `G`, `ctrl-d`, `Enter`.
+pub(super) fn key_name(key: Key) -> String {
+    let name = match key.code {
+        KeyCode::Char(' ') => "Space".to_owned(),
+        KeyCode::Char(c) => c.to_string(),
+        KeyCode::Enter => "Enter".to_owned(),
+        KeyCode::Esc => "Esc".to_owned(),
+        KeyCode::Backspace => "Backspace".to_owned(),
+        KeyCode::Tab => "Tab".to_owned(),
+        KeyCode::Up => "Up".to_owned(),
+        KeyCode::Down => "Down".to_owned(),
+        KeyCode::Left => "Left".to_owned(),
+        KeyCode::Right => "Right".to_owned(),
+        KeyCode::PageUp => "PageUp".to_owned(),
+        KeyCode::PageDown => "PageDown".to_owned(),
+    };
+    match (key.ctrl, key.alt) {
+        (true, _) => format!("ctrl-{name}"),
+        (false, true) => format!("alt-{name}"),
+        (false, false) => name,
+    }
+}
+
+/// `now`, `5 min ago`, `3 h ago`, `yesterday`, `4 days ago`: relative, as lists show time.
+pub(super) fn age(now_ms: i64, then_ms: i64) -> String {
+    let minutes = (now_ms - then_ms).max(0) / 60_000;
+    match minutes {
+        0 => "now".to_owned(),
+        1..60 => format!("{minutes} min ago"),
+        60..1440 => format!("{} h ago", minutes / 60),
+        1440..2880 => "yesterday".to_owned(),
+        _ => format!("{} days ago", minutes / 1440),
+    }
+}
+
+/// The agent's identity label, never the raw `coding_agent` value. An agent this build does
+/// not know keeps its value, the only text there is for it.
+pub(super) fn coding_agent(value: &str) -> &str {
+    match value {
+        "claude" | "claude-code" => "Claude Code",
+        "codelayer" | "codex" => "Codex",
+        "fold" => "Fold",
+        "opencode" => "OpenCode",
+        "pi" => "Pi",
+        other => other,
     }
 }

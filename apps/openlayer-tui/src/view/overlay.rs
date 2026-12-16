@@ -1,0 +1,144 @@
+//! What draws over a screen: key help, the quit question, the command line, and sign-in.
+
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Flex, Layout, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
+
+use openlayer_client::AuthState;
+use openlayer_tui_app::keys::{Layer, table_rows};
+
+use super::copy::{self, Tone};
+use super::{text, tone_style};
+
+/// A box of `width` x `height` centered in `area`, clipped to it.
+fn centered(area: Rect, width: u16, height: u16) -> Rect {
+    let [row] = Layout::vertical([Constraint::Length(height.min(area.height))])
+        .flex(Flex::Center)
+        .areas(area);
+    let [cell] = Layout::horizontal([Constraint::Length(width.min(area.width))])
+        .flex(Flex::Center)
+        .areas(row);
+    cell
+}
+
+/// The keys of the layer that had them when `?` was pressed, one row per action, as
+/// `docs/keys.md` lists them.
+pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usize) {
+    let mut rows: Vec<(String, Vec<String>, &str)> = Vec::new();
+    for row in table_rows(layer) {
+        let keys: String = row.keys.iter().map(|key| copy::key_name(*key)).collect();
+        match rows.iter_mut().find(|(action, ..)| *action == row.action) {
+            Some((_, all, _)) => all.push(keys),
+            None => rows.push((row.action, vec![keys], row.help)),
+        }
+    }
+    let rows: Vec<(String, &str)> = rows
+        .into_iter()
+        .map(|(_, keys, help)| (keys.join(", "), help))
+        .collect();
+    let key_width = rows
+        .iter()
+        .map(|(keys, _)| text::width(keys))
+        .max()
+        .unwrap_or(0);
+    let lines: Vec<Line> = rows
+        .iter()
+        .skip(scroll)
+        .map(|(keys, help)| {
+            Line::from(vec![
+                Span::styled(
+                    format!("{keys:<key_width$}  "),
+                    Style::new().add_modifier(Modifier::BOLD),
+                ),
+                Span::raw(*help),
+            ])
+        })
+        .collect();
+    let height = u16::try_from(rows.len() + 2).unwrap_or(u16::MAX);
+    let width = area.width.saturating_sub(4).min(72);
+    let rect = centered(area, width, height);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(lines).block(
+            Block::bordered()
+                .title(" Keys ")
+                .title_bottom(Line::from(" Esc closes ").right_aligned()),
+        ),
+        rect,
+    );
+}
+
+pub(super) fn confirm_quit(frame: &mut Frame<'_>, area: Rect, unknown_outcome: usize) {
+    let question = copy::quit_question(unknown_outcome);
+    let width = area.width.saturating_sub(4).min(56);
+    let inner = usize::from(width.saturating_sub(2)).max(1);
+    let height = u16::try_from(text::wrap(&question, inner).len() + 4).unwrap_or(u16::MAX);
+    let lines = vec![
+        Line::raw(question),
+        Line::raw(""),
+        Line::from(vec![
+            Span::styled("y", Style::new().add_modifier(Modifier::BOLD)),
+            Span::raw(" quit anyway · "),
+            Span::styled("n", Style::new().add_modifier(Modifier::BOLD)),
+            Span::raw(" stay"),
+        ]),
+    ];
+    let rect = centered(area, width, height);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: true })
+            .block(Block::bordered().title(" Quit? ")),
+        rect,
+    );
+}
+
+/// The `:` line in the status row, with the terminal cursor at its end.
+pub(super) fn command_line(frame: &mut Frame<'_>, area: Rect, line: &str) {
+    frame.render_widget(Paragraph::new(format!(":{line}")), area);
+    let column = u16::try_from(1 + text::width(line)).unwrap_or(u16::MAX);
+    frame.set_cursor_position((area.x + column.min(area.width.saturating_sub(1)), area.y));
+}
+
+/// Covers the screen beneath while signed out; signing in again lands where the user was.
+pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, environment: &str) {
+    let mut lines = Vec::new();
+    for (index, line) in copy::sign_in(auth).into_iter().enumerate() {
+        let style = match auth {
+            // The code is what the user types into the browser; make it unmissable.
+            AuthState::SigningIn(_) if index == 2 => {
+                Style::new().add_modifier(Modifier::BOLD | Modifier::REVERSED)
+            }
+            AuthState::SigningIn(_) if index == 1 => {
+                Style::new().add_modifier(Modifier::UNDERLINED)
+            }
+            AuthState::SignedOut(_) if index == 0 => Style::new().add_modifier(Modifier::BOLD),
+            _ => Style::new(),
+        };
+        lines.push(Line::styled(line, style));
+        lines.push(Line::raw(""));
+    }
+    lines.pop();
+    let width = area.width.saturating_sub(4).min(72);
+    let inner = usize::from(width.saturating_sub(4)).max(1);
+    let wrapped: usize = lines
+        .iter()
+        .map(|line| text::wrap(&line.to_string(), inner).len())
+        .sum();
+    let height = u16::try_from(wrapped + 4).unwrap_or(u16::MAX);
+    let rect = centered(area, width, height);
+    frame.render_widget(Clear, area);
+    frame.render_widget(
+        Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+            Block::bordered()
+                .title(Line::from(vec![
+                    Span::raw(" Sign in to openlayer "),
+                    Span::styled(format!("({environment}) "), tone_style(Tone::Quiet)),
+                ]))
+                .padding(ratatui::widgets::Padding::horizontal(1)),
+        ),
+        rect,
+    );
+}
