@@ -110,6 +110,15 @@ fn task_slug_from_directory(directory: &Path) -> Option<String> {
     None
 }
 
+/// The budget checks' replay server (`apps/openlayer-tui/e2e/budgets`), when a `replay` build
+/// is given its origin; the session file then lives in `OPENLAYER_HOME`.
+#[cfg(feature = "replay")]
+fn replay_environment() -> Option<Result<Environment, EnvError>> {
+    let origin = std::env::var("OPENLAYER_TUI_REPLAY_ORIGIN").ok()?;
+    let home = std::env::var_os("OPENLAYER_HOME")?;
+    Some(Environment::replay(&origin, home.into()))
+}
+
 fn main() -> ExitCode {
     let started = Instant::now();
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -120,7 +129,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let environment = match Environment::resolve(args.env, &cwd) {
+    #[cfg(feature = "replay")]
+    let resolved = replay_environment().unwrap_or_else(|| Environment::resolve(args.env, &cwd));
+    #[cfg(not(feature = "replay"))]
+    let resolved = Environment::resolve(args.env, &cwd);
+    let environment = match resolved {
         Ok(environment) => environment,
         Err(error) => {
             eprintln!("Could not start openlayer-tui: {error}.");
