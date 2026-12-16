@@ -22,7 +22,7 @@ use crate::domain::{
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SyncFault};
-use crate::sessions::live::LiveStatus;
+use crate::sessions::live::{LiveBlockKind, LiveStatus};
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
 
@@ -420,6 +420,41 @@ pub fn retrying(client: &Client, attempt: u32, since: Instant, fault: &SyncFault
             Input(InputKind::ShapeState { sub, state })
         })
         .collect()
+}
+
+/// The live reader of `session` streams `text` as one unfinished block, the `n`th of its
+/// turn, as the daemon appends a delta before the saved row exists. `None` when `client` does
+/// not read that session's stream.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "a stream row written as the daemon's JSON"
+)]
+pub fn live_block(
+    client: &Client,
+    session: &SessionId,
+    n: u32,
+    kind: LiveBlockKind,
+    text: &str,
+) -> Option<Input> {
+    let sub = *client.running.get(&Want::Live(session.clone()))?;
+    let kind = match kind {
+        LiveBlockKind::Text => "text_delta",
+        LiveBlockKind::Thinking => "thinking_delta",
+    };
+    let block = format!("live-block-{n}");
+    let value = serde_json::json!({
+        "type": kind,
+        "key": format!("{block}-delta-0"),
+        "headers": {"operation": "insert"},
+        "value": {"conversation_event_id": block, "message_seq": 0, "timestamp": n,
+            "block_seq": n, "delta_seq": 0, "content": text},
+    });
+    let values = vec![serde_json::from_value(value).ok()?];
+    Some(Input(InputKind::Live {
+        sub,
+        values,
+        received_at: Instant::now(),
+    }))
 }
 
 /// `auth.device.begin` answered: the sign-in panel shows `user_code`.

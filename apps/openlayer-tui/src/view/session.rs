@@ -89,6 +89,16 @@ impl TurnCache {
         let used = std::mem::take(&mut self.used);
         self.entries.retain(|key, _| used.contains(key));
     }
+
+    /// Off the session screen nothing is in view, so no turn stays held for a later frame.
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.entries.len()
+    }
 }
 
 pub(super) fn draw(

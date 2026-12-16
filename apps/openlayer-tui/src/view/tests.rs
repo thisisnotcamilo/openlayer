@@ -1,9 +1,5 @@
 //! Snapshots of each panel on ratatui's `TestBackend`, built from the core's public row types.
-//!
-//! shortcut: these call the panels directly, because `Client::new` cannot run until the core's
-//! `reconcile` is filled in. Once `openlayer_client::fixtures::ClientFixture` builds a client,
-//! add snapshots through `View::draw(&App)` for the session transcript, live blocks, pending
-//! write rows, and the screens composed with their header and status line.
+//! Whole screens drawn through `View::draw` over a fixture-built client are in `composed`.
 
 use std::time::{Instant, UNIX_EPOCH};
 
@@ -458,3 +454,5 @@ fn composer_in_normal_mode_shows_the_draft_and_in_insert_mode_its_last_lines() {
     let cursor = insert.get_cursor_position().expect("a cursor");
     assert_eq!((cursor.x, cursor.y), (22, 2));
 }
+
+mod composed;

@@ -1,0 +1,200 @@
+//! Whole screens through `View::draw(&App)`: header, body, and status line over a client whose
+//! rows went through the real store and fold (`openlayer_client::fixtures`).
+
+use std::time::{Duration, Instant};
+
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+
+use openlayer_client::fixtures::{self, Call, ClientFixture, Reply};
+use openlayer_client::view::{LiveBlockKind, ScopeMode, SessionStatus, TaskScope};
+use openlayer_client::{Client, Delivery, Focus, SessionTarget, SyncFault};
+use openlayer_tui_app::{App, Msg, Screen, SessionScreen, first_screen, focus_of, update};
+
+use crate::view::View;
+
+fn mine() -> TaskScope {
+    TaskScope {
+        mode: ScopeMode::Mine,
+        selected_user_ids: Vec::new(),
+        current_user_id: None,
+    }
+}
+
+/// The app on `screen` with every shape its focus wants synced from `fixture`.
+fn app_on(fixture: &mut ClientFixture, screen: Screen) -> App {
+    let (_, home) = first_screen(None);
+    let blank = Client::new(fixtures::environment(), Ok(None), Focus::Home(mine()));
+    let mut app = App::new(blank, screen, home, Instant::now());
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    update(&mut app, Msg::Tick, Instant::now());
+    app
+}
+
+/// Task "Fix login" with one running session of `messages` messages, opened on its tail.
+fn session_world(messages: usize) -> (ClientFixture, SessionTarget) {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::Running, messages);
+    let target = SessionTarget { task, session };
+    (fixture, target)
+}
+
+fn session_screen(target: &SessionTarget) -> Screen {
+    Screen::Session(SessionScreen::open(target.clone()))
+}
+
+fn draw(view: &mut View, app: &App, width: u16, height: u16) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("a test terminal");
+    terminal
+        .draw(|frame| view.draw(frame, app))
+        .expect("a frame");
+    terminal.backend().to_string()
+}
+
+#[test]
+fn session_screen_shows_turns_the_approval_bar_and_the_queue_under_header_and_status() {
+    // Given a running session with four messages, a Bash call waiting on approval, and two
+    // queued messages, when it is drawn on its tail, then the header names the task and
+    // session, the transcript ends on the waiting call, the approval bar and the queue dock
+    // on the composer oldest first, and the status line shows the transcript keys.
+    let (mut fixture, target) = session_world(4);
+    fixture.pending_bash_approval(&target.session, "cargo test --workspace");
+    fixture.queued_message(&target.session, "Then run the linter");
+    fixture.queued_message(&target.session, "And open a pull request\nwith a summary");
+    let app = app_on(&mut fixture, session_screen(&target));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 24));
+}
+
+#[test]
+fn session_screen_draws_live_blocks_after_the_last_turn() {
+    // Given a session of two messages whose stream holds an unsaved thinking block and an
+    // unfinished text block, when it is drawn, then both follow the last turn in stream
+    // order and the text block ends with the typing mark.
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let blocks = [
+        (
+            LiveBlockKind::Thinking,
+            "Checking where the token expires\nthen the cookie",
+        ),
+        (
+            LiveBlockKind::Text,
+            "The session cookie expires before the token, so",
+        ),
+    ];
+    for (n, (kind, text)) in (1..).zip(blocks) {
+        let input = fixtures::live_block(&app.client, &target.session, n, kind, text)
+            .expect("the session's live reader runs");
+        update(&mut app, Msg::Core(input), Instant::now());
+    }
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 14));
+}
+
+#[test]
+fn session_screen_says_where_each_unconfirmed_send_stands() {
+    // Given three sends, one still posting, one the server accepted that no row confirmed
+    // for ten seconds, and one whose every post failed to connect, when the session is
+    // drawn, then each send shows its first line and its own status after the transcript.
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let start = Instant::now();
+    for text in [
+        "Still posting",
+        "Accepted, no row yet",
+        "Never reached the server",
+    ] {
+        app.client
+            .submit(target.clone(), text.to_owned(), Delivery::Send)
+            .expect("a send is accepted locally");
+    }
+    let calls = fixtures::calls(&mut app.client);
+    let [_, accepted, unreachable] = calls.as_slice() else {
+        panic!("expected three sends, got {calls:?}");
+    };
+    let accepted = fixtures::reply(accepted, Reply::Accepted(41)).expect("a post");
+    app.client.apply(accepted, start);
+    let mut post: Call = unreachable.clone();
+    let mut at = start;
+    for _ in 0..4 {
+        let failed = fixtures::reply(&post, Reply::Unreachable).expect("a post");
+        app.client.apply(failed, at);
+        at += Duration::from_secs(5);
+        app.client.tick(at);
+        if let Some(repost) = fixtures::calls(&mut app.client).pop() {
+            post = repost;
+        }
+    }
+    app.client.tick(start + Duration::from_secs(11));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 18));
+}
+
+#[test]
+fn the_turn_cache_draws_what_a_fresh_view_draws_and_lets_go_off_the_session() {
+    // Given one view drawing a session, when the width changes, new rows arrive, and the
+    // screen leaves the session, then every frame equals a fresh view's frame, and off the
+    // session the view holds no turn.
+    let (mut fixture, target) = session_world(6);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let mut view = View::default();
+
+    assert_eq!(
+        draw(&mut view, &app, 60, 16),
+        draw(&mut View::default(), &app, 60, 16)
+    );
+    let held = view.turns.len();
+    assert!(held > 0, "the drawn turns are cached");
+    assert_eq!(
+        draw(&mut view, &app, 60, 16),
+        draw(&mut View::default(), &app, 60, 16)
+    );
+    assert_eq!(
+        view.turns.len(),
+        held,
+        "an unchanged frame reuses its entries"
+    );
+
+    assert_eq!(
+        draw(&mut view, &app, 34, 16),
+        draw(&mut View::default(), &app, 34, 16)
+    );
+
+    fixture.pending_bash_approval(&target.session, "make");
+    for input in fixture.inputs(&app.client) {
+        update(&mut app, Msg::Core(input), Instant::now());
+    }
+    assert_eq!(
+        draw(&mut view, &app, 60, 16),
+        draw(&mut View::default(), &app, 60, 16)
+    );
+
+    app.screen = Screen::Home;
+    draw(&mut view, &app, 60, 16);
+    assert_eq!(
+        view.turns.len(),
+        0,
+        "leaving the session drops every cached turn"
+    );
+}
+
+#[test]
+fn home_says_it_is_loading_then_that_it_is_reconnecting() {
+    // Given Home whose tasks shape started but delivered nothing, when it is drawn, then the
+    // header says it is loading; when every shape then reports a failed connection, the
+    // header says it is reconnecting and which try it is on.
+    let fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let (screen, home) = first_screen(None);
+    let mut app = App::new(
+        fixture.build_loading(fixtures::environment()),
+        screen,
+        home,
+        Instant::now(),
+    );
+    let loading = draw(&mut View::default(), &app, 64, 6);
+    for input in fixtures::retrying(&app.client, 3, Instant::now(), &SyncFault::Unreachable) {
+        update(&mut app, Msg::Core(input), Instant::now());
+    }
+    let retrying = draw(&mut View::default(), &app, 64, 6);
+    insta::assert_snapshot!(format!("{loading}\n{retrying}"));
+}

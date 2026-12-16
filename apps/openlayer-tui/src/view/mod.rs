@@ -47,6 +47,9 @@ impl View {
         ])
         .areas(frame.area());
         let environment = app.client.environment().key();
+        if !matches!(app.screen, Screen::Session(_)) {
+            self.turns.clear();
+        }
         match &app.screen {
             Screen::Home => {
                 let view = app.client.home();

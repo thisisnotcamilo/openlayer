@@ -1,0 +1,17 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "format!(\"{loading}\\n{retrying}\")"
+---
+"openlayer · devstack-fixture · Your tasks               Loading…"
+"  Loading tasks…                                                "
+"                                                                "
+"                                                                "
+"                                                                "
+"? keys · :q quits                                               "
+
+"openlayer · devstack-fixtu… Reconnecting, no connection (try 3)…"
+"  Loading tasks…                                                "
+"                                                                "
+"                                                                "
+"                                                                "
+"? keys · :q quits                                               "
