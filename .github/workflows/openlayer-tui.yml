@@ -5,7 +5,8 @@ name: openlayer-tui
 
 on:
   push:
-    branches: [main]
+    # Each slice branch (ADR 0003) runs CI on push, so gate 3 sees a real run without a pull request.
+    branches: [main, 'tui-*']
     paths: &paths
       - Cargo.toml
       - Cargo.lock
@@ -53,24 +54,24 @@ jobs:
       # Locally the root .env supplies one; nothing is ever fetched from it.
       VITE_PUBLIC_SYNC_ORIGIN: http://sync.invalid
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Read the Rust version from Cargo.toml
         id: rust
         run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.rust.outputs.version }}
           components: clippy, rustfmt
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
           tool: cargo-deny
 
