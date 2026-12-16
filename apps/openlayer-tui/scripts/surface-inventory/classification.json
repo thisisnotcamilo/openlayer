@@ -1767,11 +1767,8 @@
 			"fn": "getHostStatus",
 			"file": "apps/openlayer-ui/src/lib/host-status.ts",
 			"what": "Offline if recorded offline, stale if last_seen is 30 s old or more, else online.",
-			"status": "covered",
-			"slice": "B",
-			"planned": true,
-			"remaining": "The web reads the 30 s stale state only on surfaces slice A lacks: the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen, the only TUI surface that shows a host, follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16), as SessionHost::state does. Build it with the launch slice or reclassify.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"status": "deferred",
+			"reason": "Host state for launch, after A+B. The web reads the 30 s stale state only in the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16). Moved out of slice B at its gate 1 by the owner."
 		},
 		"host-state": {
 			"fn": "deriveHostState",
