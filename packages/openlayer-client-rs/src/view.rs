@@ -12,7 +12,9 @@ use crate::sync::{Route, SyncState};
 use crate::writes::{SessionTarget, WriteId, WriteStatus};
 
 pub use crate::board::{ListRow, ScopeMode, TaskScope, TaskStatus};
-pub use crate::domain::{Approval, QueuedMessage, Session, Task};
+pub use crate::domain::{
+    Approval, AutoAdvanceFlags, MultiplayerPrompting, QueuedMessage, Session, Task,
+};
 pub use crate::domain::{ApprovalStatus, Decision, PermissionsMode, SessionLabel, SessionStatus};
 pub use crate::sessions::live::{LiveBlock, LiveBlockKind, LiveStatus};
 pub use crate::sessions::transcript::{

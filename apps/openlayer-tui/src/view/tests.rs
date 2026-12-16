@@ -14,8 +14,9 @@ use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier};
 
 use openlayer_client::view::{
-    Approval, ApprovalStatus, Health, HealthLine, HomeView, ListRow, LiveStatus, PermissionsMode,
-    ScopeMode, Session, SessionStatus, Task, TaskScope, TaskView,
+    Approval, ApprovalStatus, AutoAdvanceFlags, Health, HealthLine, HomeView, ListRow, LiveStatus,
+    MultiplayerPrompting, PermissionsMode, ScopeMode, Session, SessionStatus, Task, TaskScope,
+    TaskView,
 };
 use openlayer_client::{
     ApprovalId, AuthState, DeviceCode, LiveFault, LoginFailure, SessionFileError, SessionId,
@@ -40,10 +41,6 @@ fn render(width: u16, height: u16, draw: impl FnOnce(&mut Frame<'_>)) -> Termina
     terminal
 }
 
-#[expect(
-    clippy::default_trait_access,
-    reason = "the core's facade does not export AutoAdvanceFlags"
-)]
 fn task_row(n: u32, name: &str, slug: &str, sessions: usize, active_minutes_ago: i64) -> ListRow {
     ListRow {
         task: Task {
@@ -61,7 +58,7 @@ fn task_row(n: u32, name: &str, slug: &str, sessions: usize, active_minutes_ago:
             ticket_provider: None,
             workflow_type: None,
             worktree_timing: None,
-            auto_advance: Default::default(),
+            auto_advance: AutoAdvanceFlags::default(),
         },
         latest_session_activity_ms: Some(NOW_MS - active_minutes_ago * MINUTE_MS),
         session_count: sessions,
@@ -100,6 +97,7 @@ fn session_row(
         fast_mode: false,
         context_window_tokens: None,
         context_window_limit: None,
+        multiplayer_prompting: MultiplayerPrompting::default(),
     }
 }
 
