@@ -1,6 +1,6 @@
 # 0013. Auth and environment: a pure auth machine with credential epochs
 
-- **Status:** proposed (gate 2).
+- **Status:** accepted (gate 2).
 - **Builds on:** [0001](0001-tui-owns-its-login.md). Replaces the prototype's `environment.rs` and `Credential::load`.
 
 ## Decision

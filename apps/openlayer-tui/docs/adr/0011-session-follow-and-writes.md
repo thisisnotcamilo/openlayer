@@ -1,6 +1,6 @@
 # 0011. Session follow: a per-turn fold, a live tail in the store, and one write ledger
 
-- **Status:** proposed (gate 2).
+- **Status:** accepted (gate 2).
 - **Carries over:** the transcript fold (`sessions/transcript.rs`) and its four web goldens; `LiveTextState`.
 - **Revises:** prototype ADR-37 (live token text in two stages), ADR-40 (tool approvals answered in the TUI) and ADR-45 (approve all).
 
@@ -34,5 +34,5 @@ A send moves `Posting`, then `Accepted` or `Refused` or `Unresolved`. There is n
 
 ## Open
 
-- **Make `continue` idempotent server side.** Recommended. When a `messageId` already exists as a queued row or event, `continue` should return the earlier outcome instead of writing. This removes the wedge for every client and lets the TUI retry transport errors safely. It is a small server change with a test, shipped like [0004](0004-scoped-shape-routes-ship-first.md). The client design above is safe without it.
+- **`continue` becomes idempotent server side** (accepted at gate 2). When a `messageId` already exists as a queued row or event, `continue` returns the earlier outcome instead of writing. It lands on `main` as its own commit. Once it is deployed, the ledger may retry a transport error or 5xx with the same request. Until then the rule above stands.
 - Is a turn boundary a fold boundary for every web rule (compaction, current turn, agent groups)? The differential test over the corpus decides.

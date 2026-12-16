@@ -1,6 +1,6 @@
 # 0012. The app loop: a pure update, derived focus, and one key table per layer
 
-- **Status:** proposed (gate 2).
+- **Status:** accepted (gate 2).
 - **Carries over:** prototype ADR-59's seven key rules as the specification, ADR-15 (vim-style modal keys) and the `terminal/` module (probe, guard, replies).
 - **Revises:** prototype ADR-24, ADR-50, ADR-54 and ADR-58 on how state and keys are modeled.
 

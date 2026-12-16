@@ -1,6 +1,6 @@
 # 0010. The sync engine streams deltas into one store, and never awaits a txid
 
-- **Status:** proposed (gate 2).
+- **Status:** accepted (gate 2).
 - **Revises:** prototype ADR-03 (reads from shapes, writes from the API) and ADR-36 (scoped routes). Replaces the prototype's `SyncClient`, `ShapeHandle` and `await_txid`.
 - **Carries over:** `sync/shape.rs` (the Electric state machine) and `sync/rows.rs` (decoders).
 

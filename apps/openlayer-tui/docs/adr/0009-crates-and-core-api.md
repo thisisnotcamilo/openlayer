@@ -1,6 +1,6 @@
 # 0009. Four crates, and a core that is one synchronous state machine
 
-- **Status:** proposed (gate 2).
+- **Status:** accepted (gate 2).
 - **Revises:** prototype ADR-05 (the core crate is kept, the shell is disposable) and ADR-06 (one workspace, a generated client, a drift check).
 - **Arena:** three runners designed the five slice A components together. The base is candidate 3, with grafts from candidates 1 and 2. A judge from a different model family scored the designs and recommended candidate 1 (see "Why not the judge's pick"). The full designs and type sketches are in `/tmp/arena-tui-slice-a/candidate-{1,2,3}`.
 
