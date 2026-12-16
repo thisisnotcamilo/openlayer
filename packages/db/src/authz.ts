@@ -431,6 +431,20 @@ export function rowsVisibleToUser(table: UserSyncedTable, auth: SyncAuth): SQL {
 	return userRowRules[getTableName(table) as UserSyncedTable['_']['name']](auth)
 }
 
+/**
+ * One task's or one session's slice of a user shape: exactly the rows `rowsVisibleToUser` returns,
+ * narrowed by id on the server, so a client that follows one session never downloads the rest.
+ */
+export function taskSessionsVisibleTo(auth: SyncAuth, taskId: string): SQL {
+	return and(rowsVisibleToUser(sessions, auth), columnEquals(sessions.task_id, taskId)) as SQL
+}
+
+type SessionChildTable = typeof conversationEvents | typeof queuedMessages | typeof approvals
+
+export function sessionChildRowsVisibleTo(table: SessionChildTable, auth: SyncAuth, sessionId: string): SQL {
+	return and(rowsVisibleToUser(table, auth), columnEquals(table.session_id, sessionId)) as SQL
+}
+
 export function taskArtifactsVisibleTo(auth: SyncAuth, taskId: string): SQL {
 	return and(taskSharedRowsVisibleTo(artifacts, auth), columnEquals(artifacts.task_id, taskId)) as SQL
 }

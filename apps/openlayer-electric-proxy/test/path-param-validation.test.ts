@@ -128,24 +128,30 @@ describe('path parameter validation', () => {
 		})
 	})
 
-	describe('/v2/tasks/:taskId/artifacts', () => {
-		test('rejects SQL injection payload in taskId with 400', async () => {
+	describe.each([
+		['tasks', 'taskId', 'artifacts'],
+		['tasks', 'taskId', 'sessions'],
+		['sessions', 'sessionId', 'events'],
+		['sessions', 'sessionId', 'queued-messages'],
+		['sessions', 'sessionId', 'approvals'],
+	])('/v2/%s/:%s/%s', (scope, param, shape) => {
+		test(`rejects SQL injection payload in ${param} with 400`, async () => {
 			const app = createTestApp()
-			const response = await app.request("/v2/tasks/' OR 1=1 --/artifacts", { method: 'GET' })
+			const response = await app.request(`/v2/${scope}/' OR 1=1 --/${shape}`, { method: 'GET' })
 			expect(response.status).toBe(400)
 			const body = (await response.json()) as { error: string }
-			expect(body.error).toContain('Invalid taskId format')
+			expect(body.error).toContain(`Invalid ${param} format`)
 		})
 
-		test('rejects malformed non-UUID taskId with 400', async () => {
+		test(`rejects malformed non-UUID ${param} with 400`, async () => {
 			const app = createTestApp()
-			const response = await app.request('/v2/tasks/not-a-uuid/artifacts', { method: 'GET' })
+			const response = await app.request(`/v2/${scope}/not-a-uuid/${shape}`, { method: 'GET' })
 			expect(response.status).toBe(400)
 		})
 
-		test('accepts valid UUID taskId', async () => {
+		test(`accepts valid UUID ${param}`, async () => {
 			const app = createTestApp()
-			const response = await app.request('/v2/tasks/550e8400-e29b-41d4-a716-446655440000/artifacts', {
+			const response = await app.request(`/v2/${scope}/550e8400-e29b-41d4-a716-446655440000/${shape}`, {
 				method: 'GET',
 			})
 			expect(response.status).not.toBe(400)
