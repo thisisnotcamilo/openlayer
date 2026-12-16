@@ -110,6 +110,7 @@ fn live_fault(fault: &LiveFault) -> &'static str {
     }
 }
 
+/// The web's `SESSION_STATUS_LABELS` (packages/ui/src/lib/session-status-labels.ts).
 pub(super) fn session_status(status: SessionStatus) -> (&'static str, Tone) {
     match status {
         SessionStatus::Draft => ("Draft", Tone::Quiet),
@@ -119,7 +120,7 @@ pub(super) fn session_status(status: SessionStatus) -> (&'static str, Tone) {
         SessionStatus::Running => ("Running", Tone::Quiet),
         SessionStatus::ReadyForInput => ("Idle", Tone::Quiet),
         SessionStatus::NeedsApproval => ("Needs approval", Tone::Warn),
-        SessionStatus::WaitingForUsageLimit => ("Waiting for usage limit", Tone::Warn),
+        SessionStatus::WaitingForUsageLimit => ("Usage limit reached", Tone::Warn),
         SessionStatus::InterruptRequested => ("Interrupting", Tone::Quiet),
         SessionStatus::Interrupted => ("Interrupted", Tone::Quiet),
         SessionStatus::Failed => ("Failed", Tone::Error),

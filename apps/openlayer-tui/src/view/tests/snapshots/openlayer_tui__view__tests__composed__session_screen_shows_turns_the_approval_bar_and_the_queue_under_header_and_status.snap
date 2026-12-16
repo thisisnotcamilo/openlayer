@@ -2,7 +2,7 @@
 source: apps/openlayer-tui/src/view/tests/composed.rs
 expression: "draw(&mut View::default(), &app, 72, 24)"
 ---
-"openlayer · devstack-fixture · Fix login › Session 1                    "
+"openlayer · devstack-fixture · Fix login › Session 1 · Running          "
 "  You                                                                   "
 "  Message 1                                                             "
 "                                                                        "

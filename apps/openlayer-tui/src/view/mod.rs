@@ -58,6 +58,7 @@ impl View {
                     header,
                     &environment,
                     &home::title(&app.home),
+                    None,
                     &view.health,
                     None,
                 );
@@ -66,7 +67,7 @@ impl View {
             Screen::Task(screen) => {
                 let view = app.client.task_view(&screen.task);
                 let title = view.task.map_or("Task", |task| task.name.as_str());
-                draw_header(frame, header, &environment, title, &view.health, None);
+                draw_header(frame, header, &environment, title, None, &view.health, None);
                 let approvals = task::cursor_session(screen, &view)
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
                 task::draw(frame, body, screen, &view, approvals, now_ms);
@@ -81,11 +82,15 @@ impl View {
                         .and_then(|s| s.display_title())
                         .unwrap_or("Untitled session"),
                 );
+                let status = view
+                    .session()
+                    .map(|session| copy::session_status(session.status));
                 draw_header(
                     frame,
                     header,
                     &environment,
                     &title,
+                    status,
                     &view.health(),
                     view.live_status(),
                 );
@@ -118,12 +123,14 @@ fn tone_style(tone: Tone) -> Style {
     }
 }
 
-/// `openlayer · <env> · <where>` on the left, the worst health of the screen on the right.
+/// `openlayer · <env> · <where> · <status>` on the left, the worst health of the screen on the
+/// right. The status keeps its room when the title is cut.
 fn draw_header(
     frame: &mut Frame<'_>,
     area: Rect,
     environment: &str,
     title: &str,
+    status: Option<(&str, Tone)>,
     health: &HealthLine,
     live: Option<&openlayer_client::view::LiveStatus>,
 ) {
@@ -132,8 +139,16 @@ fn draw_header(
         text::width(text).min(usize::from(area.width))
     });
     // The health text wins the row; the left side gives way with an ellipsis and one space.
-    let mut room =
-        usize::from(area.width).saturating_sub(right_width + usize::from(right_width > 0));
+    let status = status.map(|(label, tone)| {
+        let style = match tone {
+            Tone::Quiet => Style::new(),
+            tone => tone_style(tone),
+        };
+        Span::styled(format!(" · {label}"), style)
+    });
+    let status_width = status.as_ref().map_or(0, |span| text::width(&span.content));
+    let mut room = usize::from(area.width)
+        .saturating_sub(right_width + usize::from(right_width > 0) + status_width);
     let mut left = Vec::new();
     for span in [
         Span::styled("openlayer", Style::new().add_modifier(Modifier::BOLD)),
@@ -151,6 +166,7 @@ fn draw_header(
             break;
         }
     }
+    left.extend(status);
     let left = Line::from(left);
     frame.render_widget(Paragraph::new(left), area);
     if let Some((text, tone)) = health {

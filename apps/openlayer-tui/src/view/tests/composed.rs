@@ -133,6 +133,37 @@ fn session_screen_says_where_each_unconfirmed_send_stands() {
 }
 
 #[test]
+fn session_header_shows_the_status_label_and_follows_the_row() {
+    // Given a running session, when it is drawn, then the header names its status after the
+    // title; when its row turns to waiting for the usage limit, then the header says so.
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let running = draw(&mut View::default(), &app, 72, 4);
+    fixture.edit_session(&target.session, |session| {
+        session.status = SessionStatus::WaitingForUsageLimit;
+    });
+    for input in fixture.inputs(&app.client) {
+        update(&mut app, Msg::Core(input), Instant::now());
+    }
+    let limited = draw(&mut View::default(), &app, 72, 4);
+    insta::assert_snapshot!(format!("{running}\n{limited}"));
+}
+
+#[test]
+fn a_long_title_gives_way_to_the_status_label() {
+    // Given a session title longer than the header, when it is drawn narrow, then the
+    // title is cut and the status label stays whole.
+    let (mut fixture, target) = session_world(0);
+    fixture.edit_session(&target.session, |session| {
+        session.title = Some("Investigate why the login cookie expires before the token".into());
+    });
+    let app = app_on(&mut fixture, session_screen(&target));
+    let screen = draw(&mut View::default(), &app, 48, 3);
+    let header = screen.lines().next().unwrap_or_default();
+    assert!(header.ends_with(" · Running\""), "{header}");
+}
+
+#[test]
 fn the_turn_cache_draws_what_a_fresh_view_draws_and_lets_go_off_the_session() {
     // Given one view drawing a session, when the width changes, new rows arrive, and the
     // screen leaves the session, then every frame equals a fresh view's frame, and off the

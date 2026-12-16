@@ -137,6 +137,13 @@ impl ClientFixture {
         id
     }
 
+    /// Changes a session row, as a later shape update would.
+    pub fn edit_session(&mut self, session: &SessionId, edit: impl FnOnce(&mut Session)) {
+        if let Some(row) = self.sessions.iter_mut().find(|row| &row.id == session) {
+            edit(row);
+        }
+    }
+
     /// A pending approval for a Bash call with this command in `session`: the call's event
     /// and its approval row, joined by the tool use id as the daemon saves them.
     pub fn pending_bash_approval(&mut self, session: &SessionId, command: &str) -> ApprovalId {

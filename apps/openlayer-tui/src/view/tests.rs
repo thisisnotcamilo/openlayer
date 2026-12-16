@@ -354,6 +354,7 @@ fn header(health: &HealthLine, live: Option<&LiveStatus>) -> (String, Buffer) {
             frame.area(),
             "devstack-wt-a",
             "Your tasks",
+            None,
             health,
             live,
         );
