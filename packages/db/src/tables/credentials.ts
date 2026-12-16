@@ -20,7 +20,7 @@ export const credentialKindValues = ['session', 'personal_access_token', 'daemon
 export type CredentialKind = (typeof credentialKindValues)[number]
 
 /** The client a session was issued to. Each kind has its own lifetime policy. */
-export const clientKindValues = ['web', 'desktop', 'cli', 'plugin'] as const
+export const clientKindValues = ['web', 'desktop', 'cli', 'plugin', 'tui'] as const
 export type ClientKind = (typeof clientKindValues)[number]
 
 const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({

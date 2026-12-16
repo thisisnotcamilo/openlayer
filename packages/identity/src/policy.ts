@@ -14,12 +14,16 @@ interface SessionLifetime {
 	readonly absoluteMs: number
 }
 
-/** Decision P2-3: sliding sessions, 7 days idle in a browser or the desktop app, 30 days for the CLI and plugins. */
+/**
+ * Decision P2-3: sliding sessions, 7 days idle in a browser, the desktop app or the TUI, 30 days for
+ * the CLI and plugins.
+ */
 export const SESSION_POLICY = {
 	web: { idleMs: 7 * DAY, absoluteMs: 90 * DAY },
 	desktop: { idleMs: 7 * DAY, absoluteMs: 90 * DAY },
 	cli: { idleMs: 30 * DAY, absoluteMs: 90 * DAY },
 	plugin: { idleMs: 30 * DAY, absoluteMs: 90 * DAY },
+	tui: { idleMs: 7 * DAY, absoluteMs: 90 * DAY },
 } as const satisfies Record<ClientKind, SessionLifetime>
 
 /** Sliding expiry and last_used_at are written at most this often per credential. */

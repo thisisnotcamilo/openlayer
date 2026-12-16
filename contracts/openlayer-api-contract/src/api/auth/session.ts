@@ -5,7 +5,7 @@ import z from 'zod/v4'
 import { contractBuilder } from '../../contract-builder'
 
 const BrowserClient = z.enum(['web', 'desktop'])
-const DeviceClient = z.enum(['cli', 'plugin'])
+const DeviceClient = z.enum(['cli', 'plugin', 'tui'])
 
 export const MeSchema = z.object({
 	user: z.object({

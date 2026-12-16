@@ -116,6 +116,7 @@ const config = (overrides: Partial<ZitadelConfig> = {}): ZitadelConfig => ({
 		desktop: { clientId: 'desktop-client', clientSecret: null },
 		cli: { clientId: 'cli-client', clientSecret: null },
 		plugin: { clientId: 'cli-client', clientSecret: null },
+		tui: { clientId: 'cli-client', clientSecret: null },
 	},
 	serviceAccount: { clientId: 'openlayer-api', clientSecret: Redacted.make('service-secret') },
 	...overrides,

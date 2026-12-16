@@ -18,7 +18,7 @@
 
 import { z } from 'zod'
 
-const deviceClient = z.enum(['cli', 'plugin'])
+const deviceClient = z.enum(['cli', 'plugin', 'tui'])
 
 export const deviceBeginInput = z.object({ client: deviceClient })
 

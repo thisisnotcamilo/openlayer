@@ -81,10 +81,15 @@ const zitadelIdentityProvider = Effect.gen(function* () {
 		issuer,
 		internalUrl: Option.getOrUndefined(internalUrl) || null,
 		organizationId,
-		clients: Record.map(clients, ({ clientId, clientSecret }) => ({
-			clientId,
-			clientSecret: clientSecret === null ? null : Redacted.make(clientSecret),
-		})),
+		clients: Record.map(
+			// The TUI signs in through the CLI's device-code application, so provisioning files written
+			// before the TUI existed still start the API.
+			{ ...clients, tui: clients.cli },
+			({ clientId, clientSecret }) => ({
+				clientId,
+				clientSecret: clientSecret === null ? null : Redacted.make(clientSecret),
+			}),
+		),
 		serviceAccount: { clientId: serviceAccount.clientId, clientSecret: Redacted.make(serviceAccount.clientSecret) },
 	}).pipe(
 		// Requests after login never need the provider, so a Zitadel outage at startup must not fail the API.

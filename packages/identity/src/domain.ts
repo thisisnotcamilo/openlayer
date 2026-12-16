@@ -14,7 +14,7 @@ export type CredentialId = string
 export type HostId = string
 
 export type BrowserClientKind = Extract<ClientKind, 'web' | 'desktop'>
-export type DeviceClientKind = Extract<ClientKind, 'cli' | 'plugin'>
+export type DeviceClientKind = Extract<ClientKind, 'cli' | 'plugin' | 'tui'>
 
 // Role and membership are read from Postgres on every request, so a demotion, deactivation or
 // removal applies on the next request.
@@ -78,7 +78,7 @@ export interface Me {
 
 /**
  * What a completed login returns to the procedure, which decides delivery: an httpOnly cookie for
- * web, the response body for desktop, cli and plugin.
+ * web, the response body for desktop, cli, plugin and tui.
  */
 export interface LoginGrant {
 	readonly token: string

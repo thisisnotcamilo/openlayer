@@ -31,7 +31,7 @@ export interface ZitadelConfig {
 	readonly internalUrl: string | null
 	/** The one Zitadel organization that holds every person of every tenant. */
 	readonly organizationId: string
-	/** Zitadel applications. Clients never see these ids; cli and plugin may share one. */
+	/** Zitadel applications. Clients never see these ids; cli, plugin and tui may share one. */
 	readonly clients: Record<
 		BrowserClientKind | DeviceClientKind,
 		{ readonly clientId: string; readonly clientSecret: Redacted.Redacted | null }
