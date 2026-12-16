@@ -1,0 +1,112 @@
+# openlayer-tui CI (ADR 0006): the Rust workspace's build, lints, tests, and cargo-deny, the
+# contract drift and no-terminal-dependency checks, the parity and surface inventory checks, and
+# the slice budgets (ADR 0005), on Linux x86_64 and macOS arm64.
+name: openlayer-tui
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - Cargo.toml
+      - Cargo.lock
+      - deny.toml
+      - package.json
+      - bun.lock
+      - turbo.json
+      - scripts/heavy-lock.sh
+      - scripts/run-silent.ts
+      - .github/workflows/openlayer-tui.yml
+      - apps/openlayer-tui/**
+      - packages/openlayer-client-rs/**
+      - packages/openlayer-render-rs/**
+      - contracts/openlayer-api-contract/**
+      - apps/openlayer-electric-proxy/**
+      - packages/db/**
+      # The parity goldens import web modules from these trees, and those import their neighbours.
+      - apps/openlayer-ui/src/**
+      - packages/ui/src/**
+      - packages/schemas/src/**
+      - packages/ai/src/**
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      # The slash-command goldens import a web module that throws at load without a sync origin.
+      # Locally the root .env supplies one; nothing is ever fetched from it.
+      VITE_PUBLIC_SYNC_ORIGIN: http://sync.invalid
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the Rust version from Cargo.toml
+        id: rust
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          components: clippy, rustfmt
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Install GNU time for the memory budget
+        if: runner.os == 'Linux'
+        run: test -x /usr/bin/time || (sudo apt-get update && sudo apt-get install -y time)
+
+      - run: bun install --frozen-lockfile
+
+      - run: cargo build --workspace --all-targets
+
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy on the budget checks' replay build
+        run: cargo clippy -p openlayer-tui --features replay --all-targets -- -D warnings
+
+      - run: cargo fmt --all --check
+
+      # render_fidelity scores renders against headless-Chrome references for minutes; it stays a
+      # local check. The render crate's unit tests still run.
+      - run: cargo test --workspace --exclude openlayer-render
+      - run: cargo test -p openlayer-render --lib
+
+      - run: cargo deny check
+
+      - name: Contract drift, no terminal dependencies, Rust lint and format
+        run: bun run check:rust
+
+      - run: bun run check:tui-anchor-parity
+      - run: bun run check:tui-launch-parity
+      - run: bun run check:tui-slash-command-parity
+      - run: bun run check:tui-transcript-parity
+      - run: bun run check:tui-board-parity
+      - run: bun run check:tui-model-parity
+      - run: bun run check:tui-auto-advance-parity
+      - run: bun run check:tui-surface-inventory
+
+      - run: bun test apps/openlayer-tui/e2e
+
+      - run: bun run check:tui-budgets
