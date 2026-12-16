@@ -584,11 +584,59 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
     );
     assert_eq!(
         hint(SessionStatus::NeedsApproval, true, false),
-        "y approve · n deny · i write · q back · ? keys"
+        "y approve · n deny · Y approve all · i write · q back · ? keys"
     );
     assert_eq!(
         hint(SessionStatus::Running, false, true),
         "S send now · dd remove · q back · ? keys"
+    );
+}
+
+#[test]
+fn every_key_shows_once_on_the_screen_that_takes_it() {
+    // Given a session in each state, one with no messages yet, and the session list on a session waiting for
+    // approval, when each is drawn, then every key hint appears exactly once: in the bottom
+    // line, never again in the approval bar or above the composer.
+    let screens = |status: SessionStatus, approval: bool, events: usize| {
+        let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+        let task = fixture.task("Fix login", "fix-login");
+        let session = fixture.session(&task, status, events);
+        if approval {
+            fixture.pending_bash_approval(&session, "cargo test");
+        }
+        let target = SessionTarget { task, session };
+        let transcript = app_on(&mut fixture, session_screen(&target));
+        let mut list = app_on(
+            &mut fixture,
+            Screen::Task(TaskScreen::new(target.task.clone())),
+        );
+        // The list asks for the cursor session's approvals once it knows that session waits.
+        fixture.focus(focus_of(&list));
+        list.client = fixture.build(fixtures::environment());
+        [
+            draw(&mut View::default(), &transcript, 72, 12),
+            draw(&mut View::default(), &list, 72, 12),
+        ]
+    };
+    let [approval, list] = screens(SessionStatus::NeedsApproval, true, 2);
+    let [running, _] = screens(SessionStatus::Running, false, 2);
+    let [idle, _] = screens(SessionStatus::ReadyForInput, false, 2);
+    let [empty, _] = screens(SessionStatus::ReadyForInput, false, 0);
+    let count = |screen: &str, key: &str| screen.matches(key).count();
+    for key in ["y approve", "n deny", "Y approve all"] {
+        assert_eq!(count(&approval, key), 1, "{key} in\n{approval}");
+        assert_eq!(count(&list, key), 1, "{key} in\n{list}");
+    }
+    for screen in [&approval, &running, &idle, &empty] {
+        assert_eq!(count(screen, "i write"), 1, "{screen}");
+        assert_eq!(count(screen, "Press i"), 0, "{screen}");
+    }
+    // And the approval bar still names what waits
+    assert_eq!(count(&approval, "Waiting for approval: Bash cargo test"), 1);
+    assert_eq!(
+        count(&list, "Waiting for approval: Bash cargo test"),
+        1,
+        "{list}"
     );
 }
 

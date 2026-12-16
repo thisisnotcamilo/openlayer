@@ -453,7 +453,7 @@ fn approval_bar_names_the_oldest_approval_and_how_many_wait() {
         ),
         bash_approval(22, 11, "git push"),
     ];
-    let terminal = render(60, 2, |frame| {
+    let terminal = render(60, 1, |frame| {
         session::draw_approval_bar(frame, frame.area(), &approvals);
     });
     insta::assert_snapshot!(terminal.backend());

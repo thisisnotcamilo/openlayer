@@ -1,6 +1,6 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
-assertion_line: 89
+assertion_line: 90
 expression: "draw(&mut View::default(), &app, 72, 24)"
 ---
 "openlayer · devstack-fixture · Fix login › Session 1 · Running          "
@@ -20,10 +20,10 @@ expression: "draw(&mut View::default(), &app, 72, 24)"
 "                                                                        "
 "                                                                        "
 "                                                                        "
+"                                                                        "
+"                                                                        "
 "▌ Waiting for approval: Bash cargo test --workspace                     "
-"  y approve · n deny · Y approve all                                    "
 "  2 queued messages                                                     "
 "  ◷ Then run the linter · queued                                        "
 "  ◷ And open a pull request · queued                                    "
-"  Press i to write to the agent                                         "
-"y approve · n deny · i write · q back · ? keys                          "
+"y approve · n deny · Y approve all · i write · q back · ? keys          "

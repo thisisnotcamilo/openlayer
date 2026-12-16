@@ -217,8 +217,20 @@ fn hint(app: &App) -> &'static str {
         | Layer::ConfirmQuit
         | Layer::ConfirmInterrupt
         | Layer::CommandLine => "",
+        Layer::SessionList if session_list_waits(app) => {
+            "y approve · n deny · Y approve all · ? keys · :q quits"
+        }
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
     }
+}
+
+/// Whether the session under the list cursor waits for approval, as its approval bar shows.
+fn session_list_waits(app: &App) -> bool {
+    let Screen::Task(screen) = &app.screen else {
+        return false;
+    };
+    task::cursor_session(screen, &app.client.task_view(&screen.task))
+        .is_some_and(|session| session.status == SessionStatus::NeedsApproval)
 }
 
 /// The transcript's keys that do something now: the queued message's under the cursor, else
@@ -237,7 +249,7 @@ fn transcript_hint(app: &App) -> &'static str {
     if matches!(screen.cursor, TranscriptCursor::Queued(_)) {
         "S send now · dd remove · q back · ? keys"
     } else if !view.pending_approvals().is_empty() {
-        "y approve · n deny · i write · q back · ? keys"
+        "y approve · n deny · Y approve all · i write · q back · ? keys"
     } else if working {
         "i write · X interrupt · q back · ? keys"
     } else {

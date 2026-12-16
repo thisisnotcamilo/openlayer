@@ -184,7 +184,7 @@ pub(super) fn draw(
     let [transcript, notes_area, bar, queue, composer] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(u16::try_from(note_lines.len()).unwrap_or(0)),
-        Constraint::Length(if approvals.is_empty() { 0 } else { 2 }),
+        Constraint::Length(u16::from(!approvals.is_empty())),
         Constraint::Length(u16::try_from(queued_height).unwrap_or(0)),
         Constraint::Length(composer_height),
     ])
@@ -212,7 +212,7 @@ pub(super) fn draw(
     let turns = view.turns();
     if turns.is_empty() && tail.is_empty() {
         let message = if view.health().health == Health::Live {
-            "No messages yet. Press i to write to the agent."
+            "No messages yet"
         } else {
             "Loading the session…"
         };
@@ -640,7 +640,7 @@ fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// The oldest waiting approval and the keys that answer it (ADR-40).
+/// The oldest waiting approval (ADR-40); the bottom line names the keys that answer it.
 pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[Approval]) {
     let Some(first) = approvals.first() else {
         return;
@@ -655,14 +655,8 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
     let room = usize::from(area.width).saturating_sub(text::width(&head));
     let summary = text::truncate(&first.input_summary().unwrap_or_default(), room);
     let warn = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
-    let lines = vec![
-        Line::from(vec![Span::styled(head, warn), Span::raw(summary)]),
-        Line::styled(
-            "  y approve · n deny · Y approve all",
-            tone_style(Tone::Quiet),
-        ),
-    ];
-    frame.render_widget(Paragraph::new(lines), area);
+    let line = Line::from(vec![Span::styled(head, warn), Span::raw(summary)]);
+    frame.render_widget(Paragraph::new(line), area);
 }
 
 /// Pending queued messages, oldest first, docked on the composer as the web docks its pane.
@@ -715,7 +709,7 @@ pub(super) fn draw_queued(
 
 fn composer_height(screen: &SessionScreen, width: u16) -> u16 {
     match screen.mode {
-        SessionMode::Normal => 1,
+        SessionMode::Normal => u16::from(!screen.composer.text().is_empty()),
         SessionMode::Insert => {
             let lines = composer_lines(screen.composer.text(), width).len();
             u16::try_from(lines.min(COMPOSER_LINES) + 1).unwrap_or(1)
@@ -736,17 +730,14 @@ fn composer_lines(draft: &str, width: u16) -> Vec<String> {
 pub(super) fn draw_composer(frame: &mut Frame<'_>, area: Rect, screen: &SessionScreen) {
     let draft = screen.composer.text();
     let quiet = tone_style(Tone::Quiet);
+    // In normal mode the bottom line names `i`, so only a kept draft shows here.
     if screen.mode == SessionMode::Normal {
-        let line = if draft.is_empty() {
-            Line::styled("  Press i to write to the agent", quiet)
-        } else {
-            let first = draft.lines().next().unwrap_or("");
-            let width = usize::from(area.width).saturating_sub(GUTTER + 16);
-            Line::styled(
-                format!("  Draft: {} · i edits", text::truncate(first, width)),
-                quiet,
-            )
-        };
+        if draft.is_empty() {
+            return;
+        }
+        let first = draft.lines().next().unwrap_or("");
+        let width = usize::from(area.width).saturating_sub(GUTTER + 7);
+        let line = Line::styled(format!("  Draft: {}", text::truncate(first, width)), quiet);
         frame.render_widget(Paragraph::new(line), area);
         return;
     }

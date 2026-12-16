@@ -33,11 +33,8 @@ pub(super) fn draw(
 ) {
     let cursor = cursor_session(screen, view);
     let waiting = cursor.is_some_and(|s| s.status == SessionStatus::NeedsApproval);
-    let [list, bar] = Layout::vertical([
-        Constraint::Fill(1),
-        Constraint::Length(if waiting { 2 } else { 0 }),
-    ])
-    .areas(area);
+    let [list, bar] =
+        Layout::vertical([Constraint::Fill(1), Constraint::Length(u16::from(waiting))]).areas(area);
     if waiting {
         match approvals {
             Some(pending) if !pending.is_empty() => session::draw_approval_bar(frame, bar, pending),

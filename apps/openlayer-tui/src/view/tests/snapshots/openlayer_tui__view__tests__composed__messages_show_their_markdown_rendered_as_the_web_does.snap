@@ -1,6 +1,6 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
-assertion_line: 629
+assertion_line: 670
 expression: terminal.backend().to_string()
 ---
 "openlayer · devstack-fixture · Fix login › Sessio… · Running"
@@ -41,5 +41,5 @@ expression: terminal.backend().to_string()
 "                                                            "
 "                                                            "
 "                                                            "
-"  Press i to write to the agent                             "
+"                                                            "
 "i write · X interrupt · q back · ? keys                     "
