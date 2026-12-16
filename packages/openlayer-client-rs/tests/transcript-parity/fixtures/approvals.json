@@ -1,0 +1,18 @@
+{
+	"events": [
+		{ "id": "a01", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-p", "tool_name": "Bash", "tool_input_json": { "command": "rm -rf build" }, "created_at": 1 },
+		{ "id": "a02", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-a", "tool_name": "Bash", "tool_input_json": { "command": "make" }, "created_at": 2 },
+		{ "id": "a03", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-a", "tool_result_content": "built", "created_at": 3 },
+		{ "id": "a04", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-d", "tool_name": "Write", "tool_input_json": { "file_path": "/etc/hosts", "content": "x" }, "created_at": 4 },
+		{ "id": "a05", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-dc", "tool_name": "Edit", "tool_input_json": { "file_path": "/repo/a.ts", "old_string": "a", "new_string": "b" }, "created_at": 5 },
+		{ "id": "a06", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-dc", "tool_result_content": "The user denied this tool use", "created_at": 6 },
+		{ "id": "a07", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-np", "tool_name": "Bash", "tool_input_json": { "command": "ls" }, "created_at": 7 }
+	],
+	"approvals": [
+		{ "id": "ap-p", "tool_use_id": "tc-p", "status": "pending", "created_at": 1 },
+		{ "id": "ap-a", "tool_use_id": "tc-a", "status": "approved", "created_at": 2 },
+		{ "id": "ap-d", "tool_use_id": "tc-d", "status": "denied", "created_at": 4 },
+		{ "id": "ap-dc", "tool_use_id": "tc-dc", "status": "denied", "created_at": 5 },
+		{ "id": "ap-orphan", "tool_use_id": null, "status": "pending", "created_at": 8 }
+	]
+}

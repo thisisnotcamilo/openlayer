@@ -1,0 +1,14 @@
+{
+  "name": "@openlayer/openlayer-tui",
+  "private": true,
+  "scripts": {
+    "test": "bun test ./scripts"
+  },
+  "devDependencies": {
+    "@openlayer/openlayer-client-rs": "workspace:*",
+    "@tanstack/react-db": "catalog:",
+    "happy-dom": "20.9.0",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  }
+}

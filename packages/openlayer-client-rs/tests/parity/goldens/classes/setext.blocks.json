@@ -1,0 +1,14 @@
+[
+	{
+		"blockType": "heading",
+		"blockText": "Setext"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Not setext"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "==="
+	}
+]

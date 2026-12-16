@@ -1,0 +1,14 @@
+gantt
+  title Delivery plan
+  dateFormat YYYY-MM-DD
+  axisFormat %b %d
+  excludes weekends
+  section Phase 1
+    Research          :done,    r1, 2026-01-05, 10d
+    PRD               :done,    p1, after r1, 7d
+  section Phase 2
+    Design            :active,  d1, after p1, 12d
+    Review            :crit,    v1, after d1, 3d
+  section Phase 3
+    Implementation    :         i1, after v1, 20d
+    Release           :milestone, m1, after i1, 0d

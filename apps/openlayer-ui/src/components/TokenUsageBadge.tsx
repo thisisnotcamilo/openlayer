@@ -4,10 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@openlayer/ui/component
 import { cn } from '@openlayer/ui/lib/utils'
 import { AlertCircle } from 'lucide-react'
 
-const TOKEN_USAGE_THRESHOLDS = {
-	WARNING: 60,
-	CRITICAL: 90,
-}
+import { formatCondensedTokenCount, tokenUsageLevel } from '@/lib/token-usage'
 
 interface TokenUsageBadgeProps {
 	contextWindowTokens?: number | null
@@ -16,16 +13,6 @@ interface TokenUsageBadgeProps {
 	model?: string | null
 	condensed?: boolean
 	className?: string
-}
-
-// 999,500+ rounds to "1M"+; keeps sub-million counts in "k" so we never emit "1000k".
-function formatCondensedTokenCount(count: number): string {
-	if (count >= 999_500) {
-		const millions = count / 1_000_000
-		return `${millions >= 10 ? Math.round(millions) : Math.round(millions * 10) / 10}M`
-	}
-	if (count >= 1000) return `${Math.round(count / 1000)}k`
-	return `${count}`
 }
 
 export function TokenUsageBadge({
@@ -41,16 +28,13 @@ export function TokenUsageBadge({
 	const limit = resolveEffectiveContextWindow({ provider, model, runtimeContextWindow: contextWindowLimit })
 	const percentage = getContextWindowUsagePercentage(provider, contextWindowTokens, limit)
 
-	let variant: 'default' | 'secondary' | 'destructive' = 'secondary'
-	let textColorClass = ''
-
-	if (percentage >= TOKEN_USAGE_THRESHOLDS.CRITICAL) {
-		variant = 'destructive'
-	} else if (percentage >= TOKEN_USAGE_THRESHOLDS.WARNING) {
-		textColorClass = 'text-[var(--terminal-warning)]'
-	} else {
-		textColorClass = 'text-[var(--terminal-success)]'
-	}
+	const level = tokenUsageLevel(percentage)
+	const variant = level === 'critical' ? 'destructive' : 'secondary'
+	const textColorClass = {
+		ok: 'text-[var(--terminal-success)]',
+		warning: 'text-[var(--terminal-warning)]',
+		critical: '',
+	}[level]
 
 	const formattedTokens = contextWindowTokens.toLocaleString()
 	const formattedLimit = limit.toLocaleString()
@@ -59,7 +43,7 @@ export function TokenUsageBadge({
 		<Tooltip>
 			<TooltipTrigger asChild>
 				<Badge variant={variant} className={cn('font-mono text-xs gap-1', textColorClass, className)}>
-					{percentage >= TOKEN_USAGE_THRESHOLDS.CRITICAL && <AlertCircle className="h-3 w-3" />}
+					{level === 'critical' && <AlertCircle className="h-3 w-3" />}
 					<span>
 						{condensed
 							? `${formatCondensedTokenCount(contextWindowTokens)}/${formatCondensedTokenCount(limit)}`
@@ -72,7 +56,7 @@ export function TokenUsageBadge({
 					<div>Context usage: {percentage}%</div>
 					<div>Tokens used: {formattedTokens}</div>
 					<div>Context limit: {formattedLimit}</div>
-					{percentage >= TOKEN_USAGE_THRESHOLDS.WARNING && (
+					{level !== 'ok' && (
 						<div className="mt-1 text-[var(--terminal-warning)]">Warning: Approaching context limit</div>
 					)}
 				</div>

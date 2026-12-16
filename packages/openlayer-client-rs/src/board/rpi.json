@@ -1,0 +1,88 @@
+{
+	"labels": [
+		{
+			"name": "rpi:todo",
+			"title": "todo"
+		},
+		{
+			"name": "rpi:research-questions",
+			"title": "research-questions"
+		},
+		{
+			"name": "rpi:research",
+			"title": "research"
+		},
+		{
+			"name": "rpi:design",
+			"title": "design"
+		},
+		{
+			"name": "rpi:design-prd",
+			"title": "design-prd"
+		},
+		{
+			"name": "rpi:design-tdd",
+			"title": "design-tdd"
+		},
+		{
+			"name": "rpi:structure",
+			"title": "structure"
+		},
+		{
+			"name": "rpi:plan",
+			"title": "plan"
+		},
+		{
+			"name": "rpi:worktree-setup",
+			"title": "worktree-setup"
+		},
+		{
+			"name": "rpi:implementation",
+			"title": "implementation"
+		},
+		{
+			"name": "rpi:describe-pr",
+			"title": "describe-pr"
+		},
+		{
+			"name": "rpi:review",
+			"title": "review"
+		}
+	],
+	"columns": [
+		{
+			"id": "todo",
+			"title": "Todo / Draft"
+		},
+		{
+			"id": "research-design",
+			"title": "Research & Design"
+		},
+		{
+			"id": "planning",
+			"title": "Planning"
+		},
+		{
+			"id": "implementation",
+			"title": "Implementation"
+		},
+		{
+			"id": "in-review",
+			"title": "In Review"
+		}
+	],
+	"labelToColumn": {
+		"rpi:todo": "todo",
+		"rpi:research-questions": "research-design",
+		"rpi:research": "research-design",
+		"rpi:design-prd": "research-design",
+		"rpi:design-tdd": "research-design",
+		"rpi:design": "research-design",
+		"rpi:structure": "planning",
+		"rpi:plan": "planning",
+		"rpi:worktree-setup": "implementation",
+		"rpi:implementation": "implementation",
+		"rpi:describe-pr": "in-review",
+		"rpi:review": "in-review"
+	}
+}

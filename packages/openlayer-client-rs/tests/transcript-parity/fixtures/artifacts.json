@@ -1,0 +1,38 @@
+{
+	"events": [
+		{ "id": "f01", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f01", "tool_name": "Write", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/prd.md", "content": "# PRD" }, "created_at": 1 },
+		{ "id": "f02", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-f01", "tool_result_content": "File created successfully at: /repo/.openlayer/tasks/eng-1/prd.md", "created_at": 2 },
+		{ "id": "f03", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f03", "tool_name": "Read", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/research.md" }, "created_at": 3 },
+		{ "id": "f04", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f04", "tool_name": "Read", "tool_input_json": { "file_path": ".openlayer/tasks/eng-1/plan.md" }, "created_at": 4 },
+		{ "id": "f05", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f05", "tool_name": "Edit", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/plan.md", "old_string": "a", "new_string": "b" }, "created_at": 5 },
+		{ "id": "f06", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f06", "tool_name": "Edit", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/notes.md", "old_string": "a", "new_string": "b" }, "created_at": 6 },
+		{ "id": "f07", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f07", "tool_name": "Write", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/gone.md", "content": "x" }, "created_at": 7 },
+		{ "id": "f08", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f08", "tool_name": "Write", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/Screenshot 2026 at 10.00 AM.png", "content": "x" }, "created_at": 8 },
+		{ "id": "f09", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f09", "tool_name": "apply_patch", "tool_input_json": { "patch_text": "*** Begin Patch\n*** Add File: /repo/.openlayer/tasks/eng-1/patch.md\n+hello\n*** Update File: /repo/.openlayer/tasks/eng-1/old.md\n*** Move to: /repo/.openlayer/tasks/eng-1/moved.md\n@@\n-a\n+b\n*** End Patch" }, "created_at": 9 },
+		{ "id": "f10", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f10", "tool_name": "MultiEdit", "tool_input_json": { "file_path": "/repo/src/lib.rs", "edits": [{ "file_path": "/repo/.openlayer/tasks/eng-1/multi.md", "old_string": "a", "new_string": "b" }] }, "created_at": 10 },
+		{ "id": "f11", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f11", "tool_name": "Read", "tool_input_json": { "file_path": "thoughts/shared/context.md" }, "created_at": 11 },
+		{ "id": "f12", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f12", "tool_name": "Write", "tool_input_json": { "file_path": "./.openlayer/tasks/eng-1/rel.md", "content": "x" }, "created_at": 12 },
+		{ "id": "f13", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f13", "tool_name": "Write", "tool_input_json": { "file_path": "/repo/src/main.rs", "content": "fn main() {}" }, "created_at": 13 },
+		{ "id": "f14", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f14", "tool_name": "Edit", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/prd.md", "old_string": "a", "new_string": "b" }, "created_at": 14 },
+		{ "id": "f15", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f15", "tool_name": "Write", "tool_input_json": "{\"file_path\":\"/repo/.openlayer/tasks/eng-1/encoded.md\",\"content\":\"x\"}", "created_at": 15 },
+		{ "id": "f16", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f16", "tool_name": "Agent", "tool_input_json": { "subagent_type": "writer", "description": "draft", "prompt": "Draft it" }, "created_at": 16 },
+		{ "id": "f17", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f17", "tool_name": "Read", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/sub.md" }, "parent_tool_use_id": "tc-f16", "created_at": 17 },
+		{ "id": "f18", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-f18", "tool_name": "Read", "tool_input_json": { "file_path": "/repo/.openlayer/tasks/eng-1/sub.md" }, "created_at": 18 }
+	],
+	"artifacts": [
+		{ "id": "art-other", "file_name": "other.md", "is_deleted": false, "last_updated_at": 1 },
+		{ "id": "art-prd", "file_name": "prd.md", "is_deleted": false, "last_updated_at": 50 },
+		{ "id": "art-research", "file_name": "research.md", "is_deleted": false, "last_updated_at": 40 },
+		{ "id": "art-plan", "file_name": "plan.md", "is_deleted": false, "last_updated_at": 30 },
+		{ "id": "art-notes", "file_name": "notes.md", "is_deleted": false, "last_updated_at": 20 },
+		{ "id": "art-gone", "file_name": "gone.md", "is_deleted": true, "last_updated_at": 60 },
+		{ "id": "art-shot", "file_name": "Screenshot 2026 at 10.00 AM.png", "is_deleted": false, "last_updated_at": 10 },
+		{ "id": "art-patch", "file_name": "patch.md", "is_deleted": false, "last_updated_at": 9 },
+		{ "id": "art-moved", "file_name": "moved.md", "is_deleted": false, "last_updated_at": 8 },
+		{ "id": "art-multi", "file_name": "multi.md", "is_deleted": false, "last_updated_at": 7 },
+		{ "id": "art-context", "file_name": "context.md", "is_deleted": false, "last_updated_at": 6 },
+		{ "id": "art-rel", "file_name": "rel.md", "is_deleted": false, "last_updated_at": 5 },
+		{ "id": "art-encoded", "file_name": "encoded.md", "is_deleted": false, "last_updated_at": 4 },
+		{ "id": "art-sub", "file_name": "sub.md", "is_deleted": false, "last_updated_at": 3 }
+	]
+}

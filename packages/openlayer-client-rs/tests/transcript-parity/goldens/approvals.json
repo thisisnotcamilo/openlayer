@@ -1,0 +1,89 @@
+{
+	"items": [
+		{
+			"kind": "tool",
+			"id": "a01",
+			"toolCallId": "tc-p",
+			"name": "Bash",
+			"input": {
+				"command": "rm -rf build"
+			},
+			"outcome": {
+				"state": "approval",
+				"approval": "ap-p",
+				"status": "pending"
+			},
+			"artifact": null,
+			"children": []
+		},
+		{
+			"kind": "tool",
+			"id": "a02",
+			"toolCallId": "tc-a",
+			"name": "Bash",
+			"input": {
+				"command": "make"
+			},
+			"outcome": {
+				"state": "done",
+				"result": "built"
+			},
+			"artifact": null,
+			"children": []
+		},
+		{
+			"kind": "tool",
+			"id": "a04",
+			"toolCallId": "tc-d",
+			"name": "Write",
+			"input": {
+				"file_path": "/etc/hosts",
+				"content": "x"
+			},
+			"outcome": {
+				"state": "approval",
+				"approval": "ap-d",
+				"status": "denied"
+			},
+			"artifact": null,
+			"children": []
+		},
+		{
+			"kind": "tool",
+			"id": "a05",
+			"toolCallId": "tc-dc",
+			"name": "Edit",
+			"input": {
+				"file_path": "/repo/a.ts",
+				"old_string": "a",
+				"new_string": "b"
+			},
+			"outcome": {
+				"state": "done",
+				"result": "The user denied this tool use"
+			},
+			"artifact": null,
+			"children": []
+		},
+		{
+			"kind": "tool",
+			"id": "a07",
+			"toolCallId": "tc-np",
+			"name": "Bash",
+			"input": {
+				"command": "ls"
+			},
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": []
+		}
+	],
+	"artifactGroups": {
+		"created": [],
+		"edited": [],
+		"source": [],
+		"unreferenced": []
+	}
+}

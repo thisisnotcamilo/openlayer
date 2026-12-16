@@ -15,6 +15,8 @@ const REACHABILITY_ROOTS = [
 	'claude-code-openlayer',
 	// Run by bun run test:e2e against a devstack; nothing ships it.
 	'openlayer-e2e',
+	// The Rust terminal client; cargo builds it, so no package.json edge reaches it.
+	'openlayer-tui',
 ].map((name) => `@openlayer/${name}`)
 
 const EDGE_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const

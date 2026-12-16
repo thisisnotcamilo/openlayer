@@ -37,6 +37,8 @@ dist
 *.tsbuildinfo
 *.bun-build
 **/bin/*
+# Cargo keeps extra binaries in src/bin/*.rs; those are source, not build output
+!**/src/bin/*.rs
 # A marketplace install copies the Claude Code plugin's folder from git, bundle included
 !apps/openlayer-claude-code-plugin/dist
 !apps/openlayer-claude-code-plugin/dist/**
@@ -70,3 +72,6 @@ logs/
 /deploy/cli/
 # Per-instance runbooks, instance files and the private denylist (scripts/check-denylist.sh)
 /deploy/instances/
+
+# Rust workspace build output
+/target/

@@ -1,0 +1,46 @@
+[
+	{
+		"blockType": "heading",
+		"blockText": "Unicode 日本語の見出し"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "中文段落，包含标点。日本語の文章です。한국어 문장."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦, flag 🇦🇷, skin tone 👍🏽."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "列表项 一"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "🚀 rocket item"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "列"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Emoji"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "值"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "✅"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Smart quotes \"double\" and 'single' -- dashes --- ellipsis... (c) (tm) -> arrows."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Combining é vs é and zero width​space."
+	}
+]

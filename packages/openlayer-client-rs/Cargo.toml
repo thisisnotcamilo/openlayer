@@ -1,0 +1,50 @@
+[package]
+name = "openlayer-client"
+description = "UI-free openlayer client core: auth, sync, API, document model, rendering"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true
+# sync and api
+base64 = "0.22"
+progenitor-client = "0.17.1"
+regress = "0.12"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "gzip", "rustls"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["serde", "v7"] }
+# document
+pulldown-cmark = { version = "0.13", default-features = false }
+serde_yaml = "0.9"
+# render: versions follow the S5 spike (apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+resvg = "0.51"
+# Integer SIMD Lanczos3: image's own resize keeps an f32 copy of the whole picture.
+fast_image_resize = { version = "6", features = ["image"] }
+merman = { version = "0.12.4", default-features = false, features = ["svg", "layout-dagre", "diagram-flowchart", "diagram-state", "diagram-sequence", "diagram-timeline", "diagram-class", "diagram-er", "diagram-gantt"] }
+# Blitz is a beta with API churn, so every crate is pinned exactly.
+blitz-html = "=0.3.0-beta.7"
+blitz-dom = { version = "=0.3.0-beta.7", default-features = false, features = ["svg", "system-fonts", "woff"] }
+blitz-paint = { version = "=0.3.0-beta.7", default-features = false, features = ["svg"] }
+blitz-traits = "=0.3.0-beta.7"
+anyrender = "=0.16.0"
+anyrender_vello_cpu = "=0.20.0"
+# The paint types anyrender's scene trait takes; the version anyrender 0.16 uses.
+peniko = "0.6"
+data-url = "0.3"
+regex = "1"
+
+[dev-dependencies]
+http = "1"
+image-compare = "0.5"
+tempfile = "3"
+tokio = { workspace = true, features = ["net", "io-util"] }
+
+[lints]
+workspace = true

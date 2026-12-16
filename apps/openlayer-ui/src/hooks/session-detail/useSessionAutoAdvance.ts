@@ -9,11 +9,7 @@ import { toast } from 'sonner'
 
 import { useSync } from '@/components/providers/SyncProvider'
 import { useTaskSettings } from '@/hooks/useTaskSettings'
-import {
-	AUTO_ADVANCE_FIELD_TO_SETTINGS_KEY,
-	AUTO_ADVANCE_TRANSITIONS,
-	findAutoAdvanceSourceLabel,
-} from '@/lib/auto-advance-policy'
+import { AUTO_ADVANCE_FIELD_TO_SETTINGS_KEY, sessionAutoAdvanceConfig } from '@/lib/auto-advance-policy'
 import { logger } from '@/lib/logger'
 import { ITERATE_DIALOG_SILENCED_KEY } from '@/lib/preferences'
 import { useOpenlayerApi } from '@/orpc/client'
@@ -99,37 +95,10 @@ export function useSessionAutoAdvance({
 	const terminalWorkingDirectory =
 		session?.task_id && currentTask ? taskWorkingDirectory : (session?.working_directory ?? null)
 
-	const autoAdvanceConfig = useMemo(() => {
-		if (!session?.task_id)
-			return {
-				show: false,
-				field: null,
-				nextStepName: null,
-				targetLabel: null,
-			}
-		const sourceLabel = findAutoAdvanceSourceLabel(session.labels)
-		if (!sourceLabel)
-			return {
-				show: false,
-				field: null,
-				nextStepName: null,
-				targetLabel: null,
-			}
-		const transition = AUTO_ADVANCE_TRANSITIONS[sourceLabel]
-		if (sourceLabel === 'rpi:research' && currentTask?.workflow_type === 'prd_tdd') {
-			return {
-				show: transition.field !== null,
-				...transition,
-				nextStepName: 'Product Requirements Document',
-				targetLabel: 'rpi:design-prd',
-			}
-		}
-		return {
-			show: transition.field !== null,
-			...transition,
-			nextStepName: `${transition.nextStepName} session`,
-		}
-	}, [session?.task_id, session?.labels, currentTask?.workflow_type])
+	const autoAdvanceConfig = useMemo(
+		() => sessionAutoAdvanceConfig(session?.task_id ? session.labels : [], currentTask?.workflow_type),
+		[session?.task_id, session?.labels, currentTask?.workflow_type],
+	)
 
 	const isAutoAdvanceEnabled = useMemo(() => {
 		if (!autoAdvanceConfig.field) return false

@@ -1,0 +1,26 @@
+{
+	"events": [
+		{ "id": "e01", "event_type": "message", "role": "user", "content": "Build the thing", "user_id": "u1", "user_name": "Ada", "created_at": 1000 },
+		{ "id": "e02", "event_type": "thinking", "role": "assistant", "content": "Let me plan", "created_at": 1100 },
+		{ "id": "e03", "event_type": "message", "role": "assistant", "content": "<thinking>inner</thinking>Plan ready", "created_at": 1200 },
+		{ "id": "e04", "event_type": "message", "role": "assistant", "content": "I will run the tests", "created_at": 1300 },
+		{ "id": "e05", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-bash", "tool_name": "Bash", "tool_input_json": { "command": "bun test" }, "created_at": 1400 },
+		{ "id": "e06", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-bash", "tool_result_content": "ok", "created_at": 1500 },
+		{ "id": "e07", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-read", "tool_name": "Read", "tool_input_json": { "file_path": "/repo/src/a.ts" }, "created_at": 1600 },
+		{ "id": "e08", "event_type": "system", "role": "system", "content": "{\"kind\":\"context_compaction\",\"trigger\":\"auto\",\"preTokens\":1000,\"postTokens\":100}", "created_at": 1700 },
+		{ "id": "e09", "event_type": "system", "role": "system", "content": "{\"kind\":\"context_compaction_summary\",\"boundaryEventId\":\"e08\",\"summary\":\"Earlier work\"}", "created_at": 1710 },
+		{ "id": "e10", "event_type": "system", "role": "system", "content": "init", "created_at": 1720 },
+		{ "id": "e11", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-skill", "tool_name": "Skill", "tool_input_json": { "skill": "commit" }, "created_at": 1800 },
+		{ "id": "e12", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-skill", "tool_result_content": "Launching skill: commit", "created_at": 1810 },
+		{ "id": "e13", "event_type": "message", "role": "user", "content": "Base directory for this skill: /skills/commit\n\nWrite the commit", "created_at": 1820 },
+		{ "id": "e14", "event_type": "message", "role": "user", "content": "<local-command-stdout>Set model to opus</local-command-stdout>", "created_at": 1900 },
+		{ "id": "e15", "event_type": "message", "role": "system", "content": "System note", "created_at": 1950 },
+		{ "id": "e16", "event_type": "message", "role": "user", "content": "Forked history keeps its old timestamp", "created_at": 500 },
+		{ "id": "e17", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-grep", "tool_name": "Grep", "tool_input_json": "{\"pattern\":\"todo\"}", "created_at": 2000 },
+		{ "id": "e18", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-grep", "created_at": 2100 },
+		{ "id": "e19", "event_type": "message", "role": "assistant", "created_at": 2200 },
+		{ "id": "e20", "event_type": "message", "role": "assistant", "content": "Same instant, first", "created_at": 2300 },
+		{ "id": "e21", "event_type": "message", "role": "assistant", "content": "Same instant, second", "created_at": 2300 },
+		{ "id": "e22", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-noinput", "tool_name": "ExitPlanMode", "created_at": 2400 }
+	]
+}

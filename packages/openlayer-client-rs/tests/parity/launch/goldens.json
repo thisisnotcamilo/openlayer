@@ -1,0 +1,357 @@
+{
+	"suffix": "x0y1z2",
+	"slugs": [
+		{
+			"title": "Fix the login bug",
+			"taskSlug": "fix-the-login-bug",
+			"launcherSlug": "fix-the-login-bug-x0y1z2"
+		},
+		{
+			"title": "  Leading and trailing spaces  ",
+			"taskSlug": "leading-and-trailing-spaces",
+			"launcherSlug": "leading-and-trailing-spaces-x0y1z2"
+		},
+		{
+			"title": "Punctuation: commas, dots... and (parens)! #42 & co.",
+			"taskSlug": "punctuation-commas-dots-and-parens-42-co",
+			"launcherSlug": "punctuation-commas-dots-and-parens-42-co-x0y1z2"
+		},
+		{
+			"title": "snake_case and kebab-case -- mixed__up",
+			"taskSlug": "snakecase-and-kebab-case-mixedup",
+			"launcherSlug": "snakecase-and-kebab-case-mixedup-x0y1z2"
+		},
+		{
+			"title": "Ünïcödé títlé with café and naïve",
+			"taskSlug": "ncd-ttl-with-caf-and-nave",
+			"launcherSlug": "ncd-ttl-with-caf-and-nave-x0y1z2"
+		},
+		{
+			"title": "日本語のタスク",
+			"taskSlug": "",
+			"launcherSlug": ""
+		},
+		{
+			"title": "Emoji 🚀 launch 🎉 day",
+			"taskSlug": "emoji-launch-day",
+			"launcherSlug": "emoji-launch-day-x0y1z2"
+		},
+		{
+			"title": "İstanbul and the Kelvin sign K",
+			"taskSlug": "istanbul-and-the-kelvin-sign-k",
+			"launcherSlug": "istanbul-and-the-kelvin-sign-k-x0y1z2"
+		},
+		{
+			"title": "tabs\tand\nnewlines and odd﻿spaces",
+			"taskSlug": "tabs-and-newlines-and-odd-spaces",
+			"launcherSlug": "tabs-and-newlines-and-odd-spaces-x0y1z2"
+		},
+		{
+			"title": "nextline is not a space to JavaScript",
+			"taskSlug": "nextline-is-not-a-space-to-javascript",
+			"launcherSlug": "nextline-is-not-a-space-to-javascript-x0y1z2"
+		},
+		{
+			"title": "---dashes only at the edges---",
+			"taskSlug": "dashes-only-at-the-edges",
+			"launcherSlug": "dashes-only-at-the-edges-x0y1z2"
+		},
+		{
+			"title": "!!!",
+			"taskSlug": "",
+			"launcherSlug": ""
+		},
+		{
+			"title": "",
+			"taskSlug": "",
+			"launcherSlug": ""
+		},
+		{
+			"title": "very long title very long title very long title very long title very long title very long title very long title very long title very long title very long title end",
+			"taskSlug": "very-long-title-very-long-title-very-long-title-very-long-title-very-long-title-very-long-title-very",
+			"launcherSlug": "very-long-title-very-long-title-very-long-title-very-long-title-very-long-title-very-long-tit-x0y1z2"
+		},
+		{
+			"title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b-c",
+			"taskSlug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b-c",
+			"launcherSlug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-x0y1z2"
+		},
+		{
+			"title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa trailing",
+			"taskSlug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-traili",
+			"launcherSlug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-x0y1z2"
+		}
+	],
+	"sessions": [
+		{
+			"prompt": "Fix the login bug on the settings page",
+			"slug": "fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"workflowType": "freeform",
+			"autoAdvance": false,
+			"taskContent": "Fix the login bug on the settings page",
+			"title": "Launcher title",
+			"text": "Fix the login bug on the settings page",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Fix the login bug on the settings page",
+			"slug": "fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"workflowType": "outline_only",
+			"autoAdvance": true,
+			"taskContent": "Fix the login bug on the settings page",
+			"title": "research-questions: Research questions for fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"permissionsMode": "bypass",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": true,
+				"autoAdvanceResearchToDesign": true,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": true,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Fix the login bug on the settings page",
+			"slug": "fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"workflowType": "outline_only",
+			"autoAdvance": false,
+			"taskContent": "Fix the login bug on the settings page",
+			"title": "research-questions: Research questions for fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Fix the login bug on the settings page",
+			"slug": "fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"workflowType": "prd_tdd",
+			"autoAdvance": true,
+			"taskContent": "Fix the login bug on the settings page",
+			"title": "research-questions: Research questions for fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"permissionsMode": "bypass",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": true,
+				"autoAdvanceResearchToDesign": true,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": true,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Fix the login bug on the settings page",
+			"slug": "fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"workflowType": "prd_tdd",
+			"autoAdvance": false,
+			"taskContent": "Fix the login bug on the settings page",
+			"title": "research-questions: Research questions for fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/fix-the-login-bug-on-the-settings-page-x0y1z2",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "First line of a longer prompt\n\nWith a second paragraph.",
+			"slug": "first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"workflowType": "freeform",
+			"autoAdvance": false,
+			"taskContent": "First line of a longer prompt\n\nWith a second paragraph.",
+			"title": "Launcher title",
+			"text": "First line of a longer prompt\n\nWith a second paragraph.",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "First line of a longer prompt\n\nWith a second paragraph.",
+			"slug": "first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"workflowType": "outline_only",
+			"autoAdvance": true,
+			"taskContent": "First line of a longer prompt\n\nWith a second paragraph.",
+			"title": "research-questions: Research questions for first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"permissionsMode": "bypass",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": true,
+				"autoAdvanceResearchToDesign": true,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": true,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "First line of a longer prompt\n\nWith a second paragraph.",
+			"slug": "first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"workflowType": "outline_only",
+			"autoAdvance": false,
+			"taskContent": "First line of a longer prompt\n\nWith a second paragraph.",
+			"title": "research-questions: Research questions for first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "First line of a longer prompt\n\nWith a second paragraph.",
+			"slug": "first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"workflowType": "prd_tdd",
+			"autoAdvance": true,
+			"taskContent": "First line of a longer prompt\n\nWith a second paragraph.",
+			"title": "research-questions: Research questions for first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"permissionsMode": "bypass",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": true,
+				"autoAdvanceResearchToDesign": true,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": true,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "First line of a longer prompt\n\nWith a second paragraph.",
+			"slug": "first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"workflowType": "prd_tdd",
+			"autoAdvance": false,
+			"taskContent": "First line of a longer prompt\n\nWith a second paragraph.",
+			"title": "research-questions: Research questions for first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/first-line-of-a-longer-prompt-with-a-second-paragraph-x0y1z2",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Ünïcödé prompt 日本語 🚀",
+			"slug": "ncd-prompt-x0y1z2",
+			"workflowType": "freeform",
+			"autoAdvance": false,
+			"taskContent": "Ünïcödé prompt 日本語 🚀",
+			"title": "Launcher title",
+			"text": "Ünïcödé prompt 日本語 🚀",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Ünïcödé prompt 日本語 🚀",
+			"slug": "ncd-prompt-x0y1z2",
+			"workflowType": "outline_only",
+			"autoAdvance": true,
+			"taskContent": "Ünïcödé prompt 日本語 🚀",
+			"title": "research-questions: Research questions for ncd-prompt-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/ncd-prompt-x0y1z2",
+			"permissionsMode": "bypass",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": true,
+				"autoAdvanceResearchToDesign": true,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": true,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Ünïcödé prompt 日本語 🚀",
+			"slug": "ncd-prompt-x0y1z2",
+			"workflowType": "outline_only",
+			"autoAdvance": false,
+			"taskContent": "Ünïcödé prompt 日本語 🚀",
+			"title": "research-questions: Research questions for ncd-prompt-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/ncd-prompt-x0y1z2",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Ünïcödé prompt 日本語 🚀",
+			"slug": "ncd-prompt-x0y1z2",
+			"workflowType": "prd_tdd",
+			"autoAdvance": true,
+			"taskContent": "Ünïcödé prompt 日本語 🚀",
+			"title": "research-questions: Research questions for ncd-prompt-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/ncd-prompt-x0y1z2",
+			"permissionsMode": "bypass",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": true,
+				"autoAdvanceResearchToDesign": true,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": true,
+				"autoAdvanceImplementationToPr": false
+			}
+		},
+		{
+			"prompt": "Ünïcödé prompt 日本語 🚀",
+			"slug": "ncd-prompt-x0y1z2",
+			"workflowType": "prd_tdd",
+			"autoAdvance": false,
+			"taskContent": "Ünïcödé prompt 日本語 🚀",
+			"title": "research-questions: Research questions for ncd-prompt-x0y1z2",
+			"text": "use the rpi:create-research-questions skill for .openlayer/tasks/ncd-prompt-x0y1z2",
+			"permissionsMode": "default",
+			"autoAdvanceFlags": {
+				"worktreeTiming": "later",
+				"autoAdvanceQuestionsToResearch": false,
+				"autoAdvanceResearchToDesign": false,
+				"autoAdvanceAfterPlan": false,
+				"autoAdvanceWorktreeToImplementation": false,
+				"autoAdvanceImplementationToPr": false
+			}
+		}
+	]
+}

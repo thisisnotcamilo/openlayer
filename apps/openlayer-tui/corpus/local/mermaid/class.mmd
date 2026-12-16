@@ -1,0 +1,19 @@
+classDiagram
+  class ServiceOrder {
+    +int id
+    +String state
+    +confirm() bool
+    -computeTotal() float
+  }
+  class OrderLine {
+    +int quantity
+    +float price
+  }
+  class Technician {
+    <<interface>>
+    +assign(order ServiceOrder)
+  }
+  ServiceOrder "1" *-- "many" OrderLine : contains
+  ServiceOrder --> Technician : assigned to
+  ServiceOrder <|-- InstallationOrder
+  ServiceOrder <|-- MaintenanceOrder

@@ -1,0 +1,269 @@
+{
+	"composer": [
+		{
+			"name": "/bro",
+			"source": "bundled"
+		},
+		{
+			"name": "/compact",
+			"source": "bundled",
+			"startOfMessageOnly": true
+		},
+		{
+			"name": "/hl:orchestrate",
+			"source": "bundled"
+		},
+		{
+			"name": "/hl:show-me",
+			"source": "bundled"
+		},
+		{
+			"name": "/hl:teleport",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-research-questions",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-research-questions",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-research",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-research",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-design-discussion",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-design-discussion",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-prd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-prd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-tdd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-tdd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-structure-outline",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-structure-outline",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-plan",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-plan",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:configure-workspaces",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:setup-worktree",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:implement-plan",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:implement-outline",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-implementation",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:describe-pr",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:ci-commit",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:review-artifact-comments",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-worktree",
+			"source": "bundled",
+			"insertText": "/rpi:setup-worktree"
+		},
+		{
+			"name": "/rpi:configure-workspace",
+			"source": "bundled",
+			"insertText": "/rpi:configure-workspaces"
+		},
+		{
+			"name": "/rpi:create-research-plan",
+			"source": "bundled",
+			"insertText": "/rpi:create-research-questions"
+		},
+		{
+			"name": "/rpi:create-outline",
+			"source": "bundled",
+			"insertText": "/rpi:create-structure-outline"
+		},
+		{
+			"name": "/rpi:iterate-outline",
+			"source": "bundled",
+			"insertText": "/rpi:iterate-structure-outline"
+		}
+	],
+	"launcher": [
+		{
+			"name": "/hl:orchestrate",
+			"source": "bundled"
+		},
+		{
+			"name": "/hl:show-me",
+			"source": "bundled"
+		},
+		{
+			"name": "/hl:teleport",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-research-questions",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-research-questions",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-research",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-research",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-design-discussion",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-design-discussion",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-prd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-prd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-tdd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-tdd",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-structure-outline",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-structure-outline",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-plan",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-plan",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:configure-workspaces",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:setup-worktree",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:implement-plan",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:implement-outline",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:iterate-implementation",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:describe-pr",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:ci-commit",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:review-artifact-comments",
+			"source": "bundled"
+		},
+		{
+			"name": "/rpi:create-worktree",
+			"source": "bundled",
+			"insertText": "/rpi:setup-worktree"
+		},
+		{
+			"name": "/rpi:configure-workspace",
+			"source": "bundled",
+			"insertText": "/rpi:configure-workspaces"
+		},
+		{
+			"name": "/rpi:create-research-plan",
+			"source": "bundled",
+			"insertText": "/rpi:create-research-questions"
+		},
+		{
+			"name": "/rpi:create-outline",
+			"source": "bundled",
+			"insertText": "/rpi:create-structure-outline"
+		},
+		{
+			"name": "/rpi:iterate-outline",
+			"source": "bundled",
+			"insertText": "/rpi:iterate-structure-outline"
+		}
+	],
+	"restate": {
+		"command": "/bro",
+		"prompt": "Restate your last message. Stop using jargon and speak coherently. State it more simply and concisely, like one human talking to another."
+	}
+}

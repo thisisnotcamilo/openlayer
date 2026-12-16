@@ -33,6 +33,13 @@
       "entry": ["e2e/*.e2e.ts"],
       "webdriver-io": { "config": ["e2e/wdio.conf.ts"] }
     },
+    // Cargo links the crate; the package.json edge only orders turbo and marks the core reachable.
+    // Shell scripts and developers run these directly, and knip does not read shell scripts.
+    "apps/openlayer-tui": {
+      "entry": ["scripts/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["@openlayer/openlayer-client-rs"]
+    },
+    "packages/openlayer-client-rs": { "entry": ["codegen/*.ts", "scripts/*.mjs"] },
     // Peer dependency of @tailwindcss/vite; the CSS imports it from packages/ui.
     "apps/openlayer-ui": { "ignoreDependencies": ["tailwindcss"] },
     "apps/*": {},

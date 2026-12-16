@@ -24,7 +24,7 @@ export type CodexModel = keyof typeof CODEX_CONTEXT_WINDOWS
 export const XAI_CONTEXT_WINDOWS = MODEL_CONTEXT_WINDOW_OVERRIDES.xai
 export type XaiModel = keyof typeof XAI_CONTEXT_WINDOWS
 
-const CODEX_BASELINE_TOKENS = 12_000
+export const CODEX_BASELINE_TOKENS = 12_000
 
 export interface ModelContextLookup {
 	readonly provider?: string | null

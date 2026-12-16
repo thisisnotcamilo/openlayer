@@ -1,0 +1,19 @@
+{
+	"events": [
+		{ "id": "s01", "event_type": "message", "role": "user", "content": "Find the config", "created_at": 1 },
+		{ "id": "s02", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-agent", "tool_name": "Agent", "tool_input_json": { "subagent_type": "codebase-locator", "description": "find config", "prompt": "Find it" }, "created_at": 10 },
+		{ "id": "s03", "event_type": "message", "role": "user", "content": "Find it", "parent_tool_use_id": "tc-agent", "created_at": 11 },
+		{ "id": "s04", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-c1", "tool_name": "Grep", "tool_input_json": { "pattern": "config" }, "parent_tool_use_id": "tc-agent", "created_at": 12 },
+		{ "id": "s05", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-c1", "tool_result_content": "found 2", "parent_tool_use_id": "tc-agent", "created_at": 13 },
+		{ "id": "s06", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-nested", "tool_name": "Task", "tool_input_json": { "subagent_type": "reader", "description": "read", "prompt": "Read it" }, "parent_tool_use_id": "tc-agent", "created_at": 14 },
+		{ "id": "s07", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-g1", "tool_name": "Read", "tool_input_json": { "file_path": "/repo/config.ts" }, "parent_tool_use_id": "tc-nested", "created_at": 15 },
+		{ "id": "s08", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-g2", "tool_name": "Bash", "tool_input_json": { "command": "cat config.ts" }, "parent_tool_use_id": "tc-nested", "created_at": 16 },
+		{ "id": "s09", "event_type": "message", "role": "assistant", "content": "Config is in config.ts", "parent_tool_use_id": "tc-agent", "created_at": 17 },
+		{ "id": "s10", "event_type": "tool_result", "role": "user", "tool_result_for_id": "tc-agent", "tool_result_content": "[{\"type\":\"text\",\"text\":\"Config is in config.ts\"},{\"type\":\"text\",\"text\":\"agentId: a1\"}]", "created_at": 30 },
+		{ "id": "s11", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-not-agent", "tool_name": "Bash", "tool_input_json": { "command": "ls" }, "created_at": 40 },
+		{ "id": "s12", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-under-bash", "tool_name": "Read", "tool_input_json": { "file_path": "/repo/x" }, "parent_tool_use_id": "tc-not-agent", "created_at": 41 },
+		{ "id": "s13", "event_type": "message", "role": "assistant", "content": "Orphan", "parent_tool_use_id": "tc-missing", "created_at": 42 },
+		{ "id": "s14", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-agent-empty", "tool_name": "Agent", "tool_input_json": { "subagent_type": "x", "description": "idle", "prompt": "Wait" }, "created_at": 50 }
+	],
+	"approvals": [{ "id": "ap-g2", "tool_use_id": "tc-g2", "status": "pending", "created_at": 16 }]
+}

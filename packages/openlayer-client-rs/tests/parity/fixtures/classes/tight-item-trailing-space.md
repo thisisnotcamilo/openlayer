@@ -1,0 +1,2 @@
+- item with trailing spaces   
+- next

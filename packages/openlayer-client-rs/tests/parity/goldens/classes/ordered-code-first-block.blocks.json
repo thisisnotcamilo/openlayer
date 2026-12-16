@@ -1,0 +1,18 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "a"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": " code after loose para"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "```\n first block"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": ""
+	}
+]

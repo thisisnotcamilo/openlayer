@@ -1,0 +1,14 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "a"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "code in loose item"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "b"
+	}
+]

@@ -1,0 +1,16 @@
+{
+  "name": "@openlayer/openlayer-client-rs",
+  "private": true,
+  "scripts": {
+    "generate": "bash codegen/generate-client.sh",
+    "check:contract-drift": "bash codegen/generate-client.sh --check",
+    "check:no-terminal-deps": "bash scripts/check-no-terminal-deps.sh",
+    "lint:rust": "cargo clippy -p openlayer-client -p openlayer-client-codegen --all-targets -- -D warnings && cargo fmt -p openlayer-client -p openlayer-client-codegen --check",
+    "test": "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} cargo test -p openlayer-client"
+  },
+  "devDependencies": {
+    "@openlayer/openlayer-api-contract": "workspace:*",
+    "@orpc/openapi": "catalog:",
+    "@orpc/zod": "catalog:"
+  }
+}

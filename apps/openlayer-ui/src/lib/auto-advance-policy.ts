@@ -83,3 +83,29 @@ export function findAutoAdvanceField(labels: unknown): AutoAdvanceField | null {
 	}
 	return null
 }
+
+/** The switch a session's own phase hands off through, as its composer bar shows it. */
+export function sessionAutoAdvanceConfig(labels: unknown, workflowType: string | null | undefined) {
+	const sourceLabel = findAutoAdvanceSourceLabel(labels)
+	if (!sourceLabel)
+		return {
+			show: false,
+			field: null,
+			nextStepName: null,
+			targetLabel: null,
+		}
+	const transition = AUTO_ADVANCE_TRANSITIONS[sourceLabel]
+	if (sourceLabel === 'rpi:research' && workflowType === 'prd_tdd') {
+		return {
+			show: transition.field !== null,
+			...transition,
+			nextStepName: 'Product Requirements Document',
+			targetLabel: 'rpi:design-prd',
+		}
+	}
+	return {
+		show: transition.field !== null,
+		...transition,
+		nextStepName: `${transition.nextStepName} session`,
+	}
+}

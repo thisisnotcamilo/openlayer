@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orders table</title>
+<style>
+  :root { --stripe: #f8fafc; --head: #e2e8f0; --line: #cbd5e1; --ok: #15803d; --bad: #b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --stripe: #111827; --head: #1f2937; --line: #374151; --ok: #4ade80; --bad: #f87171; } body { background: #0b0f17; color: #e5e7eb; } }
+  body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 16px; }
+  .wrap { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px -12px rgb(0 0 0 / .3); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { position: sticky; top: 0; background: var(--head); text-align: left; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:nth-child(even) { background: var(--stripe); }
+  td.num { text-align: right; } .ok { color: var(--ok); } .bad { color: var(--bad); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap"><table>
+<thead><tr><th>#</th><th>Customer</th><th>State</th><th>SLA</th><th class="num">Amount</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Example A</td><td>Open</td><td class="ok">on time</td><td class="num">1,200.00</td></tr>
+<tr><td>2</td><td>Example B</td><td>Blocked</td><td class="bad">late</td><td class="num">89.90</td></tr>
+<tr><td>3</td><td>Example C</td><td>Done</td><td class="ok">on time</td><td class="num">15,000.00</td></tr>
+<tr><td>4</td><td>Example D</td><td>Open</td><td class="ok">on time</td><td class="num">0.00</td></tr>
+<tr><td>5</td><td>Example E with a much longer customer name</td><td>Draft</td><td>n/a</td><td class="num">450.50</td></tr>
+</tbody></table></div>
+</body>
+</html>

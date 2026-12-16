@@ -92,21 +92,37 @@ export function useAgentSlashCommands({
 	})
 
 	return useMemo(() => {
-		if (!discoveryEnabled || !hostId || !agent || !rows || rows.length === 0) return fallbackCommands
-
-		const workspaceRow = workspacePath ? rows.find((row) => row.workspace_path === workspacePath) : undefined
-		const hostRow = rows.find((row) => row.workspace_path === HOST_LEVEL_WORKSPACE_PATH)
-
-		const discovered = [workspaceRow, hostRow].filter((row) => row !== undefined)
-		if (discovered.length === 0) return fallbackCommands
-
-		// The agent lists skills among its commands too, without scope; the on-disk skill entry wins.
-		const merged = firstByName(
-			...discovered.map((row) => [...row.skills.map(skillToSlashCommand), ...row.commands.map(toSlashCommand)]),
-			fallbackCommands,
-		)
-		return omitStartOfMessageOnly ? merged.filter((command) => !command.startOfMessageOnly) : merged
+		if (!discoveryEnabled || !hostId || !agent || !rows) return fallbackCommands
+		return mergeAgentSlashCommands(rows, workspacePath, fallbackCommands, omitStartOfMessageOnly)
 	}, [discoveryEnabled, hostId, agent, rows, workspacePath, fallbackCommands, omitStartOfMessageOnly])
+}
+
+type ReportedRow = { workspace_path: string; commands: AgentCommand[]; skills: AgentSkill[] }
+
+/**
+ * The commands a host reported for an agent, the workspace's row before the host's, then
+ * the fallback list. Pure, so openlayer-tui's parity check can run the same rule.
+ */
+export function mergeAgentSlashCommands(
+	rows: ReportedRow[],
+	workspacePath: string | null | undefined,
+	fallbackCommands: SlashCommand[],
+	omitStartOfMessageOnly: boolean,
+): SlashCommand[] {
+	if (rows.length === 0) return fallbackCommands
+
+	const workspaceRow = workspacePath ? rows.find((row) => row.workspace_path === workspacePath) : undefined
+	const hostRow = rows.find((row) => row.workspace_path === HOST_LEVEL_WORKSPACE_PATH)
+
+	const discovered = [workspaceRow, hostRow].filter((row) => row !== undefined)
+	if (discovered.length === 0) return fallbackCommands
+
+	// The agent lists skills among its commands too, without scope; the on-disk skill entry wins.
+	const merged = firstByName(
+		...discovered.map((row) => [...row.skills.map(skillToSlashCommand), ...row.commands.map(toSlashCommand)]),
+		fallbackCommands,
+	)
+	return omitStartOfMessageOnly ? merged.filter((command) => !command.startOfMessageOnly) : merged
 }
 
 // Sessions report their own working directory, which for a worktree is never the repo the

@@ -1,0 +1,24 @@
+sequenceDiagram
+  autonumber
+  actor User
+  participant UI
+  participant API
+  participant DB as Database
+  User->>UI: Open order
+  UI->>API: GET /orders/1
+  API->>DB: SELECT order
+  DB-->>API: row
+  alt order exists
+    API-->>UI: 200 order
+  else missing
+    API-->>UI: 404
+  end
+  loop every 30s
+    UI->>API: poll status
+  end
+  Note over UI,API: long-poll fallback
+  par notify
+    API-)User: email
+  and log
+    API-)DB: insert audit
+  end

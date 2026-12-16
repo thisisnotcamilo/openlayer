@@ -1,0 +1,1553 @@
+{
+	"merges": [
+		{
+			"case": "no rows",
+			"rows": [],
+			"workspacePath": "/work/app",
+			"omit": false,
+			"expected": [
+				{
+					"name": "/bro",
+					"source": "bundled"
+				},
+				{
+					"name": "/compact",
+					"source": "bundled",
+					"startOfMessageOnly": true
+				},
+				{
+					"name": "/hl:orchestrate",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:show-me",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:teleport",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:configure-workspaces",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:setup-worktree",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-implementation",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:describe-pr",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:ci-commit",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:review-artifact-comments",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-worktree",
+					"source": "bundled",
+					"insertText": "/rpi:setup-worktree"
+				},
+				{
+					"name": "/rpi:configure-workspace",
+					"source": "bundled",
+					"insertText": "/rpi:configure-workspaces"
+				},
+				{
+					"name": "/rpi:create-research-plan",
+					"source": "bundled",
+					"insertText": "/rpi:create-research-questions"
+				},
+				{
+					"name": "/rpi:create-outline",
+					"source": "bundled",
+					"insertText": "/rpi:create-structure-outline"
+				},
+				{
+					"name": "/rpi:iterate-outline",
+					"source": "bundled",
+					"insertText": "/rpi:iterate-structure-outline"
+				}
+			]
+		},
+		{
+			"case": "workspace and host",
+			"rows": [
+				{
+					"workspace_path": "",
+					"commands": [
+						{
+							"name": "init",
+							"description": "Initialize CLAUDE.md"
+						}
+					],
+					"skills": [
+						{
+							"name": "GRILL-ME",
+							"description": "The host copy loses to the workspace copy",
+							"scope": "user"
+						},
+						{
+							"name": "avoid-ai-writing",
+							"scope": "user"
+						}
+					]
+				},
+				{
+					"workspace_path": "/work/app",
+					"commands": [
+						{
+							"name": "compact",
+							"description": "Compact the conversation"
+						},
+						{
+							"name": "/Clear"
+						},
+						{
+							"name": "review",
+							"description": "",
+							"scope": "project"
+						},
+						{
+							"name": "drive-tui",
+							"description": "The command form of a skill"
+						}
+					],
+					"skills": [
+						{
+							"name": "drive-tui",
+							"description": "Drive the real openlayer-tui binary",
+							"scope": "project"
+						},
+						{
+							"name": "grill-me",
+							"description": "Stress-test a plan",
+							"scope": "user"
+						},
+						{
+							"name": "rpi:create-plan",
+							"description": "Write the plan",
+							"scope": "plugin"
+						}
+					]
+				}
+			],
+			"workspacePath": "/work/app",
+			"omit": false,
+			"expected": [
+				{
+					"name": "/drive-tui",
+					"source": "local",
+					"description": "Drive the real openlayer-tui binary"
+				},
+				{
+					"name": "/grill-me",
+					"source": "global",
+					"description": "Stress-test a plan"
+				},
+				{
+					"name": "/rpi:create-plan",
+					"source": "local",
+					"description": "Write the plan"
+				},
+				{
+					"name": "/compact",
+					"source": "local",
+					"description": "Compact the conversation",
+					"startOfMessageOnly": true
+				},
+				{
+					"name": "/Clear",
+					"source": "local",
+					"startOfMessageOnly": true
+				},
+				{
+					"name": "/review",
+					"source": "local"
+				},
+				{
+					"name": "/avoid-ai-writing",
+					"source": "global"
+				},
+				{
+					"name": "/init",
+					"source": "local",
+					"description": "Initialize CLAUDE.md"
+				},
+				{
+					"name": "/bro",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:orchestrate",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:show-me",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:teleport",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:configure-workspaces",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:setup-worktree",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-implementation",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:describe-pr",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:ci-commit",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:review-artifact-comments",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-worktree",
+					"source": "bundled",
+					"insertText": "/rpi:setup-worktree"
+				},
+				{
+					"name": "/rpi:configure-workspace",
+					"source": "bundled",
+					"insertText": "/rpi:configure-workspaces"
+				},
+				{
+					"name": "/rpi:create-research-plan",
+					"source": "bundled",
+					"insertText": "/rpi:create-research-questions"
+				},
+				{
+					"name": "/rpi:create-outline",
+					"source": "bundled",
+					"insertText": "/rpi:create-structure-outline"
+				},
+				{
+					"name": "/rpi:iterate-outline",
+					"source": "bundled",
+					"insertText": "/rpi:iterate-structure-outline"
+				}
+			]
+		},
+		{
+			"case": "workspace and host, launcher",
+			"rows": [
+				{
+					"workspace_path": "/work/app",
+					"commands": [
+						{
+							"name": "compact",
+							"description": "Compact the conversation"
+						},
+						{
+							"name": "/Clear"
+						},
+						{
+							"name": "review",
+							"description": "",
+							"scope": "project"
+						},
+						{
+							"name": "drive-tui",
+							"description": "The command form of a skill"
+						}
+					],
+					"skills": [
+						{
+							"name": "drive-tui",
+							"description": "Drive the real openlayer-tui binary",
+							"scope": "project"
+						},
+						{
+							"name": "grill-me",
+							"description": "Stress-test a plan",
+							"scope": "user"
+						},
+						{
+							"name": "rpi:create-plan",
+							"description": "Write the plan",
+							"scope": "plugin"
+						}
+					]
+				},
+				{
+					"workspace_path": "",
+					"commands": [
+						{
+							"name": "init",
+							"description": "Initialize CLAUDE.md"
+						}
+					],
+					"skills": [
+						{
+							"name": "GRILL-ME",
+							"description": "The host copy loses to the workspace copy",
+							"scope": "user"
+						},
+						{
+							"name": "avoid-ai-writing",
+							"scope": "user"
+						}
+					]
+				}
+			],
+			"workspacePath": "/work/app",
+			"omit": true,
+			"expected": [
+				{
+					"name": "/drive-tui",
+					"source": "local",
+					"description": "Drive the real openlayer-tui binary"
+				},
+				{
+					"name": "/grill-me",
+					"source": "global",
+					"description": "Stress-test a plan"
+				},
+				{
+					"name": "/rpi:create-plan",
+					"source": "local",
+					"description": "Write the plan"
+				},
+				{
+					"name": "/review",
+					"source": "local"
+				},
+				{
+					"name": "/avoid-ai-writing",
+					"source": "global"
+				},
+				{
+					"name": "/init",
+					"source": "local",
+					"description": "Initialize CLAUDE.md"
+				},
+				{
+					"name": "/bro",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:orchestrate",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:show-me",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:teleport",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:configure-workspaces",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:setup-worktree",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-implementation",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:describe-pr",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:ci-commit",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:review-artifact-comments",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-worktree",
+					"source": "bundled",
+					"insertText": "/rpi:setup-worktree"
+				},
+				{
+					"name": "/rpi:configure-workspace",
+					"source": "bundled",
+					"insertText": "/rpi:configure-workspaces"
+				},
+				{
+					"name": "/rpi:create-research-plan",
+					"source": "bundled",
+					"insertText": "/rpi:create-research-questions"
+				},
+				{
+					"name": "/rpi:create-outline",
+					"source": "bundled",
+					"insertText": "/rpi:create-structure-outline"
+				},
+				{
+					"name": "/rpi:iterate-outline",
+					"source": "bundled",
+					"insertText": "/rpi:iterate-structure-outline"
+				}
+			]
+		},
+		{
+			"case": "host only",
+			"rows": [
+				{
+					"workspace_path": "",
+					"commands": [
+						{
+							"name": "init",
+							"description": "Initialize CLAUDE.md"
+						}
+					],
+					"skills": [
+						{
+							"name": "GRILL-ME",
+							"description": "The host copy loses to the workspace copy",
+							"scope": "user"
+						},
+						{
+							"name": "avoid-ai-writing",
+							"scope": "user"
+						}
+					]
+				},
+				{
+					"workspace_path": "/elsewhere",
+					"commands": [
+						{
+							"name": "compact",
+							"description": "Compact the conversation"
+						},
+						{
+							"name": "/Clear"
+						},
+						{
+							"name": "review",
+							"description": "",
+							"scope": "project"
+						},
+						{
+							"name": "drive-tui",
+							"description": "The command form of a skill"
+						}
+					],
+					"skills": [
+						{
+							"name": "drive-tui",
+							"description": "Drive the real openlayer-tui binary",
+							"scope": "project"
+						},
+						{
+							"name": "grill-me",
+							"description": "Stress-test a plan",
+							"scope": "user"
+						},
+						{
+							"name": "rpi:create-plan",
+							"description": "Write the plan",
+							"scope": "plugin"
+						}
+					]
+				}
+			],
+			"workspacePath": "/work/app",
+			"omit": false,
+			"expected": [
+				{
+					"name": "/GRILL-ME",
+					"source": "global",
+					"description": "The host copy loses to the workspace copy"
+				},
+				{
+					"name": "/avoid-ai-writing",
+					"source": "global"
+				},
+				{
+					"name": "/init",
+					"source": "local",
+					"description": "Initialize CLAUDE.md"
+				},
+				{
+					"name": "/bro",
+					"source": "bundled"
+				},
+				{
+					"name": "/compact",
+					"source": "bundled",
+					"startOfMessageOnly": true
+				},
+				{
+					"name": "/hl:orchestrate",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:show-me",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:teleport",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:configure-workspaces",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:setup-worktree",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-implementation",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:describe-pr",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:ci-commit",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:review-artifact-comments",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-worktree",
+					"source": "bundled",
+					"insertText": "/rpi:setup-worktree"
+				},
+				{
+					"name": "/rpi:configure-workspace",
+					"source": "bundled",
+					"insertText": "/rpi:configure-workspaces"
+				},
+				{
+					"name": "/rpi:create-research-plan",
+					"source": "bundled",
+					"insertText": "/rpi:create-research-questions"
+				},
+				{
+					"name": "/rpi:create-outline",
+					"source": "bundled",
+					"insertText": "/rpi:create-structure-outline"
+				},
+				{
+					"name": "/rpi:iterate-outline",
+					"source": "bundled",
+					"insertText": "/rpi:iterate-structure-outline"
+				}
+			]
+		},
+		{
+			"case": "other workspace only",
+			"rows": [
+				{
+					"workspace_path": "/elsewhere",
+					"commands": [
+						{
+							"name": "compact",
+							"description": "Compact the conversation"
+						},
+						{
+							"name": "/Clear"
+						},
+						{
+							"name": "review",
+							"description": "",
+							"scope": "project"
+						},
+						{
+							"name": "drive-tui",
+							"description": "The command form of a skill"
+						}
+					],
+					"skills": [
+						{
+							"name": "drive-tui",
+							"description": "Drive the real openlayer-tui binary",
+							"scope": "project"
+						},
+						{
+							"name": "grill-me",
+							"description": "Stress-test a plan",
+							"scope": "user"
+						},
+						{
+							"name": "rpi:create-plan",
+							"description": "Write the plan",
+							"scope": "plugin"
+						}
+					]
+				}
+			],
+			"workspacePath": "/work/app",
+			"omit": false,
+			"expected": [
+				{
+					"name": "/bro",
+					"source": "bundled"
+				},
+				{
+					"name": "/compact",
+					"source": "bundled",
+					"startOfMessageOnly": true
+				},
+				{
+					"name": "/hl:orchestrate",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:show-me",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:teleport",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:configure-workspaces",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:setup-worktree",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-implementation",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:describe-pr",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:ci-commit",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:review-artifact-comments",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-worktree",
+					"source": "bundled",
+					"insertText": "/rpi:setup-worktree"
+				},
+				{
+					"name": "/rpi:configure-workspace",
+					"source": "bundled",
+					"insertText": "/rpi:configure-workspaces"
+				},
+				{
+					"name": "/rpi:create-research-plan",
+					"source": "bundled",
+					"insertText": "/rpi:create-research-questions"
+				},
+				{
+					"name": "/rpi:create-outline",
+					"source": "bundled",
+					"insertText": "/rpi:create-structure-outline"
+				},
+				{
+					"name": "/rpi:iterate-outline",
+					"source": "bundled",
+					"insertText": "/rpi:iterate-structure-outline"
+				}
+			]
+		},
+		{
+			"case": "no workspace",
+			"rows": [
+				{
+					"workspace_path": "/work/app",
+					"commands": [
+						{
+							"name": "compact",
+							"description": "Compact the conversation"
+						},
+						{
+							"name": "/Clear"
+						},
+						{
+							"name": "review",
+							"description": "",
+							"scope": "project"
+						},
+						{
+							"name": "drive-tui",
+							"description": "The command form of a skill"
+						}
+					],
+					"skills": [
+						{
+							"name": "drive-tui",
+							"description": "Drive the real openlayer-tui binary",
+							"scope": "project"
+						},
+						{
+							"name": "grill-me",
+							"description": "Stress-test a plan",
+							"scope": "user"
+						},
+						{
+							"name": "rpi:create-plan",
+							"description": "Write the plan",
+							"scope": "plugin"
+						}
+					]
+				},
+				{
+					"workspace_path": "",
+					"commands": [
+						{
+							"name": "init",
+							"description": "Initialize CLAUDE.md"
+						}
+					],
+					"skills": [
+						{
+							"name": "GRILL-ME",
+							"description": "The host copy loses to the workspace copy",
+							"scope": "user"
+						},
+						{
+							"name": "avoid-ai-writing",
+							"scope": "user"
+						}
+					]
+				}
+			],
+			"workspacePath": "",
+			"omit": false,
+			"expected": [
+				{
+					"name": "/GRILL-ME",
+					"source": "global",
+					"description": "The host copy loses to the workspace copy"
+				},
+				{
+					"name": "/avoid-ai-writing",
+					"source": "global"
+				},
+				{
+					"name": "/init",
+					"source": "local",
+					"description": "Initialize CLAUDE.md"
+				},
+				{
+					"name": "/bro",
+					"source": "bundled"
+				},
+				{
+					"name": "/compact",
+					"source": "bundled",
+					"startOfMessageOnly": true
+				},
+				{
+					"name": "/hl:orchestrate",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:show-me",
+					"source": "bundled"
+				},
+				{
+					"name": "/hl:teleport",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research-questions",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-research",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-design-discussion",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-prd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-tdd",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-structure-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:configure-workspaces",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:setup-worktree",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-plan",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:implement-outline",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:iterate-implementation",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:describe-pr",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:ci-commit",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:review-artifact-comments",
+					"source": "bundled"
+				},
+				{
+					"name": "/rpi:create-worktree",
+					"source": "bundled",
+					"insertText": "/rpi:setup-worktree"
+				},
+				{
+					"name": "/rpi:configure-workspace",
+					"source": "bundled",
+					"insertText": "/rpi:configure-workspaces"
+				},
+				{
+					"name": "/rpi:create-research-plan",
+					"source": "bundled",
+					"insertText": "/rpi:create-research-questions"
+				},
+				{
+					"name": "/rpi:create-outline",
+					"source": "bundled",
+					"insertText": "/rpi:create-structure-outline"
+				},
+				{
+					"name": "/rpi:iterate-outline",
+					"source": "bundled",
+					"insertText": "/rpi:iterate-structure-outline"
+				}
+			]
+		}
+	],
+	"matches": [
+		{
+			"query": "",
+			"atStartOfMessage": true,
+			"expected": [
+				"/drive-tui",
+				"/grill-me",
+				"/rpi:create-plan",
+				"/compact",
+				"/Clear",
+				"/review",
+				"/avoid-ai-writing",
+				"/init",
+				"/bro",
+				"/hl:orchestrate",
+				"/hl:show-me",
+				"/hl:teleport",
+				"/rpi:create-research-questions",
+				"/rpi:iterate-research-questions",
+				"/rpi:create-research",
+				"/rpi:iterate-research",
+				"/rpi:create-design-discussion",
+				"/rpi:iterate-design-discussion",
+				"/rpi:create-prd",
+				"/rpi:iterate-prd",
+				"/rpi:create-tdd",
+				"/rpi:iterate-tdd",
+				"/rpi:create-structure-outline",
+				"/rpi:iterate-structure-outline",
+				"/rpi:iterate-plan",
+				"/rpi:configure-workspaces",
+				"/rpi:setup-worktree",
+				"/rpi:implement-plan",
+				"/rpi:implement-outline",
+				"/rpi:iterate-implementation",
+				"/rpi:describe-pr",
+				"/rpi:ci-commit",
+				"/rpi:review-artifact-comments",
+				"/rpi:create-worktree",
+				"/rpi:configure-workspace",
+				"/rpi:create-research-plan",
+				"/rpi:create-outline",
+				"/rpi:iterate-outline"
+			]
+		},
+		{
+			"query": "",
+			"atStartOfMessage": false,
+			"expected": [
+				"/drive-tui",
+				"/grill-me",
+				"/rpi:create-plan",
+				"/review",
+				"/avoid-ai-writing",
+				"/init",
+				"/bro",
+				"/hl:orchestrate",
+				"/hl:show-me",
+				"/hl:teleport",
+				"/rpi:create-research-questions",
+				"/rpi:iterate-research-questions",
+				"/rpi:create-research",
+				"/rpi:iterate-research",
+				"/rpi:create-design-discussion",
+				"/rpi:iterate-design-discussion",
+				"/rpi:create-prd",
+				"/rpi:iterate-prd",
+				"/rpi:create-tdd",
+				"/rpi:iterate-tdd",
+				"/rpi:create-structure-outline",
+				"/rpi:iterate-structure-outline",
+				"/rpi:iterate-plan",
+				"/rpi:configure-workspaces",
+				"/rpi:setup-worktree",
+				"/rpi:implement-plan",
+				"/rpi:implement-outline",
+				"/rpi:iterate-implementation",
+				"/rpi:describe-pr",
+				"/rpi:ci-commit",
+				"/rpi:review-artifact-comments",
+				"/rpi:create-worktree",
+				"/rpi:configure-workspace",
+				"/rpi:create-research-plan",
+				"/rpi:create-outline",
+				"/rpi:iterate-outline"
+			]
+		},
+		{
+			"query": "comp",
+			"atStartOfMessage": true,
+			"expected": [
+				"/compact"
+			]
+		},
+		{
+			"query": "comp",
+			"atStartOfMessage": false,
+			"expected": []
+		},
+		{
+			"query": "research",
+			"atStartOfMessage": true,
+			"expected": [
+				"/rpi:create-research",
+				"/rpi:create-research-plan",
+				"/rpi:create-research-questions",
+				"/rpi:iterate-research",
+				"/rpi:iterate-research-questions"
+			]
+		},
+		{
+			"query": "research",
+			"atStartOfMessage": false,
+			"expected": [
+				"/rpi:create-research",
+				"/rpi:create-research-plan",
+				"/rpi:create-research-questions",
+				"/rpi:iterate-research",
+				"/rpi:iterate-research-questions"
+			]
+		},
+		{
+			"query": "create-research",
+			"atStartOfMessage": true,
+			"expected": [
+				"/rpi:create-research",
+				"/rpi:create-research-plan",
+				"/rpi:create-research-questions"
+			]
+		},
+		{
+			"query": "create-research",
+			"atStartOfMessage": false,
+			"expected": [
+				"/rpi:create-research",
+				"/rpi:create-research-plan",
+				"/rpi:create-research-questions"
+			]
+		},
+		{
+			"query": "home",
+			"atStartOfMessage": true,
+			"expected": []
+		},
+		{
+			"query": "home",
+			"atStartOfMessage": false,
+			"expected": []
+		},
+		{
+			"query": "rpi",
+			"atStartOfMessage": true,
+			"expected": [
+				"/rpi:ci-commit",
+				"/rpi:create-prd",
+				"/rpi:create-tdd",
+				"/rpi:create-plan",
+				"/rpi:iterate-prd",
+				"/rpi:iterate-tdd",
+				"/rpi:describe-pr",
+				"/rpi:iterate-plan",
+				"/rpi:setup-worktree",
+				"/rpi:implement-plan",
+				"/rpi:create-outline",
+				"/rpi:create-research",
+				"/rpi:create-worktree",
+				"/rpi:iterate-outline",
+				"/rpi:iterate-research",
+				"/rpi:implement-outline",
+				"/rpi:configure-workspace",
+				"/rpi:configure-workspaces",
+				"/rpi:create-research-plan",
+				"/rpi:iterate-implementation",
+				"/rpi:create-design-discussion",
+				"/rpi:create-structure-outline",
+				"/rpi:review-artifact-comments",
+				"/rpi:create-research-questions",
+				"/rpi:iterate-design-discussion",
+				"/rpi:iterate-structure-outline",
+				"/rpi:iterate-research-questions"
+			]
+		},
+		{
+			"query": "rpi",
+			"atStartOfMessage": false,
+			"expected": [
+				"/rpi:ci-commit",
+				"/rpi:create-prd",
+				"/rpi:create-tdd",
+				"/rpi:create-plan",
+				"/rpi:iterate-prd",
+				"/rpi:iterate-tdd",
+				"/rpi:describe-pr",
+				"/rpi:iterate-plan",
+				"/rpi:setup-worktree",
+				"/rpi:implement-plan",
+				"/rpi:create-outline",
+				"/rpi:create-research",
+				"/rpi:create-worktree",
+				"/rpi:iterate-outline",
+				"/rpi:iterate-research",
+				"/rpi:implement-outline",
+				"/rpi:configure-workspace",
+				"/rpi:configure-workspaces",
+				"/rpi:create-research-plan",
+				"/rpi:iterate-implementation",
+				"/rpi:create-design-discussion",
+				"/rpi:create-structure-outline",
+				"/rpi:review-artifact-comments",
+				"/rpi:create-research-questions",
+				"/rpi:iterate-design-discussion",
+				"/rpi:iterate-structure-outline",
+				"/rpi:iterate-research-questions"
+			]
+		},
+		{
+			"query": "PLAN",
+			"atStartOfMessage": true,
+			"expected": [
+				"/rpi:create-plan",
+				"/rpi:iterate-plan",
+				"/rpi:implement-plan",
+				"/rpi:create-research-plan",
+				"/grill-me"
+			]
+		},
+		{
+			"query": "PLAN",
+			"atStartOfMessage": false,
+			"expected": [
+				"/rpi:create-plan",
+				"/rpi:iterate-plan",
+				"/rpi:implement-plan",
+				"/rpi:create-research-plan",
+				"/grill-me"
+			]
+		},
+		{
+			"query": "  plan ",
+			"atStartOfMessage": true,
+			"expected": [
+				"/rpi:create-plan",
+				"/rpi:iterate-plan",
+				"/rpi:implement-plan",
+				"/rpi:create-research-plan",
+				"/grill-me"
+			]
+		},
+		{
+			"query": "  plan ",
+			"atStartOfMessage": false,
+			"expected": [
+				"/rpi:create-plan",
+				"/rpi:iterate-plan",
+				"/rpi:implement-plan",
+				"/rpi:create-research-plan",
+				"/grill-me"
+			]
+		},
+		{
+			"query": "hl",
+			"atStartOfMessage": true,
+			"expected": [
+				"/hl:show-me",
+				"/hl:teleport",
+				"/hl:orchestrate"
+			]
+		},
+		{
+			"query": "hl",
+			"atStartOfMessage": false,
+			"expected": [
+				"/hl:show-me",
+				"/hl:teleport",
+				"/hl:orchestrate"
+			]
+		},
+		{
+			"query": "skill",
+			"atStartOfMessage": true,
+			"expected": []
+		},
+		{
+			"query": "skill",
+			"atStartOfMessage": false,
+			"expected": []
+		},
+		{
+			"query": "the",
+			"atStartOfMessage": true,
+			"expected": [
+				"/drive-tui",
+				"/rpi:create-plan",
+				"/compact"
+			]
+		},
+		{
+			"query": "the",
+			"atStartOfMessage": false,
+			"expected": [
+				"/drive-tui",
+				"/rpi:create-plan"
+			]
+		},
+		{
+			"query": "zz",
+			"atStartOfMessage": true,
+			"expected": []
+		},
+		{
+			"query": "zz",
+			"atStartOfMessage": false,
+			"expected": []
+		}
+	],
+	"rewrites": [
+		{
+			"input": "/rpi:create-plan for the login page",
+			"expected": "use the rpi:create-plan skill\n\n for the login page"
+		},
+		{
+			"input": "Please /hl:show-me now",
+			"expected": "Please use the hl:show-me skill\n\n now"
+		},
+		{
+			"input": "/bro",
+			"expected": "Restate your last message. Stop using jargon and speak coherently. State it more simply and concisely, like one human talking to another.\n\n"
+		},
+		{
+			"input": "/drive-tui check it",
+			"expected": "/drive-tui check it"
+		},
+		{
+			"input": "/compact",
+			"expected": "/compact"
+		},
+		{
+			"input": "no commands, a path /home/me and a/rpi:x inside a word",
+			"expected": "no commands, a path /home/me and a/rpi:x inside a word"
+		},
+		{
+			"input": "/rpi:create-research /hl:teleport",
+			"expected": "use the rpi:create-research skill\n\n use the hl:teleport skill\n\n"
+		}
+	]
+}

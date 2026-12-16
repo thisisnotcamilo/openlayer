@@ -1,0 +1,3982 @@
+{
+	"tasks": [
+		{
+			"id": "label-0",
+			"name": "Task label-0",
+			"slug": "label-0",
+			"created_at": 1795987980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-1",
+			"name": "Task label-1",
+			"slug": "label-1",
+			"created_at": 1795987980001,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-2",
+			"name": "Task label-2",
+			"slug": "label-2",
+			"created_at": 1795987980002,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-3",
+			"name": "Task label-3",
+			"slug": "label-3",
+			"created_at": 1795987980003,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-4",
+			"name": "Task label-4",
+			"slug": "label-4",
+			"created_at": 1795987980004,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-5",
+			"name": "Task label-5",
+			"slug": "label-5",
+			"created_at": 1795987980005,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-6",
+			"name": "Task label-6",
+			"slug": "label-6",
+			"created_at": 1795987980006,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-7",
+			"name": "Task label-7",
+			"slug": "label-7",
+			"created_at": 1795987980007,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-8",
+			"name": "Task label-8",
+			"slug": "label-8",
+			"created_at": 1795987980008,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-9",
+			"name": "Task label-9",
+			"slug": "label-9",
+			"created_at": 1795987980009,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-10",
+			"name": "Task label-10",
+			"slug": "label-10",
+			"created_at": 1795987980010,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "label-11",
+			"name": "Task label-11",
+			"slug": "label-11",
+			"created_at": 1795987980011,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "multi",
+			"name": "Task multi",
+			"slug": "multi",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u2",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "ranked",
+			"name": "Task ranked",
+			"slug": "ranked",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "equal-activity",
+			"name": "Task equal-activity",
+			"slug": "equal-activity",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "unknown-only",
+			"name": "Task unknown-only",
+			"slug": "unknown-only",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "unknown-mixed",
+			"name": "Task unknown-mixed",
+			"slug": "unknown-mixed",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "no-activity",
+			"name": "Task no-activity",
+			"slug": "no-activity",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "bare",
+			"name": "Task bare",
+			"slug": "bare",
+			"created_at": 1795999560000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "tie-a",
+			"name": "Task tie-a",
+			"slug": "tie-a",
+			"created_at": 1795981980010,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "tie-b",
+			"name": "Task tie-b",
+			"slug": "tie-b",
+			"created_at": 1795981980030,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "tie-c",
+			"name": "Task tie-c",
+			"slug": "tie-c",
+			"created_at": 1795981980020,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "tie-d",
+			"name": "Task tie-d",
+			"slug": "tie-d",
+			"created_at": 1795981980020,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "tie-e",
+			"name": "Task tie-e",
+			"slug": "tie-e",
+			"created_at": 1795981980005,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "todo-old",
+			"name": "Task todo-old",
+			"slug": "todo-old",
+			"created_at": 1795975980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "todo-new",
+			"name": "Task todo-new",
+			"slug": "todo-new",
+			"created_at": 1795976040000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "owners",
+			"name": "Task owners",
+			"slug": "owners",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u2",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "theirs",
+			"name": "Task theirs",
+			"slug": "theirs",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u3",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "status-approval",
+			"name": "Task status-approval",
+			"slug": "status-approval",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "status-failed-recent",
+			"name": "Task status-failed-recent",
+			"slug": "status-failed-recent",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "status-failed-old",
+			"name": "Task status-failed-old",
+			"slug": "status-failed-old",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "status-archived-only",
+			"name": "Task status-archived-only",
+			"slug": "status-archived-only",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "status-pending",
+			"name": "Task status-pending",
+			"slug": "status-pending",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "draft-mine-old",
+			"name": "",
+			"slug": "draft-mine-old",
+			"created_at": 1795993980000,
+			"updated_at": 1795999680000,
+			"archived": false,
+			"is_draft": true,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "draft-mine-new",
+			"name": "Task draft-mine-new",
+			"slug": "draft-mine-new",
+			"created_at": 1795993980000,
+			"updated_at": 1795999920000,
+			"archived": false,
+			"is_draft": true,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": "ENG-1",
+			"ticket_description": null,
+			"ticket_provider": "linear"
+		},
+		{
+			"id": "draft-mine-a-tie",
+			"name": "Task draft-mine-a-tie",
+			"slug": "draft-mine-a-tie",
+			"created_at": 1795993980000,
+			"updated_at": 1795999680000,
+			"archived": false,
+			"is_draft": true,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "draft-mine-archived",
+			"name": "Task draft-mine-archived",
+			"slug": "draft-mine-archived",
+			"created_at": 1795993980000,
+			"updated_at": 1795999980000,
+			"archived": true,
+			"is_draft": true,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "draft-theirs",
+			"name": "Task draft-theirs",
+			"slug": "draft-theirs",
+			"created_at": 1795993980000,
+			"updated_at": 1795999980000,
+			"archived": false,
+			"is_draft": true,
+			"resource_owner_user_id": "u2",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "archived",
+			"name": "Task archived",
+			"slug": "archived",
+			"created_at": 1795993980000,
+			"updated_at": 1795994580000,
+			"archived": true,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "list-updated",
+			"name": "Task list-updated",
+			"slug": "list-updated",
+			"created_at": 1795969980000,
+			"updated_at": 1795999920000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		},
+		{
+			"id": "list-archived-session",
+			"name": "Task list-archived-session",
+			"slug": "list-archived-session",
+			"created_at": 1795969920000,
+			"updated_at": 1795994580000,
+			"archived": false,
+			"is_draft": false,
+			"resource_owner_user_id": "u1",
+			"project_id": null,
+			"default_working_directory": "/work",
+			"ticket_id": null,
+			"ticket_description": null,
+			"ticket_provider": null
+		}
+	],
+	"sessions": [
+		{
+			"id": "label-0-s",
+			"task_id": "label-0",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:todo",
+					"title": "todo"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795998180000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-1-s",
+			"task_id": "label-1",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:research-questions",
+					"title": "research-questions"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795998120000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-2-s",
+			"task_id": "label-2",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:research",
+					"title": "research"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795998060000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-3-s",
+			"task_id": "label-3",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:design",
+					"title": "design"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795998000000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-4-s",
+			"task_id": "label-4",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:design-prd",
+					"title": "design-prd"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997940000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-5-s",
+			"task_id": "label-5",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:design-tdd",
+					"title": "design-tdd"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997880000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-6-s",
+			"task_id": "label-6",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:structure",
+					"title": "structure"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997820000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-7-s",
+			"task_id": "label-7",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997760000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-8-s",
+			"task_id": "label-8",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:worktree-setup",
+					"title": "worktree-setup"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997700000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-9-s",
+			"task_id": "label-9",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:implementation",
+					"title": "implementation"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997640000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-10-s",
+			"task_id": "label-10",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:describe-pr",
+					"title": "describe-pr"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997580000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "label-11-s",
+			"task_id": "label-11",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:review",
+					"title": "review"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997520000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "multi-old",
+			"task_id": "multi",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:implementation",
+					"title": "implementation"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795998780000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "multi-new",
+			"task_id": "multi",
+			"created_by": "u1",
+			"resource_owner_user_id": "u3",
+			"labels": [
+				{
+					"name": "rpi:research",
+					"title": "research"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999380000,
+			"status": "running"
+		},
+		{
+			"id": "multi-archived",
+			"task_id": "multi",
+			"created_by": "u1",
+			"resource_owner_user_id": "u4",
+			"labels": [
+				{
+					"name": "rpi:review",
+					"title": "review"
+				}
+			],
+			"archived": true,
+			"last_activity_at": 1795999680000,
+			"status": "needs_approval"
+		},
+		{
+			"id": "multi-unlabelled",
+			"task_id": "multi",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795999740000,
+			"status": "failed"
+		},
+		{
+			"id": "multi-null-labels",
+			"task_id": "multi",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": null,
+			"archived": false,
+			"last_activity_at": 1795999800000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "ranked-s",
+			"task_id": "ranked",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				},
+				{
+					"name": "rpi:research",
+					"title": "research"
+				},
+				{
+					"name": "rpi:todo",
+					"title": "todo"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "equal-a",
+			"task_id": "equal-activity",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:design",
+					"title": "design"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999080000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "equal-b",
+			"task_id": "equal-activity",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999080000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "unknown-only-s",
+			"task_id": "unknown-only",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "custom:thing",
+					"title": "thing"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "unknown-mixed-s",
+			"task_id": "unknown-mixed",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "custom:thing",
+					"title": "thing"
+				},
+				{
+					"name": "rpi:design-tdd",
+					"title": "design-tdd"
+				},
+				{
+					"name": "rpi:new-phase",
+					"title": "new"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "no-activity-s",
+			"task_id": "no-activity",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:structure",
+					"title": "structure"
+				}
+			],
+			"archived": false,
+			"last_activity_at": null,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "tie-a-s",
+			"task_id": "tie-a",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999861000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "tie-b-s",
+			"task_id": "tie-b",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999919000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "tie-c-s",
+			"task_id": "tie-c",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999890000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "tie-d-s",
+			"task_id": "tie-d",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999862000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "tie-e-s",
+			"task_id": "tie-e",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795999921000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "todo-old-s",
+			"task_id": "todo-old",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795999980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "owners-1",
+			"task_id": "owners",
+			"created_by": "u3",
+			"resource_owner_user_id": "u3",
+			"labels": [
+				{
+					"name": "rpi:research-questions",
+					"title": "research-questions"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795997580000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "owners-2",
+			"task_id": "owners",
+			"created_by": "u1",
+			"resource_owner_user_id": "u2",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "owners-3",
+			"task_id": "owners",
+			"created_by": "u4",
+			"resource_owner_user_id": "u4",
+			"labels": [],
+			"archived": true,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "owners-4",
+			"task_id": "owners",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": null,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "theirs-s",
+			"task_id": "theirs",
+			"created_by": "u3",
+			"resource_owner_user_id": "u3",
+			"labels": [
+				{
+					"name": "rpi:review",
+					"title": "review"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "status-approval-0",
+			"task_id": "status-approval",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996380000,
+			"status": "needs_approval"
+		},
+		{
+			"id": "status-approval-1",
+			"task_id": "status-approval",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996440000,
+			"status": "failed"
+		},
+		{
+			"id": "status-failed-recent-0",
+			"task_id": "status-failed-recent",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996380000,
+			"status": "lost"
+		},
+		{
+			"id": "status-failed-recent-1",
+			"task_id": "status-failed-recent",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996440000,
+			"status": "failed"
+		},
+		{
+			"id": "status-failed-old-0",
+			"task_id": "status-failed-old",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996380000,
+			"status": "failed"
+		},
+		{
+			"id": "status-failed-old-1",
+			"task_id": "status-failed-old",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996440000,
+			"status": "lost"
+		},
+		{
+			"id": "status-archived-only-0",
+			"task_id": "status-archived-only",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": true,
+			"last_activity_at": 1795996380000,
+			"status": "needs_approval"
+		},
+		{
+			"id": "status-pending-0",
+			"task_id": "status-pending",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": 1795996380000,
+			"status": "launching"
+		},
+		{
+			"id": "status-pending-1",
+			"task_id": "status-pending",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": false,
+			"last_activity_at": null,
+			"status": "interrupt_requested"
+		},
+		{
+			"id": "archived-s",
+			"task_id": "archived",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "detached",
+			"task_id": null,
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [
+				{
+					"name": "rpi:plan",
+					"title": "plan"
+				}
+			],
+			"archived": false,
+			"last_activity_at": 1795996980000,
+			"status": "ready_for_input"
+		},
+		{
+			"id": "list-archived-session-s",
+			"task_id": "list-archived-session",
+			"created_by": "u1",
+			"resource_owner_user_id": "u1",
+			"labels": [],
+			"archived": true,
+			"last_activity_at": 1796000040000,
+			"status": "ready_for_input"
+		}
+	],
+	"boards": [
+		{
+			"case": "everything",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [],
+				"currentUserId": "u1"
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": [
+						{
+							"id": "label-0",
+							"title": "Task label-0",
+							"ageTimestampMs": 1795998180000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "bare",
+							"title": "Task bare",
+							"ageTimestampMs": 1795999560000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "unknown-only",
+							"title": "Task unknown-only",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "status-approval",
+							"title": "Task status-approval",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "needs_approval"
+						},
+						{
+							"id": "status-failed-recent",
+							"title": "Task status-failed-recent",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "failed"
+						},
+						{
+							"id": "status-failed-old",
+							"title": "Task status-failed-old",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "lost"
+						},
+						{
+							"id": "status-archived-only",
+							"title": "Task status-archived-only",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "status-pending",
+							"title": "Task status-pending",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "pending"
+						},
+						{
+							"id": "todo-new",
+							"title": "Task todo-new",
+							"ageTimestampMs": 1795976040000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "todo-old",
+							"title": "Task todo-old",
+							"ageTimestampMs": 1795975980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "list-updated",
+							"title": "Task list-updated",
+							"ageTimestampMs": 1795969980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "list-archived-session",
+							"title": "Task list-archived-session",
+							"ageTimestampMs": 1795969920000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": [
+						{
+							"id": "multi",
+							"title": "Task multi",
+							"ageTimestampMs": 1795999380000,
+							"owners": [
+								"u2",
+								"u1",
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": "running"
+						},
+						{
+							"id": "equal-activity",
+							"title": "Task equal-activity",
+							"ageTimestampMs": 1795999080000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design",
+								"title": "design"
+							},
+							"status": null
+						},
+						{
+							"id": "label-1",
+							"title": "Task label-1",
+							"ageTimestampMs": 1795998120000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						},
+						{
+							"id": "label-2",
+							"title": "Task label-2",
+							"ageTimestampMs": 1795998060000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": null
+						},
+						{
+							"id": "label-3",
+							"title": "Task label-3",
+							"ageTimestampMs": 1795998000000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design",
+								"title": "design"
+							},
+							"status": null
+						},
+						{
+							"id": "label-4",
+							"title": "Task label-4",
+							"ageTimestampMs": 1795997940000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-prd",
+								"title": "design-prd"
+							},
+							"status": null
+						},
+						{
+							"id": "label-5",
+							"title": "Task label-5",
+							"ageTimestampMs": 1795997880000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-tdd",
+								"title": "design-tdd"
+							},
+							"status": null
+						},
+						{
+							"id": "owners",
+							"title": "Task owners",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u2",
+								"u3",
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						},
+						{
+							"id": "unknown-mixed",
+							"title": "Task unknown-mixed",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-tdd",
+								"title": "design-tdd"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": [
+						{
+							"id": "tie-e",
+							"title": "Task tie-e",
+							"ageTimestampMs": 1795999921000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-b",
+							"title": "Task tie-b",
+							"ageTimestampMs": 1795999919000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-c",
+							"title": "Task tie-c",
+							"ageTimestampMs": 1795999890000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-d",
+							"title": "Task tie-d",
+							"ageTimestampMs": 1795999862000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-a",
+							"title": "Task tie-a",
+							"ageTimestampMs": 1795999861000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "label-6",
+							"title": "Task label-6",
+							"ageTimestampMs": 1795997820000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:structure",
+								"title": "structure"
+							},
+							"status": null
+						},
+						{
+							"id": "label-7",
+							"title": "Task label-7",
+							"ageTimestampMs": 1795997760000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "ranked",
+							"title": "Task ranked",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "no-activity",
+							"title": "Task no-activity",
+							"ageTimestampMs": 0,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:structure",
+								"title": "structure"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": [
+						{
+							"id": "label-8",
+							"title": "Task label-8",
+							"ageTimestampMs": 1795997700000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:worktree-setup",
+								"title": "worktree-setup"
+							},
+							"status": null
+						},
+						{
+							"id": "label-9",
+							"title": "Task label-9",
+							"ageTimestampMs": 1795997640000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:implementation",
+								"title": "implementation"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": [
+						{
+							"id": "label-10",
+							"title": "Task label-10",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:describe-pr",
+								"title": "describe-pr"
+							},
+							"status": null
+						},
+						{
+							"id": "label-11",
+							"title": "Task label-11",
+							"ageTimestampMs": 1795997520000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:review",
+								"title": "review"
+							},
+							"status": null
+						},
+						{
+							"id": "theirs",
+							"title": "Task theirs",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:review",
+								"title": "review"
+							},
+							"status": null
+						}
+					]
+				}
+			]
+		},
+		{
+			"case": "mine",
+			"scope": {
+				"mode": "mine",
+				"selectedUserIds": [],
+				"currentUserId": "u1"
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": [
+						{
+							"id": "label-0",
+							"title": "Task label-0",
+							"ageTimestampMs": 1795998180000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "bare",
+							"title": "Task bare",
+							"ageTimestampMs": 1795999560000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "unknown-only",
+							"title": "Task unknown-only",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "status-approval",
+							"title": "Task status-approval",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "needs_approval"
+						},
+						{
+							"id": "status-failed-recent",
+							"title": "Task status-failed-recent",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "failed"
+						},
+						{
+							"id": "status-failed-old",
+							"title": "Task status-failed-old",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "lost"
+						},
+						{
+							"id": "status-archived-only",
+							"title": "Task status-archived-only",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "status-pending",
+							"title": "Task status-pending",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "pending"
+						},
+						{
+							"id": "todo-new",
+							"title": "Task todo-new",
+							"ageTimestampMs": 1795976040000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "todo-old",
+							"title": "Task todo-old",
+							"ageTimestampMs": 1795975980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "list-updated",
+							"title": "Task list-updated",
+							"ageTimestampMs": 1795969980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "list-archived-session",
+							"title": "Task list-archived-session",
+							"ageTimestampMs": 1795969920000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": [
+						{
+							"id": "multi",
+							"title": "Task multi",
+							"ageTimestampMs": 1795999380000,
+							"owners": [
+								"u2",
+								"u1",
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": "running"
+						},
+						{
+							"id": "equal-activity",
+							"title": "Task equal-activity",
+							"ageTimestampMs": 1795999080000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design",
+								"title": "design"
+							},
+							"status": null
+						},
+						{
+							"id": "label-1",
+							"title": "Task label-1",
+							"ageTimestampMs": 1795998120000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						},
+						{
+							"id": "label-2",
+							"title": "Task label-2",
+							"ageTimestampMs": 1795998060000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": null
+						},
+						{
+							"id": "label-3",
+							"title": "Task label-3",
+							"ageTimestampMs": 1795998000000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design",
+								"title": "design"
+							},
+							"status": null
+						},
+						{
+							"id": "label-4",
+							"title": "Task label-4",
+							"ageTimestampMs": 1795997940000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-prd",
+								"title": "design-prd"
+							},
+							"status": null
+						},
+						{
+							"id": "label-5",
+							"title": "Task label-5",
+							"ageTimestampMs": 1795997880000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-tdd",
+								"title": "design-tdd"
+							},
+							"status": null
+						},
+						{
+							"id": "owners",
+							"title": "Task owners",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u2",
+								"u3",
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						},
+						{
+							"id": "unknown-mixed",
+							"title": "Task unknown-mixed",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-tdd",
+								"title": "design-tdd"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": [
+						{
+							"id": "tie-e",
+							"title": "Task tie-e",
+							"ageTimestampMs": 1795999921000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-b",
+							"title": "Task tie-b",
+							"ageTimestampMs": 1795999919000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-c",
+							"title": "Task tie-c",
+							"ageTimestampMs": 1795999890000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-d",
+							"title": "Task tie-d",
+							"ageTimestampMs": 1795999862000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-a",
+							"title": "Task tie-a",
+							"ageTimestampMs": 1795999861000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "label-6",
+							"title": "Task label-6",
+							"ageTimestampMs": 1795997820000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:structure",
+								"title": "structure"
+							},
+							"status": null
+						},
+						{
+							"id": "label-7",
+							"title": "Task label-7",
+							"ageTimestampMs": 1795997760000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "ranked",
+							"title": "Task ranked",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "no-activity",
+							"title": "Task no-activity",
+							"ageTimestampMs": 0,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:structure",
+								"title": "structure"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": [
+						{
+							"id": "label-8",
+							"title": "Task label-8",
+							"ageTimestampMs": 1795997700000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:worktree-setup",
+								"title": "worktree-setup"
+							},
+							"status": null
+						},
+						{
+							"id": "label-9",
+							"title": "Task label-9",
+							"ageTimestampMs": 1795997640000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:implementation",
+								"title": "implementation"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": [
+						{
+							"id": "label-10",
+							"title": "Task label-10",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:describe-pr",
+								"title": "describe-pr"
+							},
+							"status": null
+						},
+						{
+							"id": "label-11",
+							"title": "Task label-11",
+							"ageTimestampMs": 1795997520000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:review",
+								"title": "review"
+							},
+							"status": null
+						}
+					]
+				}
+			]
+		},
+		{
+			"case": "mine signed out",
+			"scope": {
+				"mode": "mine",
+				"selectedUserIds": [],
+				"currentUserId": null
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": []
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": []
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": []
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": []
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": []
+				}
+			]
+		},
+		{
+			"case": "mine ignores selection",
+			"scope": {
+				"mode": "mine",
+				"selectedUserIds": [
+					"u3"
+				],
+				"currentUserId": "u1"
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": [
+						{
+							"id": "label-0",
+							"title": "Task label-0",
+							"ageTimestampMs": 1795998180000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "bare",
+							"title": "Task bare",
+							"ageTimestampMs": 1795999560000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "unknown-only",
+							"title": "Task unknown-only",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "status-approval",
+							"title": "Task status-approval",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "needs_approval"
+						},
+						{
+							"id": "status-failed-recent",
+							"title": "Task status-failed-recent",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "failed"
+						},
+						{
+							"id": "status-failed-old",
+							"title": "Task status-failed-old",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "lost"
+						},
+						{
+							"id": "status-archived-only",
+							"title": "Task status-archived-only",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "status-pending",
+							"title": "Task status-pending",
+							"ageTimestampMs": 1795993980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": "pending"
+						},
+						{
+							"id": "todo-new",
+							"title": "Task todo-new",
+							"ageTimestampMs": 1795976040000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "todo-old",
+							"title": "Task todo-old",
+							"ageTimestampMs": 1795975980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "list-updated",
+							"title": "Task list-updated",
+							"ageTimestampMs": 1795969980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						},
+						{
+							"id": "list-archived-session",
+							"title": "Task list-archived-session",
+							"ageTimestampMs": 1795969920000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:todo",
+								"title": "todo"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": [
+						{
+							"id": "multi",
+							"title": "Task multi",
+							"ageTimestampMs": 1795999380000,
+							"owners": [
+								"u2",
+								"u1",
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": "running"
+						},
+						{
+							"id": "equal-activity",
+							"title": "Task equal-activity",
+							"ageTimestampMs": 1795999080000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design",
+								"title": "design"
+							},
+							"status": null
+						},
+						{
+							"id": "label-1",
+							"title": "Task label-1",
+							"ageTimestampMs": 1795998120000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						},
+						{
+							"id": "label-2",
+							"title": "Task label-2",
+							"ageTimestampMs": 1795998060000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": null
+						},
+						{
+							"id": "label-3",
+							"title": "Task label-3",
+							"ageTimestampMs": 1795998000000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design",
+								"title": "design"
+							},
+							"status": null
+						},
+						{
+							"id": "label-4",
+							"title": "Task label-4",
+							"ageTimestampMs": 1795997940000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-prd",
+								"title": "design-prd"
+							},
+							"status": null
+						},
+						{
+							"id": "label-5",
+							"title": "Task label-5",
+							"ageTimestampMs": 1795997880000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-tdd",
+								"title": "design-tdd"
+							},
+							"status": null
+						},
+						{
+							"id": "owners",
+							"title": "Task owners",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u2",
+								"u3",
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						},
+						{
+							"id": "unknown-mixed",
+							"title": "Task unknown-mixed",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:design-tdd",
+								"title": "design-tdd"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": [
+						{
+							"id": "tie-e",
+							"title": "Task tie-e",
+							"ageTimestampMs": 1795999921000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-b",
+							"title": "Task tie-b",
+							"ageTimestampMs": 1795999919000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-c",
+							"title": "Task tie-c",
+							"ageTimestampMs": 1795999890000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-d",
+							"title": "Task tie-d",
+							"ageTimestampMs": 1795999862000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "tie-a",
+							"title": "Task tie-a",
+							"ageTimestampMs": 1795999861000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "label-6",
+							"title": "Task label-6",
+							"ageTimestampMs": 1795997820000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:structure",
+								"title": "structure"
+							},
+							"status": null
+						},
+						{
+							"id": "label-7",
+							"title": "Task label-7",
+							"ageTimestampMs": 1795997760000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "ranked",
+							"title": "Task ranked",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:plan",
+								"title": "plan"
+							},
+							"status": null
+						},
+						{
+							"id": "no-activity",
+							"title": "Task no-activity",
+							"ageTimestampMs": 0,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:structure",
+								"title": "structure"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": [
+						{
+							"id": "label-8",
+							"title": "Task label-8",
+							"ageTimestampMs": 1795997700000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:worktree-setup",
+								"title": "worktree-setup"
+							},
+							"status": null
+						},
+						{
+							"id": "label-9",
+							"title": "Task label-9",
+							"ageTimestampMs": 1795997640000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:implementation",
+								"title": "implementation"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": [
+						{
+							"id": "label-10",
+							"title": "Task label-10",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:describe-pr",
+								"title": "describe-pr"
+							},
+							"status": null
+						},
+						{
+							"id": "label-11",
+							"title": "Task label-11",
+							"ageTimestampMs": 1795997520000,
+							"owners": [
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:review",
+								"title": "review"
+							},
+							"status": null
+						}
+					]
+				}
+			]
+		},
+		{
+			"case": "selected u2",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [
+					"u2"
+				],
+				"currentUserId": "u1"
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": []
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": [
+						{
+							"id": "multi",
+							"title": "Task multi",
+							"ageTimestampMs": 1795999380000,
+							"owners": [
+								"u2",
+								"u1",
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": "running"
+						},
+						{
+							"id": "owners",
+							"title": "Task owners",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u2",
+								"u3",
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": []
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": []
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": []
+				}
+			]
+		},
+		{
+			"case": "selected u2 and u3",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [
+					"u2",
+					"u3"
+				],
+				"currentUserId": "u1"
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": []
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": [
+						{
+							"id": "multi",
+							"title": "Task multi",
+							"ageTimestampMs": 1795999380000,
+							"owners": [
+								"u2",
+								"u1",
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:research",
+								"title": "research"
+							},
+							"status": "running"
+						},
+						{
+							"id": "owners",
+							"title": "Task owners",
+							"ageTimestampMs": 1795997580000,
+							"owners": [
+								"u2",
+								"u3",
+								"u1"
+							],
+							"workflowLabel": {
+								"name": "rpi:research-questions",
+								"title": "research-questions"
+							},
+							"status": null
+						}
+					]
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": []
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": []
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": [
+						{
+							"id": "theirs",
+							"title": "Task theirs",
+							"ageTimestampMs": 1795996980000,
+							"owners": [
+								"u3"
+							],
+							"workflowLabel": {
+								"name": "rpi:review",
+								"title": "review"
+							},
+							"status": null
+						}
+					]
+				}
+			]
+		},
+		{
+			"case": "selected nobody owns",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [
+					"u9"
+				],
+				"currentUserId": "u1"
+			},
+			"columns": [
+				{
+					"id": "todo",
+					"title": "Todo / Draft",
+					"cards": []
+				},
+				{
+					"id": "research-design",
+					"title": "Research & Design",
+					"cards": []
+				},
+				{
+					"id": "planning",
+					"title": "Planning",
+					"cards": []
+				},
+				{
+					"id": "implementation",
+					"title": "Implementation",
+					"cards": []
+				},
+				{
+					"id": "in-review",
+					"title": "In Review",
+					"cards": []
+				}
+			]
+		}
+	],
+	"lists": [
+		{
+			"case": "everything",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [],
+				"currentUserId": "u1"
+			},
+			"rows": [
+				{
+					"id": "list-archived-session",
+					"latestSessionActivity": 1796000040000,
+					"sessionCount": 1
+				},
+				{
+					"id": "todo-old",
+					"latestSessionActivity": 1795999980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "draft-mine-new",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "tie-e",
+					"latestSessionActivity": 1795999921000,
+					"sessionCount": 1
+				},
+				{
+					"id": "list-updated",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "tie-b",
+					"latestSessionActivity": 1795999919000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-c",
+					"latestSessionActivity": 1795999890000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-d",
+					"latestSessionActivity": 1795999862000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-a",
+					"latestSessionActivity": 1795999861000,
+					"sessionCount": 1
+				},
+				{
+					"id": "multi",
+					"latestSessionActivity": 1795999800000,
+					"sessionCount": 5
+				},
+				{
+					"id": "draft-mine-old",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "draft-mine-a-tie",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "equal-activity",
+					"latestSessionActivity": 1795999080000,
+					"sessionCount": 2
+				},
+				{
+					"id": "label-0",
+					"latestSessionActivity": 1795998180000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-1",
+					"latestSessionActivity": 1795998120000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-2",
+					"latestSessionActivity": 1795998060000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-3",
+					"latestSessionActivity": 1795998000000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-4",
+					"latestSessionActivity": 1795997940000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-5",
+					"latestSessionActivity": 1795997880000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-6",
+					"latestSessionActivity": 1795997820000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-7",
+					"latestSessionActivity": 1795997760000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-8",
+					"latestSessionActivity": 1795997700000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-9",
+					"latestSessionActivity": 1795997640000,
+					"sessionCount": 1
+				},
+				{
+					"id": "owners",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 4
+				},
+				{
+					"id": "label-10",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-11",
+					"latestSessionActivity": 1795997520000,
+					"sessionCount": 1
+				},
+				{
+					"id": "ranked",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "unknown-only",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "unknown-mixed",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "theirs",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "status-approval",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-failed-recent",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-failed-old",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-archived-only",
+					"latestSessionActivity": 1795996380000,
+					"sessionCount": 1
+				},
+				{
+					"id": "status-pending",
+					"latestSessionActivity": 1795996380000,
+					"sessionCount": 2
+				},
+				{
+					"id": "bare",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "no-activity",
+					"latestSessionActivity": null,
+					"sessionCount": 1
+				},
+				{
+					"id": "todo-new",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				}
+			]
+		},
+		{
+			"case": "mine",
+			"scope": {
+				"mode": "mine",
+				"selectedUserIds": [],
+				"currentUserId": "u1"
+			},
+			"rows": [
+				{
+					"id": "list-archived-session",
+					"latestSessionActivity": 1796000040000,
+					"sessionCount": 1
+				},
+				{
+					"id": "todo-old",
+					"latestSessionActivity": 1795999980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "draft-mine-new",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "tie-e",
+					"latestSessionActivity": 1795999921000,
+					"sessionCount": 1
+				},
+				{
+					"id": "list-updated",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "tie-b",
+					"latestSessionActivity": 1795999919000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-c",
+					"latestSessionActivity": 1795999890000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-d",
+					"latestSessionActivity": 1795999862000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-a",
+					"latestSessionActivity": 1795999861000,
+					"sessionCount": 1
+				},
+				{
+					"id": "multi",
+					"latestSessionActivity": 1795999800000,
+					"sessionCount": 5
+				},
+				{
+					"id": "draft-mine-old",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "draft-mine-a-tie",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "equal-activity",
+					"latestSessionActivity": 1795999080000,
+					"sessionCount": 2
+				},
+				{
+					"id": "label-0",
+					"latestSessionActivity": 1795998180000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-1",
+					"latestSessionActivity": 1795998120000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-2",
+					"latestSessionActivity": 1795998060000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-3",
+					"latestSessionActivity": 1795998000000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-4",
+					"latestSessionActivity": 1795997940000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-5",
+					"latestSessionActivity": 1795997880000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-6",
+					"latestSessionActivity": 1795997820000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-7",
+					"latestSessionActivity": 1795997760000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-8",
+					"latestSessionActivity": 1795997700000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-9",
+					"latestSessionActivity": 1795997640000,
+					"sessionCount": 1
+				},
+				{
+					"id": "owners",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 4
+				},
+				{
+					"id": "label-10",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-11",
+					"latestSessionActivity": 1795997520000,
+					"sessionCount": 1
+				},
+				{
+					"id": "ranked",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "unknown-only",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "unknown-mixed",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "status-approval",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-failed-recent",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-failed-old",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-archived-only",
+					"latestSessionActivity": 1795996380000,
+					"sessionCount": 1
+				},
+				{
+					"id": "status-pending",
+					"latestSessionActivity": 1795996380000,
+					"sessionCount": 2
+				},
+				{
+					"id": "bare",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "no-activity",
+					"latestSessionActivity": null,
+					"sessionCount": 1
+				},
+				{
+					"id": "todo-new",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				}
+			]
+		},
+		{
+			"case": "mine signed out",
+			"scope": {
+				"mode": "mine",
+				"selectedUserIds": [],
+				"currentUserId": null
+			},
+			"rows": []
+		},
+		{
+			"case": "mine ignores selection",
+			"scope": {
+				"mode": "mine",
+				"selectedUserIds": [
+					"u3"
+				],
+				"currentUserId": "u1"
+			},
+			"rows": [
+				{
+					"id": "list-archived-session",
+					"latestSessionActivity": 1796000040000,
+					"sessionCount": 1
+				},
+				{
+					"id": "todo-old",
+					"latestSessionActivity": 1795999980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "draft-mine-new",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "tie-e",
+					"latestSessionActivity": 1795999921000,
+					"sessionCount": 1
+				},
+				{
+					"id": "list-updated",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "tie-b",
+					"latestSessionActivity": 1795999919000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-c",
+					"latestSessionActivity": 1795999890000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-d",
+					"latestSessionActivity": 1795999862000,
+					"sessionCount": 1
+				},
+				{
+					"id": "tie-a",
+					"latestSessionActivity": 1795999861000,
+					"sessionCount": 1
+				},
+				{
+					"id": "multi",
+					"latestSessionActivity": 1795999800000,
+					"sessionCount": 5
+				},
+				{
+					"id": "draft-mine-old",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "draft-mine-a-tie",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "equal-activity",
+					"latestSessionActivity": 1795999080000,
+					"sessionCount": 2
+				},
+				{
+					"id": "label-0",
+					"latestSessionActivity": 1795998180000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-1",
+					"latestSessionActivity": 1795998120000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-2",
+					"latestSessionActivity": 1795998060000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-3",
+					"latestSessionActivity": 1795998000000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-4",
+					"latestSessionActivity": 1795997940000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-5",
+					"latestSessionActivity": 1795997880000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-6",
+					"latestSessionActivity": 1795997820000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-7",
+					"latestSessionActivity": 1795997760000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-8",
+					"latestSessionActivity": 1795997700000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-9",
+					"latestSessionActivity": 1795997640000,
+					"sessionCount": 1
+				},
+				{
+					"id": "owners",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 4
+				},
+				{
+					"id": "label-10",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 1
+				},
+				{
+					"id": "label-11",
+					"latestSessionActivity": 1795997520000,
+					"sessionCount": 1
+				},
+				{
+					"id": "ranked",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "unknown-only",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "unknown-mixed",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				},
+				{
+					"id": "status-approval",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-failed-recent",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-failed-old",
+					"latestSessionActivity": 1795996440000,
+					"sessionCount": 2
+				},
+				{
+					"id": "status-archived-only",
+					"latestSessionActivity": 1795996380000,
+					"sessionCount": 1
+				},
+				{
+					"id": "status-pending",
+					"latestSessionActivity": 1795996380000,
+					"sessionCount": 2
+				},
+				{
+					"id": "bare",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				},
+				{
+					"id": "no-activity",
+					"latestSessionActivity": null,
+					"sessionCount": 1
+				},
+				{
+					"id": "todo-new",
+					"latestSessionActivity": null,
+					"sessionCount": 0
+				}
+			]
+		},
+		{
+			"case": "selected u2",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [
+					"u2"
+				],
+				"currentUserId": "u1"
+			},
+			"rows": [
+				{
+					"id": "multi",
+					"latestSessionActivity": 1795999800000,
+					"sessionCount": 5
+				},
+				{
+					"id": "owners",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 4
+				}
+			]
+		},
+		{
+			"case": "selected u2 and u3",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [
+					"u2",
+					"u3"
+				],
+				"currentUserId": "u1"
+			},
+			"rows": [
+				{
+					"id": "multi",
+					"latestSessionActivity": 1795999800000,
+					"sessionCount": 5
+				},
+				{
+					"id": "owners",
+					"latestSessionActivity": 1795997580000,
+					"sessionCount": 4
+				},
+				{
+					"id": "theirs",
+					"latestSessionActivity": 1795996980000,
+					"sessionCount": 1
+				}
+			]
+		},
+		{
+			"case": "selected nobody owns",
+			"scope": {
+				"mode": "everything",
+				"selectedUserIds": [
+					"u9"
+				],
+				"currentUserId": "u1"
+			},
+			"rows": []
+		}
+	],
+	"statuses": [
+		{
+			"input": [],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "ready_for_launch",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "waiting_for_workspace",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "draft",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "launching",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "running",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "running"
+		},
+		{
+			"input": [
+				{
+					"status": "failed",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "failed"
+		},
+		{
+			"input": [
+				{
+					"status": "ready_for_input",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "needs_approval",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "needs_approval"
+		},
+		{
+			"input": [
+				{
+					"status": "waiting_for_usage_limit",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "running"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupt_requested",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "interrupt_requested"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "resuming",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "lost",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "lost"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "ready_for_launch",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "waiting_for_workspace",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "draft",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "launching",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "running",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "running"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "failed",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "ready_for_input",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "needs_approval",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "needs_approval"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "waiting_for_usage_limit",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "running"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "interrupt_requested",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "interrupt_requested"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": null
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "resuming",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupted",
+					"lastActivityAt": 1795999980001
+				},
+				{
+					"status": "lost",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "lost"
+		},
+		{
+			"input": [
+				{
+					"status": "failed",
+					"lastActivityAt": 1795999980000
+				},
+				{
+					"status": "running",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "failed"
+		},
+		{
+			"input": [
+				{
+					"status": "running",
+					"lastActivityAt": 1795999980000
+				},
+				{
+					"status": "failed",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "running"
+		},
+		{
+			"input": [
+				{
+					"status": "failed",
+					"lastActivityAt": null
+				},
+				{
+					"status": "lost",
+					"lastActivityAt": null
+				}
+			],
+			"expected": "lost"
+		},
+		{
+			"input": [
+				{
+					"status": "interrupt_requested",
+					"lastActivityAt": 1795999980000
+				},
+				{
+					"status": "resuming",
+					"lastActivityAt": 1795999979999
+				}
+			],
+			"expected": "pending"
+		},
+		{
+			"input": [
+				{
+					"status": "failed",
+					"lastActivityAt": 1795999980005
+				},
+				{
+					"status": "needs_approval",
+					"lastActivityAt": 1795999980000
+				}
+			],
+			"expected": "needs_approval"
+		}
+	],
+	"drafts": [
+		{
+			"userId": "u1",
+			"expected": [
+				"draft-mine-new",
+				"draft-mine-a-tie",
+				"draft-mine-old"
+			]
+		},
+		{
+			"userId": "u2",
+			"expected": [
+				"draft-theirs"
+			]
+		}
+	]
+}

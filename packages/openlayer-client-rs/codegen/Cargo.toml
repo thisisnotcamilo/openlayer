@@ -1,0 +1,17 @@
+[package]
+name = "openlayer-client-codegen"
+description = "Generates the openlayer-client API module from the downconverted OpenAPI document"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+openapiv3 = "2.2.0"
+prettyplease = "0.2"
+progenitor = "0.17.1"
+serde_json.workspace = true
+syn = "2"
+
+[lints]
+workspace = true
