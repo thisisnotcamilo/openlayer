@@ -117,6 +117,58 @@ fn session_screen_draws_live_blocks_after_the_last_turn() {
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
 }
 
+/// The rows of `screen` that carry the cursor bar, without the bar.
+fn selected_rows(screen: &str) -> Vec<String> {
+    screen
+        .lines()
+        .filter_map(|line| line.trim_matches('"').strip_prefix("▌ "))
+        .map(|row| row.trim_end().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_tail_cursor_follows_live_blocks_and_a_kept_cursor_stays_put() {
+    // Given a running session of two messages followed on its tail, when a thinking block
+    // streams, then the bar sits on it; when a text block starts after it, then the bar moves
+    // to the growing text. Given the cursor moved up onto the first message, when another
+    // block streams, then the bar stays on that message.
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let mut view = View::default();
+    let mut stream = |app: &mut App, n: u32, kind: LiveBlockKind, text: &str| {
+        let input = fixtures::live_block(&app.client, &target.session, n, kind, text)
+            .expect("the session's live reader runs");
+        update(app, Msg::Core(input), Instant::now());
+    };
+    assert_eq!(selected_rows(&draw(&mut view, &app, 72, 16)), ["Message 2"]);
+    stream(
+        &mut app,
+        1,
+        LiveBlockKind::Thinking,
+        "Checking the cookie path",
+    );
+    assert_eq!(
+        selected_rows(&draw(&mut view, &app, 72, 16)),
+        ["Thinking · Checking the cookie path"]
+    );
+    stream(
+        &mut app,
+        2,
+        LiveBlockKind::Text,
+        "The cookie expires first, so",
+    );
+    assert_eq!(
+        selected_rows(&draw(&mut view, &app, 72, 16)),
+        ["The cookie expires first, so▍"]
+    );
+    update(&mut app, Msg::Key(key_of('g')), Instant::now());
+    update(&mut app, Msg::Key(key_of('g')), Instant::now());
+    let kept = selected_rows(&draw(&mut view, &app, 72, 16));
+    stream(&mut app, 3, LiveBlockKind::Thinking, "Then the redirect");
+    assert_eq!(selected_rows(&draw(&mut view, &app, 72, 16)), kept);
+    assert_eq!(kept, ["You", "Message 1"]);
+}
+
 #[test]
 fn session_screen_says_where_each_unconfirmed_send_stands() {
     // Given three sends, one still posting, one the server accepted that no row confirmed

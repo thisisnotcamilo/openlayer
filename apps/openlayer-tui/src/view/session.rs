@@ -375,7 +375,7 @@ impl Walker<'_> {
     fn window(&mut self, cursor: &TranscriptCursor, height: usize) -> Vec<Line<'static>> {
         let (anchor, highlight) = match cursor {
             TranscriptCursor::Entering | TranscriptCursor::Queued(_) => (None, None),
-            TranscriptCursor::Tail => (None, self.last_item_before(self.turns.len())),
+            TranscriptCursor::Tail => (None, self.last()),
             TranscriptCursor::At(key) => {
                 let pos = self.find(key).or_else(|| self.last());
                 (pos, pos)
