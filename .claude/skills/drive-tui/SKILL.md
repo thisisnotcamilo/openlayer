@@ -23,6 +23,17 @@ description: Drive the real openlayer-tui binary from the shell to test a TUI ch
 6. **Photograph (Rex only).** `shot "$h" out.png` switches the Rex app to the run for about two seconds, photographs the window, and puts the app back. Then Read the PNG.
 7. **Stop.** `stop "$h"` ends the TUI and removes its terminal. `ls` lists live runs. Stop every run you started, including after a failure.
 
+## The session journey
+
+`apps/openlayer-tui/e2e/session-journey.ts` replays slice A on a devstack and checks the screen and the database. It signs the TUI in when its session file is missing, seeds a task with a session through the CLI (signing the CLI in the same way), follows the live text, approves the Bash call with `y`, queues a message while the agent runs and sends one when it is idle, and quits with `:q`. Then the web does the same steps on an identical task through agent-browser, and the script compares the two sessions' rows field by field, without ids, timestamps, and what the model wrote (ADR 0002). It prints `PASS` or the failing check with the last screen.
+
+```sh
+bun apps/openlayer-tui/e2e/session-journey.ts            # this checkout's stack
+bun apps/openlayer-tui/e2e/session-journey.ts --keep     # leave tmux-journey up after a failure
+```
+
+It needs the stack's dev servers running with the test user's daemon credential (`devstack daemon-credential --email "$DEVSTACK_LOCAL_USER_EMAIL"`), and the test user in the root `.env`. Each run starts two short Haiku sessions on that daemon.
+
 ## Gotchas
 
 - Under tmux the TUI says images are off because a detached tmux has no outer terminal. Use Rex to see images.
