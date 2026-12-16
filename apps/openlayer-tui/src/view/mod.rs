@@ -1,40 +1,205 @@
-//! Drawing. Reads `&App` only; never mutates, never calls the network.
+//! Drawing. Reads `&App` only; never mutates it, never calls the network.
 //!
 //! A frame costs what the screen shows: the session pane lays out only the turns in view,
 //! and caches each turn's wrapped lines by its `Arc` pointer and the width, so an unchanged
-//! turn is never wrapped again (keypress to frame 16 ms on a 1,500-event session).
+//! turn is never wrapped again (keypress to frame 16 ms on a 1,500-event session). That cache
+//! is the only state here, which is why drawing goes through a [`View`].
 
 mod copy;
+mod home;
+mod overlay;
 mod session;
+mod task;
+mod text;
+
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
 
-use openlayer_tui_app::{App, Screen};
+use openlayer_client::AuthState;
+use openlayer_client::view::HealthLine;
+use openlayer_tui_app::keys::Layer;
+use openlayer_tui_app::{App, Overlay, Screen};
 
-pub fn draw(frame: &mut Frame<'_>, app: &App) {
-    let [header, body, status] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Fill(1),
-        Constraint::Length(1),
-    ])
-    .areas(frame.area());
-    // TODO: header = environment label (devstack stacks in their color) + the screen's
-    // HealthLine through copy::health; status = notice through copy::notice, else hints.
-    let _ = (header, status);
-    match &app.screen {
-        Screen::Home => {
-            // TODO: app.client.home() rows filtered by app.home.filter, cursor, health.
-        }
-        Screen::Task(_screen) => {
-            // TODO: app.client.task_view(task) sessions with status labels.
-        }
-        Screen::Session(screen) => session::draw(frame, body, app, screen),
-    }
-    // TODO: the sign-in panel over everything when client.auth() is not SignedIn; overlays.
+use self::copy::Tone;
+
+/// The view's memory between frames: wrapped transcript turns.
+#[derive(Default)]
+pub struct View {
+    turns: session::TurnCache,
 }
 
-// TODO(tests): insta snapshots on ratatui's TestBackend, fed by
-// `openlayer_client::fixtures::ClientFixture`, which syncs rows through the real store: Home
-// loading and loaded, a session with a pending approval and a pending send, a retrying
-// shape's health line, and the sign-in panel. Adds `insta` as a dev-dependency.
+impl View {
+    pub fn draw(&mut self, frame: &mut Frame<'_>, app: &App) {
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| {
+                i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+            });
+        let [header, body, status] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Fill(1),
+            Constraint::Length(1),
+        ])
+        .areas(frame.area());
+        let environment = app.client.environment().key();
+        match &app.screen {
+            Screen::Home => {
+                let view = app.client.home();
+                draw_header(
+                    frame,
+                    header,
+                    &environment,
+                    &home::title(&app.home),
+                    &view.health,
+                    None,
+                );
+                home::draw(frame, body, &app.home, &view, now_ms);
+            }
+            Screen::Task(screen) => {
+                let view = app.client.task_view(&screen.task);
+                let title = view.task.map_or("Task", |task| task.name.as_str());
+                draw_header(frame, header, &environment, title, &view.health, None);
+                let approvals = task::cursor_session(screen, &view)
+                    .and_then(|session| app.client.pending_approvals_of(&session.id));
+                task::draw(frame, body, screen, &view, approvals, now_ms);
+            }
+            Screen::Session(screen) => {
+                let view = app.client.session_view(&screen.target);
+                let task = app.client.task_view(&screen.target.task);
+                let title = format!(
+                    "{} › {}",
+                    task.task.map_or("Task", |task| task.name.as_str()),
+                    view.session()
+                        .and_then(|s| s.display_title())
+                        .unwrap_or("Untitled session"),
+                );
+                draw_header(
+                    frame,
+                    header,
+                    &environment,
+                    &title,
+                    &view.health(),
+                    view.live_status(),
+                );
+                session::draw(frame, body, screen, &view, &mut self.turns);
+            }
+        }
+        draw_status(frame, status, app);
+        match &app.overlay {
+            Some(Overlay::Help { layer, scroll }) => overlay::help(frame, body, *layer, *scroll),
+            Some(Overlay::ConfirmQuit) => {
+                let risk = app
+                    .client
+                    .quit_risk()
+                    .map_or(0, |risk| risk.unknown_outcome);
+                overlay::confirm_quit(frame, body, risk);
+            }
+            Some(Overlay::CommandLine(_)) | None => {}
+        }
+        if !matches!(app.client.auth(), AuthState::SignedIn) {
+            overlay::sign_in(frame, frame.area(), app.client.auth(), &environment);
+        }
+    }
+}
+
+fn tone_style(tone: Tone) -> Style {
+    match tone {
+        Tone::Quiet => Style::new().fg(Color::DarkGray),
+        Tone::Warn => Style::new().fg(Color::Yellow),
+        Tone::Error => Style::new().fg(Color::Red).add_modifier(Modifier::BOLD),
+    }
+}
+
+/// `openlayer · <env> · <where>` on the left, the worst health of the screen on the right.
+fn draw_header(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    environment: &str,
+    title: &str,
+    health: &HealthLine,
+    live: Option<&openlayer_client::view::LiveStatus>,
+) {
+    let health = copy::health_line(health, live);
+    let right_width = health.as_ref().map_or(0, |(text, _)| {
+        text::width(text).min(usize::from(area.width))
+    });
+    // The health text wins the row; the left side gives way with an ellipsis and one space.
+    let mut room =
+        usize::from(area.width).saturating_sub(right_width + usize::from(right_width > 0));
+    let mut left = Vec::new();
+    for span in [
+        Span::styled("openlayer", Style::new().add_modifier(Modifier::BOLD)),
+        Span::styled(format!(" · {environment} · "), tone_style(Tone::Quiet)),
+        Span::raw(title.to_owned()),
+    ] {
+        if room == 0 {
+            break;
+        }
+        let fitted = text::truncate(&span.content, room);
+        let cut = fitted != span.content;
+        room = room.saturating_sub(text::width(&fitted));
+        left.push(Span::styled(fitted, span.style));
+        if cut {
+            break;
+        }
+    }
+    let left = Line::from(left);
+    frame.render_widget(Paragraph::new(left), area);
+    if let Some((text, tone)) = health {
+        let [_, right_area] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(u16::try_from(right_width).unwrap_or(u16::MAX)),
+        ])
+        .areas(area);
+        frame.render_widget(
+            Paragraph::new(Span::styled(text, tone_style(tone))),
+            right_area,
+        );
+    }
+}
+
+/// The command line while it is open, else the last notice, else the layer's hint.
+fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
+    if let Some(Overlay::CommandLine(line)) = &app.overlay {
+        overlay::command_line(frame, area, line);
+        return;
+    }
+    let line = match &app.notice {
+        Some(notice) => {
+            let (text, tone) = copy::notice(notice);
+            Line::styled(text, tone_style(tone).remove_modifier(Modifier::BOLD))
+        }
+        None => Line::styled(hint(app), tone_style(Tone::Quiet)),
+    };
+    frame.render_widget(Paragraph::new(line), area);
+}
+
+fn hint(app: &App) -> &'static str {
+    match app.layer() {
+        Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
+        Layer::Transcript => "i write · y approve · n deny · q back · ? keys",
+        Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
+        Layer::SignIn | Layer::Help | Layer::ConfirmQuit | Layer::CommandLine => "",
+        Layer::HomeList | Layer::SessionList => "? keys · :q quits",
+    }
+}
+
+/// The cursor row's marker, so the row under the cursor reads without color too.
+fn cursor_style(selected: bool) -> (Span<'static>, Style) {
+    if selected {
+        (
+            Span::styled("▌ ", Style::new().fg(Color::Cyan)),
+            Style::new().add_modifier(Modifier::BOLD),
+        )
+    } else {
+        (Span::raw("  "), Style::new())
+    }
+}
+
+#[cfg(test)]
+mod tests;

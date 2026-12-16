@@ -1,0 +1,16 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: terminal.backend()
+---
+"  ┌ Keys ────────────────────────────────────────────────┐  "
+"  │ctrl-d    Half a screen down                          │  "
+"  │ctrl-u    Half a screen up                            │  "
+"  │PageDown  A screen down                               │  "
+"  │PageUp    A screen up                                 │  "
+"  │i         Write in the composer                       │  "
+"  │Enter     Expand or collapse                          │  "
+"  │S         Send the composer's text                    │  "
+"  │Q         Queue the composer's text                   │  "
+"  │X         Interrupt the agent's turn                  │  "
+"  │y         Approve the tool call under the cursor, else│  "
+"  └────────────────────────────────────────── Esc closes ┘  "

@@ -1,0 +1,6 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: terminal.backend()
+---
+"▌ Waiting for approval (1 of 2): Bash rm -rf node_modules &…"
+"  y approve · n deny · Y approve all                        "

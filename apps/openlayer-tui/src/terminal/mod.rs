@@ -4,17 +4,8 @@
 //! from `TERM` (ADR-08). The probe never changes the user's tmux settings; it reports
 //! what is missing instead.
 
-#[expect(dead_code, reason = "carried: armed once enter() is filled in")]
 mod guard;
-#[expect(dead_code, reason = "carried: run once enter() is filled in")]
 mod probe;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "carried: read by the probe once enter() is filled in"
-    )
-)]
 mod replies;
 
 use std::io;
@@ -24,6 +15,7 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
 pub use guard::TerminalGuard;
+pub use probe::Probe;
 
 /// Replies slower than this are treated as unsupported, to keep cold start under budget.
 pub const PROBE_TIMEOUT: Duration = Duration::from_millis(50);
@@ -76,12 +68,22 @@ pub fn tmux_passthrough(sequence: &str) -> String {
     format!("\x1bPtmux;{}\x1b\\", sequence.replace('\x1b', "\x1b\x1b"))
 }
 
-/// Installs the guard (raw mode, alternate screen, bracketed paste, restore on drop, panic,
-/// and signals) and builds the ratatui terminal. The first frame is drawn with conservative
-/// capabilities; the probe's replies arrive later as messages, so it never delays the frame
-/// (cold start 150 ms).
+/// Installs the guard (raw mode, alternate screen, bracketed paste on, mouse capture off,
+/// restore on drop, panic, and signals) and builds the ratatui terminal. The first frame is
+/// drawn with conservative capabilities; call [`probe`] after it, so the probe never delays
+/// that frame (cold start 150 ms).
 pub fn enter() -> io::Result<(Tui, TerminalGuard)> {
-    todo!()
+    let guard = TerminalGuard::install()?;
+    let terminal = Terminal::new(CrosstermBackend::new(io::stdout()))?;
+    Ok((terminal, guard))
+}
+
+/// Asks the terminal what it supports. Run it after the first frame and before the loop's
+/// `EventStream` reads input. A terminal that cannot be asked keeps the conservative
+/// defaults; inside tmux without passthrough, `notices` holds the `~/.tmux.conf` line to add,
+/// and the TUI never sets it itself.
+pub fn probe() -> Probe {
+    probe::probe().unwrap_or_default()
 }
 
 #[cfg(test)]
