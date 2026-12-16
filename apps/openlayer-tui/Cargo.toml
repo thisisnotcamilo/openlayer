@@ -17,7 +17,10 @@ openlayer-client.workspace = true
 openlayer-tui-app.workspace = true
 crossterm = { version = "0.29", features = ["event-stream"] }
 futures-util = { version = "0.3", default-features = false }
+image = { version = "0.25", default-features = false }
 ratatui = "0.30"
+# The kitty encoder and sliced placement; pinned to the release candidate spike S4 measured.
+ratatui-image = { version = "=13.0.0-rc.1", default-features = false, features = ["crossterm"] }
 rustix = { version = "1", default-features = false, features = ["std", "stdio", "event", "termios"] }
 # Tool inputs arrive as JSON values; the session pane reads their summary fields.
 serde_json.workspace = true

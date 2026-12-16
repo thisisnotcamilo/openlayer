@@ -15,7 +15,9 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
 pub use guard::TerminalGuard;
+pub(crate) use guard::on_restore_write;
 pub use probe::Probe;
+pub(crate) use replies::KittyReply;
 
 /// How long a probe round waits for its DA1 sentinel. A terminal answers DA1 after every reply
 /// before it, so until the sentinel comes the input may still hold replies, and crossterm would
@@ -43,9 +45,12 @@ pub struct Capabilities {
 }
 
 /// Used when the terminal did not report its cell size, as Rex does for a background tab.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "slice B's graphics transport reads it, and only its tests run yet"
+    )
 )]
 const FALLBACK_CELL_SIZE_PX: (u16, u16) = (8, 16);
 
@@ -57,9 +62,12 @@ impl Capabilities {
 
     /// One cell in CSS px. Terminals that answer with placeholder values (Rex says 8x16 at
     /// any pane size) give 1x pixels, so rasters are drawn at the image scale on top.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "slice B's graphics transport reads it, and only its tests run yet"
+        )
     )]
     pub fn cell_size(&self) -> (u16, u16) {
         self.cell_size_px.unwrap_or(FALLBACK_CELL_SIZE_PX)
