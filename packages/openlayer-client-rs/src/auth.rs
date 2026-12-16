@@ -30,9 +30,12 @@ pub(crate) struct Epoch(pub(crate) u32);
 /// The credential every I/O task uses, published by the driver on a watch channel. No
 /// `Debug` or `Display` (ADR 0013).
 #[derive(Clone)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
 )]
 pub(crate) struct Credential {
     pub(crate) saved: SavedSession,

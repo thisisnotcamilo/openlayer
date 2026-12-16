@@ -36,9 +36,12 @@ impl EventLog {
         &self.rows
     }
 
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: reached once a todo!() body that uses it is filled in"
+        )
     )]
     pub(crate) fn contains(&self, id: &str) -> bool {
         self.created_at.contains_key(id)
