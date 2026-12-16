@@ -638,4 +638,131 @@ describe('continueSessionV2Procedure', async () => {
 		expect(events[0]!.content).toBe('catch this on completion')
 		expect(events[0]!.user_id).toBe(userId)
 	})
+
+	describe('same-id retries', () => {
+		async function writtenState(sessionId: string) {
+			const [session] = await db
+				.select({ status: sessions.status, prompt: sessions.prompt, num_events: sessions.num_events })
+				.from(sessions)
+				.where(eq(sessions.id, sessionId))
+			const queued = await db
+				.select({
+					id: queuedMessages.id,
+					status: queuedMessages.status,
+					deliver_on_interrupt: queuedMessages.deliver_on_interrupt,
+				})
+				.from(queuedMessages)
+				.where(eq(queuedMessages.session_id, sessionId))
+				.orderBy(asc(queuedMessages.id))
+			const events = await db
+				.select({ id: conversationEvents.id })
+				.from(conversationEvents)
+				.where(eq(conversationEvents.session_id, sessionId))
+				.orderBy(asc(conversationEvents.id))
+			return { session, queued, events }
+		}
+
+		// Clients send one id as both messageId and eventId.
+		const sendWithId = (sessionId: string, id: string, intent: 'queue' | 'send' | 'interrupt_and_send') =>
+			call(
+				continueSessionV2Procedure,
+				{ sessionId, messageId: id, eventId: id, text: `message ${id}`, intent },
+				{ context: makeContext() },
+			)
+
+		test('retry after an idle send -> continued with the original txid, nothing written', async () => {
+			// Given an idle session that took a send, so it is now resuming
+			const sessionId = await createSessionWithStatus('ready_for_input')
+			const id = uuidv7()
+			const first = await sendWithId(sessionId, id, 'send')
+			expect(first.kind).toBe('continued')
+			const before = await writtenState(sessionId)
+
+			// When the same send is retried
+			const retry = await sendWithId(sessionId, id, 'send')
+
+			// Then it reports the original outcome and leaves no queued twin beside the event
+			expect(retry).toEqual(first)
+			expect(await writtenState(sessionId)).toEqual(before)
+			expect(before.queued).toEqual([])
+		})
+
+		test('the daemon drain after a retried idle send succeeds', async () => {
+			const sessionId = await createSessionWithStatus('ready_for_input')
+			const id = uuidv7()
+			await sendWithId(sessionId, id, 'send')
+			await sendWithId(sessionId, id, 'send')
+
+			await call(
+				updateSessionProcedure,
+				{ sessionId, status: 'ready_for_input' },
+				{ context: makeDaemonContext() },
+			)
+
+			const state = await writtenState(sessionId)
+			expect(state.session!.status).toBe('ready_for_input')
+			expect(state.events).toEqual([{ id }])
+		})
+
+		test('retry after a queued send -> queued with the original txid, nothing written', async () => {
+			const sessionId = await createSessionWithStatus('running')
+			const id = uuidv7()
+			const first = await sendWithId(sessionId, id, 'queue')
+			expect(first.kind).toBe('queued')
+			const before = await writtenState(sessionId)
+
+			const retry = await sendWithId(sessionId, id, 'queue')
+
+			expect(retry).toEqual(first)
+			expect(await writtenState(sessionId)).toEqual(before)
+		})
+
+		test('retry after interrupt_and_send -> continued with the original txid, nothing written', async () => {
+			const sessionId = await createSessionWithStatus('running')
+			const id = uuidv7()
+			const first = await sendWithId(sessionId, id, 'interrupt_and_send')
+			expect(first.kind).toBe('continued')
+			const before = await writtenState(sessionId)
+
+			const retry = await sendWithId(sessionId, id, 'interrupt_and_send')
+
+			expect(retry).toEqual(first)
+			expect(await writtenState(sessionId)).toEqual(before)
+		})
+
+		test('retry after the daemon drained the queued send -> continued with the drain txid', async () => {
+			// Given a queued send that the daemon has since delivered
+			const sessionId = await createSessionWithStatus('running')
+			const id = uuidv7()
+			await sendWithId(sessionId, id, 'queue')
+			const drain = await call(
+				updateSessionProcedure,
+				{ sessionId, status: 'ready_for_input' },
+				{ context: makeDaemonContext() },
+			)
+			const before = await writtenState(sessionId)
+			expect(before.session!.status).toBe('resuming')
+
+			// When the original send is retried
+			const retry = await sendWithId(sessionId, id, 'queue')
+
+			// Then it reports the delivery, confirmable by the drain's txid on the sessions shape
+			expect(retry).toEqual({ kind: 'continued', transactionId: drain.transactionId })
+			expect(await writtenState(sessionId)).toEqual(before)
+		})
+
+		test('an id already used on another session -> CONFLICT, nothing written', async () => {
+			const firstSessionId = await createSessionWithStatus('ready_for_input')
+			const otherSessionId = await createSessionWithStatus('ready_for_input')
+			const id = uuidv7()
+			await sendWithId(firstSessionId, id, 'send')
+			const before = await writtenState(otherSessionId)
+
+			await expect(sendWithId(otherSessionId, id, 'send')).rejects.toMatchObject({
+				code: 'CONFLICT',
+				status: 409,
+			})
+			expect(await writtenState(otherSessionId)).toEqual(before)
+		})
+	})
 })

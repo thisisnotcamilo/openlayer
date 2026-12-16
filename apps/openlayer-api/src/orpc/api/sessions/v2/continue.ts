@@ -3,6 +3,7 @@ import { conversationEvents } from '@openlayer/db/tables/conversation-events'
 import { queuedMessages } from '@openlayer/db/tables/queued-messages'
 import { sessions } from '@openlayer/db/tables/sessions'
 import { userSettings } from '@openlayer/db/tables/user-settings'
+import { ORPCError } from '@orpc/contract'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { Clock, Effect } from 'effect'
 import { uuidv7 } from 'uuidv7'
@@ -39,6 +40,7 @@ export const continueSessionV2Procedure = effectOrpcBase.sessions.v2.continue.ef
 							task_id: sessions.task_id,
 							resource_owner_user_id: sessions.resource_owner_user_id,
 							created_by: sessions.created_by,
+							lastWriteTxid: sql<string>`xmin::text`,
 						})
 						.from(sessions)
 						.where(eq(sessions.id, sessionId))
@@ -74,6 +76,48 @@ export const continueSessionV2Procedure = effectOrpcBase.sessions.v2.continue.ef
 					)
 					return { kind: 'rejected' as const, reason: 'forbidden' as const }
 				}
+				// A retry of a send whose response was lost reuses its ids. Answering it with the
+				// original outcome, and the txid of the row the client confirms against, keeps the
+				// retry from writing a duplicate or failing on a primary key.
+				const requestIds = [messageId, eventId].filter((id) => id !== undefined)
+				if (requestIds.length > 0) {
+					const priorQueued = yield* tx.query(
+						tx.client
+							.select({
+								session_id: queuedMessages.session_id,
+								status: queuedMessages.status,
+								deliver_on_interrupt: queuedMessages.deliver_on_interrupt,
+								lastWriteTxid: sql<string>`xmin::text`,
+							})
+							.from(queuedMessages)
+							.where(inArray(queuedMessages.id, requestIds)),
+					)
+					const priorEvents = yield* tx.query(
+						tx.client
+							.select({ session_id: conversationEvents.session_id })
+							.from(conversationEvents)
+							.where(inArray(conversationEvents.id, requestIds)),
+					)
+					if ([...priorQueued, ...priorEvents].some((row) => row.session_id !== sessionId)) {
+						return yield* Effect.fail(
+							new ORPCError('CONFLICT', { message: 'The message id belongs to another session' }),
+						)
+					}
+					const stillQueued = priorQueued.find((row) => row.status === 'pending' && !row.deliver_on_interrupt)
+					if (priorEvents.length === 0 && stillQueued) {
+						yield* Effect.logInfo('sessions.v2.continue retry already queued').pipe(
+							Effect.annotateLogs(observabilityContext),
+						)
+						return { kind: 'queued' as const, transactionId: stillQueued.lastWriteTxid }
+					}
+					if (priorEvents.length > 0 || priorQueued.length > 0) {
+						yield* Effect.logInfo('sessions.v2.continue retry already continued').pipe(
+							Effect.annotateLogs(observabilityContext),
+						)
+						return { kind: 'continued' as const, transactionId: session.lastWriteTxid }
+					}
+				}
+
 				const authorDisplayName = multiplayerPromptingActive ? yield* resolveUserDisplayName(userId) : null
 
 				// Active session with interrupt-and-send: insert a flagged queue row
