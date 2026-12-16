@@ -103,9 +103,7 @@
 		"/v3/session-hosts": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet.",
-			"planned": true,
-			"remaining": "Route has no session-hosts variant; the host-state rules read it."
+			"reason": "Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet."
 		},
 		"/v3/agent-slash-commands": {
 			"status": "covered",
@@ -465,16 +463,12 @@
 		"sessions.queuedMessages.delete": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Queued messages under the followed session.",
-			"planned": true,
-			"remaining": "No api.rs call: deleting a queued message."
+			"reason": "Queued messages under the followed session."
 		},
 		"sessions.queuedMessages.sendNow": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Queued messages under the followed session.",
-			"planned": true,
-			"remaining": "No api.rs call: sending a queued message now."
+			"reason": "Queued messages under the followed session."
 		},
 		"tasks.create": {
 			"status": "deferred",
@@ -1349,8 +1343,7 @@
 			"what": "Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "Send is built. Nothing builds Delivery::InterruptAndSend, interrupt does not ask while subagents run, and QUEUED_MESSAGE_SEND_FAILED needs sendNow."
+			"rust": "apps/openlayer-tui/app/src/session.rs:interrupt_and_send"
 		},
 		"queue-vs-send-capability": {
 			"fn": "getSessionDeliveryCapability",
@@ -1381,9 +1374,7 @@
 			"what": "/bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths.",
 			"status": "covered",
 			"slice": "A",
-			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:message_text",
-			"planned": true,
-			"remaining": "commands::message_text exists but nothing calls it: sends go out as typed."
+			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:message_text"
 		},
 		"slash-command-merge": {
 			"fn": "mergeAgentSlashCommands",
@@ -1731,8 +1722,7 @@
 			"what": "ready_for_launch reads Waiting for the host to start, update, or reconnect by host state.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "No Rust: needs session host state."
+			"rust": "apps/openlayer-tui/src/view/copy.rs:session_label"
 		},
 		"task-status-aggregate": {
 			"fn": "aggregateTaskStatus",
@@ -1740,8 +1730,6 @@
 			"what": "needs_approval, then failed if most recent, lost, running, pending, interrupt_requested.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "board::aggregate_task_status is called only by board::columns, which nothing calls: Home list rows carry no status.",
 			"rust": "packages/openlayer-client-rs/src/board/mod.rs:aggregate_task_status"
 		},
 		"mark-unread": {
@@ -1772,7 +1760,7 @@
 			"status": "covered",
 			"slice": "A",
 			"planned": true,
-			"remaining": "No Rust: needs the /v3/session-hosts shape."
+			"remaining": "The session screen reads host state as deriveSessionHostState does, where a stale host that recorded itself online stays online, so nothing reads the 30 s stale state yet."
 		},
 		"host-state": {
 			"fn": "deriveHostState",
@@ -1787,8 +1775,7 @@
 			"what": "For a session, removed counts as offline and online-but-stale as online.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "No Rust: needs the /v3/session-hosts shape."
+			"rust": "packages/openlayer-client-rs/src/sessions/mod.rs:host_of"
 		},
 		"session-host-view": {
 			"fn": "deriveSessionHostView",
@@ -1796,8 +1783,7 @@
 			"what": "Offline, starting, and updating flags; local daemon launch only when local and offline.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "No Rust: needs the /v3/session-hosts shape."
+			"rust": "packages/openlayer-client-rs/src/sessions/mod.rs:host_of"
 		},
 		"stream-liveness": {
 			"fn": "useStreamLiveness",
@@ -1837,8 +1823,7 @@
 			"what": "Maps error_reason to the error copy shown.",
 			"status": "covered",
 			"slice": "A",
-			"planned": true,
-			"remaining": "No Rust: a failed session shows no error copy."
+			"rust": "apps/openlayer-tui/src/view/copy.rs:session_error"
 		},
 		"task-slug": {
 			"fn": "generateTaskSlug",

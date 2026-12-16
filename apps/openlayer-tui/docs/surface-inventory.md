@@ -43,7 +43,7 @@ Client-readable routes mounted in `apps/openlayer-electric-proxy/src/server.ts`.
 | `/v2/sessions/:sessionId/queued-messages` | shape | queued_messages | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v2/sessions/:sessionId/approvals` | shape | approvals | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v3/hosts` | shape (column subset) | online_hosts | user | yes | yes |  | deferred | The caller's own hosts: launch defaults and host checks. Launch comes after A+B. |
-| `/v3/session-hosts` | shape (column subset) | online_hosts | user | yes | yes |  | covered (A), planned | Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet. |
+| `/v3/session-hosts` | shape (column subset) | online_hosts | user | yes | yes | yes | covered (A) | Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet. |
 | `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes |  | covered (A), planned | The composer's slash command list; the send rewrite must match the web (slash-command parity). |
 | `/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status` | stream |  | user | yes |  |  | deferred | PR checks and the merge row. Part of review, after A+B. The web builds this URL from a computed streamPath. |
 | `/v2/streams/tasks/:taskId/diff-files` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
@@ -132,8 +132,8 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `sessions.multiplayerPrompting.update` | POST  | 1 |  | deferred | Opening a shared session to others' prompts, after A+B. |
 | `sessions.events.list` | POST  | 0 |  | excluded | The daemon calls it; clients read events from the shape. |
 | `sessions.queuedMessages.update` | POST  | 1 | generated | covered (A), planned | Queued messages under the followed session. |
-| `sessions.queuedMessages.delete` | POST  | 1 | generated | covered (A), planned | Queued messages under the followed session. |
-| `sessions.queuedMessages.sendNow` | POST  | 1 | generated | covered (A), planned | Queued messages under the followed session. |
+| `sessions.queuedMessages.delete` | POST  | 1 | called | covered (A) | Queued messages under the followed session. |
+| `sessions.queuedMessages.sendNow` | POST  | 1 | called | covered (A) | Queued messages under the followed session. |
 | `tasks.create` | POST  | 3 |  | deferred | Older task create path (mobile page, useTaskActions). New tasks come with launch, after A+B. |
 | `tasks.createDraft` | POST  | 3 |  | web-only | Drafts are composed in the web's rich launcher. The TUI only launches an existing draft (tasks.launchDraft). |
 | `tasks.launchDraft` | POST  | 2 | generated | deferred | Launch a draft, after A+B. The prototype calls it. |
@@ -303,11 +303,11 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | auto-mode-support | `supportsAutoMode` | `apps/openlayer-ui/src/lib/model-permissions.ts` | Auto mode per the catalog entry, else a hard-coded Opus list. | model-parity |  | deferred | Model change on a session, after A+B. |
 | bypass-nudge | `usePermissionNudge` | `apps/openlayer-ui/src/hooks/usePermissionNudge.ts` | Suggests bypass after 5 approvals in default mode unless silenced. |  |  | deferred | A suggestion, not a gate, after A+B. |
 | bypass-toggle | `useSessionPermissionControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts` | Bypass off applies at once with rollback; bypass on needs a confirmation. |  |  | deferred | Turning bypass on or off, after A+B. The prototype has :bypass. |
-| send-interrupt-controls | `useSessionSendControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts` | Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered. |  |  | covered (A), planned |  |
+| send-interrupt-controls | `useSessionSendControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts` | Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered. |  | `session.rs:interrupt_and_send` | covered (A) |  |
 | queue-vs-send-capability | `getSessionDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts` | running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy. |  |  | covered (A), planned |  |
 | fork-rules | `useSessionForkMode` | `apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts` | Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source. |  |  | deferred | Fork, after A+B. |
 | fork-excluded-messages | `isForkExcludedMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Local command, synthetic skill prompt, and interrupted messages are not fork points. |  |  | deferred | Fork, after A+B. |
-| slash-command-rewrite | `getTextFromContent` | `apps/openlayer-ui/src/utils/tiptap-content.ts` | /bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths. | slash-command-parity | `commands/mod.rs:message_text` | covered (A), planned |  |
+| slash-command-rewrite | `getTextFromContent` | `apps/openlayer-ui/src/utils/tiptap-content.ts` | /bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths. | slash-command-parity | `commands/mod.rs:message_text` | covered (A) |  |
 | slash-command-merge | `mergeAgentSlashCommands` | `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts` | Workspace row, then host row, then fallback list; skills win over same-named commands. | slash-command-parity | `commands/mod.rs:available` | covered (A), planned |  |
 | slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (A), planned |  |
 | anchor-create-range | `createRangeAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A range anchor with quote and context for a selection. | anchor-parity |  | covered (B), planned |  |
@@ -351,20 +351,20 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | context-warning-shown | `isContextWarningShown` | `apps/openlayer-ui/src/lib/context-warning.ts` | The warning shows when enabled and its 7-day hide has passed. |  |  | deferred | Context warning in the composer bar, after A+B. |
 | token-usage-level | `tokenUsageLevel` | `apps/openlayer-ui/src/lib/token-usage.ts` | 60 percent is warning, 90 percent critical. | model-parity |  | deferred | Context use in the composer bar, after A+B. |
 | token-count-format | `formatCondensedTokenCount` | `apps/openlayer-ui/src/lib/token-usage.ts` | Counts as k or M; 999,500 and above is M. | model-parity |  | deferred | Context use in the composer bar, after A+B. |
-| session-status-label | `sessionStatusLabel` | `apps/openlayer-ui/src/lib/session-status-label.ts` | ready_for_launch reads Waiting for the host to start, update, or reconnect by host state. |  |  | covered (A), planned |  |
-| task-status-aggregate | `aggregateTaskStatus` | `apps/openlayer-ui/src/lib/taskStatus.ts` | needs_approval, then failed if most recent, lost, running, pending, interrupt_requested. | board-parity | `board/mod.rs:aggregate_task_status` | covered (A), planned |  |
+| session-status-label | `sessionStatusLabel` | `apps/openlayer-ui/src/lib/session-status-label.ts` | ready_for_launch reads Waiting for the host to start, update, or reconnect by host state. |  | `view/copy.rs:session_label` | covered (A) |  |
+| task-status-aggregate | `aggregateTaskStatus` | `apps/openlayer-ui/src/lib/taskStatus.ts` | needs_approval, then failed if most recent, lost, running, pending, interrupt_requested. | board-parity | `board/mod.rs:aggregate_task_status` | covered (A) |  |
 | mark-unread | `shouldMarkSessionUnread` | `apps/openlayer-ui/src/lib/shouldMarkSessionUnread.ts` | Unread on a transition into ready_for_input, for the user's sessions, when not viewing it. |  |  | deferred | Unread state lives in browser memory only; the TUI would track transitions itself, after A+B. |
 | mark-read | `useMarkSessionRead` | `apps/openlayer-ui/src/hooks/useMarkSessionRead.ts` | Viewing a session marks it read. |  |  | deferred | Unread state, after A+B. |
 | unread-task-ids | `useUnreadTaskIds` | `apps/openlayer-ui/src/hooks/live-queries/useUnreadTaskIds.ts` | A task is unread when any of the user's active sessions on it is. |  |  | deferred | Unread state, after A+B. |
 | host-status-stale | `getHostStatus` | `apps/openlayer-ui/src/lib/host-status.ts` | Offline if recorded offline, stale if last_seen is 30 s old or more, else online. |  |  | covered (A), planned |  |
 | host-state | `deriveHostState` | `apps/openlayer-ui/src/lib/host-state.ts` | removed, then updating, online, starting, else offline. |  |  | deferred | Host state for launch, after A+B. |
-| session-host-state | `deriveSessionHostState` | `apps/openlayer-ui/src/lib/session-host-state.ts` | For a session, removed counts as offline and online-but-stale as online. |  |  | covered (A), planned |  |
-| session-host-view | `deriveSessionHostView` | `apps/openlayer-ui/src/lib/session-host-state.ts` | Offline, starting, and updating flags; local daemon launch only when local and offline. |  |  | covered (A), planned |  |
+| session-host-state | `deriveSessionHostState` | `apps/openlayer-ui/src/lib/session-host-state.ts` | For a session, removed counts as offline and online-but-stale as online. |  | `sessions/mod.rs:host_of` | covered (A) |  |
+| session-host-view | `deriveSessionHostView` | `apps/openlayer-ui/src/lib/session-host-state.ts` | Offline, starting, and updating flags; local daemon launch only when local and offline. |  | `sessions/mod.rs:host_of` | covered (A) |  |
 | stream-liveness | `useStreamLiveness` | `apps/openlayer-ui/src/hooks/useStreamLiveness.ts` | Probes the durable stream every 30 s, exposes staleSince, and reports a lost stream on not-found. |  | `driver.rs:read_or_probe` | covered (A) |  |
 | stream-probe | `probeStream` | `apps/openlayer-ui/src/lib/stream-liveness-probe.ts` | Each probe times out after 10 s. |  | `driver.rs:liveness` | covered (A) |  |
 | in-progress-text-blocks | `useInProgressTextBlocks` | `apps/openlayer-ui/src/hooks/useInProgressTextBlocks.ts` | Stream text blocks by message_seq then block_seq, dropped once their event is persisted. |  | `sessions/live.rs:handoff` | covered (A) |  |
 | stream-handoff-suppression | `shouldHideStreamBlockBecauseNewerSyncRowsRendered` | `apps/openlayer-ui/src/components/conversation-stream/streamingHandoffSuppression.ts` | Hides a stream block once a newer synced row rendered past it. |  | `sessions/live.rs:suppress_passed` | covered (A) |  |
-| session-error-message | `getSessionErrorDisplayMessage` | `apps/openlayer-ui/src/utils/session-error-messages.ts` | Maps error_reason to the error copy shown. |  |  | covered (A), planned |  |
+| session-error-message | `getSessionErrorDisplayMessage` | `apps/openlayer-ui/src/utils/session-error-messages.ts` | Maps error_reason to the error copy shown. |  | `view/copy.rs:session_error` | covered (A) |  |
 | task-slug | `generateTaskSlug` | `apps/openlayer-ui/src/lib/task-slug.ts` | Lowercase, hyphenated, a-z0-9 and hyphen only, capped at 100. | launch-parity |  | deferred | Launch, after A+B. |
 | launcher-task-slug | `generateLauncherTaskSlug` | `apps/openlayer-ui/src/lib/launcher-task-slug.ts` | Slug prefix plus a 6-character random suffix within the cap. | launch-parity |  | deferred | Launch, after A+B. |
 | launcher-draft-meaningful | `launcherV3DraftIsMeaningful` | `apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-form.ts` | A launcher draft saves only with meaningful content. |  |  | web-only | Draft saving belongs to the web's rich launcher; the TUI never saves drafts. |
@@ -386,33 +386,23 @@ Hand-listed; the script checks each function is still exported from its file. "P
 
 Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink. Gate 3 runs `bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts --gate A`, which fails while slice A lists anything.
 
-### Slice A: 23 planned
+### Slice A: 13 planned
 
 | Kind | Row | What remains |
 |---|---|---|
-| shape | `/v3/session-hosts` | Route has no session-hosts variant; the host-state rules read it. |
 | shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
 | procedure | `sessions.update` | No api.rs call: permission mode, rename, archive, and model changes. |
 | procedure | `sessions.list` | No api.rs call. The TUI finds sessions through the /v2/tasks/:taskId/sessions shape; call it or reclassify. |
 | procedure | `sessions.queuedMessages.update` | No api.rs call: editing a queued message. |
-| procedure | `sessions.queuedMessages.delete` | No api.rs call: deleting a queued message. |
-| procedure | `sessions.queuedMessages.sendNow` | No api.rs call: sending a queued message now. |
 | procedure | `tasks.list` | No api.rs call. The TUI resolves a slug from the /v2/tasks shape (home.rs task_by_slug); call it or reclassify. |
 | procedure | `organization.members.list` | No api.rs call: owner names and the owner filter on Home. |
 | procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
-| rule | `send-interrupt-controls` | Send is built. Nothing builds Delivery::InterruptAndSend, interrupt does not ask while subagents run, and QUEUED_MESSAGE_SEND_FAILED needs sendNow. |
 | rule | `queue-vs-send-capability` | sessions::can_deliver only refuses copy-only statuses; the queue-or-send choice by status is not derived, the key picks it. |
-| rule | `slash-command-rewrite` | commands::message_text exists but nothing calls it: sends go out as typed. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
-| rule | `session-status-label` | No Rust: needs session host state. |
-| rule | `task-status-aggregate` | board::aggregate_task_status is called only by board::columns, which nothing calls: Home list rows carry no status. |
-| rule | `host-status-stale` | No Rust: needs the /v3/session-hosts shape. |
-| rule | `session-host-state` | No Rust: needs the /v3/session-hosts shape. |
-| rule | `session-host-view` | No Rust: needs the /v3/session-hosts shape. |
-| rule | `session-error-message` | No Rust: a failed session shows no error copy. |
+| rule | `host-status-stale` | The session screen reads host state as deriveSessionHostState does, where a stale host that recorded itself online stays online, so nothing reads the 30 s stale state yet. |
 
 ### Slice B: 27 planned
 

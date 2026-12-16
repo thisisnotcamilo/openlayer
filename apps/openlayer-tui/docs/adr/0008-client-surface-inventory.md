@@ -14,6 +14,8 @@
 
 `bun run check:tui-surface-inventory` regenerates `docs/surface-inventory.md` and fails on any difference. It also fails on a surface without a status, on a classified surface that no longer exists, and on a rule whose function is no longer exported.
 
+A `covered` row must also be built. A shape is built when a `Route` path names it, a procedure when production code reaches an `api.rs` call of it, and a rule when its `rust` field names a symbol defined once and reached from a binary's `main` or a trait impl. A covered row not built yet carries `planned` and a `remaining` note, and section 4 of the document lists it. A planned row that gets built fails the check until its flag goes, so the planned lists only shrink. `bun run check:tui-slice-gate` runs the inventory with `--gate A` and fails while slice A lists any planned row: gate 3 of the slice needs it to pass.
+
 ## Why
 
 Parity has to be checked, not remembered. Marking the `excluded` rows web-only would be false, and anyone asking whether the TUI has a gap would be misled. Dropping them would hide new surfaces from the check.
