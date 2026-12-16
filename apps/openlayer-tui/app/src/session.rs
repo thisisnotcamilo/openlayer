@@ -3,7 +3,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use openlayer_client::view::{Decision, ItemKey, QueuedMessage, ToolOutcome, TranscriptItem, Turn};
+use openlayer_client::view::{
+    Decision, ItemKey, QueuedMessage, SessionStatus, ToolOutcome, TranscriptItem, Turn,
+};
 use openlayer_client::{ApprovalId, Delivery, SessionTarget};
 
 use super::{
@@ -258,13 +260,25 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
     Flow::Continue
 }
 
-/// `I`, as useSessionSendControls does it: a draft that would interrupt running subagents asks
-/// first; an empty draft falls through to the submit's own refusal.
+/// `I`, as useSessionSendControls does it: only while the agent works, as the web offers it
+/// only then (ContinueSessionInput `canInterruptAndSend`); a draft that would interrupt
+/// running subagents asks first; an empty draft falls through to the submit's own refusal.
 fn interrupt_and_send(app: &mut App) {
     let Screen::Session(screen) = &app.screen else {
         return;
     };
-    let subagents = app.client.session_view(&screen.target).running_subagents();
+    let view = app.client.session_view(&screen.target);
+    let working = view.session().is_some_and(|session| {
+        matches!(
+            session.status,
+            SessionStatus::Running | SessionStatus::WaitingForUsageLimit
+        )
+    });
+    if !working {
+        app.notice = Some(Notice::Refused(Refused::NothingToInterrupt));
+        return;
+    }
+    let subagents = view.running_subagents();
     if subagents > 0 && !screen.composer.text().trim().is_empty() {
         app.overlay = Some(Overlay::ConfirmInterrupt {
             subagents,

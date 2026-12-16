@@ -180,15 +180,16 @@ pub(super) fn session_error(session: &Session) -> Option<(&str, Tone)> {
         SessionStatus::Lost => Tone::Warn,
         _ => return None,
     };
-    let message = session
-        .error_message
-        .as_deref()
-        .filter(|m| !m.trim().is_empty())?;
+    // The start-failure copy shows even when no message was saved, as the web resolves the
+    // reason before it reads the message.
     let text = match session.resolved_error_reason() {
         Some(SessionErrorReason::StartFailed) => {
             "Claude Code failed to start. Try updating Claude Code and create a new session."
         }
-        Some(SessionErrorReason::AuthRequired) | None => message,
+        Some(SessionErrorReason::AuthRequired) | None => session
+            .error_message
+            .as_deref()
+            .filter(|m| !m.trim().is_empty())?,
     };
     Some((text, tone))
 }
@@ -352,6 +353,10 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                     "That message is no longer queued.".to_owned()
                 }
                 Refused::NoQueuedMessage => "Move to a queued message to remove it.".to_owned(),
+                Refused::NothingToInterrupt => {
+                    "The agent isn't working, so there is nothing to interrupt. S sends the message."
+                        .to_owned()
+                }
             },
             Tone::Warn,
         ),

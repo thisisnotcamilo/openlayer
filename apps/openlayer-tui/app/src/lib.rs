@@ -101,6 +101,8 @@ pub enum Refused {
     Queued(openlayer_client::QueuedRefused),
     /// `dd` with the cursor off the queue.
     NoQueuedMessage,
+    /// `I` while the agent is not working.
+    NothingToInterrupt,
 }
 
 impl App {

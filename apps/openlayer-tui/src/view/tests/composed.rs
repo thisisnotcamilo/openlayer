@@ -198,6 +198,16 @@ fn a_failed_session_says_why_above_the_composer() {
         60,
         9,
     );
+    // And with no message saved, the start-failure copy still shows, as the web resolves the
+    // reason first
+    fixture.edit_session(&target.session, |session| session.error_message = None);
+    let without_message = draw(
+        &mut View::default(),
+        &app_on(&mut fixture, session_screen(&target)),
+        60,
+        9,
+    );
+    assert_eq!(without_message, failed);
     fixture.edit_session(&target.session, |session| {
         session.status = SessionStatus::Lost;
         session.error_reason = None;
@@ -245,7 +255,7 @@ fn a_failed_session_without_a_message_shows_no_error_line() {
 }
 
 #[test]
-fn the_interrupt_question_names_the_running_subagents() {
+fn the_interrupt_question_counts_the_running_subagents() {
     // Given a running session whose two subagents still work and a draft, when the user
     // presses I, then a box asks before interrupting them and names the keys.
     let (mut fixture, target) = session_world(1);

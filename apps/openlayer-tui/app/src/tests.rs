@@ -731,9 +731,15 @@ fn interrupt_app(subagent: bool) -> App {
 
 /// As [`interrupt_app`], with `queued` messages waiting behind the turn, oldest first.
 fn queue_app(subagent: bool, queued: &[&str]) -> App {
+    working_app(SessionStatus::Running, subagent, queued)
+}
+
+/// A session in `status` of its own world, a subagent working when `subagent`, and `queued`
+/// messages waiting, oldest first.
+fn working_app(status: SessionStatus, subagent: bool, queued: &[&str]) -> App {
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
     let task = fixture.task("Fix login", "fix-login");
-    let session = fixture.session(&task, SessionStatus::Running, 2);
+    let session = fixture.session(&task, status, 2);
     if subagent {
         fixture.subagent(&session, "Read the auth tests", false);
     }
@@ -807,6 +813,26 @@ fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
             .collect::<Vec<_>>(),
         [("stop", Delivery::InterruptAndSend)]
     );
+}
+
+#[test]
+fn capital_i_while_the_agent_is_not_working_sends_nothing_and_asks_nothing() {
+    // Given a session waiting on an approval, a subagent call without a result, and a draft,
+    // as the web offers interrupt-and-send only while the agent works
+    for status in [SessionStatus::NeedsApproval, SessionStatus::ReadyForInput] {
+        let mut app = working_app(status, true, &[]);
+        press(&mut app, "istop<Esc>");
+        // When the user presses I, then nothing asks, nothing posts (no deny with the draft as
+        // feedback), the draft stays, and the bottom line says why
+        press(&mut app, "I");
+        assert!(app.overlay.is_none(), "{status:?}");
+        assert_eq!(calls(&mut app), [], "{status:?}");
+        assert_eq!(session_screen(&app).composer.text(), "stop");
+        assert_eq!(
+            app.notice,
+            Some(Notice::Refused(Refused::NothingToInterrupt))
+        );
+    }
 }
 
 #[test]

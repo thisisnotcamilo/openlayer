@@ -164,7 +164,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `y` | Interrupt and send |
 | `n` | Keep the subagents running |
 
-`I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed; `S` on a queued message asks it while subagents work. `y` sends the composer's text as it is then, or the queued message. An interrupt with `X` never asks, as on the web.
+`I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed; `S` on a queued message asks it while subagents work. `y` sends the composer's text as it is then, or the queued message. An interrupt with `X` never asks, as on the web. `I` does nothing while the agent isn't working, as the web offers interrupt-and-send only then; `S` sends.
 
 ## Commands
 

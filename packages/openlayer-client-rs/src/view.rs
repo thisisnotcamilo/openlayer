@@ -141,13 +141,20 @@ impl<'a> SessionView<'a> {
         crate::sessions::host_of(self.client.store(), self.session()?, now_ms)
     }
 
-    /// Subagents still working, which an interrupt would stop for good; the web asks first.
+    /// Subagents still working, nested ones included as the web counts them
+    /// (`agent-grouping.ts`); an interrupt would stop them for good, so the web asks first.
     pub fn running_subagents(&self) -> usize {
+        fn count(call: &ToolCall) -> usize {
+            usize::from(call.is_running_subagent()) + call.children.iter().map(count).sum::<usize>()
+        }
         self.turns()
             .iter()
             .flat_map(|turn| &turn.items)
-            .filter(|item| matches!(item, TranscriptItem::Tool(call) if call.is_running_subagent()))
-            .count()
+            .map(|item| match item {
+                TranscriptItem::Tool(call) => count(call),
+                _ => 0,
+            })
+            .sum()
     }
 
     /// Oldest first; the composer bar shows the first (ADR-40).
