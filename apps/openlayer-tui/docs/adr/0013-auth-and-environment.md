@@ -1,6 +1,6 @@
 # 0013. Auth and environment: a pure auth machine with credential epochs
 
-- **Status:** accepted (gate 2).
+- **Status:** accepted (gate 2). [0014](0014-servers-by-discovery.md) revises its environment and its session file name.
 - **Builds on:** [0001](0001-tui-owns-its-login.md). Replaces the prototype's `environment.rs` and `Credential::load`.
 
 ## Decision

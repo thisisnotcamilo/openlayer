@@ -19,3 +19,4 @@ Changing a budget number requires a new ADR.
 | [0011](0011-session-follow-and-writes.md) | Session follow: a per-turn fold, a live tail, and one write ledger | carries over the fold; revises ADR-37, ADR-40, ADR-45 |
 | [0012](0012-app-loop-and-keys.md) | The app loop: a pure update, derived focus, one key table per layer | carries over ADR-59; revises ADR-24, ADR-50, ADR-54, ADR-58 |
 | [0013](0013-auth-and-environment.md) | Auth and environment: a pure auth machine with credential epochs | builds on 0001 |
+| [0014](0014-servers-by-discovery.md) | Servers by discovery: `--server <url>` and one session file per server | revises 0013; builds on 0001, which replaces ADR-04 |
