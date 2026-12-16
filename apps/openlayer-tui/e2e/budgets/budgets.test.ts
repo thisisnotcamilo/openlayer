@@ -31,8 +31,10 @@ describe('fixture', () => {
 	})
 
 	test('the same seed builds the same rows, so both CI runners measure the same bytes', () => {
-		expect(JSON.stringify(buildFixture().events.get(buildFixture().large))).toBe(JSON.stringify(large))
-	})
+		const rebuilt = buildFixture()
+		expect(JSON.stringify(rebuilt.events.get(rebuilt.large))).toBe(JSON.stringify(large))
+		// A full 4 MB build took over 4 s on the hosted macOS runner, near the 5 s default.
+	}, 30_000)
 })
 
 describe('screen', () => {
