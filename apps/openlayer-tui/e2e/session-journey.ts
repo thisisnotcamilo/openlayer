@@ -41,7 +41,7 @@ if (stackFlag !== -1 && args[stackFlag + 1] === undefined) throw new Error('--st
 
 // The approved command sleeps, so the agent is still running when the queued message goes out.
 const PROMPT =
-	'Write about 150 words on how tide pools form, as plain prose. Then run exactly this one Bash command: touch journey-marker.txt && sleep 20. Then reply with one sentence saying it ran.'
+	'Write about 400 words on how tide pools form, as plain prose. Then run exactly this one Bash command: touch journey-marker.txt && sleep 20. Then reply with one sentence saying it ran.'
 const QUEUED_TEXT = 'After that, add one sentence about sea stars.'
 const IDLE_TEXT = 'Reply with one short sentence about the moon.'
 const AGENT_MS = 180_000
@@ -264,6 +264,21 @@ async function seed(runId: string): Promise<Seeded> {
 
 // The TUI
 
+/**
+ * Counts the distinct frames that show the live text block, polling as fast as tmux answers:
+ * the model's text can arrive within a few hundred milliseconds, too fast for a 100 ms poll.
+ */
+async function liveTextFrames(tui: Terminal): Promise<number> {
+	const deadline = Date.now() + 60_000
+	const seen = new Set<string>()
+	for (;;) {
+		const screen = (await tui.capture()).join('\n')
+		if (screen.includes('▍')) seen.add(screen)
+		else if (seen.size > 0) return seen.size
+		if (Date.now() > deadline) return seen.size
+	}
+}
+
 const count = (lines: string[], text: string) => lines.filter((line) => line.includes(text)).length
 
 /** Signs the TUI in if needed, then seeds the task so its session's live text is still to come. */
@@ -322,8 +337,8 @@ async function tuiSteps(tui: Terminal, runId: string, session: string) {
 	await tui.send('Enter')
 
 	step('TUI: the live text streams, then hands off to the saved row')
-	await waitForScreen(tui, '▍', 'live token text with its typing mark', 60_000)
-	console.log('  ok: live token text streamed with the typing mark')
+	const growing = await liveTextFrames(tui)
+	check(growing >= 2, `live token text grew over ${growing} frames with its typing mark`)
 	const waiting = await waitForScreen(tui, 'Waiting for approval: Bash touch', 'the approval bar', AGENT_MS)
 	check(!waiting.some((line) => line.includes('▍')), 'the live block left once its saved row arrived')
 	check(count(waiting, PROMPT.slice(0, 60)) === 1, 'the prompt shows once')
