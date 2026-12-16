@@ -9,6 +9,7 @@ import { Clock, Effect } from 'effect'
 import { uuidv7 } from 'uuidv7'
 
 import { getTxId } from '../../../../db/get-tx-id'
+import { queuedMessageAlreadySentAsEvent } from '../../../../db/queued-message-already-sent'
 import { isSessionActive } from '../../../../db/session-statuses'
 import { mapPostgresErrorToResponse } from '../../../../effects/services/postgres/error-mapping'
 import { PostgresDb } from '../../../../effects/services/postgres/postgres-db.service'
@@ -194,6 +195,19 @@ export const continueSessionV2Procedure = effectOrpcBase.sessions.v2.continue.ef
 				)
 
 				const batchDelivery = userSettingsRow?.prefer_batch_queue_delivery ?? true
+
+				yield* tx.query(
+					tx.client
+						.update(queuedMessages)
+						.set({ status: 'delivered', updated_at: BigInt(nowMillis) })
+						.where(
+							and(
+								eq(queuedMessages.session_id, sessionId),
+								eq(queuedMessages.status, 'pending'),
+								queuedMessageAlreadySentAsEvent,
+							),
+						),
+				)
 
 				const pending = batchDelivery
 					? yield* tx.query(

@@ -976,6 +976,52 @@ describe('daemon/sessions/update auto-continue with queued messages', async () =
 		const [updated] = await db.select().from(sessions).where(eq(sessions.id, session.id))
 		expect(updated?.status).toBe('ready_for_input')
 	})
+
+	const insertUserMessageEvent = (sessionId: string, id: string, content: string) =>
+		db.insert(conversationEvents).values({
+			id,
+			session_id: sessionId,
+			resource_owner_user_id: userId,
+			event_type: 'message',
+			role: 'user',
+			content,
+			user_id: userId,
+		})
+
+	test('a pending queued message already sent as an event is marked delivered without resending it', async () => {
+		// Given a session wedged by a same-id continue retry: queued row X pending beside event X
+		const session = await createSession({ num_events: 1 })
+		const sentId = await seedQueuedMessage(session.id, 'already sent')
+		await insertUserMessageEvent(session.id, sentId, 'already sent')
+
+		// When the daemon reports ready_for_input
+		await call(updateSessionProcedure, { sessionId: session.id, status: 'ready_for_input' }, createDaemonContext())
+
+		// Then the drain succeeds, X is delivered, and nothing is resent to the agent
+		const [updated] = await db.select().from(sessions).where(eq(sessions.id, session.id))
+		expect(updated?.status).toBe('ready_for_input')
+		expect(updated?.num_events).toBe(1)
+		const [queued] = await db.select().from(queuedMessages).where(eq(queuedMessages.id, sentId))
+		expect(queued?.status).toBe('delivered')
+		const events = await db.select().from(conversationEvents).where(eq(conversationEvents.session_id, session.id))
+		expect(events).toHaveLength(1)
+	})
+
+	test('a wedged message does not block the genuinely pending messages queued after it', async () => {
+		const session = await createSession({ num_events: 1 })
+		const sentId = await seedQueuedMessage(session.id, 'already sent', 2)
+		await insertUserMessageEvent(session.id, sentId, 'already sent')
+		await seedQueuedMessage(session.id, 'still waiting', 1)
+
+		await call(updateSessionProcedure, { sessionId: session.id, status: 'ready_for_input' }, createDaemonContext())
+
+		const [updated] = await db.select().from(sessions).where(eq(sessions.id, session.id))
+		expect(updated?.status).toBe('resuming')
+		expect(updated?.prompt).toBe('still waiting')
+		expect(updated?.num_events).toBe(2)
+		const rows = await db.select().from(queuedMessages).where(eq(queuedMessages.session_id, session.id))
+		expect(rows.map((row) => row.status)).toEqual(['delivered', 'delivered'])
+	})
 })
 
 describe('daemon/sessions/update one-at-a-time queue delivery mode', async () => {

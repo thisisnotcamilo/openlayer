@@ -12,6 +12,7 @@ import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { Effect } from 'effect'
 
 import { getTxId } from '../../../db/get-tx-id'
+import { queuedMessageAlreadySentAsEvent } from '../../../db/queued-message-already-sent'
 import { rejectPendingApprovals } from '../../../db/reject-pending-approvals'
 import { anthropicKeyConfigured } from '../../../lib/language-model'
 import { buildAttributedPrompt } from '../../../lib/session-prompt-attribution'
@@ -143,6 +144,11 @@ export const updateSessionProcedure = daemonBase.sessions.update.handler(async (
 				if (drainMode === 'interrupt') {
 					pendingConditions.push(eq(queuedMessages.deliver_on_interrupt, true))
 				}
+
+				await tx
+					.update(queuedMessages)
+					.set({ status: 'delivered', updated_at: BigInt(Date.now()) })
+					.where(and(...pendingConditions, queuedMessageAlreadySentAsEvent))
 
 				let pendingQuery = tx
 					.select({

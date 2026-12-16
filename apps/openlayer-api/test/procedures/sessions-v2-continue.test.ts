@@ -751,6 +751,35 @@ describe('continueSessionV2Procedure', async () => {
 			expect(await writtenState(sessionId)).toEqual(before)
 		})
 
+		test('a wedged pending twin of a sent event does not fail the next send', async () => {
+			// Given a lost session left with queued row X pending beside event X by a pre-fix retry
+			const sessionId = await createSessionWithStatus('lost')
+			const sentId = await insertPending(sessionId, 'already sent', BigInt(Date.now() - 1000))
+			await db.insert(conversationEvents).values({
+				id: sentId,
+				session_id: sessionId,
+				resource_owner_user_id: userId,
+				event_type: 'message',
+				role: 'user',
+				content: 'already sent',
+				user_id: userId,
+			})
+
+			// When the user sends a new message
+			const result = await sendWithId(sessionId, uuidv7(), 'send')
+
+			// Then only the new message resumes the session and X is marked delivered
+			expect(result.kind).toBe('continued')
+			const [session] = await db
+				.select({ prompt: sessions.prompt })
+				.from(sessions)
+				.where(eq(sessions.id, sessionId))
+			expect(session!.prompt).not.toContain('already sent')
+			const state = await writtenState(sessionId)
+			expect(state.queued).toEqual([{ id: sentId, status: 'delivered', deliver_on_interrupt: false }])
+			expect(state.events).toHaveLength(2)
+		})
+
 		test('an id already used on another session -> CONFLICT, nothing written', async () => {
 			const firstSessionId = await createSessionWithStatus('ready_for_input')
 			const otherSessionId = await createSessionWithStatus('ready_for_input')
