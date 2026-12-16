@@ -35,13 +35,6 @@ pub(crate) struct SnapshotBounds {
 }
 
 impl SnapshotBounds {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub fn contains(&self, txid: u64) -> bool {
         txid < self.xmin || (txid < self.xmax && !self.xip.contains(&txid))
     }

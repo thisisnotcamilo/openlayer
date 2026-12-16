@@ -59,13 +59,6 @@ impl TxWindow {
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn contains(&self, TxId(txid): TxId) -> bool {
         self.seen.contains(&txid) || self.bounds.as_ref().is_some_and(|b| b.contains(txid))
     }

@@ -177,13 +177,6 @@ impl<T> Synced<T> {
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn status(&self) -> (&ShapeHealth, &TxWindow) {
         (&self.health, &self.txids)
     }
@@ -423,13 +416,6 @@ impl Store {
         }
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn status(&self, route: &Route) -> Option<(&ShapeHealth, &TxWindow)> {
         let home = &self.home;
         let followed = |session: &SessionId| self.sessions.followed(session);
