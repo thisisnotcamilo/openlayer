@@ -7,8 +7,6 @@
 //! ([`focus_of`]), so the screen is the only place a session identity lives: the client's
 //! running readers are derived from it, and every write takes its target from it.
 
-#[cfg(test)]
-mod fake;
 mod home;
 pub mod keys;
 mod overlay;
@@ -22,12 +20,6 @@ use std::time::{Duration, Instant};
 use openlayer_client::view::{Health, ScopeMode, TaskScope};
 use openlayer_client::{AuthState, Focus, Settled, TaskId};
 
-// shortcut: `Client::new` panics until wave 2 fills the core's `reconcile`, so the unit tests
-// drive `update` against an in-crate fake with the same methods. Delete `fake` and build test
-// clients with `openlayer_client::fixtures` once a real client can be constructed.
-#[cfg(test)]
-use fake::{Client, Input, Submitted};
-#[cfg(not(test))]
 use openlayer_client::{Client, Input, Submitted};
 
 pub use home::HomeState;
