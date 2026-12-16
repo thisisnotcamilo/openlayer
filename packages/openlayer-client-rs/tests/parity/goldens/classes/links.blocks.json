@@ -1,0 +1,6 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "a [nested] link and ref link and [missing][]"
+	}
+]

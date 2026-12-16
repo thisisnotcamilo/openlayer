@@ -1,0 +1,566 @@
+{
+	"fileName": "02-plan.md",
+	"document": "document.md",
+	"identities": {
+		"user-a": "Ada Lovelace",
+		"user-b": "Bob"
+	},
+	"rows": [
+		{
+			"id": "01a25b9f-4d26-71e3-9f6b-ea7363a57614",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 3000,
+			"updated_at": 3000,
+			"content_text": "Tighten this heading.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "Heading two",
+				"start": {
+					"blockType": "heading",
+					"blockText": "Heading two",
+					"previousBlockText": "Intro line one\nIntro line two",
+					"nextBlockText": "Body",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "heading",
+					"blockText": "Heading two",
+					"previousBlockText": "Intro line one\nIntro line two",
+					"nextBlockText": "Body",
+					"offset": 11
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-reply-0001",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "01a25b9f-4d26-71e3-9f6b-ea7363a57614",
+			"created_at": 3100,
+			"updated_at": 3100,
+			"content_text": "Agreed, will do.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": true,
+			"created_by_user_id": "agent-user",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-reply-0002",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "01a25b9f-4d26-71e3-9f6b-ea7363a57614",
+			"created_at": 3050,
+			"updated_at": 3050,
+			"content_text": "Multi\nline reply",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-b",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-reply-0003",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "01a25b9f-reply-0002",
+			"created_at": 3200,
+			"updated_at": 3200,
+			"content_text": "Nested under a reply.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-reply-0004",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "01a25b9f-4d26-71e3-9f6b-ea7363a57614",
+			"created_at": 3300,
+			"updated_at": 3300,
+			"content_text": "Deleted reply.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": true,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000009",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 2000,
+			"updated_at": 2000,
+			"content_text": "Range at the start of the heading, created first.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "range",
+				"selectedText": "Heading",
+				"start": {
+					"blockType": "heading",
+					"blockText": "Heading two",
+					"previousBlockText": "Intro line one\nIntro line two",
+					"nextBlockText": "Body",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "heading",
+					"blockText": "Heading two",
+					"previousBlockText": "Intro line one\nIntro line two",
+					"nextBlockText": "Body",
+					"offset": 7
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-b",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000002",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 5000,
+			"updated_at": 5000,
+			"content_text": "Range over a hard break.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "range",
+				"selectedText": "line one\nIntro",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "Intro line one\nIntro line two",
+					"previousBlockText": "Plan",
+					"nextBlockText": "Heading two",
+					"offset": 6
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "Intro line one\nIntro line two",
+					"previousBlockText": "Plan",
+					"nextBlockText": "Heading two",
+					"offset": 20
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-b",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000010",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 5100,
+			"updated_at": 5100,
+			"content_text": "Range across blocks.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "range",
+				"selectedText": "end of one\nstart of two 日本",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "the end of one",
+					"previousBlockText": "Body",
+					"nextBlockText": "start of two 日本 🎉",
+					"offset": 4
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "start of two 日本 🎉",
+					"previousBlockText": "the end of one",
+					"nextBlockText": null,
+					"offset": 15
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000011",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 4000,
+			"updated_at": 4000,
+			"content_text": "Guest on the body.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "Body",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 4
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": null,
+			"anonymous_author_id": "anon-7",
+			"anonymous_guest_name": "Guest One"
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000012",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 4100,
+			"updated_at": 4100,
+			"content_text": "Same guest, new name.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "the end of one",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "the end of one",
+					"previousBlockText": "Body",
+					"nextBlockText": "start of two 日本 🎉",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "the end of one",
+					"previousBlockText": "Body",
+					"nextBlockText": "start of two 日本 🎉",
+					"offset": 14
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": null,
+			"anonymous_author_id": "anon-7",
+			"anonymous_guest_name": "Guest Renamed"
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000013",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 4200,
+			"updated_at": 4200,
+			"content_text": "No member identity.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "start of two 日本 🎉",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "start of two 日本 🎉",
+					"previousBlockText": "the end of one",
+					"nextBlockText": null,
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "start of two 日本 🎉",
+					"previousBlockText": "the end of one",
+					"nextBlockText": null,
+					"offset": 18
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-z",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-reply-0013",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "01a25b9f-0000-71e3-9f6b-000000000013",
+			"created_at": 4300,
+			"updated_at": 4300,
+			"content_text": "Agent row for the same user.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": true,
+			"created_by_user_id": "user-z",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "01a25b9f-0000-71e3-9f6b-000000000007",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 1000,
+			"updated_at": 1000,
+			"content_text": "Outdated, near the body.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "Removed paragraph",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "Removed paragraph",
+					"previousBlockText": "Body",
+					"nextBlockText": "the end of one",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "Removed paragraph",
+					"previousBlockText": "Body",
+					"nextBlockText": "the end of one",
+					"offset": 17
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "nodashes",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 900,
+			"updated_at": 900,
+			"content_text": "Outdated, no context left.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "range",
+				"selectedText": "vanished",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "vanished words",
+					"previousBlockText": "",
+					"nextBlockText": null,
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "vanished words",
+					"previousBlockText": null,
+					"nextBlockText": null,
+					"offset": 8
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "resolved-1111",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 1100,
+			"updated_at": 1100,
+			"content_text": "Already handled.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "Body",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 4
+				}
+			},
+			"kind": "comment",
+			"is_resolved": true,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "deleted-2222",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 1200,
+			"updated_at": 1200,
+			"content_text": "Gone.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "Body",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 4
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": true,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "deleted-3333",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 1300,
+			"updated_at": 1300,
+			"content_text": "Gone, with a reply.",
+			"content_json": null,
+			"anchor_json": {
+				"v": 2,
+				"scope": "block",
+				"selectedText": "Body",
+				"start": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 0
+				},
+				"end": {
+					"blockType": "paragraph",
+					"blockText": "Body",
+					"previousBlockText": "Heading two",
+					"nextBlockText": "the end of one",
+					"offset": 4
+				}
+			},
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": true,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "reply-to-deleted",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "deleted-3333",
+			"created_at": 1400,
+			"updated_at": 1400,
+			"content_text": "Reply under a deleted root.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-b",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "legacy-4444",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": null,
+			"created_at": 1500,
+			"updated_at": 1500,
+			"content_text": "Legacy thread without a V2 anchor.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-a",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		},
+		{
+			"id": "legacy-reply",
+			"artifact_id": "artifact",
+			"reply_to_comment_id": "legacy-4444",
+			"created_at": 1600,
+			"updated_at": 1600,
+			"content_text": "Reply in the legacy thread.",
+			"content_json": null,
+			"anchor_json": null,
+			"kind": "comment",
+			"is_resolved": false,
+			"is_deleted": false,
+			"created_by_agent": false,
+			"created_by_user_id": "user-b",
+			"anonymous_author_id": null,
+			"anonymous_guest_name": null
+		}
+	]
+}

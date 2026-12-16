@@ -1,0 +1,13 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: "format!(\"{}\\n{}\", off.backend(), on.backend())"
+---
+"  4 queued messages                               "
+"  ◷ Run the login tests · queued                  "
+"  ◷ Alex: Then the e2e suite · queued             "
+"  ◷ Push · queued                                 "
+
+"  4 queued messages · S send now · dd remove      "
+"  ◷ Alex: Then the e2e suite · queued             "
+"  ◷ Push · queued                                 "
+"▌ ◷ Open a PR · queued                            "

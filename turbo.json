@@ -38,6 +38,15 @@
 			"outputs": ["coverage/**"],
 			"dependsOn": ["@openlayer/test-fixtures#test"]
 		},
+		"lint:rust": {
+			"cache": false
+		},
+		"check:contract-drift": {
+			"cache": false
+		},
+		"check:no-terminal-deps": {
+			"cache": false
+		},
 		"typecheck": {
 			"cache": false,
 			"dependsOn": ["^build"]

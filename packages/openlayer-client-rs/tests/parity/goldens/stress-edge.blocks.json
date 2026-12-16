@@ -1,0 +1,74 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "Paragraph at top without heading."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Three blank lines above."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "#Not a heading"
+	},
+	{
+		"blockType": "heading",
+		"blockText": "Heading with trailing hashes"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Line ending with backslash only\\"
+	},
+	{
+		"blockType": "horizontalRule",
+		"blockText": ""
+	},
+	{
+		"blockType": "horizontalRule",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "- "
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "item with extra spaces"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "quote with list"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "one"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "two"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "quoted code"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Paren ordered"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "second"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Lazy\ncontinuation line."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Trailing spaces paragraph   "
+	}
+]

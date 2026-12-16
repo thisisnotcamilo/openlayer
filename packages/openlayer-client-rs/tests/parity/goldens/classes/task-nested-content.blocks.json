@@ -1,0 +1,18 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "done"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "more detail"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "nested plain"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "open"
+	}
+]

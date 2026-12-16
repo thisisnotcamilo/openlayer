@@ -1,0 +1,14 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "Before."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "After."
+	}
+]

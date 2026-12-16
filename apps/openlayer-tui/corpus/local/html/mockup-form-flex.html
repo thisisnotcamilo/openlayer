@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Order form</title>
+<style>
+  :root { --field-bg: #fff; --border: #d1d5db; --ink: #111827; --primary: #16a34a; --space: 12px; }
+  @media (prefers-color-scheme: dark) { :root { --field-bg: #1f2937; --border: #374151; --ink: #f9fafb; --primary: #4ade80; } body { background: #111827; } }
+  body { font-family: system-ui, sans-serif; color: var(--ink); margin: 32px; }
+  form { display: flex; flex-direction: column; gap: var(--space); max-width: 640px; }
+  .row { display: flex; gap: var(--space); flex-wrap: wrap; }
+  .row > label { flex: 1 1 200px; display: flex; flex-direction: column; gap: 4px; }
+  input, select, textarea { background: var(--field-bg); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  button { border: 0; border-radius: 6px; padding: 8px 16px; background: var(--primary); color: #fff; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .15); }
+  button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--border); box-shadow: none; }
+</style>
+</head>
+<body>
+<h1>New service order</h1>
+<form>
+  <div class="row"><label>Customer <input value="Example Customer"></label><label>Type <select><option>Installation</option><option>Maintenance</option></select></label></div>
+  <div class="row"><label>Scheduled <input type="date" value="2026-03-01"></label><label>Priority <select><option>Normal</option></select></label></div>
+  <label>Notes <textarea rows="4">Synthetic notes.</textarea></label>
+  <label><input type="checkbox" checked> Notify customer</label>
+  <div class="actions"><button type="button" class="secondary">Cancel</button><button type="button">Create order</button></div>
+</form>
+</body>
+</html>

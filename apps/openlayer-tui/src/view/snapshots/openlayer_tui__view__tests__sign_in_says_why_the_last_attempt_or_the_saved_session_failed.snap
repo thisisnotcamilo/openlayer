@@ -1,0 +1,25 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: "screens.join(\"\\n\")"
+---
+"                                                                "
+"                                                                "
+"  ┌ Sign in to openlayer (prod) ─────────────────────────────┐  "
+"  │ Could not sign in. The code expired before it was        │  "
+"  │ approved.                                                │  "
+"  │                                                          │  "
+"  │ Press Enter to sign in with a browser. ctrl-c quits.     │  "
+"  └──────────────────────────────────────────────────────────┘  "
+"                                                                "
+"                                                                "
+
+"                                                                "
+"                                                                "
+"  ┌ Sign in to openlayer (prod) ─────────────────────────────┐  "
+"  │ Could not read your saved session. Check the permissions │  "
+"  │ of the openlayer home directory, or sign in to replace   │  "
+"  │ it.                                                      │  "
+"  │                                                          │  "
+"  │ Press Enter to sign in with a browser. ctrl-c quits.     │  "
+"  └──────────────────────────────────────────────────────────┘  "
+"                                                                "

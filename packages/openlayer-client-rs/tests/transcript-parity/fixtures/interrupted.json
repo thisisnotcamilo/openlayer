@@ -1,0 +1,12 @@
+{
+	"events": [
+		{ "id": "e01", "event_type": "message", "role": "user", "content": "Run exactly this one Bash command: sleep 45.", "created_at": 1000 },
+		{ "id": "e02", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-sleep", "tool_name": "Bash", "tool_input_json": { "command": "sleep 45" }, "created_at": 1100 },
+		{ "id": "e03", "event_type": "message", "role": "user", "content": "[Request interrupted by user]", "created_at": 1200 },
+		{ "id": "e04", "event_type": "message", "role": "user", "content": "Reply with the word two.", "created_at": 1300 },
+		{ "id": "e05", "event_type": "message", "role": "assistant", "content": "two", "created_at": 1400 },
+		{ "id": "e06", "event_type": "message", "role": "user", "content": "<local-command-stdout>ok</local-command-stdout>", "created_at": 1500 },
+		{ "id": "e07", "event_type": "tool_call", "role": "assistant", "tool_call_id": "tc-ls", "tool_name": "Bash", "tool_input_json": { "command": "ls" }, "created_at": 1600 },
+		{ "id": "e08", "event_type": "message", "role": "user", "content": "[Request interrupted by user for tool use]", "created_at": 1700 }
+	]
+}

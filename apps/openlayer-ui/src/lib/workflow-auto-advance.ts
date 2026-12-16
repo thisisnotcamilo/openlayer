@@ -33,3 +33,11 @@ export function getVisibleAutoAdvanceToggles(
 
 	return visible
 }
+
+export function getPlanAutoAdvanceCopy(worktreeTiming: WorktreeTiming | null): { label: string; title: string } {
+	// The persisted setting is still named plan-to-worktree, but the UI presents
+	// the product behavior: auto-advance after plan to whichever next phase the task timing selects.
+	return worktreeTiming === 'now' || worktreeTiming === 'never'
+		? { label: 'Plan → Implementation', title: 'Automatically launch implementation when plan session completes' }
+		: { label: 'Plan → Worktree', title: 'Automatically set up worktree when plan session completes' }
+}

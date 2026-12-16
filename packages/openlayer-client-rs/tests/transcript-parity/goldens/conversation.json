@@ -1,0 +1,141 @@
+{
+	"items": [
+		{
+			"kind": "user",
+			"id": "e16",
+			"text": "Forked history keeps its old timestamp"
+		},
+		{
+			"kind": "user",
+			"id": "e01",
+			"text": "Build the thing"
+		},
+		{
+			"kind": "thinking",
+			"id": "e02",
+			"text": "Let me plan"
+		},
+		{
+			"kind": "thinking",
+			"id": "e03",
+			"text": "<thinking>inner</thinking>Plan ready"
+		},
+		{
+			"kind": "assistant",
+			"id": "e04",
+			"text": "I will run the tests"
+		},
+		{
+			"kind": "tool",
+			"id": "e05",
+			"toolCallId": "tc-bash",
+			"name": "Bash",
+			"input": {
+				"command": "bun test"
+			},
+			"outcome": {
+				"state": "done",
+				"result": "ok"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		},
+		{
+			"kind": "tool",
+			"id": "e07",
+			"toolCallId": "tc-read",
+			"name": "Read",
+			"input": {
+				"file_path": "/repo/src/a.ts"
+			},
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		},
+		{
+			"kind": "system",
+			"id": "e08",
+			"text": "{\"kind\":\"context_compaction\",\"trigger\":\"auto\",\"preTokens\":1000,\"postTokens\":100}"
+		},
+		{
+			"kind": "tool",
+			"id": "e11",
+			"toolCallId": "tc-skill",
+			"name": "Skill",
+			"input": {
+				"skill": "commit"
+			},
+			"outcome": {
+				"state": "done",
+				"result": "Base directory for this skill: /skills/commit\n\nWrite the commit"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		},
+		{
+			"kind": "user",
+			"id": "e14",
+			"text": "<local-command-stdout>Set model to opus</local-command-stdout>"
+		},
+		{
+			"kind": "system",
+			"id": "e15",
+			"text": "System note"
+		},
+		{
+			"kind": "tool",
+			"id": "e17",
+			"toolCallId": "tc-grep",
+			"name": "Grep",
+			"input": {
+				"pattern": "todo"
+			},
+			"outcome": {
+				"state": "done",
+				"result": null
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		},
+		{
+			"kind": "assistant",
+			"id": "e19",
+			"text": ""
+		},
+		{
+			"kind": "assistant",
+			"id": "e20",
+			"text": "Same instant, first"
+		},
+		{
+			"kind": "assistant",
+			"id": "e21",
+			"text": "Same instant, second"
+		},
+		{
+			"kind": "tool",
+			"id": "e22",
+			"toolCallId": "tc-noinput",
+			"name": "ExitPlanMode",
+			"input": null,
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		}
+	],
+	"artifactGroups": {
+		"created": [],
+		"edited": [],
+		"source": [],
+		"unreferenced": []
+	}
+}

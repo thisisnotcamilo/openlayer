@@ -1,0 +1,23 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+assertion_line: 367
+expression: "format!(\"{}\\n{}\\n{}\", loaded.backend(), loading.backend(), running.backend())"
+---
+"▌ Needs approval  Reproduce the redirect loop           Claude Code · 1 min ago "
+"  Running         Write the regression test             Codex       · 12 min ago"
+"  Failed          Earlier attempt                       Claude Code · 3 h ago   "
+"                                                                                "
+"                                                                                "
+"▌ Waiting for approval (1 of 2): Bash bun run test --filter login               "
+
+"▌ Needs approval  Reproduce the redirect loop           Claude Code · 1 min ago "
+"  Running         Write the regression test             Codex       · 12 min ago"
+"  Failed          Earlier attempt                       Claude Code · 3 h ago   "
+"                                                                                "
+"                                                                                "
+"  Loading the approval…                                                         "
+
+"  Needs approval  Reproduce the redirect loop           Claude Code · 1 min ago "
+"▌ Running         Write the regression test             Codex       · 12 min ago"
+"  Failed          Earlier attempt                       Claude Code · 3 h ago   "
+"                                                                                "

@@ -1,0 +1,898 @@
+//! The write ledger: every write the user makes, from compose to confirmed, in one place.
+//!
+//! A write carries its target explicitly and its client ids from the moment it is composed.
+//! Its state is a machine with no edge from "the server accepted it" to "failed". How it is
+//! confirmed is decided by one function, [`confirmation`]. It holds ids and text, never a
+//! shape handle, so it cannot keep a left session's shapes alive. The quit guard reads it,
+//! so every kind of write counts, slice B's feedback included.
+//!
+//! Retries post the same request, never a new one. `sessions.v2.continue` is idempotent per
+//! message id (ADR 0011, Open), and `approvals.resolve` succeeds on a resolved approval, so a
+//! transport error or 5xx on a send or an answer posts the same request again up to
+//! [`POST_RETRIES`] times with backoff. After that the write is `Unresolved`, still watching
+//! for its rows; sending the text again is the user's choice and a new message. An interrupt
+//! carries no id the server could match a repeat against, so it is never retried.
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
+
+use uuid::Uuid;
+
+use crate::api::{ContinueIntent, ContinueOutcome, ContinueRequest, ResolveRequest};
+use crate::domain::{
+    ApprovalId, ApprovalStatus, Decision, QueuedMessageId, QueuedMessageStatus, SessionId, TaskId,
+    TxId,
+};
+use crate::error::{ApiError, ErrorCode};
+use crate::store::Store;
+use crate::sync::Route;
+
+/// After this long without confirmation an accepted write shows as unconfirmed. It is not a
+/// failure: the server committed it, and it still confirms when its row arrives.
+pub(crate) const CONFIRM_SLOW: Duration = Duration::from_secs(10);
+/// Settled writes are kept this long so the view can say what happened, then pruned.
+pub(crate) const SETTLED_KEPT_FOR: Duration = Duration::from_secs(30);
+/// Same-request reposts of a send or an answer whose outcome is unknown.
+pub(crate) const POST_RETRIES: u32 = 3;
+/// The first repost waits this long; each next one waits twice as long.
+const RETRY_FIRST_DELAY: Duration = Duration::from_millis(500);
+
+/// Identifies one write in the ledger and in the driver's replies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WriteId(u64);
+
+/// The session a write targets. A write never reads "the current session".
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SessionTarget {
+    pub task: TaskId,
+    pub session: SessionId,
+}
+
+/// How the user asked to deliver composed text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    /// `S` or Enter: what the web's send button does, a queue while the agent runs and a send
+    /// otherwise.
+    Send,
+    /// `Q`: queue behind the running turn; a send where the web offers no queue.
+    Queue,
+    /// Interrupt the turn and send.
+    InterruptAndSend,
+}
+
+/// What a submit did. `submit-with-approval-check`: with an approval pending, the text
+/// denies the oldest pending approval as feedback instead of sending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Submitted {
+    Sending(WriteId),
+    DeniedApproval {
+        write: WriteId,
+        approval: ApprovalId,
+    },
+}
+
+/// Why a submit did nothing. The text comes back so the composer keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubmitRefused {
+    Empty,
+    /// `queue-vs-send-capability`: this status neither sends nor queues (launching, stopping).
+    CannotDeliver {
+        text: String,
+    },
+    /// No prompt access (`computeSessionPermissions`, multiplayer window).
+    NoPromptAccess {
+        text: String,
+    },
+    /// The session's rows have not loaded, so the rules above cannot be checked yet.
+    NotLoaded {
+        text: String,
+    },
+    /// The session's host is offline, so nothing would run it (the web disables the composer).
+    HostOffline {
+        text: String,
+    },
+}
+
+/// Why removing or sending a queued message now did nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedRefused {
+    /// The message is delivered, gone, or already being removed or sent.
+    NotPending,
+}
+
+/// Why a resend did nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResendRefused {
+    /// The write is not an unresolved send: it confirmed, was refused, or is gone.
+    NotUnresolved,
+    /// The text could not be submitted again now.
+    Submit(SubmitRefused),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerRefused {
+    /// The store shows the approval answered or gone: no call, so no hang on a txid that
+    /// never arrives.
+    NotPending,
+    /// One answer per approval id in flight (`approval-resolve-once`).
+    AlreadyAnswering,
+    NotLoaded,
+}
+
+/// What the driver must post. Built once at compose time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Request {
+    Continue(ContinueRequest),
+    Resolve(ResolveRequest),
+    Interrupt(SessionId),
+    RemoveQueued {
+        session: SessionId,
+        queued: QueuedMessageId,
+    },
+    SendQueuedNow {
+        session: SessionId,
+        queued: QueuedMessageId,
+    },
+}
+
+/// What a successful post returned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Posted {
+    Continue(ContinueOutcome),
+    Txid(TxId),
+}
+
+/// Every kind of write, closed. Each variant belongs to one journey, which builds it;
+/// slice B adds its feedback writes here, and the exhaustive matches in [`confirmation`] and
+/// `Ledger::posted` show every place a new kind must be handled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum WriteKind {
+    /// Send, queue, or interrupt-and-send. The sessions journey.
+    Send { request: ContinueRequest },
+    /// Approve or deny one approval, a deny maybe with feedback. The sessions journey.
+    Answer {
+        approval: ApprovalId,
+        decision: Decision,
+        request: ResolveRequest,
+    },
+    /// Interrupt the running turn. The sessions journey.
+    Interrupt,
+    /// Take a pending queued message off the queue. The sessions journey.
+    RemoveQueued { queued: QueuedMessageId },
+    /// Deliver a pending queued message now. The sessions journey.
+    SendQueuedNow { queued: QueuedMessageId },
+}
+
+impl WriteKind {
+    /// A send of `text` with one fresh `UUIDv7`, used as both `messageId` and `eventId`: the
+    /// daemon's drain inserts the event with the queued row's id, so one id carries a message
+    /// from queued to delivered (ADR 0011).
+    pub(crate) fn send(session: SessionId, text: String, delivery: Delivery) -> Self {
+        let intent = match delivery {
+            Delivery::Send => ContinueIntent::Send,
+            Delivery::Queue => ContinueIntent::Queue,
+            Delivery::InterruptAndSend => ContinueIntent::InterruptAndSend,
+        };
+        Self::Send {
+            request: ContinueRequest {
+                session,
+                message_id: Uuid::now_v7(),
+                text,
+                intent,
+            },
+        }
+    }
+
+    /// An answer to one approval; a deny may carry the user's text as feedback. The TUI
+    /// never sends permission suggestions, so an approve has no `setMode` one to drop
+    /// (useApprovalActions.ts:56).
+    pub(crate) fn answer(
+        approval: ApprovalId,
+        decision: Decision,
+        comment: Option<String>,
+    ) -> Self {
+        Self::Answer {
+            request: ResolveRequest {
+                approval: approval.clone(),
+                decision,
+                comment,
+            },
+            approval,
+            decision,
+        }
+    }
+}
+
+/// The predicate over the store that confirms a write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Confirmation {
+    /// A send: a row with its id in the queued or the events shape, or its txid on the route
+    /// the outcome names. Row presence works before the post answers, across a refetch, and
+    /// for an unresolved post whose outcome is unknown.
+    Message {
+        rows: [(Route, Uuid); 2],
+        txid: Option<(Route, TxId)>,
+    },
+    /// The approval row is no longer pending. Equal decision: confirmed; different decision:
+    /// answered elsewhere (last writer wins on the server).
+    ApprovalSettled {
+        route: Route,
+        approval: ApprovalId,
+        decision: Decision,
+    },
+    /// The transaction reached this shape (headers.txids or snapshot-end visibility). `None`
+    /// until the post returns the txid.
+    Txid { route: Route, txid: Option<TxId> },
+    /// The queued row left the pending state or the shape (removed, or delivered), or the
+    /// txid reached the queued shape. A send-now on a working session only flags the row for
+    /// the interrupt's drain, so the row stays pending until the turn stops; the txid is the
+    /// web's evidence for both kinds (sendQueuedMessageNowAndAwaitSync).
+    QueuedSettled {
+        route: Route,
+        queued: QueuedMessageId,
+        txid: Option<TxId>,
+    },
+}
+
+/// The one place that decides how a write confirms. Every write kind, every outcome.
+pub(crate) fn confirmation(
+    kind: &WriteKind,
+    target: &SessionTarget,
+    posted: Option<&Posted>,
+) -> Confirmation {
+    match kind {
+        WriteKind::Send { request } => {
+            let session = &request.session;
+            let txid = match posted {
+                Some(Posted::Continue(ContinueOutcome::Queued(txid))) => {
+                    Some((Route::SessionQueued(session.clone()), *txid))
+                }
+                Some(Posted::Continue(ContinueOutcome::Continued(txid))) => {
+                    Some((Route::SessionEvents(session.clone()), *txid))
+                }
+                Some(Posted::Continue(ContinueOutcome::Rejected { .. }) | Posted::Txid(_))
+                | None => None,
+            };
+            Confirmation::Message {
+                rows: [
+                    (Route::SessionQueued(session.clone()), request.message_id),
+                    (Route::SessionEvents(session.clone()), request.message_id),
+                ],
+                txid,
+            }
+        }
+        WriteKind::Answer {
+            approval, decision, ..
+        } => Confirmation::ApprovalSettled {
+            route: Route::SessionApprovals(target.session.clone()),
+            approval: approval.clone(),
+            decision: *decision,
+        },
+        WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
+            Confirmation::QueuedSettled {
+                route: Route::SessionQueued(target.session.clone()),
+                queued: queued.clone(),
+                txid: match posted {
+                    Some(Posted::Txid(txid)) => Some(*txid),
+                    Some(Posted::Continue(_)) | None => None,
+                },
+            }
+        }
+        WriteKind::Interrupt => Confirmation::Txid {
+            route: Route::TaskSessions(target.task.clone()),
+            txid: match posted {
+                Some(Posted::Txid(txid)) => Some(*txid),
+                Some(Posted::Continue(_)) | None => None,
+            },
+        },
+    }
+}
+
+impl Confirmation {
+    fn reads(&self, route: &Route) -> bool {
+        match self {
+            Self::Message { rows, txid } => {
+                rows.iter().any(|(row_route, _)| row_route == route)
+                    || txid.as_ref().is_some_and(|(tx_route, _)| tx_route == route)
+            }
+            Self::ApprovalSettled { route: read, .. }
+            | Self::Txid { route: read, .. }
+            | Self::QueuedSettled { route: read, .. } => read == route,
+        }
+    }
+
+    fn holds(&self, target: &SessionTarget, evidence: &impl Evidence) -> Option<Outcome> {
+        match self {
+            Self::Message { rows, txid } => {
+                let row = rows
+                    .iter()
+                    .any(|(route, id)| evidence.has_row(route, &id.hyphenated().to_string()));
+                let tx = txid
+                    .as_ref()
+                    .is_some_and(|(route, txid)| evidence.has_txid(route, *txid));
+                (row || tx).then_some(Outcome::Confirmed)
+            }
+            Self::ApprovalSettled {
+                approval, decision, ..
+            } => match evidence.approval_status(&target.session, approval)? {
+                ApprovalStatus::Pending => None,
+                ApprovalStatus::Approved if *decision == Decision::Approve => {
+                    Some(Outcome::Confirmed)
+                }
+                ApprovalStatus::Denied if *decision == Decision::Deny => Some(Outcome::Confirmed),
+                ApprovalStatus::Approved | ApprovalStatus::Denied => {
+                    Some(Outcome::AnsweredElsewhere)
+                }
+            },
+            Self::Txid { route, txid } => txid
+                .is_some_and(|txid| evidence.has_txid(route, txid))
+                .then_some(Outcome::Confirmed),
+            Self::QueuedSettled {
+                route,
+                queued,
+                txid,
+            } => {
+                if txid.is_some_and(|txid| evidence.has_txid(route, txid)) {
+                    return Some(Outcome::Confirmed);
+                }
+                (!evidence.queued_pending(&target.session, queued)?).then_some(Outcome::Confirmed)
+            }
+        }
+    }
+}
+
+/// What the ledger reads to confirm a write. The store is the one production reader.
+pub(crate) trait Evidence {
+    fn has_row(&self, route: &Route, key: &str) -> bool;
+    fn has_txid(&self, route: &Route, txid: TxId) -> bool;
+    /// `None` while the session's approvals are not followed or the row is not in them.
+    fn approval_status(&self, session: &SessionId, approval: &ApprovalId)
+    -> Option<ApprovalStatus>;
+    /// Whether the queued row is still pending; `false` once it is delivered or gone, `None`
+    /// while the session's queued messages are not loaded.
+    fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool>;
+}
+
+impl Evidence for Store {
+    fn has_row(&self, route: &Route, key: &str) -> bool {
+        Store::has_row(self, route, key)
+    }
+
+    fn has_txid(&self, route: &Route, txid: TxId) -> bool {
+        Store::has_txid(self, route, txid)
+    }
+
+    fn approval_status(
+        &self,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> Option<ApprovalStatus> {
+        let approvals = self.sessions.followed(session)?.approvals.as_ref()?;
+        approvals.table.get(approval.as_str()).map(|row| row.status)
+    }
+
+    fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool> {
+        let rows = self.sessions.followed(session)?.queued.as_ref()?;
+        rows.health.loaded.then(|| {
+            rows.table
+                .get(queued)
+                .is_some_and(|row| row.status == QueuedMessageStatus::Pending)
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Confirmed,
+    AnsweredElsewhere,
+}
+
+/// A write's life. Settled states are pruned after `SETTLED_KEPT_FOR`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum State {
+    /// The post is in flight. Outcome unknown: the quit guard asks.
+    Posting,
+    /// The last post's outcome is unknown; the same request posts again at `at`.
+    RetryAt {
+        at: Instant,
+    },
+    /// A 401: nothing committed. The same request posts again on a new credential epoch.
+    WaitingForSignIn,
+    /// The server committed it. Waiting for its confirmation on the store.
+    Accepted {
+        since: Instant,
+    },
+    /// Committed and late. Not a failure; still confirms.
+    Unconfirmed,
+    Confirmed {
+        at: Instant,
+    },
+    /// The server refused it; nothing committed. For a send the text went back to the shell.
+    Refused {
+        at: Instant,
+        why: Refusal,
+    },
+    /// Another client answered the approval first, differently.
+    AnsweredElsewhere {
+        at: Instant,
+    },
+    /// Retries ran out and the outcome is still unknown. Still watching for its rows, which
+    /// confirm it. The text stays visible on the pending row.
+    Unresolved {
+        since: Instant,
+        cause: ApiError,
+    },
+}
+
+impl State {
+    fn settled_at(&self) -> Option<Instant> {
+        match self {
+            Self::Confirmed { at } | Self::Refused { at, .. } | Self::AnsweredElsewhere { at } => {
+                Some(*at)
+            }
+            Self::Posting
+            | Self::RetryAt { .. }
+            | Self::WaitingForSignIn
+            | Self::Accepted { .. }
+            | Self::Unconfirmed
+            | Self::Unresolved { .. } => None,
+        }
+    }
+
+    fn outcome_unknown(&self) -> bool {
+        matches!(
+            self,
+            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved { .. }
+        )
+    }
+
+    /// What the pending row shows; `None` once confirmed, because the saved row replaces it.
+    fn status(&self) -> Option<WriteStatus> {
+        Some(match self {
+            Self::Posting | Self::RetryAt { .. } => WriteStatus::Posting,
+            Self::WaitingForSignIn => WriteStatus::WaitingForSignIn,
+            Self::Accepted { .. } => WriteStatus::Accepted,
+            Self::Unconfirmed => WriteStatus::Unconfirmed,
+            Self::Confirmed { .. } => return None,
+            Self::Refused { .. } => WriteStatus::Refused,
+            Self::AnsweredElsewhere { .. } => WriteStatus::AnsweredElsewhere,
+            Self::Unresolved { .. } => WriteStatus::Unresolved,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    Rejected { reason: String },
+    Api(ApiError),
+}
+
+#[derive(Debug)]
+struct Entry {
+    target: SessionTarget,
+    kind: WriteKind,
+    confirm: Confirmation,
+    state: State,
+    retries: u32,
+}
+
+impl Entry {
+    fn request(&self) -> Request {
+        match &self.kind {
+            WriteKind::Send { request } => Request::Continue(request.clone()),
+            WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
+            WriteKind::Interrupt => Request::Interrupt(self.target.session.clone()),
+            WriteKind::RemoveQueued { queued } => Request::RemoveQueued {
+                session: self.target.session.clone(),
+                queued: queued.clone(),
+            },
+            WriteKind::SendQueuedNow { queued } => Request::SendQueuedNow {
+                session: self.target.session.clone(),
+                queued: queued.clone(),
+            },
+        }
+    }
+
+    fn text(&self) -> Option<&str> {
+        match &self.kind {
+            WriteKind::Send { request } => Some(&request.text),
+            WriteKind::Answer { .. }
+            | WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => None,
+        }
+    }
+
+    /// The queued message this write takes off the queue, hidden from the queue while it is
+    /// open, as the web removes it at once.
+    fn queued(&self) -> Option<&str> {
+        match &self.kind {
+            WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
+                Some(queued)
+            }
+            WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt => None,
+        }
+    }
+
+    fn retryable(&self) -> bool {
+        match &self.kind {
+            WriteKind::Send { .. } | WriteKind::Answer { .. } => true,
+            // A repeat of a delete or send-now that committed is refused as not found or
+            // already delivered, so the row is left to confirm it instead.
+            WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => false,
+        }
+    }
+
+    /// Checks the confirmation and settles the write if it holds. Any open state may confirm:
+    /// an earlier attempt may have committed even when a later one failed.
+    fn check(&mut self, write: WriteId, evidence: &impl Evidence, now: Instant) -> Option<Settled> {
+        if self.state.settled_at().is_some() {
+            return None;
+        }
+        match self.confirm.holds(&self.target, evidence)? {
+            Outcome::Confirmed => {
+                self.state = State::Confirmed { at: now };
+                Some(Settled::Confirmed { write })
+            }
+            Outcome::AnsweredElsewhere => {
+                self.state = State::AnsweredElsewhere { at: now };
+                let WriteKind::Answer { approval, .. } = &self.kind else {
+                    return Some(Settled::Confirmed { write });
+                };
+                Some(Settled::AnsweredElsewhere {
+                    write,
+                    approval: approval.clone(),
+                })
+            }
+        }
+    }
+
+    fn refuse(&mut self, write: WriteId, why: Refusal, now: Instant) -> Settled {
+        self.state = State::Refused {
+            at: now,
+            why: why.clone(),
+        };
+        match &self.kind {
+            WriteKind::Send { request } => Settled::SendRefused {
+                write,
+                target: self.target.clone(),
+                text: request.text.clone(),
+                why,
+            },
+            WriteKind::Answer { .. }
+            | WriteKind::Interrupt
+            | WriteKind::RemoveQueued { .. }
+            | WriteKind::SendQueuedNow { .. } => Settled::Refused { write, why },
+        }
+    }
+}
+
+/// A change the shell reacts to, returned by `Client::apply` and `Client::tick`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Settled {
+    Confirmed {
+        write: WriteId,
+    },
+    /// A send refused before acceptance: put `text` back in the composer of `target` if it is
+    /// empty (continue-v2-optimistic). [`Settled::draft_for`] applies that rule.
+    SendRefused {
+        write: WriteId,
+        target: SessionTarget,
+        text: String,
+        why: Refusal,
+    },
+    Refused {
+        write: WriteId,
+        why: Refusal,
+    },
+    AnsweredElsewhere {
+        write: WriteId,
+        approval: ApprovalId,
+    },
+    /// The outcome is unknown; the pending row offers to send the text again.
+    Unresolved {
+        write: WriteId,
+    },
+    /// The server queued an interrupt-and-send (send-interrupt-controls says it must not).
+    InterruptQueued {
+        write: WriteId,
+    },
+    /// A send-now found its queued message already delivered (`QUEUED_MESSAGE_SEND_FAILED`):
+    /// what the user wanted happened, so it settles as done.
+    AlreadyDelivered {
+        write: WriteId,
+    },
+}
+
+impl Settled {
+    /// The text a refused send returns to the composer showing `target` whose content is
+    /// `composer`: only to the same target, and only when the composer is empty, so a newer
+    /// draft is never overwritten.
+    pub fn draft_for(&self, target: &SessionTarget, composer: &str) -> Option<&str> {
+        match self {
+            Self::SendRefused {
+                target: refused,
+                text,
+                ..
+            } if refused == target && composer.trim().is_empty() => Some(text),
+            _ => None,
+        }
+    }
+}
+
+/// What the view shows for one write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteStatus {
+    Posting,
+    WaitingForSignIn,
+    Accepted,
+    Unconfirmed,
+    Refused,
+    AnsweredElsewhere,
+    Unresolved,
+}
+
+/// Writes whose outcome is unknown or not yet posted. `Some` makes quitting ask once
+/// (ADR-41, rule 1 of keys).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuitRisk {
+    pub unknown_outcome: usize,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Ledger {
+    entries: BTreeMap<WriteId, Entry>,
+    /// The open answer of each approval, so a second one is refused locally
+    /// (`approval-resolve-once`).
+    answering: HashMap<ApprovalId, WriteId>,
+    next: u64,
+}
+
+/// A post the driver must make now. Exactly one `Posted` input answers it.
+#[derive(Debug)]
+pub(crate) struct Post {
+    pub(crate) write: WriteId,
+    pub(crate) request: Request,
+}
+
+impl Ledger {
+    /// Opens a write built by its journey and returns the post to make.
+    pub(crate) fn open(&mut self, target: SessionTarget, kind: WriteKind) -> (WriteId, Post) {
+        let write = WriteId(self.next);
+        self.next += 1;
+        if let WriteKind::Answer { approval, .. } = &kind {
+            self.answering.insert(approval.clone(), write);
+        }
+        let entry = Entry {
+            confirm: confirmation(&kind, &target, None),
+            target,
+            kind,
+            state: State::Posting,
+            retries: 0,
+        };
+        let request = entry.request();
+        self.entries.insert(write, entry);
+        (write, Post { write, request })
+    }
+
+    /// Whether an answer to `approval` is open, for `approval-resolve-once`.
+    pub(crate) fn answering(&self, approval: &ApprovalId) -> bool {
+        self.answering.contains_key(approval)
+    }
+
+    /// The driver's one reply to a post. A reply to a write that is not posting (it already
+    /// confirmed from its rows, or the reply is stale) changes nothing.
+    pub(crate) fn posted(
+        &mut self,
+        write: WriteId,
+        result: Result<Posted, ApiError>,
+        evidence: &impl Evidence,
+        now: Instant,
+    ) -> Vec<Settled> {
+        let Some(entry) = self.entries.get_mut(&write) else {
+            return Vec::new();
+        };
+        if entry.state != State::Posting {
+            return Vec::new();
+        }
+        let mut settled = Vec::new();
+        match result {
+            Ok(Posted::Continue(ContinueOutcome::Rejected { reason })) => {
+                settled.push(entry.refuse(write, Refusal::Rejected { reason }, now));
+            }
+            Ok(posted) => {
+                let interrupt_queued = matches!(
+                    (&entry.kind, &posted),
+                    (
+                        WriteKind::Send { request },
+                        Posted::Continue(ContinueOutcome::Queued(_)),
+                    ) if request.intent == ContinueIntent::InterruptAndSend
+                );
+                if interrupt_queued {
+                    settled.push(Settled::InterruptQueued { write });
+                }
+                entry.confirm = confirmation(&entry.kind, &entry.target, Some(&posted));
+                entry.state = State::Accepted { since: now };
+                settled.extend(entry.check(write, evidence, now));
+            }
+            Err(ApiError::Refused {
+                code: ErrorCode::QueuedMessageSendFailed,
+                ..
+            }) if matches!(entry.kind, WriteKind::SendQueuedNow { .. }) => {
+                entry.state = State::Confirmed { at: now };
+                settled.push(Settled::AlreadyDelivered { write });
+            }
+            Err(ApiError::Unauthorized) => entry.state = State::WaitingForSignIn,
+            Err(cause) if cause.outcome_unknown() => {
+                if let Some(confirmed) = entry.check(write, evidence, now) {
+                    settled.push(confirmed);
+                } else if entry.retryable() && entry.retries < POST_RETRIES {
+                    entry.state = State::RetryAt {
+                        at: now + RETRY_FIRST_DELAY * 2_u32.pow(entry.retries),
+                    };
+                    entry.retries += 1;
+                } else {
+                    entry.state = State::Unresolved { since: now, cause };
+                    settled.push(Settled::Unresolved { write });
+                }
+            }
+            Err(cause) => settled.push(entry.refuse(write, Refusal::Api(cause), now)),
+        }
+        self.release_answer(write);
+        settled
+    }
+
+    /// Re-checks every open write whose confirmation reads `route`. Called by the client after
+    /// each delta; O(open writes).
+    pub(crate) fn observe(
+        &mut self,
+        route: &Route,
+        evidence: &impl Evidence,
+        now: Instant,
+    ) -> Vec<Settled> {
+        let settled: Vec<Settled> = self
+            .entries
+            .iter_mut()
+            .filter(|(_, entry)| entry.confirm.reads(route))
+            .filter_map(|(write, entry)| entry.check(*write, evidence, now))
+            .collect();
+        for change in &settled {
+            if let Settled::Confirmed { write } | Settled::AnsweredElsewhere { write, .. } = change
+            {
+                self.release_answer(*write);
+            }
+        }
+        settled
+    }
+
+    /// Timers: accepted writes turn unconfirmed, settled writes are pruned, and reposts that
+    /// are due return as posts of the same request.
+    pub(crate) fn tick(&mut self, now: Instant) -> Vec<Post> {
+        self.entries.retain(|_, entry| {
+            entry
+                .state
+                .settled_at()
+                .is_none_or(|at| now < at + SETTLED_KEPT_FOR)
+        });
+        let mut posts = Vec::new();
+        for (write, entry) in &mut self.entries {
+            match entry.state {
+                State::Accepted { since } if now >= since + CONFIRM_SLOW => {
+                    entry.state = State::Unconfirmed;
+                }
+                State::RetryAt { at } if now >= at => {
+                    entry.state = State::Posting;
+                    posts.push(Post {
+                        write: *write,
+                        request: entry.request(),
+                    });
+                }
+                _ => {}
+            }
+        }
+        posts
+    }
+
+    /// A new credential: writes parked on a 401 post again with the same request. Safe,
+    /// because a 401 means nothing committed.
+    pub(crate) fn resume_after_sign_in(&mut self) -> Vec<Post> {
+        self.entries
+            .iter_mut()
+            .filter(|(_, entry)| entry.state == State::WaitingForSignIn)
+            .map(|(write, entry)| {
+                entry.state = State::Posting;
+                Post {
+                    write: *write,
+                    request: entry.request(),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether a write is taking `queued` off the queue (removing or sending it now). A refused
+    /// or unresolved one gives the row back, so a message that is still queued stays in view.
+    pub(crate) fn taking_queued(&self, queued: &str) -> bool {
+        self.entries.values().any(|entry| {
+            entry.queued() == Some(queued)
+                && !matches!(
+                    entry.state,
+                    State::Refused { .. } | State::Unresolved { .. }
+                )
+        })
+    }
+
+    /// The text of an unresolved send, for `Client::resend`; the entry is dismissed.
+    pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
+        let entry = self.entries.get(&write)?;
+        if !matches!(entry.state, State::Unresolved { .. }) {
+            return None;
+        }
+        let text = entry.text()?.to_owned();
+        let entry = self.entries.remove(&write)?;
+        Some((entry.target, text))
+    }
+
+    pub(crate) fn next_deadline(&self) -> Option<Instant> {
+        self.entries
+            .values()
+            .filter_map(|entry| match &entry.state {
+                State::Accepted { since } => Some(*since + CONFIRM_SLOW),
+                State::RetryAt { at } => Some(*at),
+                state => state.settled_at().map(|at| at + SETTLED_KEPT_FOR),
+            })
+            .min()
+    }
+
+    pub(crate) fn quit_risk(&self) -> Option<QuitRisk> {
+        let unknown_outcome = self
+            .entries
+            .values()
+            .filter(|entry| entry.state.outcome_unknown())
+            .count();
+        (unknown_outcome > 0).then_some(QuitRisk { unknown_outcome })
+    }
+
+    /// The open and recently refused writes of one session, oldest first, for the view. The
+    /// `&str` is a send's text, rendered as a pending row below the transcript until its
+    /// confirmation holds, then never again, so the saved row is the only copy; pending rows
+    /// never enter the synced tables, so they cannot flicker against the synced row.
+    pub(crate) fn of_session<'a>(
+        &'a self,
+        session: &'a SessionId,
+    ) -> impl Iterator<Item = (WriteId, &'a str, WriteStatus)> + 'a {
+        self.entries
+            .iter()
+            .filter(move |(_, entry)| entry.target.session == *session)
+            // The queue shows these by leaving the row out, so they get no pending row.
+            .filter(|(_, entry)| entry.queued().is_none())
+            .filter_map(|(write, entry)| {
+                Some((*write, entry.text().unwrap_or(""), entry.state.status()?))
+            })
+    }
+
+    /// Frees the approval for another answer once this write's answer settled or ran out of
+    /// retries; an unresolved answer still confirms from the row, but must not lock it.
+    fn release_answer(&mut self, write: WriteId) {
+        let Some(entry) = self.entries.get(&write) else {
+            return;
+        };
+        let open = matches!(
+            entry.state,
+            State::Posting
+                | State::RetryAt { .. }
+                | State::WaitingForSignIn
+                | State::Accepted { .. }
+                | State::Unconfirmed
+        );
+        if let (false, WriteKind::Answer { approval, .. }) = (open, &entry.kind)
+            && self.answering.get(approval) == Some(&write)
+        {
+            self.answering.remove(approval);
+        }
+    }
+}

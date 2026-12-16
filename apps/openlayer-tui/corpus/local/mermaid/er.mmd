@@ -1,0 +1,16 @@
+erDiagram
+  CUSTOMER ||--o{ SERVICE_ORDER : places
+  SERVICE_ORDER ||--|{ ORDER_LINE : contains
+  SERVICE_ORDER }o--|| TECHNICIAN : "assigned to"
+  ORDER_LINE }o--|| PRODUCT : references
+  SERVICE_ORDER {
+    int id PK
+    int customer_id FK
+    string state
+    datetime scheduled_at
+  }
+  ORDER_LINE {
+    int id PK
+    int order_id FK
+    int quantity
+  }

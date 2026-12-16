@@ -1,5 +1,4 @@
 import type { KanbanColumns } from '@openlayer/ui/components/kanban'
-import type { SessionLabel } from '@openlayer/ui/components/session-label-badge'
 import type { UserOption } from '@openlayer/ui/components/user-multi-select'
 import { getInitials } from '@openlayer/ui/lib/comment-utils'
 import { and, eq, inArray, useLiveQuery } from '@tanstack/react-db'
@@ -8,8 +7,8 @@ import { useMemo } from 'react'
 import { useSync } from '@/components/providers/SyncProvider'
 import { useUnreadStore } from '@/hooks/stores/unreadStore'
 import { useOrgMembers } from '@/hooks/useOrgMembers'
-import { buildKanbanColumns, type KanbanSessionInput, type KanbanTaskInput } from '@/lib/kanban/columnEngine'
-import { isTaskEligibleForBoard, matchesTaskScope, type TaskScope } from '@/lib/tasks/taskScope'
+import { buildScopedKanbanColumns, groupSessionsByTaskId } from '@/lib/kanban/scopedColumns'
+import type { TaskScope } from '@/lib/tasks/taskScope'
 
 const DEFAULT_SCOPE: TaskScope = { mode: 'everything', selectedUserIds: [], currentUserId: null }
 
@@ -77,25 +76,7 @@ export function useKanbanColumns(scope: TaskScope = DEFAULT_SCOPE) {
 		[sessionsCollection, visibleTaskIdsKey],
 	)
 
-	const sessionsByTaskId = useMemo(() => {
-		const map = new Map<string, NonNullable<typeof sessionsQuery.data>[number][]>()
-		for (const session of sessionsQuery.data ?? []) {
-			if (!session.task_id) continue
-			const taskSessions = map.get(session.task_id) ?? []
-			taskSessions.push(session)
-			map.set(session.task_id, taskSessions)
-		}
-
-		for (const taskSessions of map.values()) {
-			taskSessions.sort((a, b) => {
-				const aActivity = a.last_activity_at ?? 0n
-				const bActivity = b.last_activity_at ?? 0n
-				return aActivity === bActivity ? 0 : aActivity > bActivity ? -1 : 1
-			})
-		}
-
-		return map
-	}, [sessionsQuery.data])
+	const sessionsByTaskId = useMemo(() => groupSessionsByTaskId(sessionsQuery.data ?? []), [sessionsQuery.data])
 
 	const { data: ownerRows, isReady: ownersReady } = useLiveQuery(
 		(q) =>
@@ -108,49 +89,26 @@ export function useKanbanColumns(scope: TaskScope = DEFAULT_SCOPE) {
 		[tasksCollection],
 	)
 
-	const columns = useMemo<KanbanColumns>(() => {
-		const visibleTaskRows = (taskRows ?? []).filter((task) => {
-			if (!isTaskEligibleForBoard(task, scope)) return false
-			return matchesTaskScope(
-				task,
-				(sessionsByTaskId.get(task.id) ?? []).map((session) => session.created_by),
+	const columns = useMemo<KanbanColumns>(
+		() =>
+			buildScopedKanbanColumns({
+				taskRows: taskRows ?? [],
+				sessionsByTaskId,
 				scope,
-			)
-		})
-
-		const tasks: KanbanTaskInput[] = visibleTaskRows.map((task) => ({
-			id: task.id,
-			name: task.name,
-			created_at: task.created_at,
-			is_draft: task.is_draft ?? false,
-			resource_owner_user_id: task.resource_owner_user_id,
-			sessions: (sessionsByTaskId.get(task.id) ?? []).map(
-				(s): KanbanSessionInput => ({
-					id: s.id,
-					archived: s.archived ?? false,
-					labels: (s.labels as SessionLabel[] | null) ?? null,
-					last_activity_at: s.last_activity_at,
-					resource_owner_user_id: s.resource_owner_user_id,
-					status: s.status,
-				}),
-			),
-		}))
-
-		return buildKanbanColumns({
-			tasks,
-			unreadSessionIds,
-			resolveOwner: (ownerId) => {
-				const member = ownerId ? membersMap.get(ownerId) : undefined
-				const displayName = member
-					? [member.firstName, member.lastName].filter(Boolean).join(' ') || member.email
-					: undefined
-				return {
-					initials: getInitials(displayName),
-					avatarUrl: member?.profilePictureUrl,
-				}
-			},
-		})
-	}, [taskRows, sessionsByTaskId, membersMap, scope, unreadSessionIds])
+				unreadSessionIds,
+				resolveOwner: (ownerId) => {
+					const member = ownerId ? membersMap.get(ownerId) : undefined
+					const displayName = member
+						? [member.firstName, member.lastName].filter(Boolean).join(' ') || member.email
+						: undefined
+					return {
+						initials: getInitials(displayName),
+						avatarUrl: member?.profilePictureUrl,
+					}
+				},
+			}),
+		[taskRows, sessionsByTaskId, membersMap, scope, unreadSessionIds],
+	)
 
 	const totalCards = useMemo(() => columns.reduce((sum, column) => sum + column.cards.length, 0), [columns])
 

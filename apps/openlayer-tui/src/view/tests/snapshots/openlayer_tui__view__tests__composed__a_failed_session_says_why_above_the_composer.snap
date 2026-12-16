@@ -1,0 +1,24 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+assertion_line: 292
+expression: "format!(\"{failed}\\n{lost}\")"
+---
+"openlayer · devstack-fixture · Fix login › Session… · Failed"
+"                                                            "
+"  Message 1                                                 "
+"                                                            "
+"▌ Message 2                                                 "
+"                                                            "
+"  Claude Code failed to start. Try updating Claude Code and "
+"  create a new session.                                     "
+"i write · q back · ? keys                                   "
+
+"openlayer · devstack-fixture · Fix login › Sessio… · Stalled"
+"                                                            "
+"  Message 1                                                 "
+"                                                            "
+"▌ Message 2                                                 "
+"                                                            "
+"  The daemon stopped reporting this session. It may still be"
+"  running on its host, or the host may have gone to sleep.  "
+"i write · q back · ? keys                                   "

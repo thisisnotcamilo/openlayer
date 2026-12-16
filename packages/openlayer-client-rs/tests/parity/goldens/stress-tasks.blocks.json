@@ -1,0 +1,46 @@
+[
+	{
+		"blockType": "heading",
+		"blockText": "Task lists"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Unchecked task"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Checked task"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Upper checked"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Nested task"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Continuation text of nested."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Plain item after tasks"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Task after plain"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "[ ] Ordered task"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Ordered plain"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Paragraph."
+	}
+]

@@ -1,0 +1,10 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "Raw div with bold."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "After."
+	}
+]

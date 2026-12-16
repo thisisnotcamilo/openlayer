@@ -1,0 +1,42 @@
+[
+	{
+		"blockType": "heading",
+		"blockText": "Code fences"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "const x = 1\nconst y = \"two\""
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "no language"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "print(\"tilde fence\")"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "indented code block\nsecond line"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "graph TD\n  A --> B"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": ".openlayer/tasks/demo/mockup.html"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": "```nested\nfence\n```"
+	},
+	{
+		"blockType": "codeBlock",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Inline code with | pipe and double `tick` code."
+	}
+]

@@ -6,6 +6,7 @@ import type { TasksCollection } from '@/collections/electric/tasks'
 import type { QueryTaskUserSettingsCollection } from '@/collections/query/task-user-settings'
 import type { QueryTasksCollection } from '@/collections/query/tasks'
 import { useSyncInternal } from '@/components/providers/SyncProvider'
+import { isTaskOwner, resolveTaskSettings } from '@/lib/task-settings'
 import type { OpenlayerApiClient } from '@/orpc/client'
 
 interface TaskLike {
@@ -48,42 +49,9 @@ export function useTaskSettings({
 	)
 	const userSettings = taskUserSettingsData?.[0]
 
-	const isOwner = !!task && !!userId && task.resource_owner_user_id === userId
+	const isOwner = isTaskOwner(task, userId)
 
-	const settings = useMemo(() => {
-		if (!task) {
-			return {
-				autoAdvanceQuestionsToResearch: false,
-				autoAdvanceResearchToDesign: false,
-				autoAdvanceAfterPlan: false,
-				autoAdvanceWorktreeToImplementation: false,
-				autoAdvanceImplementationToPr: false,
-				slackNotificationsEnabled: true,
-			}
-		}
-		if (isOwner) {
-			return {
-				autoAdvanceQuestionsToResearch: task.auto_advance_questions_to_research,
-				autoAdvanceResearchToDesign: task.auto_advance_research_to_design,
-				autoAdvanceAfterPlan: task.auto_advance_after_plan,
-				autoAdvanceWorktreeToImplementation: task.auto_advance_worktree_to_implementation,
-				autoAdvanceImplementationToPr: task.auto_advance_implementation_to_pr,
-				slackNotificationsEnabled: task.slack_notifications_enabled,
-			}
-		}
-		return {
-			autoAdvanceQuestionsToResearch:
-				userSettings?.auto_advance_questions_to_research ?? task.auto_advance_questions_to_research,
-			autoAdvanceResearchToDesign:
-				userSettings?.auto_advance_research_to_design ?? task.auto_advance_research_to_design,
-			autoAdvanceAfterPlan: userSettings?.auto_advance_after_plan ?? task.auto_advance_after_plan,
-			autoAdvanceWorktreeToImplementation:
-				userSettings?.auto_advance_worktree_to_implementation ?? task.auto_advance_worktree_to_implementation,
-			autoAdvanceImplementationToPr:
-				userSettings?.auto_advance_implementation_to_pr ?? task.auto_advance_implementation_to_pr,
-			slackNotificationsEnabled: task.slack_notifications_enabled,
-		}
-	}, [task, isOwner, userSettings])
+	const settings = useMemo(() => resolveTaskSettings(task, userId, userSettings), [task, userId, userSettings])
 
 	const updateDefaultWorkingDirectory = useMemo(() => {
 		return createOptimisticAction<{

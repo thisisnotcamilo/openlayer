@@ -1,0 +1,10 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "item with trailing spaces   "
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "next"
+	}
+]

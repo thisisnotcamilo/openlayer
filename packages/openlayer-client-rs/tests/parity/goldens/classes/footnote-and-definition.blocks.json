@@ -1,0 +1,10 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "Text with footnote[^1]."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "[^1]: Footnote body."
+	}
+]

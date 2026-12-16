@@ -1,0 +1,21 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+assertion_line: 117
+expression: "draw(&mut View::default(), &app, 72, 16)"
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Running          "
+"                                                                        "
+"  You                                                                   "
+"  Message 1                                                             "
+"                                                                        "
+"  Message 2                                                             "
+"                                                                        "
+"  Thinking · Checking where the token expires                           "
+"                                                                        "
+"  The session cookie expires before the token, so▍                      "
+"                                                                        "
+"▌ Thinking                                                              "
+"                                                                        "
+"                                                                        "
+"                                                                        "
+"i write · X interrupt · q back · ? keys                                 "

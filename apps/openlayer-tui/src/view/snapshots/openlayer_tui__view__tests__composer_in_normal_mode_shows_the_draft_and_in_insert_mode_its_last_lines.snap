@@ -1,0 +1,12 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+assertion_line: 478
+expression: "format!(\"{}\\n{}\\n{}\", empty.backend(), draft.backend(), insert.backend())"
+---
+"                                                  "
+
+"  Draft: Run the login tests                      "
+
+" Message ─────────────────────────────────────────"
+"  Run the login tests                             "
+"  then push the branch                            "

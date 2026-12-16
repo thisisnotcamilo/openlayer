@@ -1,0 +1,17 @@
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Confirmed: confirm
+  Confirmed --> InProgress: start
+  state InProgress {
+    [*] --> Travelling
+    Travelling --> OnSite
+    OnSite --> [*]
+  }
+  InProgress --> Done: finish
+  InProgress --> Blocked: missing part
+  Blocked --> InProgress: part arrives
+  Draft --> Cancelled
+  Confirmed --> Cancelled
+  Done --> [*]
+  Cancelled --> [*]
+  note right of Blocked: waits for stock

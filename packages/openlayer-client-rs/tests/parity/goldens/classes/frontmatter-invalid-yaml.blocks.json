@@ -1,0 +1,14 @@
+[
+	{
+		"blockType": "horizontalRule",
+		"blockText": ""
+	},
+	{
+		"blockType": "heading",
+		"blockText": "title: [unclosed"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Body."
+	}
+]

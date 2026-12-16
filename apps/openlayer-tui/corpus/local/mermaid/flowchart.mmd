@@ -1,0 +1,13 @@
+flowchart TD
+  start([Request received]) --> triage{Valid request?}
+  triage -->|yes| plan[Plan visit]
+  triage -->|no| reject[(Rejected log)]
+  plan --> visit[/Technician visit/]
+  visit --> check{Work done?}
+  check -->|yes| close((Close))
+  check -->|no, retry| plan
+  subgraph Billing
+    close --> invoice[[Create invoice]]
+  end
+  classDef warn fill:#fdd,stroke:#c00
+  class reject warn

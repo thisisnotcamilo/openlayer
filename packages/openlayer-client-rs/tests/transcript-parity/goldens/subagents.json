@@ -1,0 +1,128 @@
+{
+	"items": [
+		{
+			"kind": "user",
+			"id": "s01",
+			"text": "Find the config"
+		},
+		{
+			"kind": "tool",
+			"id": "s02",
+			"toolCallId": "tc-agent",
+			"name": "Agent",
+			"input": {
+				"subagent_type": "codebase-locator",
+				"description": "find config",
+				"prompt": "Find it"
+			},
+			"outcome": {
+				"state": "done",
+				"result": "[{\"type\":\"text\",\"text\":\"Config is in config.ts\"},{\"type\":\"text\",\"text\":\"agentId: a1\"}]"
+			},
+			"artifact": null,
+			"children": [
+				{
+					"kind": "tool",
+					"id": "s04",
+					"toolCallId": "tc-c1",
+					"name": "Grep",
+					"input": {
+						"pattern": "config"
+					},
+					"outcome": {
+						"state": "done",
+						"result": "found 2"
+					},
+					"artifact": null,
+					"children": []
+				},
+				{
+					"kind": "tool",
+					"id": "s06",
+					"toolCallId": "tc-nested",
+					"name": "Task",
+					"input": {
+						"subagent_type": "reader",
+						"description": "read",
+						"prompt": "Read it"
+					},
+					"outcome": {
+						"state": "running"
+					},
+					"artifact": null,
+					"children": [
+						{
+							"kind": "tool",
+							"id": "s07",
+							"toolCallId": "tc-g1",
+							"name": "Read",
+							"input": {
+								"file_path": "/repo/config.ts"
+							},
+							"outcome": {
+								"state": "running"
+							},
+							"artifact": null,
+							"children": []
+						},
+						{
+							"kind": "tool",
+							"id": "s08",
+							"toolCallId": "tc-g2",
+							"name": "Bash",
+							"input": {
+								"command": "cat config.ts"
+							},
+							"outcome": {
+								"state": "approval",
+								"approval": "ap-g2",
+								"status": "pending"
+							},
+							"artifact": null,
+							"children": []
+						}
+					]
+				}
+			],
+			"currentTurn": true
+		},
+		{
+			"kind": "tool",
+			"id": "s11",
+			"toolCallId": "tc-not-agent",
+			"name": "Bash",
+			"input": {
+				"command": "ls"
+			},
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		},
+		{
+			"kind": "tool",
+			"id": "s14",
+			"toolCallId": "tc-agent-empty",
+			"name": "Agent",
+			"input": {
+				"subagent_type": "x",
+				"description": "idle",
+				"prompt": "Wait"
+			},
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		}
+	],
+	"artifactGroups": {
+		"created": [],
+		"edited": [],
+		"source": [],
+		"unreferenced": []
+	}
+}

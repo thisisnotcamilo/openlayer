@@ -1,0 +1,62 @@
+[
+	{
+		"blockType": "heading",
+		"blockText": "Math and HTML"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Inline math $x^2 + y^2$ inside text."
+	},
+	{
+		"blockType": "blockMath",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Paragraph after block math."
+	},
+	{
+		"blockType": "detailsSummary",
+		"blockText": "Click to expand"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Hidden paragraph inside details."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Raw div block with bold."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": ""
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Inline Ctrl+C and span text here."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "\n"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Text with footnote reference[^1] and another[^note]."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "[^1]: The footnote text.\n[^note]: Named footnote."
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "Mention-like @someone text and #hashtag."
+	}
+]

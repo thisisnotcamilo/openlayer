@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kanban board</title>
+<style>
+  :root { --col: #eef0f3; --card: #fff; --shadow: 0 2px 6px rgb(15 23 42 / .12); --draft: #a3a3a3; --live: #f59e0b; --done: #10b981; }
+  @media (prefers-color-scheme: dark) { :root { --col: #1e222a; --card: #2a2f3a; --shadow: 0 2px 6px rgb(0 0 0 / .5); } body { background: #12151b; color: #e5e7eb; } }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; }
+  .board { display: flex; gap: 16px; align-items: flex-start; overflow-x: auto; }
+  .column { flex: 0 0 260px; background: var(--col); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .column h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 4px; display: flex; justify-content: space-between; }
+  .card { background: var(--card); border-radius: 6px; padding: 10px; box-shadow: var(--shadow); border-left: 4px solid var(--state); }
+  .draft { --state: var(--draft); } .live { --state: var(--live); } .done { --state: var(--done); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--state) 20%, transparent); }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="column draft"><h2>Draft <span>2</span></h2><div class="card">SO-101 Fiber install<br><span class="tag">install</span></div><div class="card">SO-102 Survey</div></div>
+  <div class="column live"><h2>In progress <span>1</span></h2><div class="card">SO-090 Router swap with a long title that wraps onto two lines<br><span class="tag">maint</span></div></div>
+  <div class="column done"><h2>Done <span>3</span></h2><div class="card">SO-080</div><div class="card">SO-081</div><div class="card">SO-082</div></div>
+</div>
+</body>
+</html>

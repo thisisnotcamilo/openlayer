@@ -205,7 +205,7 @@ export const FAST_MODE_ELIGIBLE_CODEX_MODELS: ReadonlySet<string> = new Set([
 ])
 
 /** Codex models whose Fast Mode we withhold even when the Codex backend offers a priority tier. */
-const FAST_MODE_WITHHELD_CODEX_MODELS: ReadonlySet<string> = new Set(['gpt-6.1-sol'])
+export const FAST_MODE_WITHHELD_CODEX_MODELS: ReadonlySet<string> = new Set(['gpt-6.1-sol'])
 
 /** Effort level used for Claude sessions when none is explicitly selected. */
 export const DEFAULT_CLAUDE_EFFORT: ClaudeEffortLevel = 'high'

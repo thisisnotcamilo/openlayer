@@ -1,6 +1,7 @@
-import { and, eq, not, useLiveQuery } from '@tanstack/react-db'
+import { useLiveQuery } from '@tanstack/react-db'
 
 import { useSync } from '@/components/providers/SyncProvider'
+import { draftTasksQuery } from '@/lib/tasks/draftTasksQuery'
 
 export interface TaskDraft {
 	id: string
@@ -17,30 +18,7 @@ export interface TaskDraft {
 export function useDraftTasks(userId?: string | null): TaskDraft[] {
 	const { tasksCollection } = useSync()
 	const { data: draftTasks } = useLiveQuery(
-		(q) => {
-			if (!userId) return undefined
-			return q
-				.from({ tasks: tasksCollection })
-				.where(({ tasks }) =>
-					and(
-						eq(tasks.is_draft, true),
-						not(eq(tasks.archived, true)),
-						eq(tasks.resource_owner_user_id, userId),
-					),
-				)
-				.select(({ tasks }) => ({
-					id: tasks.id,
-					name: tasks.name,
-					slug: tasks.slug,
-					default_working_directory: tasks.default_working_directory,
-					ticket_id: tasks.ticket_id,
-					ticket_description: tasks.ticket_description,
-					ticket_provider: tasks.ticket_provider,
-					created_at: tasks.created_at,
-					updated_at: tasks.updated_at,
-				}))
-				.orderBy(({ tasks }) => tasks.updated_at, 'desc')
-		},
+		(q) => (userId ? draftTasksQuery(q, tasksCollection, userId) : undefined),
 		[tasksCollection, userId],
 	)
 

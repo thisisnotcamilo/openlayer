@@ -1,0 +1,70 @@
+{
+	"items": [
+		{
+			"kind": "user",
+			"id": "e01",
+			"text": "Run exactly this one Bash command: sleep 45."
+		},
+		{
+			"kind": "tool",
+			"id": "e02",
+			"toolCallId": "tc-sleep",
+			"name": "Bash",
+			"input": {
+				"command": "sleep 45"
+			},
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": false
+		},
+		{
+			"kind": "user",
+			"id": "e03",
+			"text": "[Request interrupted by user]"
+		},
+		{
+			"kind": "user",
+			"id": "e04",
+			"text": "Reply with the word two."
+		},
+		{
+			"kind": "assistant",
+			"id": "e05",
+			"text": "two"
+		},
+		{
+			"kind": "user",
+			"id": "e06",
+			"text": "<local-command-stdout>ok</local-command-stdout>"
+		},
+		{
+			"kind": "tool",
+			"id": "e07",
+			"toolCallId": "tc-ls",
+			"name": "Bash",
+			"input": {
+				"command": "ls"
+			},
+			"outcome": {
+				"state": "running"
+			},
+			"artifact": null,
+			"children": [],
+			"currentTurn": true
+		},
+		{
+			"kind": "user",
+			"id": "e08",
+			"text": "[Request interrupted by user for tool use]"
+		}
+	],
+	"artifactGroups": {
+		"created": [],
+		"edited": [],
+		"source": [],
+		"unreferenced": []
+	}
+}

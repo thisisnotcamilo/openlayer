@@ -1,0 +1,626 @@
+{
+	"created": [
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "The rollout starts on Monday -- after the freeze lifts.",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"previousBlockText": "Release plan 日本語",
+				"nextBlockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"previousBlockText": "Release plan 日本語",
+				"nextBlockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"offset": 55
+			}
+		},
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 66
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "👨‍👩‍👧‍👦",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 23
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 34
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "🎉",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 6
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 8
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "🇦🇷",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 44
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"previousBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"nextBlockText": "Combining é vs é: café and naïve.",
+				"offset": 48
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "é",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Combining é vs é: café and naïve.",
+				"previousBlockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"nextBlockText": "Steps",
+				"offset": 10
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Combining é vs é: café and naïve.",
+				"previousBlockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"nextBlockText": "Steps",
+				"offset": 12
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "the migration first.\nThen flip the flag for 10% of hosts.\nWatch",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Ship the migration first.",
+				"previousBlockText": "Steps",
+				"nextBlockText": "Then flip the flag for 10% of hosts.",
+				"offset": 5
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Watch the error rate.",
+				"previousBlockText": "Then flip the flag for 10% of hosts.",
+				"nextBlockText": "It's \"important\" to wait...",
+				"offset": 5
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "It's",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "It's \"important\" to wait...",
+				"previousBlockText": "Watch the error rate.",
+				"nextBlockText": "Duplicate line.",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "It's \"important\" to wait...",
+				"previousBlockText": "Watch the error rate.",
+				"nextBlockText": "Duplicate line.",
+				"offset": 4
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "to wait...",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "It's \"important\" to wait...",
+				"previousBlockText": "Watch the error rate.",
+				"nextBlockText": "Duplicate line.",
+				"offset": 17
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "It's \"important\" to wait...",
+				"previousBlockText": "Watch the error rate.",
+				"nextBlockText": "Duplicate line.",
+				"offset": 27
+			}
+		},
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "Duplicate line.",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Duplicate line.",
+				"previousBlockText": "It's \"important\" to wait...",
+				"nextBlockText": "Middle paragraph that will be deleted.",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Duplicate line.",
+				"previousBlockText": "It's \"important\" to wait...",
+				"nextBlockText": "Middle paragraph that will be deleted.",
+				"offset": 15
+			}
+		},
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "Duplicate line.",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Duplicate line.",
+				"previousBlockText": "Middle paragraph that will be deleted.",
+				"nextBlockText": "",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Duplicate line.",
+				"previousBlockText": "Middle paragraph that will be deleted.",
+				"nextBlockText": "",
+				"offset": 15
+			}
+		},
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "",
+			"start": {
+				"blockType": "image",
+				"blockText": "",
+				"previousBlockText": "Duplicate line.",
+				"nextBlockText": "",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "image",
+				"blockText": "",
+				"previousBlockText": "Duplicate line.",
+				"nextBlockText": "",
+				"offset": 0
+			}
+		},
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "",
+			"start": {
+				"blockType": "horizontalRule",
+				"blockText": "",
+				"previousBlockText": "",
+				"nextBlockText": "const answer = 42\nconsole.log(answer)",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "horizontalRule",
+				"blockText": "",
+				"previousBlockText": "",
+				"nextBlockText": "const answer = 42\nconsole.log(answer)",
+				"offset": 0
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "answer",
+			"start": {
+				"blockType": "codeBlock",
+				"blockText": "const answer = 42\nconsole.log(answer)",
+				"previousBlockText": "",
+				"nextBlockText": "Owner",
+				"offset": 6
+			},
+			"end": {
+				"blockType": "codeBlock",
+				"blockText": "const answer = 42\nconsole.log(answer)",
+				"previousBlockText": "",
+				"nextBlockText": "Owner",
+				"offset": 12
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "Ada\n中文",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Ada",
+				"previousBlockText": "Task",
+				"nextBlockText": "中文 review",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "中文 review",
+				"previousBlockText": "Ada",
+				"nextBlockText": "Last   paragraph   with   spaces.",
+				"offset": 2
+			}
+		},
+		{
+			"v": 2,
+			"scope": "block",
+			"selectedText": "Last   paragraph   with   spaces.",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Last   paragraph   with   spaces.",
+				"previousBlockText": "中文 review",
+				"nextBlockText": null,
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Last   paragraph   with   spaces.",
+				"previousBlockText": "中文 review",
+				"nextBlockText": null,
+				"offset": 33
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "Last   paragraph   w",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Last   paragraph   with   spaces.",
+				"previousBlockText": "中文 review",
+				"nextBlockText": null,
+				"offset": 0
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Last   paragraph   with   spaces.",
+				"previousBlockText": "中文 review",
+				"nextBlockText": null,
+				"offset": 20
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "\nThe",
+			"start": {
+				"blockType": "heading",
+				"blockText": "Release plan 日本語",
+				"previousBlockText": null,
+				"nextBlockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"offset": 16
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "The rollout starts on Monday -- after the freeze lifts.",
+				"previousBlockText": "Release plan 日本語",
+				"nextBlockText": "Emoji 🎉 party, family 👨‍👩‍👧‍👦 and flag 🇦🇷 stay in one line.",
+				"offset": 3
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "Duplicate line.\nconst",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Duplicate line.",
+				"previousBlockText": "Middle paragraph that will be deleted.",
+				"nextBlockText": "",
+				"offset": 0
+			},
+			"end": {
+				"blockType": "codeBlock",
+				"blockText": "const answer = 42\nconsole.log(answer)",
+				"previousBlockText": "",
+				"nextBlockText": "Owner",
+				"offset": 5
+			}
+		},
+		{
+			"v": 2,
+			"scope": "range",
+			"selectedText": "the migration first.\nThen flip the flag for 10% of hosts.\nWatch",
+			"start": {
+				"blockType": "paragraph",
+				"blockText": "Ship the migration first.",
+				"previousBlockText": "Steps",
+				"nextBlockText": "Then flip the flag for 10% of hosts.",
+				"offset": 5
+			},
+			"end": {
+				"blockType": "paragraph",
+				"blockText": "Watch the error rate.",
+				"previousBlockText": "Then flip the flag for 10% of hosts.",
+				"nextBlockText": "It's \"important\" to wait...",
+				"offset": 5
+			}
+		},
+		null,
+		null
+	],
+	"placements": [
+		{
+			"status": "outdated",
+			"approximate": {
+				"block": 0,
+				"edge": "after"
+			}
+		},
+		{
+			"status": "resolved",
+			"start": [
+				3,
+				0
+			],
+			"end": [
+				3,
+				66
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				3,
+				23
+			],
+			"end": [
+				3,
+				34
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				3,
+				6
+			],
+			"end": [
+				3,
+				8
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				3,
+				44
+			],
+			"end": [
+				3,
+				48
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				4,
+				10
+			],
+			"end": [
+				4,
+				12
+			]
+		},
+		{
+			"status": "outdated",
+			"approximate": {
+				"block": 5,
+				"edge": "after"
+			}
+		},
+		{
+			"status": "resolved",
+			"start": [
+				9,
+				0
+			],
+			"end": [
+				9,
+				4
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				9,
+				17
+			],
+			"end": [
+				10,
+				1
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				10,
+				0
+			],
+			"end": [
+				10,
+				15
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				11,
+				0
+			],
+			"end": [
+				11,
+				15
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				12,
+				0
+			],
+			"end": [
+				12,
+				0
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				14,
+				0
+			],
+			"end": [
+				14,
+				0
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				15,
+				6
+			],
+			"end": [
+				15,
+				12
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				18,
+				0
+			],
+			"end": [
+				19,
+				2
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				20,
+				0
+			],
+			"end": [
+				20,
+				27
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				20,
+				0
+			],
+			"end": [
+				20,
+				16
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				1,
+				30
+			],
+			"end": [
+				2,
+				3
+			]
+		},
+		{
+			"status": "resolved",
+			"start": [
+				11,
+				0
+			],
+			"end": [
+				15,
+				5
+			]
+		},
+		{
+			"status": "outdated",
+			"approximate": {
+				"block": 5,
+				"edge": "after"
+			}
+		},
+		{
+			"status": "outdated",
+			"approximate": null
+		},
+		{
+			"status": "outdated",
+			"approximate": {
+				"block": 7,
+				"edge": "before"
+			}
+		},
+		{
+			"status": "outdated",
+			"approximate": null
+		},
+		{
+			"status": "outdated",
+			"approximate": null
+		},
+		{
+			"status": "resolved",
+			"start": [
+				18,
+				0
+			],
+			"end": [
+				18,
+				3
+			]
+		}
+	]
+}

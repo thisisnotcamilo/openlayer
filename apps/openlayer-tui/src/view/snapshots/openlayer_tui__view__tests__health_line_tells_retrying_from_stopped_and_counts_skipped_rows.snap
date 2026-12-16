@@ -1,0 +1,11 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: "[retrying_text, stopped_text, live_text, quiet_text].join(\"\\n\")"
+---
+"openlayer · devstack-wt-a · Your tasks                          Reconnecting, no connection (try 3)…"
+
+"openlayer · de… Stopped: updates failed. Restart openlayer-tui to resume. · 2 rows could not be read"
+
+"openlayer · devstack-wt-a · Your tasks       Live text reconnecting, the connection dropped (try 1)…"
+
+"openlayer · devstack-wt-a · Your tasks                                                              "

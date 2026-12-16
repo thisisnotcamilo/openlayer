@@ -1,7 +1,7 @@
 import type { Task } from '@openlayer/db/tables/tasks'
 import { useMemo } from 'react'
 
-import { getVisibleAutoAdvanceToggles } from '@/lib/workflow-auto-advance'
+import { getPlanAutoAdvanceCopy, getVisibleAutoAdvanceToggles } from '@/lib/workflow-auto-advance'
 import { getWorkflowPhases } from '@/lib/workflow-phases'
 
 export function useTaskWorkflowInfo(task: Pick<Task, 'workflow_type' | 'worktree_timing'> | undefined) {
@@ -17,13 +17,7 @@ export function useTaskWorkflowInfo(task: Pick<Task, 'workflow_type' | 'worktree
 		[workflowType, worktreeTiming],
 	)
 
-	const skipsDeferredWorktree = worktreeTiming === 'now' || worktreeTiming === 'never'
-	// The persisted setting is still named plan-to-worktree, but the UI presents
-	// the product behavior: auto-advance after plan to whichever next phase the task timing selects.
-	const planAutoAdvanceLabel = skipsDeferredWorktree ? 'Plan → Implementation' : 'Plan → Worktree'
-	const planAutoAdvanceTitle = skipsDeferredWorktree
-		? 'Automatically launch implementation when plan session completes'
-		: 'Automatically set up worktree when plan session completes'
+	const { label: planAutoAdvanceLabel, title: planAutoAdvanceTitle } = getPlanAutoAdvanceCopy(worktreeTiming)
 
 	return { workflowPhases, visibleAutoAdvanceToggles, planAutoAdvanceLabel, planAutoAdvanceTitle }
 }

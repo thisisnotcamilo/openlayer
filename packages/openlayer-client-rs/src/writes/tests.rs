@@ -1,0 +1,779 @@
+use std::collections::{HashMap, HashSet};
+
+use super::*;
+use crate::error::ErrorCode;
+
+/// The shapes as the ledger sees them: which rows, txids and approval statuses are in.
+#[derive(Default)]
+struct Shapes {
+    rows: HashSet<(Route, String)>,
+    txids: HashSet<(Route, u64)>,
+    approvals: HashMap<ApprovalId, ApprovalStatus>,
+    /// `None` until the queued shape loaded; a missing id is a row that left it.
+    queued_rows: Option<HashMap<String, QueuedMessageStatus>>,
+}
+
+impl Evidence for Shapes {
+    fn has_row(&self, route: &Route, key: &str) -> bool {
+        self.rows.contains(&(route.clone(), key.to_owned()))
+    }
+
+    fn has_txid(&self, route: &Route, TxId(txid): TxId) -> bool {
+        self.txids.contains(&(route.clone(), txid))
+    }
+
+    fn approval_status(
+        &self,
+        _session: &SessionId,
+        approval: &ApprovalId,
+    ) -> Option<ApprovalStatus> {
+        self.approvals.get(approval).copied()
+    }
+
+    fn queued_pending(&self, _session: &SessionId, queued: &str) -> Option<bool> {
+        Some(self.queued_rows.as_ref()?.get(queued) == Some(&QueuedMessageStatus::Pending))
+    }
+}
+
+fn target() -> SessionTarget {
+    SessionTarget {
+        task: "t1".into(),
+        session: "s1".into(),
+    }
+}
+
+fn events() -> Route {
+    Route::SessionEvents("s1".into())
+}
+
+fn queued() -> Route {
+    Route::SessionQueued("s1".into())
+}
+
+fn approvals() -> Route {
+    Route::SessionApprovals("s1".into())
+}
+
+fn server_error() -> ApiError {
+    ApiError::Server {
+        status: 503,
+        code: ErrorCode::ServiceUnavailable,
+    }
+}
+
+fn send(ledger: &mut Ledger, text: &str, delivery: Delivery) -> (WriteId, Request) {
+    let (write, post) = ledger.open(
+        target(),
+        WriteKind::send("s1".into(), text.to_owned(), delivery),
+    );
+    assert_eq!(post.write, write);
+    (write, post.request)
+}
+
+fn message_id(request: &Request) -> String {
+    let Request::Continue(request) = request else {
+        panic!("not a send: {request:?}");
+    };
+    request.message_id.hyphenated().to_string()
+}
+
+fn status(ledger: &Ledger, write: WriteId) -> Option<WriteStatus> {
+    ledger
+        .of_session(&"s1".into())
+        .find(|(id, _, _)| *id == write)
+        .map(|(_, _, status)| status)
+}
+
+fn accepted(outcome: ContinueOutcome) -> Posted {
+    Posted::Continue(outcome)
+}
+
+#[test]
+fn every_repost_after_an_unknown_outcome_carries_the_same_request_then_it_is_unresolved() {
+    // Given a send whose post keeps failing with an unknown outcome
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let t0 = Instant::now();
+    let (write, first) = send(&mut ledger, "go on", Delivery::Send);
+
+    let mut now = t0;
+    let mut reposts = Vec::new();
+    for attempt in 0..POST_RETRIES {
+        // When the post fails, then nothing settles and a repost is scheduled
+        let failure = if attempt % 2 == 0 {
+            server_error()
+        } else {
+            ApiError::Unreachable
+        };
+        assert_eq!(ledger.posted(write, Err(failure), &shapes, now), []);
+        assert_eq!(status(&ledger, write), Some(WriteStatus::Posting));
+        assert!(ledger.tick(now).is_empty(), "reposted before its backoff");
+        now = ledger.next_deadline().expect("a repost is due");
+        let posts = ledger.tick(now);
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].write, write);
+        reposts.push(posts[0].request.clone());
+    }
+
+    // Then every repost is the composed request, the same message id included
+    assert!(reposts.iter().all(|request| *request == first));
+    assert_eq!(message_id(&reposts[0]), message_id(&first));
+
+    // When the last allowed post also fails, then it is unresolved and no repost follows
+    assert_eq!(
+        ledger.posted(write, Err(server_error()), &shapes, now),
+        [Settled::Unresolved { write }]
+    );
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Unresolved));
+    assert!(ledger.tick(now + Duration::from_secs(600)).is_empty());
+}
+
+#[test]
+fn an_unresolved_send_still_confirms_when_its_row_arrives() {
+    // Given a send that ran out of reposts
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, request) = send(&mut ledger, "go on", Delivery::Send);
+    for _ in 0..=POST_RETRIES {
+        ledger.posted(write, Err(ApiError::Unreachable), &shapes, now);
+        ledger.tick(now + Duration::from_secs(60));
+    }
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Unresolved));
+
+    // When its id shows up as a queued row
+    shapes.rows.insert((queued(), message_id(&request)));
+    // Then it confirms, and quitting no longer asks
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+    assert_eq!(ledger.quit_risk(), None);
+}
+
+#[test]
+fn row_presence_confirms_a_send_while_the_shape_is_retrying() {
+    // Given the events shape delivered row X, then started retrying (its rows stay in the
+    // table), and the post of X answers with a 5xx
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, request) = send(&mut ledger, "go on", Delivery::Send);
+    shapes.rows.insert((events(), message_id(&request)));
+
+    // Then the 5xx does not repost or fail it: the row confirms it
+    assert_eq!(
+        ledger.posted(write, Err(server_error()), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+    assert!(ledger.tick(now + Duration::from_secs(5)).is_empty());
+
+    // Given a second send waiting to repost after a transport error
+    let (second, request) = send(&mut ledger, "and this", Delivery::Queue);
+    let shapes_before = Shapes::default();
+    ledger.posted(second, Err(ApiError::Unreachable), &shapes_before, now);
+    // When its queued row arrives before the repost is due
+    shapes.rows.insert((queued(), message_id(&request)));
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write: second }]
+    );
+    // Then it is never posted again
+    assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
+}
+
+#[test]
+fn an_accepted_send_never_fails() {
+    // Given an accepted send
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, _) = send(&mut ledger, "go on", Delivery::Send);
+    assert_eq!(
+        ledger.posted(
+            write,
+            Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
+            &shapes,
+            now
+        ),
+        []
+    );
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
+
+    // When a late failure reply for the same write arrives, then it changes nothing
+    assert_eq!(ledger.posted(write, Err(server_error()), &shapes, now), []);
+    assert_eq!(
+        ledger.posted(
+            write,
+            Err(ApiError::Refused {
+                status: 400,
+                code: ErrorCode::InputValidationFailed,
+                message: String::new(),
+            }),
+            &shapes,
+            now
+        ),
+        []
+    );
+
+    // When minutes pass without a confirmation, then it is unconfirmed, never failed
+    ledger.tick(now + Duration::from_secs(600));
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Unconfirmed));
+    assert_eq!(ledger.quit_risk(), None);
+}
+
+#[test]
+fn an_accepted_send_turns_unconfirmed_after_ten_seconds_and_still_confirms_on_its_row() {
+    // Given a send accepted at t0
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let t0 = Instant::now();
+    let (write, request) = send(&mut ledger, "go on", Delivery::Send);
+    ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Continued(TxId(9)))),
+        &shapes,
+        t0,
+    );
+    assert_eq!(ledger.next_deadline(), Some(t0 + CONFIRM_SLOW));
+
+    // When just under ten seconds pass, then it is still accepted
+    ledger.tick(t0 + Duration::from_millis(9_999));
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
+    // When ten seconds pass, then it is unconfirmed
+    ledger.tick(t0 + CONFIRM_SLOW);
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Unconfirmed));
+
+    // When its event row arrives, then it confirms
+    shapes.rows.insert((events(), message_id(&request)));
+    assert_eq!(
+        ledger.observe(&events(), &shapes, t0 + CONFIRM_SLOW),
+        [Settled::Confirmed { write }]
+    );
+    assert_eq!(status(&ledger, write), None);
+}
+
+#[test]
+fn a_continued_send_confirms_on_its_txid_on_the_events_shape_only() {
+    // Port of SessionFollow a_continued_send_waits_for_its_txid_on_the_events_shape.
+    // Given a send the API answered with continued at txid 41
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, _) = send(&mut ledger, "go on", Delivery::Send);
+    ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Continued(TxId(41)))),
+        &shapes,
+        now,
+    );
+
+    // When txid 41 shows up only on the queued-messages shape, then it still waits
+    shapes.txids.insert((queued(), 41));
+    assert_eq!(ledger.observe(&queued(), &shapes, now), []);
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
+
+    // When it arrives on the events shape, then it confirms
+    shapes.txids.insert((events(), 41));
+    assert_eq!(
+        ledger.observe(&events(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+}
+
+#[test]
+fn a_queued_send_confirms_on_its_txid_on_the_queued_messages_shape_only() {
+    // Port of SessionFollow a_queued_send_waits_for_its_txid_on_the_queued_messages_shape.
+    // Given a send the API answered with queued at txid 42
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, _) = send(&mut ledger, "after this", Delivery::Queue);
+    ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Queued(TxId(42)))),
+        &shapes,
+        now,
+    );
+
+    // When txid 42 shows up only on the events shape, then it still waits
+    shapes.txids.insert((events(), 42));
+    assert_eq!(ledger.observe(&events(), &shapes, now), []);
+
+    // When it arrives on the queued-messages shape, then it confirms
+    shapes.txids.insert((queued(), 42));
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+}
+
+#[test]
+fn a_txid_that_arrived_before_the_reply_confirms_at_once() {
+    // Given txid 5 already on the events shape when the API answers continued at 5
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    shapes.txids.insert((events(), 5));
+    let (write, _) = send(&mut ledger, "go on", Delivery::Send);
+
+    // Then the reply confirms it without waiting for another delta
+    assert_eq!(
+        ledger.posted(
+            write,
+            Ok(accepted(ContinueOutcome::Continued(TxId(5)))),
+            &shapes,
+            Instant::now()
+        ),
+        [Settled::Confirmed { write }]
+    );
+}
+
+#[test]
+fn a_rejected_send_returns_its_text_at_once() {
+    // Port of SessionFollow a_rejected_send_returns_at_once_without_waiting_for_a_shape.
+    // Given shapes that never change, and the API rejecting the send
+    let mut ledger = Ledger::default();
+    let (write, _) = send(&mut ledger, "hi", Delivery::Send);
+
+    // Then the reply alone refuses it, with the reason and the text for the composer
+    assert_eq!(
+        ledger.posted(
+            write,
+            Ok(accepted(ContinueOutcome::Rejected {
+                reason: "forbidden".into()
+            })),
+            &Shapes::default(),
+            Instant::now()
+        ),
+        [Settled::SendRefused {
+            write,
+            target: target(),
+            text: "hi".into(),
+            why: Refusal::Rejected {
+                reason: "forbidden".into()
+            },
+        }]
+    );
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Refused));
+    assert_eq!(ledger.quit_risk(), None);
+}
+
+#[test]
+fn a_refused_send_returns_its_draft_only_to_the_empty_composer_of_its_target() {
+    // Given a send the API refused with a 4xx
+    let mut ledger = Ledger::default();
+    let (write, _) = send(&mut ledger, "draft", Delivery::Send);
+    let settled = ledger.posted(
+        write,
+        Err(ApiError::Refused {
+            status: 403,
+            code: ErrorCode::Forbidden,
+            message: String::new(),
+        }),
+        &Shapes::default(),
+        Instant::now(),
+    );
+    let [refused] = settled.as_slice() else {
+        panic!("one settlement: {settled:?}");
+    };
+
+    // Then the draft goes back to the same target's empty composer
+    assert_eq!(refused.draft_for(&target(), ""), Some("draft"));
+    assert_eq!(refused.draft_for(&target(), "  \n"), Some("draft"));
+    // And never over a newer draft, nor into another session's composer
+    assert_eq!(refused.draft_for(&target(), "newer"), None);
+    let other = SessionTarget {
+        task: "t1".into(),
+        session: "s2".into(),
+    };
+    assert_eq!(refused.draft_for(&other, ""), None);
+    // And no retry follows a refusal
+    assert!(
+        ledger
+            .tick(Instant::now() + Duration::from_secs(60))
+            .is_empty()
+    );
+}
+
+#[test]
+fn an_unauthorized_post_waits_for_sign_in_then_posts_the_same_request() {
+    // Given a send whose post got a 401
+    let mut ledger = Ledger::default();
+    let now = Instant::now();
+    let (write, request) = send(&mut ledger, "go on", Delivery::Send);
+    assert_eq!(
+        ledger.posted(write, Err(ApiError::Unauthorized), &Shapes::default(), now),
+        []
+    );
+    assert_eq!(status(&ledger, write), Some(WriteStatus::WaitingForSignIn));
+    assert_eq!(ledger.quit_risk(), Some(QuitRisk { unknown_outcome: 1 }));
+    // Then time alone does not post it again
+    assert!(ledger.tick(now + Duration::from_secs(600)).is_empty());
+
+    // When a new credential epoch arrives, then the same request posts once
+    let posts = ledger.resume_after_sign_in();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(posts[0].write, write);
+    assert_eq!(posts[0].request, request);
+    assert!(ledger.resume_after_sign_in().is_empty());
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Posting));
+}
+
+#[test]
+fn an_answer_confirms_when_its_approval_leaves_pending_with_the_same_decision() {
+    // Given an approve in flight on a pending approval
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let approval: ApprovalId = "a1".into();
+    shapes
+        .approvals
+        .insert(approval.clone(), ApprovalStatus::Pending);
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::answer(approval.clone(), Decision::Approve, None),
+    );
+    assert!(ledger.answering(&approval));
+    ledger.posted(write, Ok(Posted::Txid(TxId(3))), &shapes, now);
+    assert_eq!(ledger.observe(&approvals(), &shapes, now), []);
+
+    // When the row turns approved, then the answer confirms and the approval is free again
+    shapes
+        .approvals
+        .insert(approval.clone(), ApprovalStatus::Approved);
+    assert_eq!(
+        ledger.observe(&approvals(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+    assert!(!ledger.answering(&approval));
+}
+
+#[test]
+fn an_answer_reports_answered_elsewhere_when_the_row_settles_differently() {
+    // Given an approve in flight
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let approval: ApprovalId = "a1".into();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::answer(approval.clone(), Decision::Approve, None),
+    );
+
+    // When another client denies it first
+    shapes
+        .approvals
+        .insert(approval.clone(), ApprovalStatus::Denied);
+    // Then the answer reports answered elsewhere, even before its own reply
+    assert_eq!(
+        ledger.observe(&approvals(), &shapes, now),
+        [Settled::AnsweredElsewhere {
+            write,
+            approval: approval.clone()
+        }]
+    );
+    assert_eq!(status(&ledger, write), Some(WriteStatus::AnsweredElsewhere));
+    assert!(!ledger.answering(&approval));
+    // And its late reply changes nothing
+    assert_eq!(
+        ledger.posted(write, Ok(Posted::Txid(TxId(3))), &shapes, now),
+        []
+    );
+}
+
+#[test]
+fn an_interrupt_confirms_on_its_txid_on_the_task_sessions_shape_and_is_never_reposted() {
+    // Given an interrupt the API accepted at txid 11
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, post) = ledger.open(target(), WriteKind::Interrupt);
+    assert_eq!(post.request, Request::Interrupt("s1".into()));
+    ledger.posted(write, Ok(Posted::Txid(TxId(11))), &shapes, now);
+
+    // When txid 11 reaches the task's sessions shape, then it confirms
+    let sessions = Route::TaskSessions("t1".into());
+    shapes.txids.insert((sessions.clone(), 11));
+    assert_eq!(
+        ledger.observe(&sessions, &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+
+    // Given a second interrupt whose post fails with an unknown outcome
+    let (second, _) = ledger.open(target(), WriteKind::Interrupt);
+    // Then it is unresolved at once: an interrupt has no id a repeat could be matched by
+    assert_eq!(
+        ledger.posted(second, Err(server_error()), &shapes, now),
+        [Settled::Unresolved { write: second }]
+    );
+    assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
+}
+
+#[test]
+fn an_interrupt_and_send_the_server_queued_is_reported() {
+    // Given an interrupt-and-send the API answered with queued
+    let mut ledger = Ledger::default();
+    let (write, _) = send(&mut ledger, "stop and do this", Delivery::InterruptAndSend);
+
+    // Then the shell hears it was queued (send-interrupt-controls), and it is still accepted
+    assert_eq!(
+        ledger.posted(
+            write,
+            Ok(accepted(ContinueOutcome::Queued(TxId(1)))),
+            &Shapes::default(),
+            Instant::now()
+        ),
+        [Settled::InterruptQueued { write }]
+    );
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
+}
+
+#[test]
+fn quit_risk_counts_every_write_whose_outcome_is_unknown() {
+    // Given one write of each kind of outcome
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    send(&mut ledger, "posting", Delivery::Send);
+    let (retrying, _) = send(&mut ledger, "retrying", Delivery::Send);
+    ledger.posted(retrying, Err(ApiError::Unreachable), &shapes, now);
+    let (parked, _) = send(&mut ledger, "parked", Delivery::Send);
+    ledger.posted(parked, Err(ApiError::Unauthorized), &shapes, now);
+    let (unresolved, _) = ledger.open(target(), WriteKind::Interrupt);
+    ledger.posted(unresolved, Err(ApiError::Contract), &shapes, now);
+    let (accepted_write, _) = send(&mut ledger, "accepted", Delivery::Send);
+    ledger.posted(
+        accepted_write,
+        Ok(accepted(ContinueOutcome::Queued(TxId(2)))),
+        &shapes,
+        now,
+    );
+    let (refused, _) = send(&mut ledger, "refused", Delivery::Send);
+    ledger.posted(
+        refused,
+        Ok(accepted(ContinueOutcome::Rejected {
+            reason: "forbidden".into(),
+        })),
+        &shapes,
+        now,
+    );
+
+    // Then posting, waiting to repost, parked on sign-in, and unresolved count; accepted and
+    // refused do not
+    assert_eq!(ledger.quit_risk(), Some(QuitRisk { unknown_outcome: 4 }));
+}
+
+#[test]
+fn an_unresolved_send_hands_its_text_back_once_for_a_resend() {
+    // Given an unresolved send and an accepted one
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, _) = send(&mut ledger, "lost?", Delivery::Send);
+    for _ in 0..=POST_RETRIES {
+        ledger.posted(write, Err(ApiError::Unreachable), &shapes, now);
+        ledger.tick(now + Duration::from_secs(60));
+    }
+    let (accepted_write, _) = send(&mut ledger, "fine", Delivery::Send);
+    ledger.posted(
+        accepted_write,
+        Ok(accepted(ContinueOutcome::Queued(TxId(2)))),
+        &shapes,
+        now,
+    );
+
+    // Then the unresolved one gives its target and text, and is dismissed
+    assert_eq!(
+        ledger.take_unresolved(write),
+        Some((target(), "lost?".to_owned()))
+    );
+    assert_eq!(ledger.take_unresolved(write), None);
+    assert_eq!(status(&ledger, write), None);
+    // And an accepted send is not resendable
+    assert_eq!(ledger.take_unresolved(accepted_write), None);
+}
+
+#[test]
+fn a_confirmed_send_leaves_the_pending_rows_at_once() {
+    // Given a send waiting for its row
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let t0 = Instant::now();
+    let (write, request) = send(&mut ledger, "go on", Delivery::Send);
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Posting));
+
+    // When its saved row arrives, then the pending row is gone, so the message shows once
+    shapes.rows.insert((events(), message_id(&request)));
+    ledger.observe(&events(), &shapes, t0);
+    assert_eq!(status(&ledger, write), None);
+}
+
+#[test]
+fn refused_writes_are_shown_for_thirty_seconds_then_pruned() {
+    // Given a send the API rejected at t0
+    let mut ledger = Ledger::default();
+    let t0 = Instant::now();
+    let (write, _) = send(&mut ledger, "go on", Delivery::Send);
+    let rejected = Ok(accepted(ContinueOutcome::Rejected {
+        reason: "forbidden".into(),
+    }));
+    ledger.posted(write, rejected, &Shapes::default(), t0);
+    assert_eq!(ledger.next_deadline(), Some(t0 + SETTLED_KEPT_FOR));
+
+    // Then it shows until thirty seconds pass, then it is gone
+    ledger.tick(t0 + Duration::from_millis(29_999));
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Refused));
+    ledger.tick(t0 + SETTLED_KEPT_FOR);
+    assert_eq!(status(&ledger, write), None);
+    assert_eq!(ledger.next_deadline(), None);
+}
+
+fn with_pending_queued(id: &str) -> Shapes {
+    Shapes {
+        queued_rows: Some(HashMap::from([(
+            id.to_owned(),
+            QueuedMessageStatus::Pending,
+        )])),
+        ..Shapes::default()
+    }
+}
+
+#[test]
+fn a_removed_queued_message_stays_hidden_until_its_row_leaves_and_comes_back_if_refused() {
+    // Given a pending queued message q1 and a remove of it
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, post) = ledger.open(
+        target(),
+        WriteKind::RemoveQueued {
+            queued: "q1".into(),
+        },
+    );
+    assert_eq!(
+        post.request,
+        Request::RemoveQueued {
+            session: "s1".into(),
+            queued: "q1".into()
+        }
+    );
+    // Then it is hidden from the queue at once and gets no pending row of its own
+    assert!(ledger.taking_queued("q1"));
+    assert_eq!(status(&ledger, write), None);
+
+    // When the API accepts it while the row is still pending, then nothing settles yet
+    assert_eq!(
+        ledger.posted(write, Ok(Posted::Txid(TxId(5))), &shapes, now),
+        []
+    );
+    // When the row leaves the queued shape, then it confirms
+    shapes.queued_rows = Some(HashMap::new());
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+
+    // Given a second remove of a pending q2 that the API refuses (already delivered)
+    let shapes = with_pending_queued("q2");
+    let (second, _) = ledger.open(
+        target(),
+        WriteKind::RemoveQueued {
+            queued: "q2".into(),
+        },
+    );
+    let settled = ledger.posted(
+        second,
+        Err(ApiError::Refused {
+            status: 404,
+            code: ErrorCode::NotFound,
+            message: "Queued message not found or already delivered".to_owned(),
+        }),
+        &shapes,
+        now,
+    );
+    // Then it is refused and q2 is back in the queue
+    assert!(matches!(settled.as_slice(), [Settled::Refused { write, .. }] if *write == second));
+    assert!(!ledger.taking_queued("q2"));
+}
+
+#[test]
+fn a_send_now_on_a_working_session_confirms_on_its_txid_while_the_row_stays_pending() {
+    // Given a send-now of q1; on a working session the server only flags q1 for the
+    // interrupt's drain, so the row stays pending
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::SendQueuedNow {
+            queued: "q1".into(),
+        },
+    );
+    assert_eq!(
+        ledger.posted(write, Ok(Posted::Txid(TxId(12))), &shapes, now),
+        []
+    );
+
+    // When txid 12 reaches the queued shape, then it confirms
+    shapes.txids.insert((queued(), 12));
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+}
+
+#[test]
+fn a_send_now_of_a_message_already_delivered_settles_as_done() {
+    // Given a send-now of q1 that the server answers with QUEUED_MESSAGE_SEND_FAILED
+    let mut ledger = Ledger::default();
+    let shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::SendQueuedNow {
+            queued: "q1".into(),
+        },
+    );
+    let settled = ledger.posted(
+        write,
+        Err(ApiError::Refused {
+            status: 409,
+            code: ErrorCode::QueuedMessageSendFailed,
+            message: String::new(),
+        }),
+        &shapes,
+        now,
+    );
+    // Then it says the message was already delivered, as the web does, and is not a failure
+    assert_eq!(settled, [Settled::AlreadyDelivered { write }]);
+    assert_eq!(ledger.quit_risk(), None);
+}
+
+#[test]
+fn a_remove_whose_outcome_is_unknown_is_not_reposted_and_gives_the_row_back() {
+    // Given a remove of a pending q1 whose post fails in transit
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    let now = Instant::now();
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::RemoveQueued {
+            queued: "q1".into(),
+        },
+    );
+    // Then it is unresolved at once: a repeat that committed would be refused as not found
+    assert_eq!(
+        ledger.posted(write, Err(ApiError::Unreachable), &shapes, now),
+        [Settled::Unresolved { write }]
+    );
+    assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
+    // And q1, still pending, is back in the queue
+    assert!(!ledger.taking_queued("q1"));
+
+    // When the row leaves the shape after all, then it confirms
+    shapes.queued_rows = Some(HashMap::new());
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+}

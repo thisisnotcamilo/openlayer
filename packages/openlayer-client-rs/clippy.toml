@@ -1,0 +1,2 @@
+# Request bodies use the generated contract types, so a renamed field fails the build (ADR 0009).
+disallowed-macros = [{ path = "serde_json::json", reason = "build request bodies from the generated API types" }]

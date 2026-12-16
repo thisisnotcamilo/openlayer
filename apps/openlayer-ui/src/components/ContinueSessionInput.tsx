@@ -32,7 +32,6 @@ import {
 } from '@openlayer/ui/components/rich-text-editor'
 import { SessionActionButtons } from '@openlayer/ui/components/session-action-buttons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@openlayer/ui/components/tooltip'
-import { MODEL_OPTIONS, type ModelOption } from '@openlayer/ui/constants/models'
 import type { PermissionsMode, PermissionsModeNoBypass } from '@openlayer/ui/constants/permission-modes'
 import type { ProviderOption } from '@openlayer/ui/constants/providers'
 import type { CollaborationIdentity } from '@openlayer/ui/lib/collaboration-colors'
@@ -95,7 +94,7 @@ import { CLAUDE_SIGN_IN_VARIANT, getCodingAgentSetupTarget, type CodingAgentSetu
 import { getContextWarningThreshold, isContextWarningShown } from '@/lib/context-warning'
 import { startDocumentRootScrollGuard } from '@/lib/document-root-scroll-guard'
 import { resolvePermissionsModeForSelectedModel } from '@/lib/model-permissions'
-import { BUNDLED_MODEL_REGISTRY, type ModelRegistry } from '@/lib/model-registry'
+import { BUNDLED_MODEL_REGISTRY, type ModelRegistry, resolveModelSlug } from '@/lib/model-registry'
 import { recordSendScrollDiagnostic } from '@/lib/send-scroll-diagnostics'
 import { type SessionStatusHost, sessionStatusLabel } from '@/lib/session-status-label'
 import { navigateToSettings } from '@/lib/settings-navigation'
@@ -215,48 +214,6 @@ function getFailedSessionMessage({
 			{displayErrorMessage}
 		</span>
 	)
-}
-
-const VALID_MODEL_VALUES = new Set<string>(MODEL_OPTIONS.map((o) => o.value))
-
-function resolveModelSlug(
-	modelTag: string | null | undefined,
-	provider?: ProviderOption | null,
-	models: ModelRegistry = BUNDLED_MODEL_REGISTRY,
-	codingAgent?: CodingAgent | null,
-): ModelOption {
-	if (!modelTag) return 'opus'
-	const hostModel = models.hostModelFor({ agent: codingAgent, provider, model: modelTag })
-	if (hostModel) return hostModel
-	if (provider === 'codex' && (modelTag === 'gpt-5.3-codex' || modelTag === 'gpt-5.3-codex-spark')) {
-		return 'gpt-5.5'
-	}
-	if (VALID_MODEL_VALUES.has(modelTag)) return modelTag
-	if (provider === 'codex' && modelTag.startsWith('gpt-')) return 'gpt-5.5'
-	if (modelTag.includes('sonnet-5-5') || modelTag.includes('sonnet_5_5')) return 'claude-sonnet-5-5'
-	if (modelTag.includes('sonnet-5') || modelTag.includes('sonnet_5')) return 'claude-sonnet-5'
-	if (modelTag.includes('sonnet') && (modelTag.includes('4-') || modelTag.includes('4_'))) {
-		return 'claude-sonnet-4-6'
-	}
-	if (modelTag.includes('sonnet')) return 'claude-sonnet-5'
-	if (modelTag.includes('haiku')) return 'claude-haiku-4-5-20251001'
-	// Check specific versions BEFORE generic opus. Opus 5.5, Opus 5, and base 4.8/4.7 are 1M models,
-	// so any [1m]/-1m suffix folds to the base entry.
-	if (modelTag.includes('opus-5-5') || modelTag.includes('opus_5_5')) return 'claude-opus-5-5'
-	if (modelTag.includes('opus-5') || modelTag.includes('opus_5')) return 'claude-opus-5'
-	if (modelTag.includes('4-8') || modelTag.includes('4_8')) return 'claude-opus-4-8'
-	// Check 4-5 BEFORE generic opus — 'claude-opus-4-5-20251101' must not match 4-6/4-7
-	if (modelTag.includes('4-5') || modelTag.includes('4_5')) return 'claude-opus-4-5'
-	// Check 4-7 BEFORE 4-6 — 'claude-opus-4-7' must not match 4-6
-	if (modelTag.includes('4-7') || modelTag.includes('4_7')) return 'claude-opus-4-7'
-	// Check 4-6 before generic opus — 4.6 keeps its 1M variant
-	if (modelTag.includes('4-6') || modelTag.includes('4_6')) {
-		if (modelTag.includes('[1m]') || modelTag.includes('-1m')) return 'claude-opus-4-6-1m'
-		return 'claude-opus-4-6'
-	}
-	// Generic opus fallback to shorthand (latest); stale opus-1m / opus[1m] folds here too
-	if (modelTag.includes('opus')) return 'opus'
-	return 'opus'
 }
 
 function getCodelayerAuthRemediationLabel(

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile technician view</title>
+<style>
+  :root { color-scheme: light dark; --surface: #ffffff; --ink: #0f172a; --chip: #e0e7ff; --elev: 0 1px 3px rgb(0 0 0 / .1), 0 10px 20px -10px rgb(0 0 0 / .25); }
+  @media (prefers-color-scheme: dark) { :root { --surface: #1e293b; --ink: #f1f5f9; --chip: #3730a3; } body { background: #020617; } }
+  body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); display: grid; place-items: center; min-height: 100vh; }
+  .phone { width: 360px; border-radius: 28px; padding: 16px; background: linear-gradient(180deg, #6366f1, #8b5cf6); box-shadow: var(--elev); }
+  .list { display: grid; gap: 12px; }
+  .item { background: var(--surface); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; box-shadow: var(--elev); }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--chip); display: grid; place-items: center; font-weight: 700; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+  h1 { color: #fff; font-size: 18px; margin: 4px 4px 12px; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <h1>Today</h1>
+  <div class="list">
+    <div class="item"><div class="avatar">A</div><div><strong>Install</strong><br><small>09:00, North</small></div><span class="chip">next</span></div>
+    <div class="item"><div class="avatar">B</div><div><strong>Repair</strong><br><small>11:30, East</small></div><span class="chip">2 km</span></div>
+    <div class="item"><div class="avatar">C</div><div><strong>Survey</strong><br><small>15:00, South</small></div><span class="chip">pending</span></div>
+  </div>
+</div>
+</body>
+</html>

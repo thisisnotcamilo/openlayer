@@ -1,0 +1,17 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: terminal.backend()
+---
+"                                                                                                "
+"                                                                                                "
+"       ┌ Sign in to openlayer (devstack-tui-session-slice) ──────────────────────────────┐      "
+"       │ Open this link and enter the code to sign in:                                   │      "
+"       │                                                                                 │      "
+"       │ https://auth.tui-session-slice.localhost/ui/v2/login/device?user_code=WDJB-MJHT │      "
+"       │                                                                                 │      "
+"       │ WDJB-MJHT                                                                       │      "
+"       │                                                                                 │      "
+"       │ Waiting for you to approve in the browser. Esc cancels.                         │      "
+"       └─────────────────────────────────────────────────────────────────────────────────┘      "
+"                                                                                                "
+"                                                                                                "
