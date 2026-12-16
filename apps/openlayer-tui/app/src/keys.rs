@@ -281,19 +281,100 @@ pub struct KeySeq {
 
 impl KeySeq {
     pub fn feed<A: Action>(&mut self, table: &KeyTable<A>, key: Key) -> Feed<A> {
-        // TODO: if self.layer != Some(table.layer) { reset; self.layer = Some(table.layer) }
-        // digits (not a leading 0) accumulate into `count` when table.counts and no keys yet;
-        // push key; exact match -> Act{action, count.unwrap_or(1)} and reset;
-        // prefix of some binding -> Pending; else if keys.len() == 1 and table.text is Some and
-        // the key is a printable char without ctrl -> Act{text(c), 1}; else reset and Unbound.
-        let _ = (table, key, &mut self.layer, &mut self.count, &mut self.keys);
-        todo!()
+        if self.layer != Some(table.layer) {
+            self.reset();
+            self.layer = Some(table.layer);
+        }
+        if table.counts
+            && self.keys.is_empty()
+            && let Some(digit) = count_digit(key, self.count.is_some())
+        {
+            self.count = Some(
+                self.count
+                    .unwrap_or(0)
+                    .saturating_mul(10)
+                    .saturating_add(digit),
+            );
+            return Feed::Pending;
+        }
+        self.keys.push(key);
+        if let Some(binding) = table
+            .bindings
+            .iter()
+            .find(|b| b.keys == self.keys.as_slice())
+        {
+            let count = self.count.unwrap_or(1);
+            self.reset();
+            return Feed::Act {
+                action: binding.action,
+                count,
+            };
+        }
+        if table
+            .bindings
+            .iter()
+            .any(|b| b.keys.starts_with(&self.keys))
+        {
+            return Feed::Pending;
+        }
+        let alone = self.keys.len() == 1;
+        self.reset();
+        match (table.text, key) {
+            (
+                Some(text),
+                Key {
+                    code: KeyCode::Char(c),
+                    ctrl: false,
+                    alt: false,
+                },
+            ) if alone => Feed::Act {
+                action: text(c),
+                count: 1,
+            },
+            _ => Feed::Unbound(key),
+        }
     }
 
     /// Drops a half-typed sequence, for the mode layer's keys.
     pub fn reset(&mut self) {
         self.count = None;
         self.keys.clear();
+    }
+}
+
+/// A digit that extends a count. A leading `0` is not a count (vim's `0` is a motion).
+fn count_digit(key: Key, counting: bool) -> Option<u32> {
+    match key {
+        Key {
+            code: KeyCode::Char(c),
+            ctrl: false,
+            alt: false,
+        } => c.to_digit(10).filter(|&d| d != 0 || counting),
+        _ => None,
+    }
+}
+
+impl Motion {
+    /// The row `count` motions from `cursor` in a list of `len` rows, `page` rows on screen.
+    /// Clamps at both ends; an empty list stays at 0.
+    pub fn apply(self, cursor: usize, len: usize, count: u32, page: usize) -> usize {
+        let Some(last) = len.checked_sub(1) else {
+            return 0;
+        };
+        let count = usize::try_from(count).unwrap_or(usize::MAX);
+        let page = page.max(1);
+        let down = |step: usize| cursor.saturating_add(step.saturating_mul(count)).min(last);
+        let up = |step: usize| cursor.saturating_sub(step.saturating_mul(count)).min(last);
+        match self {
+            Self::Down => down(1),
+            Self::Up => up(1),
+            Self::Top => 0,
+            Self::Bottom => last,
+            Self::HalfDown => down((page / 2).max(1)),
+            Self::HalfUp => up((page / 2).max(1)),
+            Self::PageDown => down(page),
+            Self::PageUp => up(page),
+        }
     }
 }
 
@@ -395,7 +476,7 @@ pub static HOME_FILTER_KEYS: KeyTable<HomeFilterAction> = KeyTable {
     counts: false,
     text: Some(HomeFilterAction::Type),
     bindings: &[
-        Binding { keys: &[code(KeyCode::Backspace)], action: HomeFilterAction::Backspace, help: "Delete the last character" },
+        Binding { keys: &[code(KeyCode::Backspace)], action: HomeFilterAction::Backspace, help: "Delete the last character; on an empty filter, leave it" },
         Binding { keys: &[code(KeyCode::Enter)], action: HomeFilterAction::Keep, help: "Keep the filter" },
     ],
 };
@@ -430,7 +511,7 @@ pub static COMMAND_LINE_KEYS: KeyTable<CommandLineAction> = KeyTable {
     counts: false,
     text: Some(CommandLineAction::Type),
     bindings: &[
-        Binding { keys: &[code(KeyCode::Backspace)], action: CommandLineAction::Backspace, help: "Delete the last character" },
+        Binding { keys: &[code(KeyCode::Backspace)], action: CommandLineAction::Backspace, help: "Delete the last character; on an empty line, leave it" },
         Binding { keys: &[code(KeyCode::Enter)], action: CommandLineAction::Run, help: "Run the command" },
     ],
 };
@@ -472,6 +553,53 @@ pub static CONFIRM_KEYS: KeyTable<ConfirmAction> = KeyTable {
         Binding { keys: &[ch('n')], action: ConfirmAction::No, help: "Stay" },
     ],
 };
+
+/// A `:` command. Rare or irreversible actions live here, never on a single key (ADR-59 rule 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// Asks once while a write's outcome is unknown (ADR-41).
+    Quit,
+    /// Quits without asking.
+    ForceQuit,
+    /// Ends the TUI's own session (ADR 0013).
+    Logout,
+}
+
+/// One command with every name that runs it.
+pub struct CommandBinding {
+    pub names: &'static [&'static str],
+    pub command: Command,
+    pub help: &'static str,
+}
+
+pub static COMMANDS: &[CommandBinding] = &[
+    CommandBinding {
+        names: &["q", "quit"],
+        command: Command::Quit,
+        help: "Quit; asks once while a write waits to be confirmed",
+    },
+    CommandBinding {
+        names: &["q!", "quit!"],
+        command: Command::ForceQuit,
+        help: "Quit without asking",
+    },
+    CommandBinding {
+        names: &["logout"],
+        command: Command::Logout,
+        help: "Sign out of openlayer-tui; the CLI stays signed in",
+    },
+];
+
+impl Command {
+    /// The command a `:` line names, ignoring case and surrounding spaces.
+    pub fn parse(line: &str) -> Option<Self> {
+        let name = line.trim().to_lowercase();
+        COMMANDS
+            .iter()
+            .find(|binding| binding.names.contains(&name.as_str()))
+            .map(|binding| binding.command)
+    }
+}
 
 /// One binding as the help overlay and the rule tests read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -598,9 +726,11 @@ impl Action for ComposerAction {
 
 #[cfg(test)]
 mod tests {
-    //! ADR-59's key rules over every layer's table. Rule 5 (rare actions are `:` commands
-    //! only) holds by construction: no action enum has a variant for sign-out or quit. The
-    //! `docs/keys.md` drift test waits for slice A's hand-written keys page.
+    //! ADR-59's key rules over every layer's table, the key sequencer, and the drift check of
+    //! `docs/keys.md` against the tables. Rule 5 (rare actions are `:` commands only) holds by
+    //! construction: no action enum has a variant for sign-out or quit.
+
+    use std::fmt::Write as _;
 
     use super::*;
 
@@ -802,5 +932,212 @@ mod tests {
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
         }
+    }
+
+    #[test]
+    fn a_count_repeats_the_motion_and_a_leading_zero_is_not_a_count() {
+        let mut seq = KeySeq::default();
+        assert_eq!(seq.feed(&TRANSCRIPT_KEYS, ch('1')), Feed::Pending);
+        assert_eq!(seq.feed(&TRANSCRIPT_KEYS, ch('0')), Feed::Pending);
+        assert_eq!(
+            seq.feed(&TRANSCRIPT_KEYS, ch('j')),
+            Feed::Act {
+                action: TranscriptAction::Move(Motion::Down),
+                count: 10
+            }
+        );
+        assert_eq!(seq.feed(&TRANSCRIPT_KEYS, ch('0')), Feed::Unbound(ch('0')));
+        assert_eq!(
+            seq.feed(&TRANSCRIPT_KEYS, ch('k')),
+            Feed::Act {
+                action: TranscriptAction::Move(Motion::Up),
+                count: 1
+            }
+        );
+    }
+
+    #[test]
+    fn gg_waits_for_its_second_key_and_a_miss_drops_the_sequence_and_its_count() {
+        let mut seq = KeySeq::default();
+        assert_eq!(seq.feed(&HOME_KEYS, ch('2')), Feed::Pending);
+        assert_eq!(seq.feed(&HOME_KEYS, ch('g')), Feed::Pending);
+        assert_eq!(seq.feed(&HOME_KEYS, ch('x')), Feed::Unbound(ch('x')));
+        assert_eq!(
+            seq.feed(&HOME_KEYS, ch('j')),
+            Feed::Act {
+                action: HomeAction::Move(Motion::Down),
+                count: 1
+            }
+        );
+        assert_eq!(seq.feed(&HOME_KEYS, ch('g')), Feed::Pending);
+        assert_eq!(
+            seq.feed(&HOME_KEYS, ch('g')),
+            Feed::Act {
+                action: HomeAction::Move(Motion::Top),
+                count: 1
+            }
+        );
+    }
+
+    #[test]
+    fn a_sequence_started_in_one_layer_does_not_finish_in_another() {
+        let mut seq = KeySeq::default();
+        assert_eq!(seq.feed(&SESSION_LIST_KEYS, ch('g')), Feed::Pending);
+        assert_eq!(seq.feed(&TRANSCRIPT_KEYS, ch('h')), Feed::Unbound(ch('h')));
+        assert_eq!(seq.feed(&HOME_KEYS, ch('3')), Feed::Pending);
+        assert_eq!(
+            seq.feed(&TRANSCRIPT_KEYS, ch('j')),
+            Feed::Act {
+                action: TranscriptAction::Move(Motion::Down),
+                count: 1
+            }
+        );
+    }
+
+    #[test]
+    fn an_editor_takes_printable_characters_as_text_and_digits_as_digits() {
+        let mut seq = KeySeq::default();
+        for c in ['3', 'j', 'G', ':', 'q'] {
+            assert_eq!(
+                seq.feed(&COMPOSER_KEYS, ch(c)),
+                Feed::Act {
+                    action: ComposerAction::Type(c),
+                    count: 1
+                }
+            );
+        }
+        assert_eq!(
+            seq.feed(&COMPOSER_KEYS, ctrl('x')),
+            Feed::Unbound(ctrl('x'))
+        );
+        assert_eq!(
+            seq.feed(&COMPOSER_KEYS, code(KeyCode::Enter)),
+            Feed::Act {
+                action: ComposerAction::Submit,
+                count: 1
+            }
+        );
+    }
+
+    #[test]
+    fn motions_clamp_at_both_ends_and_page_by_the_screen() {
+        assert_eq!(Motion::Down.apply(0, 0, 1, 10), 0);
+        assert_eq!(Motion::Down.apply(8, 10, 5, 10), 9);
+        assert_eq!(Motion::Up.apply(2, 10, 5, 10), 0);
+        assert_eq!(Motion::Bottom.apply(0, 10, 1, 10), 9);
+        assert_eq!(Motion::Top.apply(7, 10, 1, 10), 0);
+        assert_eq!(Motion::HalfDown.apply(0, 100, 1, 20), 10);
+        assert_eq!(Motion::PageDown.apply(0, 100, 2, 20), 40);
+        assert_eq!(Motion::PageUp.apply(50, 100, 1, 20), 30);
+        assert_eq!(Motion::Down.apply(0, 10, u32::MAX, 10), 9);
+        assert_eq!(
+            Motion::Up.apply(15, 10, 1, 10),
+            9,
+            "a cursor past a shrunk list"
+        );
+    }
+
+    #[test]
+    fn commands_ignore_case_and_spaces_and_unknown_ones_parse_to_nothing() {
+        assert_eq!(Command::parse("q"), Some(Command::Quit));
+        assert_eq!(Command::parse(" Quit "), Some(Command::Quit));
+        assert_eq!(Command::parse("q!"), Some(Command::ForceQuit));
+        assert_eq!(Command::parse("LOGOUT"), Some(Command::Logout));
+        assert_eq!(Command::parse("archive"), None);
+        assert_eq!(Command::parse(""), None);
+    }
+
+    /// A key as `docs/keys.md` writes it.
+    fn notation(keys: &[Key]) -> String {
+        keys.iter()
+            .map(|key| {
+                let name = match key.code {
+                    KeyCode::Char(c) => c.to_string(),
+                    KeyCode::Enter => "Enter".to_owned(),
+                    KeyCode::Esc => "Esc".to_owned(),
+                    KeyCode::Backspace => "Backspace".to_owned(),
+                    KeyCode::Tab => "tab".to_owned(),
+                    KeyCode::Up => "Up".to_owned(),
+                    KeyCode::Down => "Down".to_owned(),
+                    KeyCode::Left => "Left".to_owned(),
+                    KeyCode::Right => "Right".to_owned(),
+                    KeyCode::PageUp => "PageUp".to_owned(),
+                    KeyCode::PageDown => "PageDown".to_owned(),
+                };
+                match (key.ctrl, key.alt) {
+                    (true, _) => format!("ctrl-{name}"),
+                    (false, true) => format!("alt-{name}"),
+                    (false, false) => name,
+                }
+            })
+            .collect()
+    }
+
+    fn heading(layer: Layer) -> &'static str {
+        match layer {
+            Layer::SignIn => "Sign in",
+            Layer::HomeList => "Home",
+            Layer::HomeFilter => "Home filter",
+            Layer::SessionList => "Session list",
+            Layer::Transcript => "Session transcript",
+            Layer::Composer => "Composer (insert mode)",
+            Layer::CommandLine => "Command line",
+            Layer::Help => "Key help",
+            Layer::ConfirmQuit => "Quit question",
+        }
+    }
+
+    /// A layer's section as the tables say it should read: one row per action, its keys in
+    /// table order.
+    fn section(layer: Layer) -> String {
+        let mut actions: Vec<(String, Vec<String>, &str)> = Vec::new();
+        for row in table_rows(layer) {
+            let keys = format!("`{}`", notation(row.keys));
+            match actions
+                .iter_mut()
+                .find(|(action, ..)| *action == row.action)
+            {
+                Some((_, all, _)) => all.push(keys),
+                None => actions.push((row.action, vec![keys], row.help)),
+            }
+        }
+        let mut out = format!("## {}\n\n| Keys | Action |\n|---|---|\n", heading(layer));
+        if layer.is_editor() {
+            out.push_str("| Any character | Type it |\n");
+        }
+        for (_, keys, help) in actions {
+            let _ = writeln!(out, "| {} | {help} |", keys.join(", "));
+        }
+        out
+    }
+
+    fn commands_section() -> String {
+        let mut out = String::from("## Commands\n\n| Command | Action |\n|---|---|\n");
+        for binding in COMMANDS {
+            let names: Vec<String> = binding.names.iter().map(|n| format!("`:{n}`")).collect();
+            let _ = writeln!(out, "| {} | {} |", names.join(", "), binding.help);
+        }
+        out
+    }
+
+    #[test]
+    fn docs_keys_md_lists_exactly_the_bound_keys_and_commands() {
+        let doc = include_str!("../../docs/keys.md");
+        for expected in Layer::ALL
+            .map(section)
+            .into_iter()
+            .chain([commands_section()])
+        {
+            assert!(
+                doc.contains(&expected),
+                "docs/keys.md is out of date with the key tables; it should hold:\n\n{expected}"
+            );
+        }
+        let sections = doc.matches("\n## ").count();
+        assert_eq!(
+            sections,
+            Layer::ALL.len() + 3,
+            "one section per layer, plus the rules, the mode keys, and the commands"
+        );
     }
 }
