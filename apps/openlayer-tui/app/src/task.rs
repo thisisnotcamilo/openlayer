@@ -84,13 +84,13 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
             match approval {
                 Some(approval) => {
                     if let Err(refused) = app.client.answer(target, approval, decision) {
-                        app.notice = Some(Notice::Refused(Refused::Answer(refused)));
+                        app.notify(Notice::Refused(Refused::Answer(refused)));
                     }
                 }
-                None => app.notice = Some(Notice::Refused(Refused::OpenTheSession)),
+                None => app.notify(Notice::Refused(Refused::OpenTheSession)),
             }
         }
-        SessionListAction::Back => app.notice = Some(Notice::QuitHint),
+        SessionListAction::Back => app.notify(Notice::QuitHint),
         SessionListAction::GoHome => app.screen = Screen::Home,
         SessionListAction::Move(motion) => {
             let view = app.client.task_view(&screen.task);
@@ -111,7 +111,7 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
                 .pending_approvals_of(&session)
                 .is_none_or(<[_]>::is_empty)
             {
-                app.notice = Some(Notice::Refused(Refused::OpenTheSession));
+                app.notify(Notice::Refused(Refused::OpenTheSession));
                 return Flow::Continue;
             }
             let target = SessionTarget {

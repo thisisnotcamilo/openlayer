@@ -57,8 +57,8 @@ pub struct App {
     pub home: HomeState,
     pub overlay: Option<Overlay>,
     pub keys: KeySeq,
-    /// The bottom line: what the last action did, or why it did nothing.
-    pub notice: Option<Notice>,
+    /// The bottom line: what the last action did, or why it did nothing, until it expires.
+    notice: Option<(Notice, Instant)>,
     pub now: Instant,
     pub size: (u16, u16),
     /// The screen changed since the last frame.
@@ -82,6 +82,12 @@ pub enum Flow {
     Continue,
     Quit,
 }
+
+/// How long a notice covers the key hints: sonner's default toast lifetime
+/// (`TOAST_LIFETIME = 4000`), which the web's comparable toasts use, such as "Could not remove
+/// queued message" (SessionQueuedMessages.tsx:64) and "Could not approve the tool call"
+/// (useEventRowApprovalHandlers.ts:25).
+pub const NOTICE_LIFETIME: Duration = Duration::from_secs(4);
 
 /// The bottom line's content. Typed, so the copy lives in one view module.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,6 +139,15 @@ impl App {
         }
     }
 
+    pub fn notice(&self) -> Option<&Notice> {
+        self.notice.as_ref().map(|(notice, _)| notice)
+    }
+
+    /// Shows `notice` on the bottom line for [`NOTICE_LIFETIME`], over the key hints.
+    fn notify(&mut self, notice: Notice) {
+        self.notice = Some((notice, self.now + NOTICE_LIFETIME));
+    }
+
     /// The one layer that receives keys, derived from state on every key. Never stored.
     pub fn layer(&self) -> Layer {
         if matches!(self.connection, Connection::Failed(_)) {
@@ -155,7 +170,13 @@ impl App {
     pub fn next_deadline(&self) -> Option<Instant> {
         let ages = matches!(self.screen, Screen::Home | Screen::Task(_))
             .then(|| self.now + Duration::from_secs(1));
-        self.client.next_deadline().into_iter().chain(ages).min()
+        let notice = self.notice.as_ref().map(|(_, until)| *until);
+        self.client
+            .next_deadline()
+            .into_iter()
+            .chain(ages)
+            .chain(notice)
+            .min()
     }
 
     /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the status lines.
@@ -168,6 +189,10 @@ impl App {
 /// and the returned `Flow`.
 pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
     app.now = now;
+    if app.notice.as_ref().is_some_and(|(_, until)| now >= *until) {
+        app.notice = None;
+        app.dirty = true;
+    }
     let flow = match msg {
         Msg::Key(key) => route_key(app, key),
         Msg::Paste(text) => {
@@ -233,7 +258,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
                 } => $handle,
                 Feed::Pending => Flow::Continue,
                 Feed::Unbound(key) => {
-                    app.notice = Some(Notice::Unbound { key, layer });
+                    app.notify(Notice::Unbound { key, layer });
                     Flow::Continue
                 }
             }
@@ -387,7 +412,11 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
         {
             screen.composer.restore_if_empty(text);
         }
-        app.notice = Some(Notice::Settled(event));
+        // The web shows no toast when a message is sent or an approval answered; the
+        // transcript shows it.
+        if !matches!(event, Settled::Confirmed { .. }) {
+            app.notify(Notice::Settled(event));
+        }
     }
 }
 

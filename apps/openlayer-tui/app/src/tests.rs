@@ -10,7 +10,7 @@ use openlayer_client::view::{
 };
 use openlayer_client::{
     AnswerRefused, ApprovalId, AuthState, Client, Delivery, Focus, QuitRisk, SessionId,
-    SessionTarget, TaskId,
+    SessionTarget, Settled, TaskId,
 };
 
 use super::*;
@@ -346,7 +346,7 @@ fn colon_q_from_home_quits_and_q_alone_never_does() {
     // Then q is unbound there, and `:q` quits
     assert_eq!(press(&mut app, "q"), Flow::Continue);
     assert_eq!(
-        app.notice,
+        app.notice().cloned(),
         Some(Notice::Unbound {
             key: plain(KeyCode::Char('q'), false),
             layer: Layer::HomeList
@@ -359,7 +359,7 @@ fn colon_q_from_home_quits_and_q_alone_never_does() {
     // And q on the session list only says how to quit
     let mut app = task_app();
     assert_eq!(press(&mut app, "q"), Flow::Continue);
-    assert_eq!(app.notice, Some(Notice::QuitHint));
+    assert_eq!(app.notice().cloned(), Some(Notice::QuitHint));
 }
 
 #[test]
@@ -402,7 +402,7 @@ fn logout_signs_out_and_an_unknown_command_says_so() {
     let mut app = home_app();
     assert_eq!(press(&mut app, ":archive<Enter>"), Flow::Continue);
     assert_eq!(
-        app.notice,
+        app.notice().cloned(),
         Some(Notice::UnknownCommand("archive".to_owned()))
     );
     // And Backspace on an empty line leaves it
@@ -491,13 +491,16 @@ fn y_n_and_capital_y_on_the_session_list_act_on_the_cursors_session() {
     // And n and Y while that answer is open post nothing (approval-resolve-once)
     press(&mut app, "n");
     assert_eq!(
-        app.notice,
+        app.notice().cloned(),
         Some(Notice::Refused(Refused::Answer(
             AnswerRefused::AlreadyAnswering
         )))
     );
     press(&mut app, "Y");
-    assert_eq!(app.notice, Some(Notice::Refused(Refused::NothingWaits)));
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NothingWaits))
+    );
     assert_eq!(calls(&mut app), []);
 }
 
@@ -506,9 +509,15 @@ fn y_on_a_session_whose_approvals_have_not_loaded_says_to_open_it() {
     // Given the cursor on a working session with no approvals shape
     let mut app = task_app();
     press(&mut app, "y");
-    assert_eq!(app.notice, Some(Notice::Refused(Refused::OpenTheSession)));
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::OpenTheSession))
+    );
     press(&mut app, "Y");
-    assert_eq!(app.notice, Some(Notice::Refused(Refused::OpenTheSession)));
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::OpenTheSession))
+    );
     assert_eq!(calls(&mut app), []);
 }
 
@@ -526,7 +535,7 @@ fn a_chord_does_not_leak_across_a_layer_change() {
     press(&mut app, "h");
     assert!(matches!(&app.screen, Screen::Task(screen) if screen.task == task_id(2)));
     assert_eq!(
-        app.notice,
+        app.notice().cloned(),
         Some(Notice::Unbound {
             key: plain(KeyCode::Char('h'), false),
             layer: Layer::SessionList
@@ -664,7 +673,10 @@ fn submit_sends_to_the_screens_session_and_returns_to_normal_mode() {
 fn capital_y_with_nothing_waiting_says_so() {
     let mut app = session_app();
     press(&mut app, "Y");
-    assert_eq!(app.notice, Some(Notice::Refused(Refused::NothingWaits)));
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NothingWaits))
+    );
 }
 
 #[test]
@@ -854,7 +866,7 @@ fn capital_i_while_the_agent_is_not_working_sends_nothing_and_asks_nothing() {
         assert_eq!(calls(&mut app), [], "{status:?}");
         assert_eq!(session_screen(&app).composer.text(), "stop");
         assert_eq!(
-            app.notice,
+            app.notice().cloned(),
             Some(Notice::Refused(Refused::NothingToInterrupt))
         );
     }
@@ -867,7 +879,7 @@ fn capital_i_with_an_empty_composer_sends_nothing_even_while_a_subagent_runs() {
     assert!(app.overlay.is_none());
     assert!(calls(&mut app).is_empty());
     assert_eq!(
-        app.notice,
+        app.notice().cloned(),
         Some(Notice::Refused(Refused::Submit(
             openlayer_client::SubmitRefused::Empty
         )))
@@ -933,7 +945,10 @@ fn dd_off_the_queue_removes_nothing_and_says_where_it_works() {
     let mut app = queue_app(false, &["first"]);
     press(&mut app, "dd");
     assert_eq!(calls(&mut app), []);
-    assert_eq!(app.notice, Some(Notice::Refused(Refused::NoQueuedMessage)));
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NoQueuedMessage))
+    );
     assert_eq!(queued_ids(&app).len(), 1);
 }
 
@@ -995,4 +1010,36 @@ fn a_queued_message_already_being_taken_cannot_be_taken_again() {
         Err(openlayer_client::QueuedRefused::NotPending)
     );
     assert_eq!(calls(&mut app).len(), 1);
+}
+
+#[test]
+fn a_confirmed_write_shows_no_notice() {
+    // Given a session with a send posted
+    let mut app = session_app();
+    press(&mut app, "ihello<Enter>");
+    let Some(Call::Send { write, .. }) = calls(&mut app).into_iter().next() else {
+        panic!("expected the send to be posted");
+    };
+    // When the client confirms it, then the bottom line keeps its key hints, as the web shows
+    // no toast for a sent message or an answered approval
+    on_settled(&mut app, vec![Settled::Confirmed { write }]);
+    assert_eq!(app.notice(), None);
+}
+
+#[test]
+fn a_notice_clears_itself_after_the_web_toast_lifetime() {
+    // Given a session with nothing pending, and a key bound nowhere
+    let mut app = session_app();
+    let shown = app.now;
+    press(&mut app, "z");
+    assert!(app.notice().is_some());
+    // Then the loop wakes when the notice is due to go
+    assert_eq!(app.next_deadline(), Some(shown + Duration::from_secs(4)));
+    // When a tick comes just before that, the notice stays
+    update(&mut app, Msg::Tick, shown + Duration::from_millis(3_999));
+    assert!(app.notice().is_some());
+    // And when the four seconds have passed, it is gone and the hints show again
+    update(&mut app, Msg::Tick, shown + Duration::from_secs(4));
+    assert_eq!(app.notice(), None);
+    assert_eq!(app.next_deadline(), None);
 }

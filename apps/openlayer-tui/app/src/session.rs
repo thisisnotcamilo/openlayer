@@ -227,10 +227,10 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
                 let target = screen.target.clone();
                 screen.cursor = past_queued(&app.client, &target, &queued);
                 if let Err(refused) = app.client.remove_queued(target, &queued) {
-                    app.notice = Some(Notice::Refused(Refused::Queued(refused)));
+                    app.notify(Notice::Refused(Refused::Queued(refused)));
                 }
             }
-            None => app.notice = Some(Notice::Refused(Refused::NoQueuedMessage)),
+            None => app.notify(Notice::Refused(Refused::NoQueuedMessage)),
         },
         TranscriptAction::Queue => submit(app, Delivery::Queue),
         TranscriptAction::Interrupt => {
@@ -275,7 +275,7 @@ fn interrupt_and_send(app: &mut App) {
         )
     });
     if !working {
-        app.notice = Some(Notice::Refused(Refused::NothingToInterrupt));
+        app.notify(Notice::Refused(Refused::NothingToInterrupt));
         return;
     }
     let subagents = view.running_subagents();
@@ -330,7 +330,7 @@ fn deliver_queued_now(app: &mut App, queued: &str) {
     let target = screen.target.clone();
     screen.cursor = past_queued(&app.client, &target, queued);
     if let Err(refused) = app.client.send_queued_now(target, queued) {
-        app.notice = Some(Notice::Refused(Refused::Queued(refused)));
+        app.notify(Notice::Refused(Refused::Queued(refused)));
     }
 }
 
@@ -391,7 +391,7 @@ fn submit(app: &mut App, delivery: Delivery) {
             {
                 screen.composer.restore_if_empty(text);
             }
-            app.notice = Some(Notice::Refused(Refused::Submit(refused)));
+            app.notify(Notice::Refused(Refused::Submit(refused)));
         }
     }
 }
@@ -401,9 +401,9 @@ fn submit(app: &mut App, delivery: Delivery) {
 pub(super) fn approve_all(app: &mut App, target: SessionTarget) {
     let results = app.client.approve_all(target);
     if results.is_empty() {
-        app.notice = Some(Notice::Refused(Refused::NothingWaits));
+        app.notify(Notice::Refused(Refused::NothingWaits));
     } else if let Some(refused) = results.into_iter().find_map(Result::err) {
-        app.notice = Some(Notice::Refused(Refused::Answer(refused)));
+        app.notify(Notice::Refused(Refused::Answer(refused)));
     }
 }
 
@@ -412,11 +412,11 @@ fn answer(app: &mut App, decision: Decision) {
         return;
     };
     let Some(approval) = screen.approval_target(&app.client) else {
-        app.notice = Some(Notice::Refused(Refused::NothingWaits));
+        app.notify(Notice::Refused(Refused::NothingWaits));
         return;
     };
     let target = screen.target.clone();
     if let Err(refused) = app.client.answer(target, approval, decision) {
-        app.notice = Some(Notice::Refused(Refused::Answer(refused)));
+        app.notify(Notice::Refused(Refused::Answer(refused)));
     }
 }

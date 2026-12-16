@@ -195,7 +195,7 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
         overlay::command_line(frame, area, line);
         return;
     }
-    let line = match &app.notice {
+    let line = match app.notice() {
         Some(notice) => {
             let (text, tone) = copy::notice(notice);
             Line::styled(text, tone_style(tone).remove_modifier(Modifier::BOLD))
