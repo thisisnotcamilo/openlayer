@@ -77,6 +77,22 @@ pub(super) fn draw(
         .map(|session| text::width(copy::session_status(session.status).0) + 2)
         .max()
         .unwrap_or(0);
+    let facts = text::columns(
+        &view
+            .sessions
+            .iter()
+            .skip(first)
+            .take(height)
+            .map(|session| {
+                let age = session.last_activity_at_ms.unwrap_or(session.created_at_ms);
+                vec![
+                    copy::coding_agent(&session.coding_agent).to_owned(),
+                    copy::age(now_ms, age),
+                ]
+            })
+            .collect::<Vec<_>>(),
+        " · ",
+    );
     let lines: Vec<Line> = view
         .sessions
         .iter()
@@ -87,12 +103,7 @@ pub(super) fn draw(
             let (marker, style) = cursor_style(index == at);
             let (status, tone) = copy::session_status(session.status);
             let status = format!("{status:<status_width$}");
-            let age = session.last_activity_at_ms.unwrap_or(session.created_at_ms);
-            let facts = format!(
-                "  {} · {}",
-                copy::coding_agent(&session.coding_agent),
-                copy::age(now_ms, age)
-            );
+            let facts = format!("  {}", facts[index - first]);
             let room = width.saturating_sub(2 + status_width + text::width(&facts));
             let title = text::truncate(session.display_title().unwrap_or("Untitled session"), room);
             let pad = room.saturating_sub(text::width(&title));

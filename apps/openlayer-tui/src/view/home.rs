@@ -57,6 +57,25 @@ pub(super) fn draw(
     let height = usize::from(list.height);
     let first = (cursor + 1).saturating_sub(height);
     let width = usize::from(list.width);
+    let facts = text::columns(
+        &rows
+            .iter()
+            .skip(first)
+            .take(height)
+            .map(|row| {
+                let sessions = match row.session_count {
+                    0 => "No sessions".to_owned(),
+                    n => copy::plural(n, "session", "sessions"),
+                };
+                let age = row
+                    .latest_session_activity_ms
+                    .map(|at| copy::age(now_ms, at))
+                    .unwrap_or_default();
+                vec![sessions, age]
+            })
+            .collect::<Vec<_>>(),
+        " · ",
+    );
     let lines: Vec<Line> = rows
         .iter()
         .enumerate()
@@ -64,14 +83,7 @@ pub(super) fn draw(
         .take(height)
         .map(|(index, row)| {
             let (marker, style) = cursor_style(index == cursor);
-            let sessions = match row.session_count {
-                0 => "No sessions".to_owned(),
-                n => copy::plural(n, "session", "sessions"),
-            };
-            let facts = match row.latest_session_activity_ms {
-                Some(at) => format!("  {sessions} · {}", copy::age(now_ms, at)),
-                None => format!("  {sessions}"),
-            };
+            let facts = format!("  {}", facts[index - first]);
             let (status, status_tone) = row.status.map_or(("", Tone::Quiet), copy::task_status);
             let status = if status.is_empty() {
                 String::new()

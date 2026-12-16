@@ -15,7 +15,7 @@ use openlayer_client::{
     Client, Delivery, DiscoveryError, Focus, OriginRefusal, SessionTarget, SyncFault,
 };
 use openlayer_tui_app::{
-    App, Connection, Msg, Screen, SessionScreen, first_screen, focus_of, update,
+    App, Connection, Msg, Screen, SessionScreen, TaskScreen, first_screen, focus_of, update,
 };
 
 use crate::view::View;
@@ -696,4 +696,73 @@ fn tables_and_nested_lists_lay_out_as_the_web_does() {
             .add_modifier
             .contains(Modifier::BOLD)
     );
+}
+
+fn minutes_ago(minutes: i64) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock after 1970");
+    i64::try_from(now.as_millis()).expect("ms fit i64") - minutes * 60_000
+}
+
+/// The column where `needle` last starts on each list row that holds it.
+fn columns_of(screen: &str, needle: &str) -> Vec<usize> {
+    screen
+        .lines()
+        .filter(|line| line.starts_with("\"▌") || line.starts_with("\"  "))
+        .filter_map(|line| line.rfind(needle).map(|at| line[..at].chars().count()))
+        .collect()
+}
+
+#[test]
+fn session_list_facts_sit_in_fixed_columns() {
+    // Given a task with sessions last active now, 5 minutes, and 3 hours ago, when its
+    // session list is drawn, then the agent and the age start in the same column on every
+    // row, so the titles' padding does not move with the age's width.
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    for minutes in [0, 5, 180] {
+        let session = fixture.session(&task, SessionStatus::ReadyForInput, 0);
+        fixture.edit_session(&session, |row| {
+            row.last_activity_at_ms = Some(minutes_ago(minutes));
+        });
+    }
+    let app = app_on(&mut fixture, Screen::Task(TaskScreen::new(task)));
+    let screen = draw(&mut View::default(), &app, 70, 6);
+    let agents = columns_of(&screen, "Claude Code");
+    let ages = columns_of(&screen, "· ");
+    assert_eq!(agents.len(), 3, "{screen}");
+    assert!(agents.iter().all(|&at| at == agents[0]), "{screen}");
+    assert!(ages.iter().all(|&at| at == ages[0]), "{screen}");
+}
+
+#[test]
+fn home_facts_sit_in_fixed_columns() {
+    // Given tasks with one session now, two sessions 5 minutes ago, and none, when Home is
+    // drawn, then the session counts and the ages start in the same column on every row.
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let one = fixture.task("One", "one");
+    let session = fixture.session(&one, SessionStatus::ReadyForInput, 0);
+    fixture.edit_session(&session, |row| {
+        row.last_activity_at_ms = Some(minutes_ago(0))
+    });
+    let two = fixture.task("Two", "two");
+    for _ in 0..2 {
+        let session = fixture.session(&two, SessionStatus::ReadyForInput, 0);
+        fixture.edit_session(&session, |row| {
+            row.last_activity_at_ms = Some(minutes_ago(5))
+        });
+    }
+    fixture.task("None", "none");
+    let app = app_on(&mut fixture, Screen::Home);
+    let screen = draw(&mut View::default(), &app, 60, 6);
+    let counts: Vec<usize> = ["1 session", "2 sessions", "No sessions"]
+        .iter()
+        .flat_map(|count| columns_of(&screen, count))
+        .collect();
+    let ages = columns_of(&screen, "· ");
+    assert_eq!(counts.len(), 3, "{screen}");
+    assert!(counts.iter().all(|&at| at == counts[0]), "{screen}");
+    assert_eq!(ages.len(), 2, "{screen}");
+    assert!(ages.iter().all(|&at| at == ages[0]), "{screen}");
 }

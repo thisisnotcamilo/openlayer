@@ -138,6 +138,40 @@ impl Wrapper {
     }
 }
 
+/// Each row's cells joined by `separator`, every cell padded to its column's widest, so each
+/// column starts at the same place down a list. A missing or empty cell leaves its column and
+/// separator blank.
+pub(super) fn columns(rows: &[Vec<String>], separator: &str) -> Vec<String> {
+    let count = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..count)
+        .map(|column| {
+            rows.iter()
+                .filter_map(|row| row.get(column))
+                .map(|cell| width(cell))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    rows.iter()
+        .map(|row| {
+            let mut line = String::new();
+            for (column, &column_width) in widths.iter().enumerate() {
+                let cell = row.get(column).map_or("", String::as_str);
+                if column > 0 {
+                    if cell.is_empty() {
+                        line.push_str(&" ".repeat(width(separator)));
+                    } else {
+                        line.push_str(separator);
+                    }
+                }
+                line.push_str(cell);
+                line.push_str(&" ".repeat(column_width - width(cell)));
+            }
+            line
+        })
+        .collect()
+}
+
 /// Splits `line` into rows of `width` columns at any character, keeping its spaces: code.
 pub(super) fn wrap_chars(line: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
