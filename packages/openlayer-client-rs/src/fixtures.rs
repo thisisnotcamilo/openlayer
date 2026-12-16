@@ -21,7 +21,7 @@ use crate::domain::{
     QueuedMessage, Role, Session, SessionId, SessionStatus, Task, TaskId, TxId,
 };
 use crate::env::Environment;
-use crate::error::ApiError;
+use crate::error::{ApiError, SyncFault};
 use crate::sessions::live::LiveStatus;
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
@@ -182,17 +182,8 @@ impl ClientFixture {
     /// A signed-in client, told who its user is, with every shape its focus wants synced and
     /// live, and an empty outbox.
     pub fn build(&self, environment: Environment) -> Client {
-        let saved = SavedSession {
-            session: "fixture-session".into(),
-            expires_at_ms: None,
-            idle_expires_at_ms: None,
-        };
-        let mut client = Client::new(environment, Ok(Some(saved)), self.focus.clone());
+        let mut client = self.build_loading(environment);
         let now = Instant::now();
-        if let Some(epoch) = client.auth.current.as_ref().map(|c| c.epoch) {
-            let user_id = Ok(USER.to_owned());
-            client.apply(Input(InputKind::Me { epoch, user_id }), now);
-        }
         // Each synced shape may release more wants (the live reader, Home's shapes).
         let mut synced = HashSet::new();
         loop {
@@ -204,6 +195,23 @@ impl ClientFixture {
             for input in inputs {
                 client.apply(input, now);
             }
+        }
+        client.drain_cmds().for_each(drop);
+        client
+    }
+
+    /// A signed-in client, told who its user is, whose readers started but delivered nothing:
+    /// every view is still loading.
+    pub fn build_loading(&self, environment: Environment) -> Client {
+        let saved = SavedSession {
+            session: "fixture-session".into(),
+            expires_at_ms: None,
+            idle_expires_at_ms: None,
+        };
+        let mut client = Client::new(environment, Ok(Some(saved)), self.focus.clone());
+        if let Some(epoch) = client.auth.current.as_ref().map(|c| c.epoch) {
+            let user_id = Ok(USER.to_owned());
+            client.apply(Input(InputKind::Me { epoch, user_id }), Instant::now());
         }
         client.drain_cmds().for_each(drop);
         client
@@ -394,6 +402,24 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         (Reply::Unreachable, _) => Err(ApiError::Unreachable),
     };
     Some(Input(InputKind::Posted { write, result }))
+}
+
+/// Every shape `client` runs reports that it is retrying since `since`, as a follower does
+/// after a failed request.
+pub fn retrying(client: &Client, attempt: u32, since: Instant, fault: &SyncFault) -> Vec<Input> {
+    client
+        .running
+        .iter()
+        .filter(|(want, _)| matches!(want, Want::Shape(_)))
+        .map(|(_, &sub)| {
+            let state = SyncState::Retrying {
+                attempt,
+                since,
+                fault: fault.clone(),
+            };
+            Input(InputKind::ShapeState { sub, state })
+        })
+        .collect()
 }
 
 /// `auth.device.begin` answered: the sign-in panel shows `user_code`.

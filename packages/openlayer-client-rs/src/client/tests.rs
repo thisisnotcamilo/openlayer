@@ -872,3 +872,29 @@ fn a_session_shows_the_worst_health_of_the_shapes_it_reads() {
         Health::Stopped(crate::error::StopCause::Panicked)
     );
 }
+
+#[test]
+fn fixtures_build_a_loading_client_and_report_retrying_shapes() {
+    // Given a fixture with one task, built without delivering its rows
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    fixture.task("Fix login", "fix-login");
+    let mut client = fixture.build_loading(fixtures::environment());
+    // Then Home is loading and signed in
+    assert!(client.home().rows.is_none());
+    assert_eq!(client.home().health.health, Health::Loading { rows: 0 });
+    assert_eq!(client.auth(), &AuthState::SignedIn);
+    // When its shapes report retrying, then Home's health line says so
+    let since = Instant::now();
+    let fault = crate::error::SyncFault::Unreachable;
+    for input in fixtures::retrying(&client, 3, since, &fault) {
+        client.apply(input, since);
+    }
+    assert_eq!(
+        client.home().health.health,
+        Health::Retrying {
+            attempt: 3,
+            since,
+            fault
+        }
+    );
+}
