@@ -134,28 +134,24 @@
 			"reason": "Prototype-only, not on main: must land on main before the slice ships."
 		},
 		"/v2/tasks/:taskId/sessions": {
-			"planned": true,
 			"status": "covered",
 			"slice": "A",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+			"reason": "Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape."
 		},
 		"/v2/sessions/:sessionId/events": {
-			"planned": true,
 			"status": "covered",
 			"slice": "A",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+			"reason": "Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape."
 		},
 		"/v2/sessions/:sessionId/queued-messages": {
-			"planned": true,
 			"status": "covered",
 			"slice": "A",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+			"reason": "Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape."
 		},
 		"/v2/sessions/:sessionId/approvals": {
-			"planned": true,
 			"status": "covered",
 			"slice": "A",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships."
+			"reason": "Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape."
 		}
 	},
 	"procedures": {

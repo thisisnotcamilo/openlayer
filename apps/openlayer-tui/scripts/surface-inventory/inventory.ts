@@ -3,7 +3,7 @@
 // hand-listed web rules against classification.json, and prints the inventory as markdown.
 // Exits 1 when a surface is unclassified, a classified surface no longer exists, or an entry is malformed.
 //
-// Usage: bun inventory.ts [--repo <path>] [--base <ref>] [--head <ref>] > inventory.md
+// Usage: bun inventory.ts [--repo <path>] [--base <ref, default HEAD>] [--head <ref>] > inventory.md
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -15,7 +15,8 @@ const flag = (name: string, fallback: string) => {
 	return i >= 0 && args[i + 1] ? args[i + 1] : fallback
 }
 const repo = path.resolve(flag('--repo', path.join(import.meta.dir, '../../../..')))
-const baseRef = flag('--base', 'main')
+// The committed inventory must depend only on the checked-out commit, not on how fresh a local main is.
+const baseRef = flag('--base', 'HEAD')
 const headRef = flag('--head', 'HEAD')
 const classificationPath = path.join(import.meta.dir, 'classification.json')
 
