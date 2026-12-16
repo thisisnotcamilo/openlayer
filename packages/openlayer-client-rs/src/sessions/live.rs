@@ -20,24 +20,10 @@ use crate::error::LiveFault;
 
 /// Blocks held at most. A daemon that never saves its blocks cannot grow memory past this;
 /// the oldest finished block goes first.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) const MAX_LIVE_BLOCKS: usize = 64;
 
 /// Deltas held at most behind a missing `delta_seq`. Past this the reader reports
 /// `LiveFault::Gap` and re-hydrates, so a lost delta cannot grow memory (ADR 0011).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) const MAX_HELD_DELTAS: usize = 1_024;
 
 /// Stream `conversation_event` rows remembered at most while their saved row is awaited.
@@ -72,13 +58,6 @@ pub enum LiveStatus {
 }
 
 #[derive(Debug, Clone, Default)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub struct LiveText {
     /// Blocks in stream order, keyed by the `conversation_event_id` their saved row will use.
     pub blocks: Vec<LiveBlock>,
@@ -104,13 +83,6 @@ pub enum LiveBlockKind {
 
 /// One Durable State change as the daemon appends it: `{type, key, value, headers}`.
 #[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct StreamValue {
     #[serde(rename = "type")]
     kind: String,
@@ -121,26 +93,12 @@ pub(crate) struct StreamValue {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 struct ChangeHeaders {
     operation: String,
 }
 
 /// The fields of a block row or a `conversation_event` row this state reads.
 #[derive(Deserialize)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 struct BlockValue {
     conversation_event_id: EventId,
     #[serde(default)]
@@ -189,13 +147,6 @@ struct BlockState {
 /// `LiveText` plus the stream keys behind each block, because a `delete` names the
 /// stream row's key, not the block's `conversation_event_id`.
 #[derive(Debug, Default)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct LiveTextState {
     pub(crate) text: LiveText,
     block_of_key: HashMap<String, EventId>,
@@ -207,13 +158,6 @@ pub(crate) struct LiveTextState {
     newest_saved: Option<StreamPosition>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 impl LiveTextState {
     /// The saved row for `event` arrived on the events shape: its live block leaves, with
     /// its key index entries (in-progress-text-blocks rule).
@@ -424,13 +368,6 @@ fn parse(value: Value) -> Option<BlockValue> {
     serde_json::from_value(value).ok()
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 enum Part {
     Start,
     Delta,

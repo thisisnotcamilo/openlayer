@@ -26,10 +26,6 @@ use crate::error::{DecodeError, StopCause, SyncFault};
 /// the store table are derived from the variant by exhaustive matches, so a route added for
 /// slice B (artifacts, comments) fails to compile until each is handled.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) enum Route {
     /// Every task the user can see, for Home (ADR-0007).
     Tasks,
@@ -62,10 +58,6 @@ impl Route {
 
 /// Upserted rows of one delta, typed by route.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) enum Rows {
     Tasks(Vec<Task>),
     Sessions(Vec<Session>),
@@ -90,10 +82,6 @@ pub(crate) enum DeltaKind {
 
 /// What one follower learned since its last delta. Moved into the store, never cloned.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct Delta {
     pub(crate) kind: DeltaKind,
     pub(crate) upserts: Rows,

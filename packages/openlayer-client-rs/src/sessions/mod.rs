@@ -5,6 +5,7 @@
 //! `Focus::Session` variant and the session write kinds (send, answer, interrupt); the
 //! ledger in `crate::writes` tracks them. The read view over it is in `crate::view`.
 
+mod access;
 #[cfg_attr(
     not(feature = "parity"),
     expect(dead_code, reason = "carried fork rules for a later slice")
@@ -22,17 +23,19 @@ pub(crate) mod turns;
 mod write_tests;
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use crate::client::Want;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Decision, QueuedMessage, Session, SessionId,
     SessionStatus,
 };
+use crate::error::LiveFault;
 use crate::store::{Store, Synced, Table};
-use crate::sync::{Delta, Route};
+use crate::sync::{Delta, DeltaKind, Route, Rows};
 use crate::writes::{AnswerRefused, Delivery, Ledger, SessionTarget, SubmitRefused, WriteKind};
 use live::{LiveStatus, LiveTextState, StreamValue};
-use turns::{EventLog, TranscriptCache};
+use turns::{EventLog, TranscriptCache, TranscriptChange};
 
 /// Every followed session's tables. A session is here while its shapes run: the open one,
 /// and the one under the session list's cursor whose approvals are wanted.
@@ -43,13 +46,6 @@ pub(crate) struct SessionTables {
 
 /// One followed session.
 #[derive(Debug, Default)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) struct Followed {
     pub(crate) events: Option<Synced<EventLog>>,
     pub(crate) queued: Option<Synced<Table<QueuedMessage>>>,
@@ -61,10 +57,6 @@ pub(crate) struct Followed {
 
 /// One followed session's live text and reader state.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct Live {
     pub(crate) status: LiveStatus,
     pub(crate) text: LiveTextState,
@@ -100,10 +92,6 @@ struct Facts<'a> {
 }
 
 impl<'a> Facts<'a> {
-    #[expect(
-        dead_code,
-        reason = "scaffold: submit and answer are called once wave 2 wires them"
-    )]
     fn of(store: &'a Store, target: &SessionTarget) -> Self {
         Self {
             session: store.home.session(&target.task, &target.session),
@@ -147,19 +135,26 @@ fn can_deliver(status: SessionStatus) -> bool {
 
 /// What a submit becomes, decided against the session's tables. With an approval pending,
 /// the text denies the oldest one as feedback (`submit-with-approval-check`); otherwise it is
-/// a send with one `UUIDv7` minted here, once, used as both `messageId` and `eventId`.
-#[expect(
-    dead_code,
-    reason = "scaffold: Client::submit calls it once wave 2 fills it in"
-)]
+/// a send with one `UUIDv7` minted here, once, used as both `messageId` and `eventId`. Either
+/// needs prompt access (`session-permissions`), which `user` at `now_ms` provably lacks or not.
 pub(crate) fn submit(
     store: &Store,
     ledger: &Ledger,
     target: &SessionTarget,
     text: String,
     delivery: Delivery,
+    user: Option<&str>,
+    now_ms: i64,
 ) -> Result<WriteKind, SubmitRefused> {
-    decide_submit(&Facts::of(store, target), ledger, target, text, delivery)
+    let facts = Facts::of(store, target);
+    if !text.trim().is_empty()
+        && facts
+            .session
+            .is_some_and(|session| access::cannot_prompt(session, user, now_ms))
+    {
+        return Err(SubmitRefused::NoPromptAccess { text });
+    }
+    decide_submit(&facts, ledger, target, text, delivery)
 }
 
 fn decide_submit(
@@ -191,10 +186,6 @@ fn decide_submit(
 /// An answer to one approval. Refused locally when the row is not pending, so the
 /// never-arriving txid of an already resolved approval cannot hang it, and while another
 /// answer to it is open (`approval-resolve-once`).
-#[expect(
-    dead_code,
-    reason = "scaffold: Client::answer calls it once wave 2 fills it in"
-)]
 pub(crate) fn answer(
     store: &Store,
     ledger: &Ledger,
@@ -224,33 +215,146 @@ fn decide_answer(
 }
 
 impl SessionTables {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
+    /// Applies one delta of a followed session's shape, then brings the transcript and the
+    /// live text in line with it before anything reads them.
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
-        // TODO: events: extend_and_sort for Partial and Replace, upsert and remove for
-        // UpToDate; each upserted id hands its live block off, and the newest saved row
-        // suppresses passed blocks. Then TranscriptCache::update with the change. Queued and
-        // approvals: per-row upsert and remove, then the cache's queued or approvals change.
-        let _ = (route, delta);
-        todo!()
+        let (Route::SessionEvents(session)
+        | Route::SessionQueued(session)
+        | Route::SessionApprovals(session)) = route
+        else {
+            return;
+        };
+        if let Some(followed) = self.followed.get_mut(session) {
+            followed.apply(delta);
+        }
     }
 
-    /// Applies one reply's stream values to the session's live text.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
-    pub(crate) fn apply_live(&mut self, session: &SessionId, values: Vec<StreamValue>) {
-        let _ = (session, values);
-        todo!()
+    /// Applies one reply's stream values to the session's live text. `Err(Gap)` when a block
+    /// lost a delta for good: the caller restarts the reader, which re-hydrates.
+    pub(crate) fn apply_live(
+        &mut self,
+        session: &SessionId,
+        values: Vec<StreamValue>,
+        received_at: Instant,
+    ) -> Result<bool, LiveFault> {
+        let Some(followed) = self.followed.get_mut(session) else {
+            return Ok(false);
+        };
+        let Some(live) = &mut followed.live else {
+            return Ok(false);
+        };
+        let mut changed = false;
+        for value in values {
+            changed |= live.text.apply(value)?;
+        }
+        live.text.text.received_at = Some(received_at);
+        let events = followed.events.as_ref().map(|events| &events.table);
+        // A reply can carry a block whose saved row the events shape already delivered.
+        changed |= live
+            .text
+            .suppress_passed(|id| events.is_some_and(|log| log.contains(id)));
+        Ok(changed)
     }
 
     pub(crate) fn followed(&self, session: &SessionId) -> Option<&Followed> {
         self.followed.get(session)
+    }
+}
+
+impl Followed {
+    fn apply(&mut self, delta: Delta) {
+        let whole = delta.kind != DeltaKind::UpToDate;
+        match delta.upserts {
+            Rows::Events(rows) => {
+                let Some(events) = &mut self.events else {
+                    return;
+                };
+                let log = &mut events.table;
+                let mut positions = Vec::new();
+                let mut saved = Vec::with_capacity(rows.len());
+                if delta.kind == DeltaKind::Replace {
+                    *log = EventLog::default();
+                }
+                positions.extend(delta.removed.iter().filter_map(|id| log.remove(id)));
+                if whole {
+                    saved.extend(rows.iter().map(|row| row.id.clone()));
+                    log.extend_and_sort(rows);
+                } else {
+                    for row in rows {
+                        saved.push(row.id.clone());
+                        log.upsert(row);
+                    }
+                    // Positions after the whole batch, since an insert shifts the rows after it.
+                    positions.extend(saved.iter().filter_map(|id| log.position(id)));
+                }
+                if let Some(live) = &mut self.live {
+                    for id in &saved {
+                        live.text.handoff(id);
+                    }
+                    live.text.suppress_passed(|id| log.contains(id));
+                }
+                let change = if whole {
+                    TranscriptChange::Rebuild
+                } else {
+                    TranscriptChange::Events {
+                        positions: &positions,
+                    }
+                };
+                self.refresh(change);
+            }
+            Rows::Queued(rows) => {
+                if let Some(queued) = &mut self.queued {
+                    queued.table.apply(delta.kind, rows, &delta.removed);
+                    self.refresh(TranscriptChange::Queued);
+                }
+            }
+            Rows::Approvals(rows) => {
+                let Some(approvals) = &mut self.approvals else {
+                    return;
+                };
+                let table = &mut approvals.table;
+                let tool_use_ids: Vec<String> = delta
+                    .removed
+                    .iter()
+                    .filter_map(|id| table.get(id))
+                    .chain(&rows)
+                    .filter_map(|row| row.tool_use_id.clone())
+                    .collect();
+                table.apply(delta.kind, rows, &delta.removed);
+                let change = if whole {
+                    TranscriptChange::Rebuild
+                } else {
+                    TranscriptChange::Approvals {
+                        tool_use_ids: &tool_use_ids,
+                    }
+                };
+                self.refresh(change);
+            }
+            // The driver types rows by route, so no other rows reach a session's shapes.
+            Rows::Tasks(_) | Rows::Sessions(_) => {}
+        }
+    }
+
+    /// The one call into the transcript cache, with whichever tables are open; a session
+    /// followed only for its approvals (the session list's cursor) has no events.
+    fn refresh(&mut self, change: TranscriptChange<'_>) {
+        let empty = EventLog::default();
+        let log = self.events.as_ref().map_or(&empty, |events| &events.table);
+        let approvals = self
+            .approvals
+            .as_ref()
+            .map_or(&[][..], |approvals| approvals.table.rows());
+        let queued = self
+            .queued
+            .as_ref()
+            .map_or(&[][..], |queued| queued.table.rows());
+        self.transcript.update(change, log, approvals, queued);
+    }
+
+    /// A new events reader starts from no rows: the turns go, while the approvals and queued
+    /// rows already held (the session list followed its approvals) stay listed.
+    pub(crate) fn restart_transcript(&mut self) {
+        self.transcript = TranscriptCache::default();
+        self.refresh(TranscriptChange::Rebuild);
     }
 }

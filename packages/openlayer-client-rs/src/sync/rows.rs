@@ -12,8 +12,9 @@ use serde_json::{Map, Value};
 use crate::commands::{Reported, ReportedCommands};
 use crate::domain::{
     Approval, ApprovalStatus, Artifact, ArtifactBody, ArtifactKind, AutoAdvanceFlags, Comment,
-    CommentKind, ConversationEvent, EventType, Host, PermissionsMode, QueuedMessage,
-    QueuedMessageStatus, Role, Session, SessionLabel, SessionStatus, Task, TaskUserSettings,
+    CommentKind, ConversationEvent, EventType, Host, MultiplayerPrompting, PermissionsMode,
+    QueuedMessage, QueuedMessageStatus, Role, Session, SessionLabel, SessionStatus, Task,
+    TaskUserSettings,
 };
 use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
@@ -150,13 +151,6 @@ fn bool_column(row: &Map<String, Value>, what: &'static str, column: &str) -> Re
 }
 
 /// The web's extension checks (`packages/ui/src/lib/file-types.ts`).
-#[cfg_attr(
-    not(any(test, feature = "parity")),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once the driver follows an artifact route"
-    )
-)]
 fn artifact_kind(file_name: &str) -> ArtifactKind {
     let extension = file_name
         .rsplit_once('.')
@@ -302,6 +296,13 @@ impl ShapeRow for Session {
                 .unwrap_or(false),
             context_window_tokens: optional_int8(row, "context_window_tokens"),
             context_window_limit: optional_int8(row, "context_window_limit"),
+            multiplayer_prompting: MultiplayerPrompting {
+                user_ids: optional_json(row, "multiplayer_prompting_user_ids")
+                    .and_then(|ids| serde_json::from_value(ids).ok())
+                    .unwrap_or_default(),
+                started_at_ms: optional_int8(row, "multiplayer_prompting_started_at"),
+                expires_at_ms: optional_int8(row, "multiplayer_prompting_expires_at"),
+            },
         })
     }
 }
@@ -678,6 +679,40 @@ mod tests {
             let session: Session = decode_raw(SESSION_TYPES, raw.clone()).unwrap();
             assert!(session.labels.is_empty());
         }
+    }
+
+    #[test]
+    fn a_sessions_multiplayer_window_decodes_for_prompt_access() {
+        // Given a session whose creator invited one user from a start time until an expiry
+        let types = [
+            SESSION_TYPES,
+            &[
+                ("multiplayer_prompting_user_ids", "jsonb"),
+                ("multiplayer_prompting_started_at", "int8"),
+                ("multiplayer_prompting_expires_at", "int8"),
+            ],
+        ]
+        .concat();
+        let mut raw = session_raw("running");
+        raw["multiplayer_prompting_user_ids"] = json!(r#"["u3"]"#);
+        raw["multiplayer_prompting_started_at"] = json!("1796833496000");
+        raw["multiplayer_prompting_expires_at"] = Value::Null;
+        // When it decodes, then the roster, start, and open end are read
+        let session: Session = decode_raw(&types, raw.clone()).unwrap();
+        assert_eq!(
+            session.multiplayer_prompting,
+            MultiplayerPrompting {
+                user_ids: vec!["u3".into()],
+                started_at_ms: Some(1_796_833_496_000),
+                expires_at_ms: None,
+            }
+        );
+        // And a row without the columns reads as nobody invited
+        let session: Session = decode_raw(SESSION_TYPES, session_raw("running")).unwrap();
+        assert_eq!(
+            session.multiplayer_prompting,
+            MultiplayerPrompting::default()
+        );
     }
 
     #[test]

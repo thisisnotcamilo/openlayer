@@ -11,8 +11,11 @@
 //! elsewhere. The client only dispatches: each journey (`home`, `sessions`, `auth`) decides
 //! what its focus wants, owns its tables, and builds its writes.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeMap, HashMap};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
@@ -24,7 +27,7 @@ use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
 use crate::writes::{
     AnswerRefused, Delivery, Ledger, Post, Posted, QuitRisk, ResendRefused, SessionTarget, Settled,
-    SubmitRefused, Submitted, WriteId,
+    SubmitRefused, Submitted, WriteId, WriteKind,
 };
 
 /// What the user is looking at. The shell derives it from its screen after every update
@@ -66,25 +69,26 @@ pub(crate) enum Want {
 /// an auth effect carries the credential.
 pub struct Cmd(pub(crate) CmdKind);
 
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) enum CmdKind {
-    Start { sub: SubId, want: Want },
-    Stop { sub: SubId },
+    Start {
+        sub: SubId,
+        want: Want,
+    },
+    Stop {
+        sub: SubId,
+    },
     Post(Post),
     Auth(AuthEffect),
+    /// `auth.session.me` with the credential of `epoch`, for the mine scope and prompt access.
+    FetchMe {
+        epoch: Epoch,
+    },
 }
 
 /// Something the driver learned. Opaque to the shell: it can only pass it to `Client::apply`.
 /// No `Debug`, since a sign-in input carries the new session.
 pub struct Input(pub(crate) InputKind);
 
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) enum InputKind {
     Shape {
         sub: SubId,
@@ -114,6 +118,12 @@ pub(crate) enum InputKind {
         epoch: Epoch,
     },
     Auth(AuthInput),
+    /// `auth.session.me` answered for the credential of `epoch`. The driver retries a
+    /// transient failure itself, so an `Err` here means its task died.
+    Me {
+        epoch: Epoch,
+        user_id: Result<String, ApiError>,
+    },
 }
 
 impl Input {
@@ -126,7 +136,8 @@ impl Input {
             | InputKind::LiveState { .. }
             | InputKind::Posted { .. }
             | InputKind::AuthRejected { .. }
-            | InputKind::Auth(_) => None,
+            | InputKind::Auth(_)
+            | InputKind::Me { .. } => None,
         }
     }
 }
@@ -141,12 +152,14 @@ pub struct Applied {
 
 pub struct Client {
     environment: Environment,
-    auth: Auth,
+    pub(crate) auth: Auth,
+    /// The signed-in user's id, from `auth.session.me`; `None` until it answers.
+    me: Option<String>,
     store: Store,
     writes: Ledger,
-    focus: Focus,
+    pub(crate) focus: Focus,
     /// What the driver runs now, by what it is for.
-    running: BTreeMap<Want, SubId>,
+    pub(crate) running: BTreeMap<Want, SubId>,
     /// The same, by generation, so `apply` drops a stale input in O(1).
     running_by_sub: HashMap<SubId, Want>,
     next_sub: u64,
@@ -164,6 +177,7 @@ impl Client {
         let mut client = Self {
             environment,
             auth,
+            me: None,
             store: Store::default(),
             writes: Ledger::default(),
             focus,
@@ -187,32 +201,104 @@ impl Client {
         if self.focus != focus {
             self.focus = focus;
             self.reconcile();
+            self.rebuild_home_list();
         }
     }
 
     pub fn apply(&mut self, input: Input, now: Instant) -> Applied {
-        // TODO:
-        // Shape{sub, delta}: want = running_by_sub[sub] else drop (stale generation);
-        //   store.apply(route, delta), where the journey that owns the route updates its tables
-        //   and derived state; settled = writes.observe(route, store, now); reconcile(), since
-        //   a shape turning Live releases gated wants (the live reader after events, Home
-        //   after the session's shapes).
-        // ShapeState: store.set_state; reconcile().
-        // Live{..}: the sessions journey applies the values to the session's live text.
-        // LiveState: set the live status.
-        // Posted: writes.posted(..) -> settled.
-        // AuthRejected{epoch}: auth.rejected(epoch) -> effects into the outbox.
-        // Auth(input): auth.on_input -> effects; on a new credential,
-        //   writes.resume_after_sign_in() -> posts into the outbox.
-        let _ = (input, now, &self.running_by_sub);
-        todo!()
+        let mut applied = Applied {
+            dirty: true,
+            settled: Vec::new(),
+        };
+        match input.0 {
+            InputKind::Shape { sub, delta } => {
+                let Some(Want::Shape(route)) = self.running_by_sub.get(&sub).cloned() else {
+                    return Applied::default();
+                };
+                self.store.apply(&route, delta);
+                if route.is_home() {
+                    self.rebuild_home_list();
+                }
+                applied.settled = self.writes.observe(&route, &self.store, now);
+                // A shape's first batch releases gated wants: the live reader after events,
+                // Home's shapes after the focused ones.
+                self.reconcile();
+            }
+            InputKind::ShapeState { sub, state } => match self.running_by_sub.get(&sub).cloned() {
+                Some(Want::Shape(route)) => self.store.set_state(&route, state),
+                // shortcut: a panicked live reader reports the shapes' terminal state and is
+                // not restarted, so a reader that panics at once cannot spin; restart it with
+                // backoff once LiveStatus gets a terminal variant.
+                Some(Want::Live(_)) | None => return Applied::default(),
+            },
+            InputKind::Live {
+                sub,
+                values,
+                received_at,
+            } => {
+                let Some(Want::Live(session)) = self.running_by_sub.get(&sub).cloned() else {
+                    return Applied::default();
+                };
+                match self
+                    .store
+                    .sessions
+                    .apply_live(&session, values, received_at)
+                {
+                    Ok(changed) => applied.dirty = changed,
+                    // A delta is lost for good: a fresh reader re-hydrates from the start.
+                    Err(_gap) => self.restart_live(&session),
+                }
+            }
+            InputKind::LiveState { sub, status } => {
+                let Some(Want::Live(session)) = self.running_by_sub.get(&sub) else {
+                    return Applied::default();
+                };
+                if let Some(live) = self
+                    .store
+                    .sessions
+                    .followed
+                    .get_mut(session)
+                    .and_then(|followed| followed.live.as_mut())
+                {
+                    applied.dirty = live.status != status;
+                    live.status = status;
+                }
+            }
+            InputKind::Posted { write, result } => {
+                applied.settled = self.writes.posted(write, result, &self.store, now);
+            }
+            InputKind::AuthRejected { epoch } => {
+                let effects = self.auth.rejected(epoch);
+                self.push_auth(effects);
+            }
+            InputKind::Auth(input) => {
+                let effects = self.auth.on_input(input);
+                self.push_auth(effects);
+            }
+            InputKind::Me { epoch, user_id } => {
+                let current = self.auth.current.as_ref().map(|c| c.epoch);
+                match user_id {
+                    Ok(user_id) if current == Some(epoch) => {
+                        self.me = Some(user_id);
+                        self.rebuild_home_list();
+                    }
+                    _ => return Applied::default(),
+                }
+            }
+        }
+        applied
     }
 
     /// Timers: the unconfirmed threshold and pruning settled writes. The loop calls it at
     /// `next_deadline` and at least every second while relative ages are on screen.
     pub fn tick(&mut self, now: Instant) -> Applied {
-        let _ = now;
-        todo!()
+        let posts = self.writes.tick(now);
+        self.outbox
+            .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
+        Applied {
+            dirty: true,
+            settled: Vec::new(),
+        }
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {
@@ -228,18 +314,35 @@ impl Client {
         text: String,
         delivery: Delivery,
     ) -> Result<Submitted, SubmitRefused> {
-        // TODO: the sessions journey checks the rules against its tables and builds the
-        // WriteKind (a send with one fresh UUIDv7, or a deny with the text as feedback);
-        // writes.open(target, kind, now) -> Post into the outbox.
-        let _ = (target, text, delivery);
-        todo!()
+        let kind = crate::sessions::submit(
+            &self.store,
+            &self.writes,
+            &target,
+            text,
+            delivery,
+            self.me.as_deref(),
+            wall_clock_ms(),
+        )?;
+        let denied = match &kind {
+            WriteKind::Answer { approval, .. } => Some(approval.clone()),
+            WriteKind::Send { .. } | WriteKind::Interrupt => None,
+        };
+        let write = self.open(target, kind);
+        Ok(match denied {
+            Some(approval) => Submitted::DeniedApproval { write, approval },
+            None => Submitted::Sending(write),
+        })
     }
 
     /// Sends an unresolved send's text again as a new message with a new id. The user's
     /// choice, never automatic: the first one may have committed (ADR 0011).
     pub fn resend(&mut self, write: WriteId) -> Result<Submitted, ResendRefused> {
-        let _ = write;
-        todo!()
+        let (target, text) = self
+            .writes
+            .take_unresolved(write)
+            .ok_or(ResendRefused::NotUnresolved)?;
+        self.submit(target, text, Delivery::Send)
+            .map_err(ResendRefused::Submit)
     }
 
     /// Answers one approval of `target`'s session.
@@ -249,28 +352,35 @@ impl Client {
         approval: ApprovalId,
         decision: Decision,
     ) -> Result<WriteId, AnswerRefused> {
-        let _ = (target, approval, decision);
-        todo!()
+        let kind = crate::sessions::answer(&self.store, &self.writes, &target, approval, decision)?;
+        Ok(self.open(target, kind))
     }
 
     /// `Y`: approves every approval pending now in `target`'s session (ADR-45). Later ones
     /// still wait.
     #[expect(
         clippy::needless_pass_by_value,
-        reason = "scaffold: the filled-in body moves it"
+        reason = "takes its target by value like every other write, though it answers by clones"
     )]
     pub fn approve_all(&mut self, target: SessionTarget) -> Vec<Result<WriteId, AnswerRefused>> {
-        let _ = target;
-        todo!()
+        let pending: Vec<ApprovalId> = self
+            .store
+            .sessions
+            .followed(&target.session)
+            .map(|followed| followed.transcript.pending_approvals())
+            .unwrap_or_default()
+            .iter()
+            .filter(|approval| !self.writes.answering(&approval.id))
+            .map(|approval| approval.id.clone())
+            .collect();
+        pending
+            .into_iter()
+            .map(|approval| self.answer(target.clone(), approval, Decision::Approve))
+            .collect()
     }
 
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "scaffold: the filled-in body moves it"
-    )]
     pub fn interrupt(&mut self, target: SessionTarget) -> WriteId {
-        let _ = target;
-        todo!()
+        self.open(target, WriteKind::Interrupt)
     }
 
     pub fn sign_in(&mut self) {
@@ -310,33 +420,113 @@ impl Client {
         &self.writes
     }
 
+    /// Queues auth effects. A new credential also asks who signed in, and reposts the writes
+    /// a 401 parked: a 401 means nothing committed, so the same request is safe.
     fn push_auth(&mut self, effects: Vec<AuthEffect>) {
-        self.outbox
-            .extend(effects.into_iter().map(|e| Cmd(CmdKind::Auth(e))));
+        for effect in effects {
+            let installed = match &effect {
+                AuthEffect::Use(Some(credential)) => Some(credential.epoch),
+                _ => None,
+            };
+            self.outbox.push(Cmd(CmdKind::Auth(effect)));
+            if let Some(epoch) = installed {
+                self.outbox.push(Cmd(CmdKind::FetchMe { epoch }));
+                let posts = self.writes.resume_after_sign_in();
+                self.outbox
+                    .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
+            }
+        }
+    }
+
+    fn open(&mut self, target: SessionTarget, kind: WriteKind) -> WriteId {
+        let (write, post) = self.writes.open(target, kind);
+        self.outbox.push(Cmd(CmdKind::Post(post)));
+        write
+    }
+
+    /// Home's list for the focused scope, the mine scope read as the signed-in user. Only
+    /// while Home is focused; focusing Home rebuilds it.
+    fn rebuild_home_list(&mut self) {
+        if let Focus::Home(scope) = &self.focus {
+            let scope = TaskScope {
+                current_user_id: self.me.clone().or_else(|| scope.current_user_id.clone()),
+                ..scope.clone()
+            };
+            self.store.home.rebuild_list(&scope);
+        }
+    }
+
+    /// Stops the session's live reader and starts a fresh one, which hydrates the stream again
+    /// and starts from empty live text.
+    fn restart_live(&mut self, session: &SessionId) {
+        let want = Want::Live(session.clone());
+        if let Some(sub) = self.running.remove(&want) {
+            self.running_by_sub.remove(&sub);
+            self.outbox.push(Cmd(CmdKind::Stop { sub }));
+            self.store.close(&want);
+        }
+        self.reconcile();
     }
 
     /// The readers this focus needs, in priority order. Each focus variant's journey decides;
-    /// Home's shapes join once everything focused is live, and stay warm after.
+    /// Home's shapes join once everything focused has loaded, and stay warm after.
     fn wanted(&self) -> Vec<Want> {
-        // TODO: then add Tasks and Sessions when every focused shape is Live, or when they
-        // already run.
-        match &self.focus {
+        let mut wants = match &self.focus {
             Focus::Home(_) => crate::home::wanted_for_home(),
             Focus::Task { task, approvals_of } => {
                 crate::home::wanted_for_task(task, approvals_of.as_ref())
             }
             Focus::Session(target) => crate::sessions::wanted(target, &self.store),
+        };
+        let focused_loaded = wants.iter().all(|want| match want {
+            Want::Shape(route) => self.store.health(route).is_some_and(|h| h.loaded),
+            Want::Live(_) => true,
+        });
+        for home in crate::home::wanted_for_home() {
+            if !wants.contains(&home) && (focused_loaded || self.running.contains_key(&home)) {
+                wants.push(home);
+            }
         }
+        wants
     }
 
     /// Diffs `wanted` against `running`: starts what is missing with a fresh `SubId`, stops
     /// what is no longer wanted and drops its rows. Running it twice queues nothing the second
     /// time.
     fn reconcile(&mut self) {
-        // TODO: for want in wanted - running: sub = SubId(next_sub++); store.open(want);
-        //   outbox Start{sub, want}. For (want, sub) in running - wanted: outbox Stop{sub};
-        //   store.close(want). Keep running_by_sub in step.
-        let _ = (self.wanted(), &mut self.running, &mut self.next_sub);
-        todo!()
+        let wanted = self.wanted();
+        let stale: Vec<Want> = self
+            .running
+            .keys()
+            .filter(|want| !wanted.contains(want))
+            .cloned()
+            .collect();
+        for want in stale {
+            if let Some(sub) = self.running.remove(&want) {
+                self.running_by_sub.remove(&sub);
+                self.outbox.push(Cmd(CmdKind::Stop { sub }));
+                self.store.close(&want);
+            }
+        }
+        for want in wanted {
+            if self.running.contains_key(&want) {
+                continue;
+            }
+            let sub = SubId(self.next_sub);
+            self.next_sub += 1;
+            self.store.open(&want);
+            self.running.insert(want.clone(), sub);
+            self.running_by_sub.insert(sub, want.clone());
+            self.outbox.push(Cmd(CmdKind::Start { sub, want }));
+        }
     }
+}
+
+/// The wall clock for the multiplayer window, which the server compares in epoch ms.
+fn wall_clock_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
 }

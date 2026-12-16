@@ -30,13 +30,6 @@ use crate::error::{ApiError, ErrorCode};
 
 /// `sessions.v2.continue` intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum ContinueIntent {
     Queue,
     Send,
@@ -268,6 +261,11 @@ impl Api {
                 })
             }
         })
+    }
+
+    /// `auth.session.me`: the signed-in user's id.
+    pub(crate) async fn session_me(&self) -> Result<String, ApiError> {
+        Ok(call(self.client.auth_session_me().await)?.user.id)
     }
 
     /// `auth.session.end`. `UNAUTHORIZED` means already signed out and returns `Ok`.

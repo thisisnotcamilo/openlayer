@@ -41,13 +41,6 @@ impl EventLog {
     }
 
     /// The row's position, for a `TranscriptChange::Events` built after a batch of upserts.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn position(&self, id: &str) -> Option<usize> {
         let created_at_ms = *self.created_at.get(id)?;
         self.rows
@@ -56,13 +49,6 @@ impl EventLog {
     }
 
     /// Inserts or replaces; returns the row's position.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn upsert(&mut self, row: ConversationEvent) -> usize {
         if self
             .created_at
@@ -88,13 +74,6 @@ impl EventLog {
     }
 
     /// Removes by id; returns the position it held.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn remove(&mut self, id: &str) -> Option<usize> {
         let position = self.position(id)?;
         self.rows.remove(position);
@@ -104,13 +83,6 @@ impl EventLog {
 
     /// Bulk load for `Partial` and `Replace` deltas: extend, then one sort. A row whose id is
     /// already held replaces it, so overlapping snapshot chunks cannot duplicate a row.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn extend_and_sort(&mut self, rows: Vec<ConversationEvent>) {
         let incoming: HashMap<EventId, ConversationEvent> =
             rows.into_iter().map(|row| (row.id.clone(), row)).collect();
@@ -175,13 +147,6 @@ pub(crate) struct TranscriptCache {
 
 /// Which session rows changed in one delta.
 #[derive(Debug, Clone, Copy)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum TranscriptChange<'a> {
     /// Rows inserted, updated, or removed at these log positions (after the change).
     Events { positions: &'a [usize] },
@@ -212,13 +177,6 @@ impl TranscriptCache {
     /// The log is repartitioned on every events change (one linear pass, no fold). A turn is
     /// refolded only when its span holds a changed position or no longer has the rows it had;
     /// every other turn keeps its `Arc`, so the shell's per-turn layout cache stays valid.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn update(
         &mut self,
         change: TranscriptChange<'_>,

@@ -16,13 +16,6 @@ use crate::domain::{
 use crate::sessions::live::{LiveBlockKind, LiveText};
 
 /// Everything the fold reads. Rows come straight from the shape snapshots.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 #[derive(Clone, Copy)]
 pub struct FoldInput<'a> {
     pub session: Option<&'a Session>,
@@ -141,13 +134,6 @@ pub struct ArtifactGroups {
 }
 
 /// Folds a session's rows the way the web's `useSessionEvents` and conversation rows do.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub fn fold(input: FoldInput<'_>, revision: u64) -> Transcript {
     let saved: HashSet<&str> = input.events.iter().map(|e| e.id.as_str()).collect();
 
@@ -288,13 +274,6 @@ pub fn artifact_groups(transcript: &Transcript, artifacts: &[Artifact]) -> Artif
     groups
 }
 
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 struct Folder<'a> {
     completed: HashSet<&'a str>,
     approvals: HashMap<&'a str, &'a Approval>,
@@ -306,13 +285,6 @@ struct Folder<'a> {
 impl<'a> Folder<'a> {
     /// The row `WiredConversationEventRow` draws: compaction first, then tool call, user,
     /// assistant (thinking when it opens with `<thinking>`), and a bare header otherwise.
-    #[cfg_attr(
-        not(feature = "parity"),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn item(&self, event: &'a ConversationEvent) -> TranscriptItem {
         let id = event.id.clone();
         let text = event.content.clone().unwrap_or_default();
@@ -347,13 +319,6 @@ impl<'a> Folder<'a> {
     }
 
     /// `ancestors` stops a row that names itself, directly or not, as its own parent.
-    #[cfg_attr(
-        not(feature = "parity"),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn call(&self, event: &'a ConversationEvent, ancestors: &mut Vec<&'a str>) -> ToolCall {
         let tool_id = event.tool_call_id.as_deref();
         let input = tool_input(event.tool_input_json.as_ref());
@@ -402,13 +367,6 @@ impl<'a> Folder<'a> {
     }
 
     /// The first task artifact the call's operations name, matched by file name (ADR-42).
-    #[cfg_attr(
-        not(feature = "parity"),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     fn artifact_ref(&self, name: &str, input: &Value) -> Option<ArtifactRef> {
         let mut first_op: Vec<(String, Operation)> = Vec::new();
         for (key, op) in operations(name, input) {
@@ -436,13 +394,6 @@ impl<'a> Folder<'a> {
 
 /// `createToolResultsByKey`, then `mapSyntheticSkillPromptsToToolResults`: a skill's prompt,
 /// sent as a user message right after the call, stands in for the skill's result.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn tool_results<'a>(events: &[&'a ConversationEvent]) -> HashMap<&'a str, Option<&'a str>> {
     let mut results: HashMap<&str, Option<&str>> = events
         .iter()
@@ -482,13 +433,6 @@ fn tool_results<'a>(events: &[&'a ConversationEvent]) -> HashMap<&'a str, Option
     results
 }
 
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn is_compaction(event: &ConversationEvent) -> bool {
     event.event_type == EventType::System
         && event
@@ -505,13 +449,6 @@ pub(crate) fn is_synthetic_skill_prompt(content: Option<&str>) -> bool {
         .is_some_and(|c| c.starts_with("Base directory for this skill:") || CODELAYER.is_match(c))
 }
 
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn normalize_tool_name(name: &str) -> String {
     name.chars()
         .flat_map(char::to_lowercase)
@@ -519,13 +456,6 @@ fn normalize_tool_name(name: &str) -> String {
         .collect()
 }
 
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn is_agent_tool(name: &str) -> bool {
     matches!(
         normalize_tool_name(name).as_str(),
@@ -535,13 +465,6 @@ fn is_agent_tool(name: &str) -> bool {
 
 /// The web keeps `tool_input_json` as a string and parses it where it is read, so a row that
 /// stores the JSON as a string reads the same as one that stores the object.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn tool_input(raw: Option<&Value>) -> Value {
     match raw {
         Some(Value::String(s)) if s.is_empty() => Value::Null,
@@ -553,13 +476,6 @@ fn tool_input(raw: Option<&Value>) -> Value {
     }
 }
 
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn live_artifacts(artifacts: &[Artifact]) -> Vec<&Artifact> {
     let mut live: Vec<&Artifact> = artifacts.iter().filter(|a| !a.is_deleted).collect();
     live.sort_by_key(|a| std::cmp::Reverse(a.last_updated_at_ms));
@@ -567,13 +483,6 @@ fn live_artifacts(artifacts: &[Artifact]) -> Vec<&Artifact> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 enum Operation {
     Read,
     Write,
@@ -583,13 +492,6 @@ enum Operation {
 
 /// `collectArtifactOperationsByKey` for one call: each artifact path it touches, keyed by file
 /// name, with the operation, in the order the web pushes them.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn operations(tool_name: &str, input: &Value) -> Vec<(String, Operation)> {
     let file_path = |value: &Value| {
         value
@@ -625,13 +527,6 @@ fn operations(tool_name: &str, input: &Value) -> Vec<(String, Operation)> {
 
 /// `extractApplyPatchArtifactOperations`: an added file is a write, an update, delete, or move
 /// an edit, and a move replaces the path of the operation before it.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn patch_operations(input: &Value) -> Vec<(String, Operation)> {
     // `[^\n\r  ]` is JavaScript's `.`; Rust's would also take `\r`.
     static ACTION: LazyLock<Regex> = LazyLock::new(|| {
@@ -669,25 +564,11 @@ fn patch_operations(input: &Value) -> Vec<(String, Operation)> {
     ops
 }
 
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
 /// `extractArtifactPath`, then the file name the web keys operations by.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn artifact_key(file_path: &str) -> Option<String> {
     // The unescaped `.` is the web's; it matches any character before `openlayer`.
     static TASKS: LazyLock<Regex> =
@@ -707,13 +588,6 @@ fn artifact_key(file_path: &str) -> Option<String> {
 }
 
 /// macOS puts a narrow no-break space in timestamped file names; the web folds these to spaces.
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 fn normalize_spaces(s: &str) -> String {
     s.chars()
         .map(|c| match c {

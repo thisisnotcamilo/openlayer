@@ -6,17 +6,13 @@
 
 use std::collections::HashMap;
 
-use crate::board::{ListRow, TaskScope};
+use crate::board::{ListRow, ScopeMode, TaskScope, activity_minute};
 use crate::client::Want;
 use crate::domain::{Session, SessionId, Task, TaskId};
 use crate::store::{Synced, Table};
-use crate::sync::{Delta, Route};
+use crate::sync::{Delta, Route, Rows};
 
 #[derive(Debug, Default)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct HomeTables {
     pub(crate) tasks: Option<Synced<Table<Task>>>,
     pub(crate) sessions: Option<Synced<Table<Session>>>,
@@ -27,80 +23,114 @@ pub(crate) struct HomeTables {
 
 /// `Focus::Home`: every task and every session, for the list and its status roll-up.
 pub(crate) fn wanted_for_home() -> Vec<Want> {
-    todo!()
+    vec![Want::Shape(Route::Tasks), Want::Shape(Route::Sessions)]
 }
 
 /// `Focus::Task`: the task's scoped sessions, plus the approvals of the session under the
 /// cursor while it needs approval (ADR-59), from the sessions journey's table.
 pub(crate) fn wanted_for_task(task: &TaskId, approvals_of: Option<&SessionId>) -> Vec<Want> {
-    let _ = (task, approvals_of);
-    todo!()
+    let mut wants = vec![Want::Shape(Route::TaskSessions(task.clone()))];
+    wants.extend(approvals_of.map(|session| Want::Shape(Route::SessionApprovals(session.clone()))));
+    wants
 }
 
 impl HomeTables {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: reached once a todo!() body that uses it is filled in"
-        )
-    )]
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
-        // TODO: Replace -> new table from rows; Partial -> bulk extend; UpToDate -> per-row
-        // upsert and remove. Record txids and rejections. Tasks or Sessions changing marks the
-        // list stale; the client rebuilds it while Home is focused.
-        let _ = (route, delta);
-        todo!()
+        match (route, delta.upserts) {
+            (Route::Tasks, Rows::Tasks(rows)) => {
+                if let Some(tasks) = &mut self.tasks {
+                    tasks.table.apply(delta.kind, rows, &delta.removed);
+                }
+            }
+            (Route::Sessions, Rows::Sessions(rows)) => {
+                if let Some(sessions) = &mut self.sessions {
+                    sessions.table.apply(delta.kind, rows, &delta.removed);
+                }
+            }
+            (Route::TaskSessions(task), Rows::Sessions(rows)) => {
+                if let Some(sessions) = self.task_sessions.get_mut(task) {
+                    sessions.table.apply(delta.kind, rows, &delta.removed);
+                }
+            }
+            // The driver types rows by route, so no other pairing arrives.
+            _ => {}
+        }
     }
 
     /// Rebuilds Home's list in the web's order (`board::task_list`: tasksByRecency,
     /// isTaskEligible, matchesTaskScope). O(n log n) when the scope, the tasks, or the
     /// sessions changed; nothing per frame.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
+    ///
+    /// `None` until both shapes delivered a first batch, and while the mine scope does not
+    /// know the user yet: an empty list there would read as "you have no tasks".
     pub(crate) fn rebuild_list(&mut self, scope: &TaskScope) {
-        let _ = (scope, &mut self.list);
-        todo!()
+        let started = |received: Option<_>| received.is_some();
+        self.list = match (&self.tasks, &self.sessions) {
+            (Some(tasks), Some(sessions))
+                if started(tasks.last_received_at)
+                    && started(sessions.last_received_at)
+                    && (scope.mode != ScopeMode::Mine || scope.current_user_id.is_some()) =>
+            {
+                Some((
+                    scope.clone(),
+                    crate::board::task_list(tasks.table.rows(), sessions.table.rows(), scope),
+                ))
+            }
+            _ => None,
+        };
     }
 
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn list(&self) -> Option<&[ListRow]> {
         self.list.as_ref().map(|(_, rows)| rows.as_slice())
     }
 
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn task(&self, task: &TaskId) -> Option<&Task> {
-        let _ = task;
-        todo!()
+        self.tasks.as_ref()?.table.get(task.as_str())
     }
 
     pub(crate) fn task_by_slug(&self, slug: &str) -> Option<&Task> {
-        let _ = slug;
-        todo!()
+        self.tasks
+            .as_ref()?
+            .table
+            .rows()
+            .iter()
+            .find(|task| task.slug.as_deref() == Some(slug))
     }
 
     /// The session row, from the task's scoped shape when it runs, else from Home's.
     pub(crate) fn session(&self, task: &TaskId, session: &SessionId) -> Option<&Session> {
-        let _ = (task, session);
-        todo!()
+        let scoped = self.task_sessions.get(task).map(|synced| &synced.table);
+        scoped
+            .and_then(|table| table.get(session.as_str()))
+            .or_else(|| self.sessions.as_ref()?.table.get(session.as_str()))
     }
 
     /// A task's sessions, most recently active first, archived last
-    /// (compareSessionsByActivityMinute, ADR-58).
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
+    /// (compareSessionsByActivityMinute, ADR-58). From the task's scoped shape once it has
+    /// loaded, else from Home's, so opening a task shows its sessions at once.
     pub(crate) fn sessions_of(&self, task: &TaskId) -> Vec<&Session> {
-        let _ = task;
-        todo!()
+        let scoped = self
+            .task_sessions
+            .get(task)
+            .filter(|scoped| scoped.health.loaded);
+        let mut sessions: Vec<&Session> = match scoped {
+            Some(scoped) => scoped.table.rows().iter().collect(),
+            None => self.sessions.as_ref().map_or_else(Vec::new, |all| {
+                all.table
+                    .rows()
+                    .iter()
+                    .filter(|session| session.task_id.as_ref() == Some(task))
+                    .collect()
+            }),
+        };
+        // The web reads a null `last_activity_at` as 0 (`Number(null)`).
+        sessions.sort_by(|a, b| {
+            let minute = |s: &Session| activity_minute(s.last_activity_at_ms.unwrap_or(0));
+            a.archived
+                .cmp(&b.archived)
+                .then(minute(b).cmp(&minute(a)))
+                .then(b.created_at_ms.cmp(&a.created_at_ms))
+        });
+        sessions
     }
 }

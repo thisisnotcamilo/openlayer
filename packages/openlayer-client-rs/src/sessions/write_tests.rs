@@ -39,6 +39,7 @@ fn session(status: SessionStatus) -> Session {
         fast_mode: false,
         context_window_tokens: None,
         context_window_limit: None,
+        multiplayer_prompting: crate::domain::MultiplayerPrompting::default(),
     }
 }
 

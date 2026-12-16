@@ -202,13 +202,6 @@ pub enum AuthState {
 }
 
 /// Inputs the driver reports about sign-in and the file.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum AuthInput {
     /// `auth.device.begin` answered.
     DeviceCode(DeviceCode),
@@ -238,13 +231,6 @@ pub(crate) struct Auth {
 }
 
 /// What a transition asks the driver to do; the client turns each into a `Cmd`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub(crate) enum AuthEffect {
     /// Publish this credential (or none) to every I/O task; parked followers resume.
     Use(Option<Credential>),
@@ -285,13 +271,6 @@ impl Auth {
 
     /// A 401 from any task that used `epoch`. Older epochs are ignored: a newer credential is
     /// already in place. The current one goes to the guarded clear.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "reached once Client::apply, wave 2, forwards inputs"
-        )
-    )]
     pub(crate) fn rejected(&mut self, epoch: Epoch) -> Vec<AuthEffect> {
         if self
             .current
@@ -344,13 +323,6 @@ impl Auth {
 
     /// `Replaced(session)` adopts the other process's session with a new epoch, so the user
     /// recovers without a restart or a second login.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "reached once Client::apply, wave 2, forwards inputs"
-        )
-    )]
     pub(crate) fn on_input(&mut self, input: AuthInput) -> Vec<AuthEffect> {
         match input {
             AuthInput::DeviceCode(code) if self.login => {

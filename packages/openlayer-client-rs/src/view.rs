@@ -7,6 +7,8 @@ use std::time::Instant;
 use crate::client::Client;
 use crate::domain::{SessionId, TaskId};
 use crate::error::{StopCause, SyncFault};
+use crate::store::Store;
+use crate::sync::{Route, SyncState};
 use crate::writes::{SessionTarget, WriteId, WriteStatus};
 
 pub use crate::board::{ListRow, ScopeMode, TaskScope, TaskStatus};
@@ -81,8 +83,19 @@ impl<'a> SessionView<'a> {
             .session(&self.target.task, &self.target.session)
     }
 
+    /// The task's sessions shape and the session's three shapes. The live reader has its
+    /// own `live_status`: the stream is best effort and never the source of truth.
     pub fn health(&self) -> HealthLine {
-        todo!()
+        let session = &self.target.session;
+        health_of(
+            self.client.store(),
+            &[
+                Route::TaskSessions(self.target.task.clone()),
+                Route::SessionEvents(session.clone()),
+                Route::SessionQueued(session.clone()),
+                Route::SessionApprovals(session.clone()),
+            ],
+        )
     }
 
     /// Folded turns, oldest first. Each `Arc<Turn>` is stable until that turn changes, so the
@@ -97,11 +110,21 @@ impl<'a> SessionView<'a> {
 
     /// In-progress blocks with no saved row yet, in the web's order, after the last turn.
     pub fn live_blocks(&self) -> &'a [LiveBlock] {
-        todo!()
+        self.live().map_or(&[], |live| &live.text.text.blocks)
     }
 
+    /// `None` until the events shape has loaded and the reader starts.
     pub fn live_status(&self) -> Option<&'a LiveStatus> {
-        todo!()
+        self.live().map(|live| &live.status)
+    }
+
+    fn live(&self) -> Option<&'a crate::sessions::Live> {
+        self.client
+            .store()
+            .sessions
+            .followed(&self.target.session)?
+            .live
+            .as_ref()
     }
 
     /// Oldest first; the composer bar shows the first (ADR-40).
@@ -134,14 +157,75 @@ impl<'a> SessionView<'a> {
     }
 }
 
+/// The worst health across `routes`, with their skipped rows summed. A route that is not
+/// running yet is loading.
+fn health_of(store: &Store, routes: &[Route]) -> HealthLine {
+    let mut line = HealthLine {
+        health: Health::Live,
+        rejected_rows: 0,
+    };
+    for route in routes {
+        let health = match store.health(route) {
+            Some(shape) => {
+                line.rejected_rows = line.rejected_rows.saturating_add(shape.rejected);
+                match &shape.state {
+                    SyncState::Live => Health::Live,
+                    SyncState::Connecting => Health::Loading { rows: 0 },
+                    SyncState::Loading { rows } => Health::Loading { rows: *rows },
+                    SyncState::Resyncing => Health::Resyncing,
+                    SyncState::Retrying {
+                        attempt,
+                        since,
+                        fault,
+                    } => Health::Retrying {
+                        attempt: *attempt,
+                        since: *since,
+                        fault: fault.clone(),
+                    },
+                    SyncState::WaitingForSignIn => Health::WaitingForSignIn,
+                    SyncState::Stopped(cause) => Health::Stopped(*cause),
+                }
+            }
+            None => Health::Loading { rows: 0 },
+        };
+        line.health = match (line.health, health) {
+            (Health::Loading { rows: a }, Health::Loading { rows: b }) => {
+                Health::Loading { rows: a + b }
+            }
+            (worst, next) if severity(&next) > severity(&worst) => next,
+            (worst, _) => worst,
+        };
+    }
+    line
+}
+
+/// Worst first: stopped, signed out, retrying, resyncing, loading, live.
+fn severity(health: &Health) -> u8 {
+    match health {
+        Health::Live => 0,
+        Health::Loading { .. } => 1,
+        Health::Resyncing => 2,
+        Health::Retrying { .. } => 3,
+        Health::WaitingForSignIn => 4,
+        Health::Stopped(_) => 5,
+    }
+}
+
 impl Client {
     pub fn home(&self) -> HomeView<'_> {
-        todo!()
+        HomeView {
+            rows: self.store().home.list(),
+            health: health_of(self.store(), &[Route::Tasks, Route::Sessions]),
+        }
     }
 
     pub fn task_view(&self, task: &TaskId) -> TaskView<'_> {
-        let _ = task;
-        todo!()
+        let home = &self.store().home;
+        TaskView {
+            task: home.task(task),
+            sessions: home.sessions_of(task),
+            health: health_of(self.store(), &[Route::TaskSessions(task.clone())]),
+        }
     }
 
     pub fn session_view<'a>(&'a self, target: &'a SessionTarget) -> SessionView<'a> {
@@ -154,8 +238,12 @@ impl Client {
     /// For the session list's `y`/`n`/`Y`: the approvals of the session under the cursor,
     /// from the same table an open session reads. `None` until its shape has loaded.
     pub fn pending_approvals_of(&self, session: &SessionId) -> Option<&[Approval]> {
-        let _ = session;
-        todo!()
+        let followed = self.store().sessions.followed(session)?;
+        followed
+            .approvals
+            .as_ref()
+            .filter(|approvals| approvals.health.loaded)
+            .map(|_| followed.transcript.pending_approvals())
     }
 
     /// `openlayer-tui <slug>` before the tasks shape has the row: no lookup call at startup.
