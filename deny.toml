@@ -5,7 +5,9 @@
 all-features = true
 
 [bans]
-multiple-versions = "allow"
+# Warn, not deny: after the core matched base64 and sha2 to the tree, every duplicate left is
+# between third-party crates (the render stack's phf, syn, and darling generations).
+multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 deny = [
