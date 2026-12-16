@@ -135,7 +135,6 @@ pub(super) fn write_status(status: WriteStatus) -> (&'static str, Tone) {
         WriteStatus::WaitingForSignIn => ("Waiting for sign-in", Tone::Warn),
         WriteStatus::Accepted => ("Sent", Tone::Quiet),
         WriteStatus::Unconfirmed => ("Not confirmed yet", Tone::Warn),
-        WriteStatus::Confirmed => ("Confirmed", Tone::Quiet),
         WriteStatus::Refused => ("Not sent", Tone::Error),
         WriteStatus::AnsweredElsewhere => ("Answered elsewhere", Tone::Quiet),
         WriteStatus::Unresolved => (

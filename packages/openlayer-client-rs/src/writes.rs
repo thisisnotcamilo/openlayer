@@ -381,17 +381,18 @@ impl State {
         )
     }
 
-    fn status(&self) -> WriteStatus {
-        match self {
+    /// What the pending row shows; `None` once confirmed, because the saved row replaces it.
+    fn status(&self) -> Option<WriteStatus> {
+        Some(match self {
             Self::Posting | Self::RetryAt { .. } => WriteStatus::Posting,
             Self::WaitingForSignIn => WriteStatus::WaitingForSignIn,
             Self::Accepted { .. } => WriteStatus::Accepted,
             Self::Unconfirmed => WriteStatus::Unconfirmed,
-            Self::Confirmed { .. } => WriteStatus::Confirmed,
+            Self::Confirmed { .. } => return None,
             Self::Refused { .. } => WriteStatus::Refused,
             Self::AnsweredElsewhere { .. } => WriteStatus::AnsweredElsewhere,
             Self::Unresolved { .. } => WriteStatus::Unresolved,
-        }
+        })
     }
 }
 
@@ -529,7 +530,6 @@ pub enum WriteStatus {
     WaitingForSignIn,
     Accepted,
     Unconfirmed,
-    Confirmed,
     Refused,
     AnsweredElsewhere,
     Unresolved,
@@ -736,10 +736,10 @@ impl Ledger {
         (unknown_outcome > 0).then_some(QuitRisk { unknown_outcome })
     }
 
-    /// The open and recently settled writes of one session, oldest first, for the view. The
+    /// The open and recently refused writes of one session, oldest first, for the view. The
     /// `&str` is a send's text, rendered as a pending row below the transcript until its
-    /// confirmation holds; pending rows never enter the synced tables, so they cannot flicker
-    /// against the synced row.
+    /// confirmation holds, then never again, so the saved row is the only copy; pending rows
+    /// never enter the synced tables, so they cannot flicker against the synced row.
     pub(crate) fn of_session<'a>(
         &'a self,
         session: &'a SessionId,
@@ -747,7 +747,9 @@ impl Ledger {
         self.entries
             .iter()
             .filter(move |(_, entry)| entry.target.session == *session)
-            .map(|(write, entry)| (*write, entry.text().unwrap_or(""), entry.state.status()))
+            .filter_map(|(write, entry)| {
+                Some((*write, entry.text().unwrap_or(""), entry.state.status()?))
+            })
     }
 
     /// Frees the approval for another answer once this write's answer settled or ran out of

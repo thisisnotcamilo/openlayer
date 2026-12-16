@@ -244,7 +244,7 @@ fn an_accepted_send_turns_unconfirmed_after_ten_seconds_and_still_confirms_on_it
         ledger.observe(&events(), &shapes, t0 + CONFIRM_SLOW),
         [Settled::Confirmed { write }]
     );
-    assert_eq!(status(&ledger, write), Some(WriteStatus::Confirmed));
+    assert_eq!(status(&ledger, write), None);
 }
 
 #[test]
@@ -588,19 +588,35 @@ fn an_unresolved_send_hands_its_text_back_once_for_a_resend() {
 }
 
 #[test]
-fn settled_writes_are_shown_for_thirty_seconds_then_pruned() {
-    // Given a send confirmed at t0
+fn a_confirmed_send_leaves_the_pending_rows_at_once() {
+    // Given a send waiting for its row
     let mut ledger = Ledger::default();
     let mut shapes = Shapes::default();
     let t0 = Instant::now();
     let (write, request) = send(&mut ledger, "go on", Delivery::Send);
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Posting));
+
+    // When its saved row arrives, then the pending row is gone, so the message shows once
     shapes.rows.insert((events(), message_id(&request)));
     ledger.observe(&events(), &shapes, t0);
+    assert_eq!(status(&ledger, write), None);
+}
+
+#[test]
+fn refused_writes_are_shown_for_thirty_seconds_then_pruned() {
+    // Given a send the API rejected at t0
+    let mut ledger = Ledger::default();
+    let t0 = Instant::now();
+    let (write, _) = send(&mut ledger, "go on", Delivery::Send);
+    let rejected = Ok(accepted(ContinueOutcome::Rejected {
+        reason: "forbidden".into(),
+    }));
+    ledger.posted(write, rejected, &Shapes::default(), t0);
     assert_eq!(ledger.next_deadline(), Some(t0 + SETTLED_KEPT_FOR));
 
     // Then it shows until thirty seconds pass, then it is gone
     ledger.tick(t0 + Duration::from_millis(29_999));
-    assert_eq!(status(&ledger, write), Some(WriteStatus::Confirmed));
+    assert_eq!(status(&ledger, write), Some(WriteStatus::Refused));
     ledger.tick(t0 + SETTLED_KEPT_FOR);
     assert_eq!(status(&ledger, write), None);
     assert_eq!(ledger.next_deadline(), None);
