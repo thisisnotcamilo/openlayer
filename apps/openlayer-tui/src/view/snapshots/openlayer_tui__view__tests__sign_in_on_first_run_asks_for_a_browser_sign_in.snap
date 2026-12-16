@@ -8,7 +8,7 @@ expression: terminal.backend()
 "  ┌ Sign in to openlayer (prod) ─────────────────────────────┐  "
 "  │ Sign in to use openlayer here.                           │  "
 "  │                                                          │  "
-"  │ Press Enter to sign in with a browser.                   │  "
+"  │ Press Enter to sign in with a browser. ctrl-c quits.     │  "
 "  └──────────────────────────────────────────────────────────┘  "
 "                                                                "
 "                                                                "

@@ -152,7 +152,7 @@ pub(super) fn quit_question(unknown_outcome: usize) -> String {
 
 /// The sign-in panel: what is true, then what to do.
 pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
-    let enter = "Press Enter to sign in with a browser.".to_owned();
+    let enter = "Press Enter to sign in with a browser. ctrl-c quits.".to_owned();
     match state {
         AuthState::SignedIn => Vec::new(),
         AuthState::SigningOut => vec!["Signing out…".to_owned()],
