@@ -233,6 +233,38 @@ impl ClientFixture {
         }
     }
 
+    /// A saved user prompt in `session`.
+    pub fn user_message(&mut self, session: &SessionId, text: &str) {
+        self.message(session, Role::User, text);
+    }
+
+    /// A saved agent reply in `session`.
+    pub fn agent_message(&mut self, session: &SessionId, text: &str) {
+        self.message(session, Role::Assistant, text);
+    }
+
+    fn message(&mut self, session: &SessionId, role: Role, text: &str) {
+        let event = self.event(session, EventType::Message, role);
+        self.events.push(ConversationEvent {
+            content: Some(text.to_owned()),
+            ..event
+        });
+    }
+
+    /// A Bash call in `session` with no result yet: still running, or cut off by an interrupt.
+    pub fn unfinished_bash_call(&mut self, session: &SessionId, command: &str) {
+        let event = self.event(session, EventType::ToolCall, Role::Assistant);
+        self.events.push(ConversationEvent {
+            tool_call_id: Some(format!("toolu_{}", event.id)),
+            tool_name: Some("Bash".to_owned()),
+            tool_input_json: Some(Value::Object(Map::from_iter([(
+                "command".to_owned(),
+                Value::String(command.to_owned()),
+            )]))),
+            ..event
+        });
+    }
+
     /// A pending queued message in `session`, as `continue` with `intent: queue` leaves it.
     pub fn queued_message(&mut self, session: &SessionId, text: &str) {
         let (id, at) = self.mint();

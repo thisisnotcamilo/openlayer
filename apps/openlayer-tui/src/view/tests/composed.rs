@@ -150,6 +150,61 @@ fn session_screen_says_where_each_unconfirmed_send_stands() {
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 18));
 }
 
+/// The Bash row's line in a 72-column session screen of `fixture`.
+fn bash_row(fixture: &mut ClientFixture, target: &SessionTarget) -> String {
+    let screen = draw(
+        &mut View::default(),
+        &app_on(fixture, session_screen(target)),
+        72,
+        16,
+    );
+    screen
+        .lines()
+        .find_map(|line| line.find("Bash sleep 45").map(|at| &line[at..]))
+        .map(|row| row.trim_end_matches(|c| c == '"' || c == ' ').to_owned())
+        .unwrap_or_else(|| panic!("no Bash row in\n{screen}"))
+}
+
+#[test]
+fn an_unfinished_call_shows_running_only_while_its_turn_runs() {
+    // Given a Bash call that never got a result, when the session runs and the call is in
+    // its current turn, then the row says running; when the session was interrupted in that
+    // turn, then it says interrupted; when the session went idle, or a later prompt started a
+    // new turn, then it says neither (the web's agent group rule, AgentGroupEventRow.tsx).
+    let world = |status: SessionStatus, later_turn: bool| {
+        let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+        let task = fixture.task("Fix login", "fix-login");
+        let session = fixture.session(&task, status, 0);
+        fixture.user_message(&session, "Run sleep 45");
+        fixture.unfinished_bash_call(&session, "sleep 45");
+        if later_turn {
+            fixture.user_message(&session, "[Request interrupted by user]");
+            fixture.user_message(&session, "Reply with the word two.");
+            fixture.agent_message(&session, "two");
+        }
+        (fixture, SessionTarget { task, session })
+    };
+    let cases = [
+        (SessionStatus::Running, false, "Bash sleep 45 · running"),
+        (SessionStatus::Launching, false, "Bash sleep 45 · running"),
+        (SessionStatus::Interrupted, false, "Bash sleep 45 · interrupted"),
+        (
+            SessionStatus::InterruptRequested,
+            false,
+            "Bash sleep 45 · interrupted",
+        ),
+        (SessionStatus::ReadyForInput, false, "Bash sleep 45"),
+        (SessionStatus::ReadyForInput, true, "Bash sleep 45"),
+        (SessionStatus::Running, true, "Bash sleep 45"),
+        (SessionStatus::Interrupted, true, "Bash sleep 45"),
+    ];
+    for (status, later_turn, expected) in cases {
+        let (mut fixture, target) = world(status, later_turn);
+        let row = bash_row(&mut fixture, &target);
+        assert_eq!(row, expected, "{status:?}, later turn {later_turn}");
+    }
+}
+
 #[test]
 fn session_header_shows_the_status_label_and_follows_the_row() {
     // Given a running session, when it is drawn, then the header names its status after the
