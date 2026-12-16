@@ -25,9 +25,12 @@ use crate::error::{ApiError, ErrorCode};
 
 /// `sessions.v2.continue` intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
 )]
 pub(crate) enum ContinueIntent {
     Queue,
@@ -47,9 +50,12 @@ pub(crate) struct ContinueRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
 )]
 pub(crate) enum ContinueOutcome {
     Queued(TxId),

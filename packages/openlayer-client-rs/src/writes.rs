@@ -6,10 +6,15 @@
 //! shape handle, so it cannot keep a left session's shapes alive. The quit guard reads it,
 //! so every kind of write counts, slice B's feedback included.
 //!
-//! The ledger never retries a post by itself (ADR 0011). A spike showed that a retried
-//! `continue` after a success wedges the daemon's drain, and with fresh ids it delivers the
-//! message twice. A transport error or 5xx leaves the write `Unresolved`, still watching for
-//! its rows; sending the text again is the user's choice and a new message.
+//! Retries post the same request, never a new one. `sessions.v2.continue` is idempotent per
+//! message id (ADR 0011, Open), and `approvals.resolve` succeeds on a resolved approval, so a
+//! transport error or 5xx on a send or an answer posts the same request again up to
+//! [`POST_RETRIES`] times with backoff. After that the write is `Unresolved`, still watching
+//! for its rows; sending the text again is the user's choice and a new message. An interrupt
+//! carries no id the server could match a repeat against, so it is never retried.
+
+#[cfg(test)]
+mod tests;
 
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
@@ -17,24 +22,20 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::api::{ContinueIntent, ContinueOutcome, ContinueRequest, ResolveRequest};
-use crate::domain::{ApprovalId, Decision, SessionId, TaskId, TxId};
+use crate::domain::{ApprovalId, ApprovalStatus, Decision, SessionId, TaskId, TxId};
 use crate::error::ApiError;
 use crate::store::Store;
 use crate::sync::Route;
 
 /// After this long without confirmation an accepted write shows as unconfirmed. It is not a
 /// failure: the server committed it, and it still confirms when its row arrives.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) const CONFIRM_SLOW: Duration = Duration::from_secs(10);
 /// Settled writes are kept this long so the view can say what happened, then pruned.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) const SETTLED_KEPT_FOR: Duration = Duration::from_secs(30);
+/// Same-request reposts of a send or an answer whose outcome is unknown.
+pub(crate) const POST_RETRIES: u32 = 3;
+/// The first repost waits this long; each next one waits twice as long.
+const RETRY_FIRST_DELAY: Duration = Duration::from_millis(500);
 
 /// Identifies one write in the ledger and in the driver's replies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -108,9 +109,12 @@ pub enum AnswerRefused {
 
 /// What the driver must post. Built once at compose time.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: the driver reads it once wave 2 wires posts"
+    )
 )]
 pub(crate) enum Request {
     Continue(ContinueRequest),
@@ -120,9 +124,12 @@ pub(crate) enum Request {
 
 /// What a successful post returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: the driver builds it once wave 2 wires posts"
+    )
 )]
 pub(crate) enum Posted {
     Continue(ContinueOutcome),
@@ -133,9 +140,12 @@ pub(crate) enum Posted {
 /// slice B adds its feedback writes here, and the exhaustive matches in [`confirmation`] and
 /// `Ledger::posted` show every place a new kind must be handled.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: reached once a todo!() body that uses it is filled in"
+    )
 )]
 pub(crate) enum WriteKind {
     /// Send, queue, or interrupt-and-send. The sessions journey.
@@ -154,10 +164,6 @@ impl WriteKind {
     /// A send of `text` with one fresh `UUIDv7`, used as both `messageId` and `eventId`: the
     /// daemon's drain inserts the event with the queued row's id, so one id carries a message
     /// from queued to delivered (ADR 0011).
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn send(session: SessionId, text: String, delivery: Delivery) -> Self {
         let intent = match delivery {
             Delivery::Send => ContinueIntent::Send,
@@ -173,14 +179,29 @@ impl WriteKind {
             },
         }
     }
+
+    /// An answer to one approval; a deny may carry the user's text as feedback. The TUI
+    /// never sends permission suggestions, so an approve has no `setMode` one to drop
+    /// (useApprovalActions.ts:56).
+    pub(crate) fn answer(
+        approval: ApprovalId,
+        decision: Decision,
+        comment: Option<String>,
+    ) -> Self {
+        Self::Answer {
+            request: ResolveRequest {
+                approval: approval.clone(),
+                decision,
+                comment,
+            },
+            approval,
+            decision,
+        }
+    }
 }
 
 /// The predicate over the store that confirms a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) enum Confirmation {
     /// A send: a row with its id in the queued or the events shape, or its txid on the route
     /// the outcome names. Row presence works before the post answers, across a refetch, and
@@ -202,34 +223,135 @@ pub(crate) enum Confirmation {
 }
 
 /// The one place that decides how a write confirms. Every write kind, every outcome.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) fn confirmation(
     kind: &WriteKind,
     target: &SessionTarget,
     posted: Option<&Posted>,
 ) -> Confirmation {
-    // TODO:
-    // Send{request}: Message{rows: [(SessionQueued(s), id), (SessionEvents(s), id)], txid:
-    //   Queued(tx) -> (SessionQueued(s), tx), Continued(tx) -> (SessionEvents(s), tx)}, so it
-    //   is installed at submit time and checked while the post is in flight.
-    // Answer{approval, decision}: ApprovalSettled{SessionApprovals(s), approval, decision}.
-    // Interrupt: Txid{TaskSessions(task), txid from posted}.
-    let _ = (kind, target, posted);
-    todo!()
+    match kind {
+        WriteKind::Send { request } => {
+            let session = &request.session;
+            let txid = match posted {
+                Some(Posted::Continue(ContinueOutcome::Queued(txid))) => {
+                    Some((Route::SessionQueued(session.clone()), *txid))
+                }
+                Some(Posted::Continue(ContinueOutcome::Continued(txid))) => {
+                    Some((Route::SessionEvents(session.clone()), *txid))
+                }
+                Some(Posted::Continue(ContinueOutcome::Rejected { .. }) | Posted::Txid(_))
+                | None => None,
+            };
+            Confirmation::Message {
+                rows: [
+                    (Route::SessionQueued(session.clone()), request.message_id),
+                    (Route::SessionEvents(session.clone()), request.message_id),
+                ],
+                txid,
+            }
+        }
+        WriteKind::Answer {
+            approval, decision, ..
+        } => Confirmation::ApprovalSettled {
+            route: Route::SessionApprovals(target.session.clone()),
+            approval: approval.clone(),
+            decision: *decision,
+        },
+        WriteKind::Interrupt => Confirmation::Txid {
+            route: Route::TaskSessions(target.task.clone()),
+            txid: match posted {
+                Some(Posted::Txid(txid)) => Some(*txid),
+                Some(Posted::Continue(_)) | None => None,
+            },
+        },
+    }
+}
+
+impl Confirmation {
+    fn reads(&self, route: &Route) -> bool {
+        match self {
+            Self::Message { rows, txid } => {
+                rows.iter().any(|(row_route, _)| row_route == route)
+                    || txid.as_ref().is_some_and(|(tx_route, _)| tx_route == route)
+            }
+            Self::ApprovalSettled { route: read, .. } | Self::Txid { route: read, .. } => {
+                read == route
+            }
+        }
+    }
+
+    fn holds(&self, target: &SessionTarget, evidence: &impl Evidence) -> Option<Outcome> {
+        match self {
+            Self::Message { rows, txid } => {
+                let row = rows
+                    .iter()
+                    .any(|(route, id)| evidence.has_row(route, &id.hyphenated().to_string()));
+                let tx = txid
+                    .as_ref()
+                    .is_some_and(|(route, txid)| evidence.has_txid(route, *txid));
+                (row || tx).then_some(Outcome::Confirmed)
+            }
+            Self::ApprovalSettled {
+                approval, decision, ..
+            } => match evidence.approval_status(&target.session, approval)? {
+                ApprovalStatus::Pending => None,
+                ApprovalStatus::Approved if *decision == Decision::Approve => {
+                    Some(Outcome::Confirmed)
+                }
+                ApprovalStatus::Denied if *decision == Decision::Deny => Some(Outcome::Confirmed),
+                ApprovalStatus::Approved | ApprovalStatus::Denied => {
+                    Some(Outcome::AnsweredElsewhere)
+                }
+            },
+            Self::Txid { route, txid } => txid
+                .is_some_and(|txid| evidence.has_txid(route, txid))
+                .then_some(Outcome::Confirmed),
+        }
+    }
+}
+
+/// What the ledger reads to confirm a write. The store is the one production reader.
+pub(crate) trait Evidence {
+    fn has_row(&self, route: &Route, key: &str) -> bool;
+    fn has_txid(&self, route: &Route, txid: TxId) -> bool;
+    /// `None` while the session's approvals are not followed or the row is not in them.
+    fn approval_status(&self, session: &SessionId, approval: &ApprovalId)
+    -> Option<ApprovalStatus>;
+}
+
+impl Evidence for Store {
+    fn has_row(&self, route: &Route, key: &str) -> bool {
+        Store::has_row(self, route, key)
+    }
+
+    fn has_txid(&self, route: &Route, txid: TxId) -> bool {
+        Store::has_txid(self, route, txid)
+    }
+
+    fn approval_status(
+        &self,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> Option<ApprovalStatus> {
+        let approvals = self.sessions.followed(session)?.approvals.as_ref()?;
+        approvals.table.get(approval.as_str()).map(|row| row.status)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Confirmed,
+    AnsweredElsewhere,
 }
 
 /// A write's life. Settled states are pruned after `SETTLED_KEPT_FOR`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 enum State {
     /// The post is in flight. Outcome unknown: the quit guard asks.
     Posting,
+    /// The last post's outcome is unknown; the same request posts again at `at`.
+    RetryAt {
+        at: Instant,
+    },
     /// A 401: nothing committed. The same request posts again on a new credential epoch.
     WaitingForSignIn,
     /// The server committed it. Waiting for its confirmation on the store.
@@ -250,12 +372,48 @@ enum State {
     AnsweredElsewhere {
         at: Instant,
     },
-    /// A transport error or 5xx: the outcome is unknown. Still watching for its rows, which
-    /// confirm it. The text stays visible on the pending row; nothing is restored or retried.
+    /// Retries ran out and the outcome is still unknown. Still watching for its rows, which
+    /// confirm it. The text stays visible on the pending row.
     Unresolved {
         since: Instant,
         cause: ApiError,
     },
+}
+
+impl State {
+    fn settled_at(&self) -> Option<Instant> {
+        match self {
+            Self::Confirmed { at } | Self::Refused { at, .. } | Self::AnsweredElsewhere { at } => {
+                Some(*at)
+            }
+            Self::Posting
+            | Self::RetryAt { .. }
+            | Self::WaitingForSignIn
+            | Self::Accepted { .. }
+            | Self::Unconfirmed
+            | Self::Unresolved { .. } => None,
+        }
+    }
+
+    fn outcome_unknown(&self) -> bool {
+        matches!(
+            self,
+            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved { .. }
+        )
+    }
+
+    fn status(&self) -> WriteStatus {
+        match self {
+            Self::Posting | Self::RetryAt { .. } => WriteStatus::Posting,
+            Self::WaitingForSignIn => WriteStatus::WaitingForSignIn,
+            Self::Accepted { .. } => WriteStatus::Accepted,
+            Self::Unconfirmed => WriteStatus::Unconfirmed,
+            Self::Confirmed { .. } => WriteStatus::Confirmed,
+            Self::Refused { .. } => WriteStatus::Refused,
+            Self::AnsweredElsewhere { .. } => WriteStatus::AnsweredElsewhere,
+            Self::Unresolved { .. } => WriteStatus::Unresolved,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,15 +423,76 @@ pub enum Refusal {
 }
 
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 struct Entry {
     target: SessionTarget,
     kind: WriteKind,
     confirm: Confirmation,
     state: State,
+    retries: u32,
+}
+
+impl Entry {
+    fn request(&self) -> Request {
+        match &self.kind {
+            WriteKind::Send { request } => Request::Continue(request.clone()),
+            WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
+            WriteKind::Interrupt => Request::Interrupt(self.target.session.clone()),
+        }
+    }
+
+    fn text(&self) -> Option<&str> {
+        match &self.kind {
+            WriteKind::Send { request } => Some(&request.text),
+            WriteKind::Answer { .. } | WriteKind::Interrupt => None,
+        }
+    }
+
+    fn retryable(&self) -> bool {
+        match &self.kind {
+            WriteKind::Send { .. } | WriteKind::Answer { .. } => true,
+            WriteKind::Interrupt => false,
+        }
+    }
+
+    /// Checks the confirmation and settles the write if it holds. Any open state may confirm:
+    /// an earlier attempt may have committed even when a later one failed.
+    fn check(&mut self, write: WriteId, evidence: &impl Evidence, now: Instant) -> Option<Settled> {
+        if self.state.settled_at().is_some() {
+            return None;
+        }
+        match self.confirm.holds(&self.target, evidence)? {
+            Outcome::Confirmed => {
+                self.state = State::Confirmed { at: now };
+                Some(Settled::Confirmed { write })
+            }
+            Outcome::AnsweredElsewhere => {
+                self.state = State::AnsweredElsewhere { at: now };
+                let WriteKind::Answer { approval, .. } = &self.kind else {
+                    return Some(Settled::Confirmed { write });
+                };
+                Some(Settled::AnsweredElsewhere {
+                    write,
+                    approval: approval.clone(),
+                })
+            }
+        }
+    }
+
+    fn refuse(&mut self, write: WriteId, why: Refusal, now: Instant) -> Settled {
+        self.state = State::Refused {
+            at: now,
+            why: why.clone(),
+        };
+        match &self.kind {
+            WriteKind::Send { request } => Settled::SendRefused {
+                write,
+                target: self.target.clone(),
+                text: request.text.clone(),
+                why,
+            },
+            WriteKind::Answer { .. } | WriteKind::Interrupt => Settled::Refused { write, why },
+        }
+    }
 }
 
 /// A change the shell reacts to, returned by `Client::apply` and `Client::tick`.
@@ -283,7 +502,7 @@ pub enum Settled {
         write: WriteId,
     },
     /// A send refused before acceptance: put `text` back in the composer of `target` if it is
-    /// empty (continue-v2-optimistic).
+    /// empty (continue-v2-optimistic). [`Settled::draft_for`] applies that rule.
     SendRefused {
         write: WriteId,
         target: SessionTarget,
@@ -308,6 +527,22 @@ pub enum Settled {
     },
 }
 
+impl Settled {
+    /// The text a refused send returns to the composer showing `target` whose content is
+    /// `composer`: only to the same target, and only when the composer is empty, so a newer
+    /// draft is never overwritten.
+    pub fn draft_for(&self, target: &SessionTarget, composer: &str) -> Option<&str> {
+        match self {
+            Self::SendRefused {
+                target: refused,
+                text,
+                ..
+            } if refused == target && composer.trim().is_empty() => Some(text),
+            _ => None,
+        }
+    }
+}
+
 /// What the view shows for one write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteStatus {
@@ -329,137 +564,245 @@ pub struct QuitRisk {
 }
 
 #[derive(Debug, Default)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct Ledger {
     entries: BTreeMap<WriteId, Entry>,
+    /// The open answer of each approval, so a second one is refused locally
+    /// (`approval-resolve-once`).
     answering: HashMap<ApprovalId, WriteId>,
     next: u64,
 }
 
 /// A post the driver must make now. Exactly one `Posted` input answers it.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: the driver reads it once wave 2 wires posts"
+    )
 )]
 pub(crate) struct Post {
     pub(crate) write: WriteId,
     pub(crate) request: Request,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "scaffold: the client calls these once wave 2 fills in its bodies"
+    )
+)]
 impl Ledger {
     /// Opens a write built by its journey and returns the post to make.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn open(&mut self, target: SessionTarget, kind: WriteKind) -> (WriteId, Post) {
-        // TODO: id = WriteId(next++); confirm = confirmation(&kind, &target, None); an Answer
-        // registers in `answering`; state Posting; the Post carries the kind's request.
-        let _ = (target, kind, &mut self.next, &mut self.answering);
-        todo!()
+        let write = WriteId(self.next);
+        self.next += 1;
+        if let WriteKind::Answer { approval, .. } = &kind {
+            self.answering.insert(approval.clone(), write);
+        }
+        let entry = Entry {
+            confirm: confirmation(&kind, &target, None),
+            target,
+            kind,
+            state: State::Posting,
+            retries: 0,
+        };
+        let request = entry.request();
+        self.entries.insert(write, entry);
+        (write, Post { write, request })
     }
 
-    /// The driver's one reply to a post.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
+    /// Whether an answer to `approval` is open, for `approval-resolve-once`.
+    pub(crate) fn answering(&self, approval: &ApprovalId) -> bool {
+        self.answering.contains_key(approval)
+    }
+
+    /// The driver's one reply to a post. A reply to a write that is not posting (it already
+    /// confirmed from its rows, or the reply is stale) changes nothing.
     pub(crate) fn posted(
         &mut self,
         write: WriteId,
         result: Result<Posted, ApiError>,
-        store: &Store,
+        evidence: &impl Evidence,
         now: Instant,
     ) -> Vec<Settled> {
-        // TODO:
-        // Ok(Continue(Rejected)) -> Refused; a send also SendRefused with its text.
-        // Ok(Continue(Queued)) for InterruptAndSend -> also Settled::InterruptQueued.
-        // Ok(_) -> confirm = confirmation(kind, target, Some(posted)); Accepted{since: now};
-        //   then check the store at once (the txid or row may already be in).
-        // Err(Unauthorized) -> WaitingForSignIn (resumes on a new credential, same request).
-        // Err(e) if e.outcome_unknown() -> rows present -> Confirmed; else
-        //   Unresolved{since: now, cause} and Settled::Unresolved. Never a retry.
-        // Err(refused) -> Refused; a send returns its text.
-        let _ = (write, result, store, now);
-        todo!()
+        let Some(entry) = self.entries.get_mut(&write) else {
+            return Vec::new();
+        };
+        if entry.state != State::Posting {
+            return Vec::new();
+        }
+        let mut settled = Vec::new();
+        match result {
+            Ok(Posted::Continue(ContinueOutcome::Rejected { reason })) => {
+                settled.push(entry.refuse(write, Refusal::Rejected { reason }, now));
+            }
+            Ok(posted) => {
+                let interrupt_queued = matches!(
+                    (&entry.kind, &posted),
+                    (
+                        WriteKind::Send { request },
+                        Posted::Continue(ContinueOutcome::Queued(_)),
+                    ) if request.intent == ContinueIntent::InterruptAndSend
+                );
+                if interrupt_queued {
+                    settled.push(Settled::InterruptQueued { write });
+                }
+                entry.confirm = confirmation(&entry.kind, &entry.target, Some(&posted));
+                entry.state = State::Accepted { since: now };
+                settled.extend(entry.check(write, evidence, now));
+            }
+            Err(ApiError::Unauthorized) => entry.state = State::WaitingForSignIn,
+            Err(cause) if cause.outcome_unknown() => {
+                if let Some(confirmed) = entry.check(write, evidence, now) {
+                    settled.push(confirmed);
+                } else if entry.retryable() && entry.retries < POST_RETRIES {
+                    entry.state = State::RetryAt {
+                        at: now + RETRY_FIRST_DELAY * 2_u32.pow(entry.retries),
+                    };
+                    entry.retries += 1;
+                } else {
+                    entry.state = State::Unresolved { since: now, cause };
+                    settled.push(Settled::Unresolved { write });
+                }
+            }
+            Err(cause) => settled.push(entry.refuse(write, Refusal::Api(cause), now)),
+        }
+        self.release_answer(write);
+        settled
     }
 
     /// Re-checks every open write whose confirmation reads `route`. Called by the client after
     /// each delta; O(open writes).
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
-    pub(crate) fn observe(&mut self, route: &Route, store: &Store, now: Instant) -> Vec<Settled> {
-        let _ = (route, store, now);
-        todo!()
+    pub(crate) fn observe(
+        &mut self,
+        route: &Route,
+        evidence: &impl Evidence,
+        now: Instant,
+    ) -> Vec<Settled> {
+        let settled: Vec<Settled> = self
+            .entries
+            .iter_mut()
+            .filter(|(_, entry)| entry.confirm.reads(route))
+            .filter_map(|(write, entry)| entry.check(*write, evidence, now))
+            .collect();
+        for change in &settled {
+            if let Settled::Confirmed { write } | Settled::AnsweredElsewhere { write, .. } = change
+            {
+                self.release_answer(*write);
+            }
+        }
+        settled
     }
 
-    /// Timers: accepted writes turning unconfirmed, settled writes pruned.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
-    pub(crate) fn tick(&mut self, now: Instant) -> Vec<Settled> {
-        let _ = now;
-        todo!()
+    /// Timers: accepted writes turn unconfirmed, settled writes are pruned, and reposts that
+    /// are due return as posts of the same request.
+    pub(crate) fn tick(&mut self, now: Instant) -> Vec<Post> {
+        self.entries.retain(|_, entry| {
+            entry
+                .state
+                .settled_at()
+                .is_none_or(|at| now < at + SETTLED_KEPT_FOR)
+        });
+        let mut posts = Vec::new();
+        for (write, entry) in &mut self.entries {
+            match entry.state {
+                State::Accepted { since } if now >= since + CONFIRM_SLOW => {
+                    entry.state = State::Unconfirmed;
+                }
+                State::RetryAt { at } if now >= at => {
+                    entry.state = State::Posting;
+                    posts.push(Post {
+                        write: *write,
+                        request: entry.request(),
+                    });
+                }
+                _ => {}
+            }
+        }
+        posts
     }
 
     /// A new credential: writes parked on a 401 post again with the same request. Safe,
     /// because a 401 means nothing committed.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn resume_after_sign_in(&mut self) -> Vec<Post> {
-        todo!()
+        self.entries
+            .iter_mut()
+            .filter(|(_, entry)| entry.state == State::WaitingForSignIn)
+            .map(|(write, entry)| {
+                entry.state = State::Posting;
+                Post {
+                    write: *write,
+                    request: entry.request(),
+                }
+            })
+            .collect()
     }
 
     /// The text of an unresolved send, for `Client::resend`; the entry is dismissed.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
-        let _ = write;
-        todo!()
+        let entry = self.entries.get(&write)?;
+        if !matches!(entry.state, State::Unresolved { .. }) {
+            return None;
+        }
+        let text = entry.text()?.to_owned();
+        let entry = self.entries.remove(&write)?;
+        Some((entry.target, text))
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
-        todo!()
+        self.entries
+            .values()
+            .filter_map(|entry| match &entry.state {
+                State::Accepted { since } => Some(*since + CONFIRM_SLOW),
+                State::RetryAt { at } => Some(*at),
+                state => state.settled_at().map(|at| at + SETTLED_KEPT_FOR),
+            })
+            .min()
     }
 
     pub(crate) fn quit_risk(&self) -> Option<QuitRisk> {
         let unknown_outcome = self
             .entries
             .values()
-            .filter(|entry| {
-                matches!(
-                    entry.state,
-                    State::Posting | State::WaitingForSignIn | State::Unresolved { .. }
-                )
-            })
+            .filter(|entry| entry.state.outcome_unknown())
             .count();
         (unknown_outcome > 0).then_some(QuitRisk { unknown_outcome })
     }
 
-    /// The open and recently settled writes of one session, oldest first, for the view.
-    #[expect(
-        clippy::unused_self,
-        reason = "scaffold: the filled-in body reads the ledger"
-    )]
+    /// The open and recently settled writes of one session, oldest first, for the view. The
+    /// `&str` is a send's text, rendered as a pending row below the transcript until its
+    /// confirmation holds; pending rows never enter the synced tables, so they cannot flicker
+    /// against the synced row.
     pub(crate) fn of_session<'a>(
         &'a self,
         session: &'a SessionId,
     ) -> impl Iterator<Item = (WriteId, &'a str, WriteStatus)> + 'a {
-        // TODO: map State to WriteStatus; the &str is a send's text, rendered as a pending row
-        // below the transcript until its confirmation holds. Pending rows never enter the
-        // synced tables, so an id mismatch between the optimistic and synced row cannot flicker.
-        let _ = session;
-        std::iter::empty()
+        self.entries
+            .iter()
+            .filter(move |(_, entry)| entry.target.session == *session)
+            .map(|(write, entry)| (*write, entry.text().unwrap_or(""), entry.state.status()))
+    }
+
+    /// Frees the approval for another answer once this write's answer settled or ran out of
+    /// retries; an unresolved answer still confirms from the row, but must not lock it.
+    fn release_answer(&mut self, write: WriteId) {
+        let Some(entry) = self.entries.get(&write) else {
+            return;
+        };
+        let open = matches!(
+            entry.state,
+            State::Posting
+                | State::RetryAt { .. }
+                | State::WaitingForSignIn
+                | State::Accepted { .. }
+                | State::Unconfirmed
+        );
+        if let (false, WriteKind::Answer { approval, .. }) = (open, &entry.kind)
+            && self.answering.get(approval) == Some(&write)
+        {
+            self.answering.remove(approval);
+        }
     }
 }

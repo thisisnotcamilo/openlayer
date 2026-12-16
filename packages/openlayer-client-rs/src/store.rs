@@ -20,10 +20,6 @@ use crate::sync::{Delta, Route, RowRejection, SyncState, TxWindow};
 /// Rows of one id-keyed table, unordered, as a slice so the carried-over pure rules
 /// (`board::task_list`, the fold) read them in place.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 pub(crate) struct Table<R> {
     rows: Vec<R>,
     slot: HashMap<String, usize>,
@@ -56,10 +52,6 @@ impl<R: Keyed> Table<R> {
         &self.rows
     }
 
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn get(&self, key: &str) -> Option<&R> {
         self.slot.get(key).map(|&index| &self.rows[index])
     }
@@ -179,20 +171,12 @@ impl Store {
     }
 
     /// Whether `key` is a row of `route` now, for a write's row-presence confirmation.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn has_row(&self, route: &Route, key: &str) -> bool {
         let _ = (route, key);
         todo!()
     }
 
     /// Whether `route` has delivered `txid`, in `headers.txids` or `snapshot-end` visibility.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub(crate) fn has_txid(&self, route: &Route, txid: TxId) -> bool {
         let _ = (route, txid);
         todo!()
