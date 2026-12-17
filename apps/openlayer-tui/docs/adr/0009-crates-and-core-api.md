@@ -53,3 +53,7 @@ The judge preferred candidate 1, a core-side actor that publishes ready views, b
 - Candidate 1: a core actor per session publishing `Arc<SessionView>` over channels. Every frame crosses a channel, tests need tokio, and a second state owner returns.
 - Candidate 2: sans-IO views owned by the app, with write state inside each view. Leaving a session dropped a retrying send, and the quit guard could not see it.
 - A shell-composed engine (`follow(route) -> Stream<Delta>` plus helpers). The shell would learn which shape confirms which write, the knowledge whose spread caused the prototype's wrong-session writes.
+
+## Answered
+
+- **The one-turn fixture failed once, and the fold was not the cause.** On CI macOS, `main` at `584c367` measured an 860 ms max against the 500 ms budget. Phase timing put the fold at about 1.5 ms per load chunk. The cost was the shell's turn cache, which wrapped every item of a turn to show any one of them, on every load chunk. `f541509` wraps only the items a frame shows, and the one-turn median fell from 93 ms to 38 ms on the Mac that measured it. Splitting turns at assistant message boundaries would not have helped. Look at the shell's draw before the fold when this fixture fails.

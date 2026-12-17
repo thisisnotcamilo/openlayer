@@ -151,6 +151,7 @@ Mockups are how you communicate visually. Use them liberally when discussing UI.
 - Check research for design system details (colors, fonts, components) - follow those patterns
 - Keep mockups focused on the decision at hand
 - Use realistic labels, not lorem ipsum
+- Make each mockup self-contained so the terminal viewer can render it: CSS in one `<style>` block, inline SVG, no JavaScript, no external URLs (`data:` URLs are fine). Avoid `border-collapse: collapse`, `writing-mode`, `text-overflow: ellipsis`, native checkboxes and radios, and `<use>` pointing into another `<svg>`. Give tables `table-layout: fixed` with `<col>` widths, and space inline pieces with `inline-block` or `gap`.
 
 **Displaying mockups inline:**
 ```task-artifact

@@ -1,8 +1,8 @@
 //! Drawing. Reads `&App` only; never mutates it, never calls the network.
 //!
-//! A frame costs what the screen shows: the session pane lays out only the turns in view,
-//! and caches each turn's wrapped lines by its `Arc` pointer and the width, so an unchanged
-//! turn is never wrapped again (keypress to frame 16 ms on a 1,500-event session). That cache
+//! A frame costs what the screen shows: the session pane wraps only the items in view, and
+//! caches them per turn by its `Arc` pointer and the width, so an unchanged item is never
+//! wrapped again (keypress to frame 16 ms on a 1,500-event session). That cache
 //! is the only state here, which is why drawing goes through a [`View`].
 
 mod copy;

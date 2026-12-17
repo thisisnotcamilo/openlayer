@@ -124,6 +124,7 @@ Mockups are how you communicate visually - use them liberally when discussing UI
 - Write HTML files to `.openlayer/tasks/{task-slug}/mockup-{description}.html`
 - Follow the **user's product** design system (colors, fonts, components) found in Step 1; use realistic labels, not lorem ipsum
 - Keep each mockup focused on the decision at hand
+- Make each mockup self-contained so the terminal viewer can render it: CSS in one `<style>` block, inline SVG, no JavaScript, no external URLs (`data:` URLs are fine). Avoid `border-collapse: collapse`, `writing-mode`, `text-overflow: ellipsis`, native checkboxes and radios, and `<use>` pointing into another `<svg>`. Give tables `table-layout: fixed` with `<col>` widths, and space inline pieces with `inline-block` or `gap`.
 
 Display inline:
 ```task-artifact

@@ -67,7 +67,7 @@ function getThemeVariables(): Record<string, string> {
 		fontFamily:
 			'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
 		fontSize: '14px',
-		nodeBorder: '1px',
+		nodeBorder: accent,
 		nodeRadius: '0px',
 		// ER diagram contrast: make attribute rows use dark bg with light text
 		attributeBackgroundColorEven: bgAlt,
