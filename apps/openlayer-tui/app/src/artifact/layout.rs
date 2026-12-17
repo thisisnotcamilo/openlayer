@@ -148,11 +148,14 @@ impl DocLayout {
     }
 
     /// An HTML page or an image opened on its own: one embed, scrolled like text, or a
-    /// labelled box until it is sized as a raster.
+    /// labelled box until it is sized as a raster. The box sits a blank row below the title,
+    /// as a box in markdown sits below the block before it.
     pub fn single(key: LayoutKey, embed: &EmbedKey, size: Option<EmbedSize>) -> Self {
         let rows: Vec<Row> = match size {
             Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
-            Some(EmbedSize::Text) | None => embed_rows(None, embed, BOX_ROWS).collect(),
+            Some(EmbedSize::Text) | None => std::iter::once(Row::Blank)
+                .chain(embed_rows(None, embed, BOX_ROWS))
+                .collect(),
         };
         Self {
             key,
