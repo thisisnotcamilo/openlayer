@@ -6,10 +6,10 @@ A terminal client for openlayer, beside the web app and the native app. It lists
 
 You need Rust 1.98 or later from [rustup](https://rustup.rs) and a checkout of this repository. The build reads the API contract hash from the checkout, so run it from the repository root.
 
-On Linux, also install a C compiler and `pkg-config`. On Debian or Ubuntu:
+On Linux, also install a C compiler, `pkg-config`, and the fontconfig headers, which the renderer for diagrams and mockups links against. On Debian or Ubuntu:
 
 ```sh
-sudo apt-get install build-essential pkg-config
+sudo apt-get install build-essential pkg-config libfontconfig1-dev
 ```
 
 Build and install the binary into `~/.cargo/bin`:
