@@ -354,7 +354,7 @@ fn interrupt_and_send(app: &mut App) {
         return;
     }
     let subagents = view.running_subagents();
-    if subagents > 0 && !screen.composer.text().trim().is_empty() {
+    if !subagents.is_empty() && !screen.composer.text().trim().is_empty() {
         app.overlay = Some(Overlay::ConfirmInterrupt {
             subagents,
             then: Interrupting::SendDraft,
@@ -388,7 +388,7 @@ fn send_queued_now(app: &mut App, queued: String) {
         return;
     };
     let subagents = app.client.session_view(&screen.target).running_subagents();
-    if subagents > 0 {
+    if !subagents.is_empty() {
         app.overlay = Some(Overlay::ConfirmInterrupt {
             subagents,
             then: Interrupting::SendQueued(queued),

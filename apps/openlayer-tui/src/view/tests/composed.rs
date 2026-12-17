@@ -409,9 +409,10 @@ fn a_failed_session_without_a_message_shows_no_error_line() {
 }
 
 #[test]
-fn the_interrupt_question_counts_the_running_subagents() {
+fn the_interrupt_question_names_the_running_subagents() {
     // Given a running session whose two subagents still work and a draft, when the user
-    // presses I, then a box asks before interrupting them and names the keys.
+    // presses I, then a box asks before interrupting them, lists each by type, calls, and
+    // task as the web's dialog does, and names the keys.
     let (mut fixture, target) = session_world(1);
     fixture.subagent(&target.session, "Read the auth tests", false);
     fixture.subagent(&target.session, "Check the proxy", false);
@@ -421,7 +422,7 @@ fn the_interrupt_question_counts_the_running_subagents() {
     }
     update(&mut app, Msg::Key(esc()), Instant::now());
     update(&mut app, Msg::Key(key_of('I')), Instant::now());
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 14));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 18));
 }
 
 #[test]

@@ -12,10 +12,10 @@ pub enum Overlay {
         scroll: usize,
     },
     ConfirmQuit,
-    /// An interrupt that would stop `subagents` running subagents, held until the user says
-    /// yes. The draft stays in the composer meanwhile.
+    /// An interrupt that would stop these running subagents, held until the user says yes.
+    /// The draft stays in the composer meanwhile.
     ConfirmInterrupt {
-        subagents: usize,
+        subagents: Vec<openlayer_client::view::RunningSubagent>,
         then: Interrupting,
     },
 }

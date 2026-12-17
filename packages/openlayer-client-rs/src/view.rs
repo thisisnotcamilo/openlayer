@@ -47,6 +47,15 @@ pub enum Health {
     Stopped(StopCause),
 }
 
+/// A subagent an interrupt would stop, as the web's interrupt question lists it: its type
+/// (`subagent_type`, else "Agent"), what it was asked to do, and how many calls it made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningSubagent {
+    pub name: String,
+    pub description: String,
+    pub calls: usize,
+}
+
 /// Health plus the rows skipped because they did not decode.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthLine {
@@ -143,19 +152,32 @@ impl<'a> SessionView<'a> {
     }
 
     /// Subagents still working, nested ones included as the web counts them
-    /// (`agent-grouping.ts`); an interrupt would stop them for good, so the web asks first.
-    pub fn running_subagents(&self) -> usize {
-        fn count(call: &ToolCall) -> usize {
-            usize::from(call.is_running_subagent()) + call.children.iter().map(count).sum::<usize>()
+    /// (`agent-grouping.ts`), in transcript order; an interrupt would stop them for good, so
+    /// the web asks first and names each (`InterruptConfirmDialog`).
+    pub fn running_subagents(&self) -> Vec<RunningSubagent> {
+        fn collect(call: &ToolCall, out: &mut Vec<RunningSubagent>) {
+            if call.is_running_subagent() {
+                let field = |key: &str| call.input.get(key).and_then(serde_json::Value::as_str);
+                out.push(RunningSubagent {
+                    name: field("subagent_type")
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or("Agent")
+                        .to_owned(),
+                    description: field("description").unwrap_or_default().to_owned(),
+                    calls: call.children.len(),
+                });
+            }
+            for child in &call.children {
+                collect(child, out);
+            }
         }
-        self.turns()
-            .iter()
-            .flat_map(|turn| &turn.items)
-            .map(|item| match item {
-                TranscriptItem::Tool(call) => count(call),
-                _ => 0,
-            })
-            .sum()
+        let mut running = Vec::new();
+        for item in self.turns().iter().flat_map(|turn| &turn.items) {
+            if let TranscriptItem::Tool(call) = item {
+                collect(call, &mut running);
+            }
+        }
+        running
     }
 
     /// Oldest first; the composer bar shows the first (ADR-40).

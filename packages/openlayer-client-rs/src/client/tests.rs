@@ -818,8 +818,19 @@ fn only_subagents_that_are_still_working_count_as_running() {
     let target = SessionTarget { task, session };
     fixture.focus(Focus::session(target.clone()));
     let client = fixture.build(fixtures::environment());
-    // Then an interrupt would stop two
-    assert_eq!(client.session_view(&target).running_subagents(), 2);
+    // Then an interrupt would stop the two that work, named by type and task in order
+    let running = client.session_view(&target).running_subagents();
+    let named: Vec<(&str, &str, usize)> = running
+        .iter()
+        .map(|agent| (agent.name.as_str(), agent.description.as_str(), agent.calls))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("Explore", "Read the auth tests", 1),
+            ("Explore", "Check the proxy", 1)
+        ]
+    );
 }
 
 /// A running session of `fixture`'s task opened and synced, as the session screen follows it.

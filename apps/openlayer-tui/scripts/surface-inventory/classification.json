@@ -1336,8 +1336,7 @@
 			"status": "covered",
 			"slice": "B",
 			"reason": "Owner moved naming each subagent to slice B at slice A gate 3.",
-			"planned": true,
-			"remaining": "The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none."
+			"rust": "packages/openlayer-client-rs/src/view.rs:running_subagents"
 		},
 		"queue-vs-send-capability": {
 			"fn": "getSessionDeliveryCapability",

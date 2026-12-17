@@ -304,7 +304,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | bypass-nudge | `usePermissionNudge` | `apps/openlayer-ui/src/hooks/usePermissionNudge.ts` | Suggests bypass after 5 approvals in default mode unless silenced. |  |  | deferred | A suggestion, not a gate, after A+B. |
 | bypass-toggle | `useSessionPermissionControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts` | Bypass off applies at once with rollback; bypass on needs a confirmation. |  |  | deferred | Turning bypass on or off, after A+B. The prototype has :bypass. |
 | send-interrupt-controls | `useSessionSendControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts` | Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered. |  | `session.rs:interrupt_and_send` | covered (A) |  |
-| interrupt-confirm-lists-subagents | `InterruptConfirmDialog` | `apps/openlayer-ui/src/components/InterruptConfirmDialog.tsx` | The interrupt question lists each running subagent by name and description. |  |  | covered (B), planned | Owner moved naming each subagent to slice B at slice A gate 3. |
+| interrupt-confirm-lists-subagents | `InterruptConfirmDialog` | `apps/openlayer-ui/src/components/InterruptConfirmDialog.tsx` | The interrupt question lists each running subagent by name and description. |  | `view.rs:running_subagents` | covered (B) | Owner moved naming each subagent to slice B at slice A gate 3. |
 | queue-vs-send-capability | `getSessionDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts` | running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy. |  | `sessions/mod.rs:capability` | covered (A) |  |
 | fork-rules | `useSessionForkMode` | `apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts` | Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source. |  |  | deferred | Fork, after A+B. |
 | fork-excluded-messages | `isForkExcludedMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Local command, synthetic skill prompt, and interrupted messages are not fork points. |  |  | deferred | Fork, after A+B. |
@@ -389,7 +389,7 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 15 planned
+### Slice B: 14 planned
 
 | Kind | Row | What remains |
 |---|---|---|
@@ -403,7 +403,6 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
 | rule | `comment-v2-optimistic` | Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built. |
-| rule | `interrupt-confirm-lists-subagents` | The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
 | rule | `anchor-parse` | Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read. |

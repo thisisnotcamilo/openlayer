@@ -7,6 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
+use openlayer_client::view::RunningSubagent;
 use openlayer_client::{AuthState, DiscoveryError};
 use openlayer_tui_app::keys::{Layer, table_rows};
 
@@ -85,16 +86,64 @@ pub(super) fn confirm_quit(frame: &mut Frame<'_>, area: Rect, unknown_outcome: u
     ask(frame, area, " Quit? ", &question, "quit anyway", "stay");
 }
 
-pub(super) fn confirm_interrupt(frame: &mut Frame<'_>, area: Rect, subagents: usize) {
-    let (title, body) = copy::interrupt_question(subagents);
-    ask(
-        frame,
-        area,
-        &format!(" {title} "),
-        body,
-        "interrupt and send",
-        "cancel",
+/// Subagents the interrupt question lists before it says how many more there are; the web's
+/// list scrolls at about this many.
+const SUBAGENT_ROWS: usize = 5;
+
+/// The interrupt question, naming each subagent it would stop as the web's dialog does: its
+/// type and calls, then what it was asked to do.
+pub(super) fn confirm_interrupt(frame: &mut Frame<'_>, area: Rect, subagents: &[RunningSubagent]) {
+    let (title, body) = copy::interrupt_question(subagents.len());
+    let width = area.width.saturating_sub(4).min(56);
+    let inner = usize::from(width.saturating_sub(2)).max(1);
+    let quiet = tone_style(Tone::Quiet);
+    let mut lines: Vec<Line> = text::wrap(body, inner).into_iter().map(Line::raw).collect();
+    lines.push(Line::raw(""));
+    for agent in subagents.iter().take(SUBAGENT_ROWS) {
+        let calls = format!(
+            " · {}",
+            copy::plural(agent.calls, "tool call", "tool calls")
+        );
+        let room = inner.saturating_sub(2 + text::width(&calls));
+        lines.push(Line::from(vec![
+            Span::raw("• "),
+            Span::styled(
+                text::truncate(&agent.name, room),
+                Style::new().add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(calls, quiet),
+        ]));
+        if !agent.description.is_empty() {
+            let description = text::truncate(&agent.description, inner.saturating_sub(2));
+            lines.push(Line::styled(format!("  {description}"), quiet));
+        }
+    }
+    if let Some(more) = subagents
+        .len()
+        .checked_sub(SUBAGENT_ROWS)
+        .filter(|n| *n > 0)
+    {
+        lines.push(Line::styled(format!("and {more} more"), quiet));
+    }
+    lines.push(Line::raw(""));
+    lines.push(answer_keys("interrupt and send", "cancel"));
+    let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
+    let rect = centered(area, width, height);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(lines).block(Block::bordered().title(format!(" {title} "))),
+        rect,
     );
+}
+
+/// What `y` and `n` do, the last row of a question.
+fn answer_keys(yes: &str, no: &str) -> Line<'static> {
+    Line::from(vec![
+        Span::styled("y", Style::new().add_modifier(Modifier::BOLD)),
+        Span::raw(format!(" {yes} · ")),
+        Span::styled("n", Style::new().add_modifier(Modifier::BOLD)),
+        Span::raw(format!(" {no}")),
+    ])
 }
 
 /// A yes-or-no question in a box: the body, then what `y` and `n` do.
@@ -105,12 +154,7 @@ fn ask(frame: &mut Frame<'_>, area: Rect, title: &str, question: &str, yes: &str
     let lines = vec![
         Line::raw(question.to_owned()),
         Line::raw(""),
-        Line::from(vec![
-            Span::styled("y", Style::new().add_modifier(Modifier::BOLD)),
-            Span::raw(format!(" {yes} · ")),
-            Span::styled("n", Style::new().add_modifier(Modifier::BOLD)),
-            Span::raw(format!(" {no}")),
-        ]),
+        answer_keys(yes, no),
     ];
     let rect = centered(area, width, height);
     frame.render_widget(Clear, rect);

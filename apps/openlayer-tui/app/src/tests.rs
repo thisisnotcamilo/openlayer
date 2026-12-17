@@ -837,13 +837,11 @@ fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
     press(&mut app, "istop<Esc>");
     // When the user presses I, then the interrupt question names the subagent and nothing posts
     press(&mut app, "I");
-    assert!(matches!(
-        app.overlay,
-        Some(Overlay::ConfirmInterrupt {
-            subagents: 1,
-            then: Interrupting::SendDraft
-        })
-    ));
+    let Some(Overlay::ConfirmInterrupt { subagents, then }) = &app.overlay else {
+        panic!("the interrupt question is open");
+    };
+    assert_eq!(subagents.len(), 1);
+    assert_eq!(*then, Interrupting::SendDraft);
     assert_eq!(app.layer(), Layer::ConfirmInterrupt);
     assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
     // When the user answers n, then nothing posts and the draft stays

@@ -132,7 +132,7 @@ impl View {
                 overlay::confirm_quit(frame, body, risk);
             }
             Some(Overlay::ConfirmInterrupt { subagents, .. }) => {
-                overlay::confirm_interrupt(frame, body, *subagents);
+                overlay::confirm_interrupt(frame, body, subagents);
             }
             Some(Overlay::CommandLine(_)) | None => {}
         }

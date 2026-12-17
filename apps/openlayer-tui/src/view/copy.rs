@@ -247,7 +247,7 @@ pub(super) fn interrupt_question(subagents: usize) -> (String, &'static str) {
     let running = plural(subagents, "running subagent", "running subagents");
     (
         format!("Interrupt {running}?"),
-        "Interrupting stops them. Running subagents cannot be resumed once interrupted.",
+        "Interrupting stops these subagents. Running subagents cannot be resumed once interrupted.",
     )
 }
 
