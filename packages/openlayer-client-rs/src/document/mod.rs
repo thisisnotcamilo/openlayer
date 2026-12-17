@@ -11,6 +11,7 @@ mod resolve;
 
 pub use anchor::{
     AnchorInvalid, AnchorPlacement, AnchorPoint, AnchorScope, AnchorV2, Edge, Utf16Offset,
+    parse_anchor_v2,
 };
 pub use markup::{Markup, SourceMarkup};
 

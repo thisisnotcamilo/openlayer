@@ -313,7 +313,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | anchor-create-range | `createRangeAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A range anchor with quote and context for a selection. | anchor-parity | `artifacts/mod.rs:comment_write` | covered (B) |  |
 | anchor-create-block | `createWholeBlockAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A whole-block anchor for keyboard or block comments. | anchor-parity | `document/mod.rs:anchor_block` | covered (B) |  |
-| anchor-parse | `parseAnchorV2` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Validates stored anchor_json; any other shape is not v2. | anchor-parity |  | covered (B), planned |  |
+| anchor-parse | `parseAnchorV2` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Validates stored anchor_json; any other shape is not v2. | anchor-parity | `document/anchor.rs:parse_anchor_v2` | covered (B) |  |
 | anchor-resolve | `resolveAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Exact, then normalized, then Outdated; a range never widens to a block. | anchor-parity | `feedback.rs:project` | covered (B) |  |
 | anchor-approximate | `resolveApproximateAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | A location hint for an Outdated anchor without decorating the document. | anchor-parity |  | covered (B), planned |  |
 | comment-format-partition | `partitionCommentRowsByRootFormat` | `packages/ui/src/lib/artifact-comment-format.ts` | Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor. |  | `feedback.rs:project` | covered (B) |  |
@@ -389,7 +389,7 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 14 planned
+### Slice B: 13 planned
 
 | Kind | Row | What remains |
 |---|---|---|
@@ -405,5 +405,4 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | rule | `comment-v2-optimistic` | Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
-| rule | `anchor-parse` | Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read. |
 | rule | `anchor-approximate` | Document::resolve places outdated anchors approximately; the pane draws no marker for them yet. |

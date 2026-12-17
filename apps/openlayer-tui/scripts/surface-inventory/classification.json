@@ -1412,8 +1412,7 @@
 			"what": "Validates stored anchor_json; any other shape is not v2.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read."
+			"rust": "packages/openlayer-client-rs/src/document/anchor.rs:parse_anchor_v2"
 		},
 		"anchor-resolve": {
 			"fn": "resolveAnchor",

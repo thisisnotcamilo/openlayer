@@ -78,6 +78,14 @@ pub struct AnchorV2 {
     pub end: AnchorPoint,
 }
 
+/// A stored `anchor_json` as the web's `parseAnchorV2` reads it: the V2 shape with `v == 2`,
+/// else `None`, so any other anchor shows as a legacy thread.
+pub fn parse_anchor_v2(value: &serde_json::Value) -> Option<AnchorV2> {
+    serde_json::from_value::<AnchorV2>(value.clone())
+        .ok()
+        .filter(|anchor| anchor.v == 2)
+}
+
 impl AnchorV2 {
     /// Mirrors `ArtifactCommentAnchorSchema` in `packages/db/src/zodschemas/artifact-comment-anchor.ts`,
     /// including the `.refine()` rules that never reach OpenAPI, with their messages.
