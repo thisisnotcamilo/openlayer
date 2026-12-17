@@ -46,12 +46,18 @@ const SESSION_READABLE = { warmup: 1, samples: 10 }
 const KEYS = { warmup: 20, samples: 200, gapMs: 25 }
 const LIVE_SECONDS = 10
 /**
- * Each review run is a fresh process. It waits `settleMs` on the artifact list, as a reader
- * does, so the worker the task screen started is warm. The document's open asks for its first
- * diagram and `G` for its last; each `gg` and `G` after that brings one back from past the
- * terminal's residency; each mockup's open asks for its first slice.
+ * A reader looks at a list before choosing from it. The pause matters: Enter on the session list
+ * the moment it drew measured the open at 20 ms, and after this pause at about 50 ms, which is
+ * what a user gets. It also lets the worker the task screen started warm up.
  */
-const REVIEW = { warmup: 2, runs: 10, settleMs: 1_000, scrollKeys: 10, scrollCycles: 3, returns: 3 }
+const READ_PAUSE_MS = 1_000
+/**
+ * Each review run is a fresh process that pauses on the artifact list like a reader. The
+ * document's open asks for its first diagram and `G` for its last; each `gg` and `G` after that
+ * brings one back from past the terminal's residency; each mockup's open asks for its first
+ * slice.
+ */
+const REVIEW = { warmup: 2, runs: 10, scrollKeys: 10, scrollCycles: 3, returns: 3 }
 /** A raster budget gates p95 of at least this many warm samples (ADR 0018). */
 const RASTER_SAMPLES = 20
 const CTRL_F = '\u0006'
@@ -219,6 +225,7 @@ async function sessionReadable(context: Context, which: 'large' | 'oneTurn'): Pr
 	for (let i = 0; i < SESSION_READABLE.warmup + SESSION_READABLE.samples; i++) {
 		const run = await launch(context, [context.fixture.budgetTask])
 		await run.waitFor('One-turn session')
+		await Bun.sleep(READ_PAUSE_MS)
 		if (which === 'oneTurn') run.type('j')
 		run.type('\r')
 		const ms = await run.first('session_readable')
@@ -227,7 +234,7 @@ async function sessionReadable(context: Context, which: 'large' | 'oneTurn'): Pr
 	}
 	return verdict(
 		`session readable, ${which === 'large' ? 'p90 session' : 'one-turn session'}`,
-		`Enter on the session list to the first frame with the loaded tail of a 1,500-event, 4.1 MB session${which === 'oneTurn' ? ' that is one turn' : ''}, in a fresh process`,
+		`Enter on the session list, after a ${READ_PAUSE_MS} ms look at it, to the first frame with the loaded tail of a 1,500-event, 4.1 MB session${which === 'oneTurn' ? ' that is one turn' : ''}, in a fresh process`,
 		samples,
 		[{ label: 'max', budget: BUDGET_MS.sessionReadable }],
 	)
@@ -366,7 +373,7 @@ async function review(context: Context): Promise<Verdict[]> {
 		await run.waitFor('One-turn session')
 		run.type('a')
 		await run.waitFor(review.document)
-		await Bun.sleep(REVIEW.settleMs)
+		await Bun.sleep(READ_PAUSE_MS)
 		const count = async (kind: TimingKind) => (await run.samples(kind)).length
 		const expect = async (kind: TimingKind) => run.more(kind, await count(kind))
 
