@@ -289,7 +289,7 @@ fn embedded_bodies<'a>(
     markdown: &'a Markdown,
     tables: &'a ArtifactTables,
 ) -> impl Iterator<Item = BodyKey> + 'a {
-    markdown.document.blocks.iter().filter_map(move |block| {
+    markdown.document.blocks().iter().filter_map(move |block| {
         let name = match block.embed.as_ref()? {
             Embed::TaskArtifact { file_name } => file_name,
             Embed::Image { target, .. } => target,
@@ -561,7 +561,7 @@ pub(crate) fn comment_write(
     let anchor = if first == last {
         document.anchor_block(first)
     } else {
-        document.blocks.get(last).and_then(|block| {
+        document.blocks().get(last).and_then(|block| {
             document.anchor(
                 (first, Utf16Offset(0)),
                 (last, Utf16Offset::len_of(&block.text)),

@@ -16,6 +16,7 @@ pub use anchor::{
 pub use markup::{Markup, SourceMarkup};
 
 use std::ops::Range;
+use std::sync::OnceLock;
 
 pub type BlockIndex = usize;
 
@@ -51,7 +52,9 @@ pub struct Block {
 #[derive(Debug, Clone, Default)]
 pub struct Document {
     pub frontmatter: Option<serde_json::Value>,
-    pub blocks: Vec<Block>,
+    /// Private so the blocks never change after `parse`, which keeps `text` valid.
+    blocks: Vec<Block>,
+    text: OnceLock<resolve::Text>,
 }
 
 impl Block {
@@ -71,12 +74,18 @@ impl Document {
         Self {
             frontmatter,
             blocks,
+            text: OnceLock::new(),
         }
+    }
+
+    pub fn blocks(&self) -> &[Block] {
+        &self.blocks
     }
 
     /// Places a stored anchor on this document version.
     pub fn resolve(&self, anchor: &AnchorV2) -> AnchorPlacement {
-        resolve::resolve(&self.blocks, anchor)
+        let text = self.text.get_or_init(|| resolve::Text::new(&self.blocks));
+        resolve::resolve(&self.blocks, text, anchor)
     }
 
     /// A whole-block anchor, as the web's `createWholeBlockAnchor` builds it. `None` when the

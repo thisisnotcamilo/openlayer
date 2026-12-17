@@ -86,11 +86,11 @@ fn type_counts(blocks: &[GoldenBlock]) -> BTreeMap<&str, usize> {
 
 fn compare(name: &str, markdown: &str, golden: &[GoldenBlock], show_text: bool) -> FileResult {
     let actual: Vec<GoldenBlock> = Document::parse(markdown)
-        .blocks
-        .into_iter()
+        .blocks()
+        .iter()
         .map(|b| GoldenBlock {
-            block_type: b.block_type,
-            block_text: b.text,
+            block_type: b.block_type.clone(),
+            block_text: b.text.clone(),
         })
         .collect();
     let matched = longest_common_subsequence(golden, &actual);

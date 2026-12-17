@@ -60,8 +60,8 @@ impl Thread {
     }
 }
 
-/// Root placements memoized for one document version. `Document::resolve` costs up to 36 ms
-/// on the 1.9 MB seed (`resolve.rs`), so a new comment resolves one anchor, not every thread.
+/// Root placements memoized for one document version, so a new comment resolves one anchor,
+/// not every thread.
 #[derive(Debug, Default)]
 pub struct Placements {
     content_hash: Option<String>,

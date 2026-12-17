@@ -12,6 +12,8 @@
     reason = "UTF-16 offsets index one document's text, far below u32::MAX, as JavaScript numbers do"
 )]
 
+use std::sync::OnceLock;
+
 use super::{
     AnchorPlacement, AnchorPoint, AnchorScope, AnchorV2, Block, BlockIndex, Edge, Utf16Offset,
 };
@@ -23,19 +25,92 @@ struct Candidate {
     score: u32,
 }
 
+/// The UTF-16 forms of one document version's text, built on its first anchor and shared by
+/// every later one, so resolving a thread does not re-encode or rescan the whole document.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Text {
+    blocks: Vec<Units>,
+    /// Each block's `normalizeAnchorText`, for the whitespace-tolerant block matches.
+    normalized: OnceLock<Vec<Units>>,
+    /// The joined text the quote search scans, built on the first anchor that needs it.
+    joined: OnceLock<Joined>,
+}
+
+impl Text {
+    pub(super) fn new(blocks: &[Block]) -> Self {
+        Self {
+            blocks: blocks.iter().map(|b| units(&b.text)).collect(),
+            ..Self::default()
+        }
+    }
+
+    fn normalized(&self) -> &[Units] {
+        self.normalized
+            .get_or_init(|| self.blocks.iter().map(|text| normalize(text)).collect())
+    }
+
+    fn joined(&self) -> &Joined {
+        self.joined.get_or_init(|| Joined::new(&self.blocks))
+    }
+}
+
+/// `buildBlockConcat` and the normalized and folded texts `findQuoteRange` derives from it.
+#[derive(Debug, Clone)]
+struct Joined {
+    text: Units,
+    /// Where each block starts in `text`; owners of flat offsets come from a binary search.
+    starts: Vec<usize>,
+    normalized: Units,
+    map: Vec<usize>,
+    /// The typography-folded text, `None` when folding changes nothing.
+    folded: Option<Units>,
+}
+
+impl Joined {
+    fn new(blocks: &[Units]) -> Self {
+        let text = blocks.join(&u16::from(b'\n'));
+        let starts = blocks
+            .iter()
+            .scan(0, |at, block| {
+                let start = *at;
+                *at += block.len() + 1;
+                Some(start)
+            })
+            .collect();
+        let (normalized, map) = normalize_with_map(&text);
+        let folded = transform_quote(&normalized);
+        // The web skips the folded stage when folding changed nothing.
+        let folded = (folded != normalize(&normalized)).then_some(folded);
+        Self {
+            text,
+            starts,
+            normalized,
+            map,
+            folded,
+        }
+    }
+
+    /// The `(block, offset)` owning a flat offset; a separator belongs to the end of the block
+    /// before it.
+    fn owner(&self, flat: usize) -> Option<Position> {
+        if flat >= self.text.len() {
+            return None;
+        }
+        let block = self.starts.partition_point(|&start| start <= flat) - 1;
+        Some((block, flat - self.starts[block]))
+    }
+}
+
 struct Blocks<'a> {
     blocks: &'a [Block],
-    texts: Vec<Units>,
+    text: &'a Text,
 }
 
 /// A position as `(block, offset)`, ordered like a ProseMirror position.
 type Position = (BlockIndex, usize);
 
-pub(super) fn resolve(blocks: &[Block], anchor: &AnchorV2) -> AnchorPlacement {
-    let ctx = Blocks {
-        blocks,
-        texts: blocks.iter().map(|b| units(&b.text)).collect(),
-    };
+pub(super) fn resolve(blocks: &[Block], text: &Text, anchor: &AnchorV2) -> AnchorPlacement {
+    let ctx = Blocks { blocks, text };
     let resolved = match anchor.scope {
         AnchorScope::Range => ctx.resolve_range(anchor),
         AnchorScope::Block => ctx.resolve_whole_block(anchor),
@@ -114,13 +189,17 @@ fn transform_quote(text: &[u16]) -> Units {
 
 /// `allIndicesOf`: every, possibly overlapping, occurrence of `needle`.
 fn all_indices_of(haystack: &[u16], needle: &[u16]) -> Vec<usize> {
-    if needle.is_empty() || needle.len() > haystack.len() {
+    let Some((&first, rest)) = needle.split_first() else {
+        return Vec::new();
+    };
+    if needle.len() > haystack.len() {
         return Vec::new();
     }
+    // The first unit rules out most windows without a `memcmp` call.
     haystack
         .windows(needle.len())
         .enumerate()
-        .filter(|(_, window)| *window == needle)
+        .filter(|(_, window)| window[0] == first && window[1..] == *rest)
         .map(|(i, _)| i)
         .collect()
 }
@@ -141,7 +220,7 @@ impl Blocks<'_> {
 
     /// `blockOffsetToPos` followed by `posToBlockOffset`: offsets clamp to the text length.
     fn position(&self, index: BlockIndex, offset: usize) -> Position {
-        (index, offset.min(self.texts[index].len()))
+        (index, offset.min(self.text.blocks[index].len()))
     }
 
     /// `contextScore`: neighbor agreement, exact 4, whitespace-normalized 2.
@@ -199,7 +278,7 @@ impl Blocks<'_> {
     fn resolve_whole_block(&self, anchor: &AnchorV2) -> Option<(Position, Position)> {
         let point = &anchor.start;
         let stored = &point.block_text;
-        let whole = |index: BlockIndex| ((index, 0), (index, self.texts[index].len()));
+        let whole = |index: BlockIndex| ((index, 0), (index, self.text.blocks[index].len()));
         if let Some(index) = self.pick(point, |i| {
             self.blocks[i].text == *stored && self.blocks[i].text == anchor.selected_text
         }) {
@@ -209,7 +288,8 @@ impl Blocks<'_> {
         if normalized_stored.is_empty() {
             return None;
         }
-        self.pick(point, |i| normalize(&self.texts[i]) == normalized_stored)
+        let normalized = self.text.normalized();
+        self.pick(point, |i| normalized[i] == normalized_stored)
             .map(whole)
     }
 
@@ -258,7 +338,7 @@ impl Blocks<'_> {
         end_index: BlockIndex,
         end_offset: usize,
     ) -> Units {
-        let text = |i: BlockIndex| self.texts.get(i).map_or(&[][..], Vec::as_slice);
+        let text = |i: BlockIndex| self.text.blocks.get(i).map_or(&[][..], Vec::as_slice);
         if start_index == end_index {
             return slice(text(start_index), start_offset, end_offset).to_vec();
         }
@@ -268,24 +348,6 @@ impl Blocks<'_> {
         }
         parts.push(slice(text(end_index), 0, end_offset));
         parts.join(&u16::from(b'\n'))
-    }
-
-    /// `buildBlockConcat`: block texts joined by `\n`, each unit owned by `(block, offset)`; a
-    /// separator belongs to the end of the block before it.
-    fn concat(&self) -> (Units, Vec<Position>) {
-        let mut text = Units::new();
-        let mut owners = Vec::new();
-        for (index, block_text) in self.texts.iter().enumerate() {
-            if index > 0 {
-                owners.push((index - 1, self.texts[index - 1].len()));
-                text.push(u16::from(b'\n'));
-            }
-            for (offset, &unit) in block_text.iter().enumerate() {
-                owners.push((index, offset));
-                text.push(unit);
-            }
-        }
-        (text, owners)
     }
 
     /// `findQuoteRange`: exact, then whitespace-normalized, then typography-folded search,
@@ -298,11 +360,10 @@ impl Blocks<'_> {
         if selected.is_empty() {
             return None;
         }
-        // shortcut: rebuilds the joined text per anchor, 36 ms for a missed quote on the 1.9 MB `huge` seed; cache it per Document if outdated range anchors pile up on large artifacts.
-        let (text, owners) = self.concat();
+        let joined = self.text.joined();
         let exact = self.pick_occurrence(
-            &owners,
-            all_indices_of(&text, selected)
+            joined,
+            all_indices_of(&joined.text, selected)
                 .into_iter()
                 .map(|start| (start, start + selected.len())),
             start_point,
@@ -310,38 +371,25 @@ impl Blocks<'_> {
         if exact.is_some() {
             return exact;
         }
-        let (normalized, map) = normalize_with_map(&text);
         let found = self.pick_normalized(
-            &owners,
-            &normalized,
-            &map,
+            joined,
+            &joined.normalized,
             &normalize(selected),
             start_point,
         );
         if found.is_some() {
             return found;
         }
-        let transformed = transform_quote(&normalized);
-        // The web skips this stage when folding changed nothing.
-        if transformed == normalize(&normalized) {
-            return None;
-        }
         // Folding `…` to `...` lengthens the text but the web keeps the unfolded index map, so a
         // hit after an ellipsis maps to the wrong place. Kept for parity.
-        self.pick_normalized(
-            &owners,
-            &transformed,
-            &map,
-            &transform_quote(selected),
-            start_point,
-        )
+        let folded = joined.folded.as_ref()?;
+        self.pick_normalized(joined, folded, &transform_quote(selected), start_point)
     }
 
     fn pick_normalized(
         &self,
-        owners: &[Position],
+        joined: &Joined,
         haystack: &[u16],
-        map: &[usize],
         needle: &[u16],
         start_point: &AnchorPoint,
     ) -> Option<(Position, Position)> {
@@ -351,23 +399,23 @@ impl Blocks<'_> {
         let hits = all_indices_of(haystack, needle)
             .into_iter()
             .filter_map(|hit| {
-                let start = *map.get(hit)?;
-                let end = *map.get(hit + needle.len() - 1)?;
+                let start = *joined.map.get(hit)?;
+                let end = *joined.map.get(hit + needle.len() - 1)?;
                 Some((start, end + 1))
             });
-        self.pick_occurrence(owners, hits, start_point)
+        self.pick_occurrence(joined, hits, start_point)
     }
 
     /// `pickQuoteOccurrence`: the best context score wins, ties go to the earliest occurrence.
     fn pick_occurrence(
         &self,
-        owners: &[Position],
+        joined: &Joined,
         flat_ranges: impl Iterator<Item = (usize, usize)>,
         start_point: &AnchorPoint,
     ) -> Option<(Position, Position)> {
         let mut best: Option<((Position, Position), u32)> = None;
         for (flat_start, flat_end) in flat_ranges {
-            let Some(range) = self.map_flat_range(owners, flat_start, flat_end) else {
+            let Some(range) = self.map_flat_range(joined, flat_start, flat_end) else {
                 continue;
             };
             let score = self.context_score(range.0.0, start_point);
@@ -381,12 +429,12 @@ impl Blocks<'_> {
     /// `mapFlatRange`: a `[start, end)` range of the concatenated text as block positions.
     fn map_flat_range(
         &self,
-        owners: &[Position],
+        joined: &Joined,
         flat_start: usize,
         flat_end: usize,
     ) -> Option<(Position, Position)> {
-        let &(start_block, start_offset) = owners.get(flat_start)?;
-        let &(end_block, end_offset) = owners.get(flat_end.checked_sub(1)?)?;
+        let (start_block, start_offset) = joined.owner(flat_start)?;
+        let (end_block, end_offset) = joined.owner(flat_end.checked_sub(1)?)?;
         let from = self.position(start_block, start_offset);
         let to = self.position(end_block, end_offset + 1);
         (to > from).then_some((from, to))
@@ -435,7 +483,8 @@ impl Blocks<'_> {
         if normalized.is_empty() {
             return Neighbor::Missing;
         }
-        pick(&|i| normalize(&self.texts[i]) == normalized)
+        let blocks = self.text.normalized();
+        pick(&|i| blocks[i] == normalized)
     }
 }
 

@@ -403,7 +403,7 @@ fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'stat
     };
     let embed = view
         .markdown()
-        .and_then(|markdown| markdown.document.blocks.get(block)?.embed.as_ref());
+        .and_then(|markdown| markdown.document.blocks().get(block)?.embed.as_ref());
     let kind = match embed {
         Some(Embed::Image { .. }) => "Image",
         Some(Embed::TaskArtifact { .. }) => "Mockup",
@@ -479,7 +479,7 @@ fn embeds_drawn(
                     None => Some(viewer.artifact.as_str()),
                     Some(block) => view
                         .markdown()
-                        .and_then(|markdown| markdown.document.blocks.get(*block)?.embed.as_ref())
+                        .and_then(|markdown| markdown.document.blocks().get(*block)?.embed.as_ref())
                         .and_then(|embed| match view.embed(embed) {
                             EmbedBody::Artifact { artifact, .. } => Some(artifact.id.as_str()),
                             EmbedBody::Mermaid(_) | EmbedBody::Elsewhere { .. } => None,

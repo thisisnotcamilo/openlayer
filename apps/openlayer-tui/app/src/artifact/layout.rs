@@ -85,10 +85,10 @@ impl DocLayout {
         let text = markdown.text.as_str();
         let width = usize::from(key.width).max(1);
         let mut rows = Vec::new();
-        let mut block_rows = Vec::with_capacity(markdown.document.blocks.len());
+        let mut block_rows = Vec::with_capacity(markdown.document.blocks().len());
         // The start of the first line no block has laid out yet.
         let mut at = 0;
-        for (index, block) in markdown.document.blocks.iter().enumerate() {
+        for (index, block) in markdown.document.blocks().iter().enumerate() {
             let start = line_start(text, block.source.start);
             if start < at {
                 // A block on a line the previous one took (a table cell): no rows of its own.
@@ -373,11 +373,14 @@ mod tests {
             sizes: sizes.version(),
         };
         let embed_key = |block: BlockIndex| {
-            doc.document.blocks[block].embed.as_ref().map(|_| EmbedKey {
-                content: format!("embed-{block}"),
-                cols: width,
-                max_rows: None,
-            })
+            doc.document.blocks()[block]
+                .embed
+                .as_ref()
+                .map(|_| EmbedKey {
+                    content: format!("embed-{block}"),
+                    cols: width,
+                    max_rows: None,
+                })
         };
         let layout = DocLayout::markdown(key, &doc, sizes, embed_key);
         (doc, layout)

@@ -558,7 +558,7 @@ fn embed_of<'a>(
     columns: u16,
     fit: Option<u16>,
 ) -> Option<(EmbedKey, Option<EmbedSource<'a>>)> {
-    let embed = markdown.document.blocks.get(block)?.embed.as_ref()?;
+    let embed = markdown.document.blocks().get(block)?.embed.as_ref()?;
     let (content, source) = match view.embed(embed) {
         EmbedBody::Mermaid(source) => (
             format!("mermaid:{}", stable_hash(source)),
@@ -926,7 +926,7 @@ fn review_state(app: &App, artifact: &ArtifactId) -> ReviewState {
 /// The task artifact the cursor block embeds, for `Enter`.
 fn embedded_artifact(app: &App, viewer: &Viewer) -> Option<ArtifactId> {
     let view = app.client.artifact_view(task_ref(app)?, &viewer.artifact);
-    let block = view.markdown()?.document.blocks.get(viewer.cursor)?;
+    let block = view.markdown()?.document.blocks().get(viewer.cursor)?;
     match view.embed(block.embed.as_ref()?) {
         EmbedBody::Artifact { artifact, .. } => Some(artifact.id.clone()),
         EmbedBody::Mermaid(_) | EmbedBody::Elsewhere { .. } => None,
