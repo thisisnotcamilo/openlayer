@@ -20,7 +20,8 @@ type ArtifactCommentPostCommitContext = {
 	readonly artifactFileName: string
 }
 export type CreateArtifactCommentResult = CreatedArtifactCommentResult & {
-	readonly postCommitContext: ArtifactCommentPostCommitContext
+	/** Null when the call replayed an earlier create, whose post-commit work already ran. */
+	readonly postCommitContext: ArtifactCommentPostCommitContext | null
 }
 export type ResolveArtifactCommentsResult = ResolveCommentsResult & {
 	readonly postCommitContext?: Pick<ArtifactCommentPostCommitContext, 'ownerUserId' | 'taskId' | 'artifactId'>

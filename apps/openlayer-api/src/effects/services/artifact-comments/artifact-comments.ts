@@ -7,6 +7,7 @@ import type { SlackService } from '../slack/slack.service'
 import type {
 	ArtifactCommentForbidden,
 	ArtifactCommentIdAmbiguous,
+	ArtifactCommentIdTaken,
 	ArtifactCommentInvalid,
 	ArtifactCommentInvalidInput,
 	ArtifactCommentInvalidRow,
@@ -39,7 +40,11 @@ export class ArtifactComments extends Context.Service<
 	{
 		readonly create: (
 			input: unknown,
-		) => Effect.Effect<CreateArtifactCommentResult, ArtifactCommentError, ArtifactCommentRequirements>
+		) => Effect.Effect<
+			CreateArtifactCommentResult,
+			ArtifactCommentError | ArtifactCommentIdTaken,
+			ArtifactCommentRequirements
+		>
 		readonly list: (
 			input: unknown,
 		) => Effect.Effect<ArtifactCommentsForUser, ArtifactCommentError, ArtifactCommentRequirements>

@@ -1,3 +1,4 @@
+import { ORPCError } from '@orpc/contract'
 import { Effect } from 'effect'
 
 import { ArtifactComments } from '../../../effects/services/artifact-comments/artifact-comments'
@@ -26,6 +27,9 @@ export const createCommentProcedure = apiBase.comments.create.handler(async ({ i
 							Effect.fail(errors.FORBIDDEN({ data: { message: error.message } })),
 						ArtifactCommentIdAmbiguous: (error) =>
 							Effect.fail(errors.BAD_REQUEST({ data: { message: error.message } })),
+						// Undeclared, like the CONFLICT of sessions.v2.continue, so the contract stays unchanged.
+						ArtifactCommentIdTaken: (error) =>
+							Effect.fail(new ORPCError('CONFLICT', { message: error.message })),
 						ArtifactCommentsUnavailable: (error) =>
 							Effect.fail(
 								error.retryable ? errors.SERVICE_UNAVAILABLE() : errors.INTERNAL_SERVER_ERROR(),

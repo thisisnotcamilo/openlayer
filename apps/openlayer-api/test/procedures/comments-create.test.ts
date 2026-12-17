@@ -10,13 +10,16 @@ import { userSettings } from '@openlayer/db/tables/user-settings'
 import { call } from '@orpc/server'
 import { eq, inArray } from 'drizzle-orm'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
+import { Effect, Layer } from 'effect'
 import { uuidv7 } from 'uuidv7'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { SlackService } from '../../src/effects/services/slack/slack.service'
 import { createCommentProcedure } from '../../src/orpc/api/comments/create'
 import { resolveCommentProcedure } from '../../src/orpc/api/comments/resolve'
 import { upsertArtifactProcedure } from '../../src/orpc/daemon/artifacts/upsert'
 import { createMockApiAuth, createMockApiContext, createMockDaemonAuth, createMockDaemonContext } from '../mocks'
+import { createRuntimeWithTestPostgresLayer, fakeSlackService } from '../utils/effect-procedure-test-runtime'
 import { requireExternalTestServices } from '../utils/external-test-services'
 import { createTestDb } from '../utils/test-db'
 
@@ -565,5 +568,138 @@ describe('api/comments/create', async () => {
 		)
 
 		expect(result.success).toBe(true)
+	})
+
+	describe('a create retried with the same id', () => {
+		const dispatchedCommentIds: string[] = []
+
+		function makeRetryContext(uid = userId) {
+			return createMockApiContext({
+				auth: createMockApiAuth({ userId: uid }),
+				services: {
+					db,
+					effectRuntime: createRuntimeWithTestPostgresLayer(db, {
+						slack: Layer.succeed(
+							SlackService,
+							SlackService.of({
+								...fakeSlackService,
+								dispatchCommentEvent: (event) =>
+									Effect.sync(() => {
+										dispatchedCommentIds.push(event.commentId)
+									}),
+							}),
+						),
+					}),
+				},
+			})
+		}
+
+		test('returns the earlier outcome, writes nothing, and notifies Slack once', async () => {
+			// Given a comment created with a client id, when the client reposts it with the same id,
+			// then it gets the same comment id and transaction id, one row, and one Slack dispatch.
+			const id = uuidv7()
+			const first = await call(
+				createCommentProcedure,
+				{ id, artifactId, contentText: 'Sent before the connection dropped' },
+				{ context: makeRetryContext() },
+			)
+			const retry = await call(
+				createCommentProcedure,
+				{ id, artifactId, contentText: 'Sent before the connection dropped' },
+				{ context: makeRetryContext() },
+			)
+
+			expect(retry).toEqual(first)
+			const rows = await db.select().from(artifactComments).where(eq(artifactComments.id, id))
+			expect(rows.map((row) => row.content_text)).toEqual(['Sent before the connection dropped'])
+			expect(dispatchedCommentIds.filter((commentId) => commentId === id)).toEqual([id])
+		})
+
+		test('a retried reply does not reopen a thread resolved after the reply landed', async () => {
+			// Given a reply that landed and a thread resolved afterwards, when the reply is retried,
+			// then the thread stays resolved.
+			const root = await call(
+				createCommentProcedure,
+				{ artifactId, contentText: 'Thread root' },
+				{ context: makeRetryContext() },
+			)
+			const replyId = uuidv7()
+			const reply = {
+				id: replyId,
+				artifactId,
+				contentText: 'Reply before the drop',
+				replyToCommentId: root.commentId,
+			}
+			await call(createCommentProcedure, reply, { context: makeRetryContext() })
+			await call(
+				resolveCommentProcedure,
+				{ commentId: root.commentId, isResolved: true },
+				{ context: makeRetryContext() },
+			)
+
+			const retry = await call(createCommentProcedure, reply, { context: makeRetryContext() })
+
+			expect(retry.commentId).toBe(replyId)
+			const [rootRow] = await db.select().from(artifactComments).where(eq(artifactComments.id, root.commentId))
+			expect(rootRow?.is_resolved).toBe(true)
+		})
+
+		test('an id another user created is refused with CONFLICT and leaves their comment alone', async () => {
+			await db
+				.insert(taskUserAcl)
+				.values({
+					task_id: taskId,
+					subject_user_id: otherUserId,
+					resource_owner_user_id: userId,
+					permission_level: 'comment',
+					granted_by: userId,
+				})
+				.onConflictDoNothing()
+			const id = uuidv7()
+			await call(
+				createCommentProcedure,
+				{ id, artifactId, contentText: 'Owner wrote this' },
+				{ context: makeRetryContext() },
+			)
+
+			await expect(
+				call(
+					createCommentProcedure,
+					{ id, artifactId, contentText: 'Teammate reuses the id' },
+					{ context: makeRetryContext(otherUserId) },
+				),
+			).rejects.toMatchObject({ code: 'CONFLICT' })
+
+			const rows = await db.select().from(artifactComments).where(eq(artifactComments.id, id))
+			expect(rows.map((row) => [row.created_by_user_id, row.content_text])).toEqual([
+				[userId, 'Owner wrote this'],
+			])
+		})
+
+		test('an id used on another artifact is refused with CONFLICT', async () => {
+			const daemonAuth = createMockDaemonAuth({ userId, hostId })
+			const other = await call(
+				upsertArtifactProcedure,
+				{ taskId, fileName: 'retry-other.md', content: '# Other' },
+				{ context: createMockDaemonContext({ auth: daemonAuth, services: { db } }) },
+			)
+			const id = uuidv7()
+			await call(
+				createCommentProcedure,
+				{ id, artifactId, contentText: 'On the first artifact' },
+				{ context: makeRetryContext() },
+			)
+
+			await expect(
+				call(
+					createCommentProcedure,
+					{ id, artifactId: other.artifactId, contentText: 'On the first artifact' },
+					{ context: makeRetryContext() },
+				),
+			).rejects.toMatchObject({ code: 'CONFLICT' })
+
+			const rows = await db.select().from(artifactComments).where(eq(artifactComments.id, id))
+			expect(rows.map((row) => row.artifact_id)).toEqual([artifactId])
+		})
 	})
 })

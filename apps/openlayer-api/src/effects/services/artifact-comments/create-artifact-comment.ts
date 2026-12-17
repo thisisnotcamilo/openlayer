@@ -1,8 +1,9 @@
 import { Access } from '@openlayer/db/authz'
+import { artifactComments } from '@openlayer/db/tables/artifact-comments'
 import { artifacts } from '@openlayer/db/tables/artifacts'
 import { ArtifactCommentAnchorSchema } from '@openlayer/db/zodschemas/artifact-comment-anchor'
 import { CommentKindSchema } from '@openlayer/db/zodschemas/artifact-comment-kind'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { Clock, Effect, Schema } from 'effect'
 
 import { recordFirstInboundReviewComment } from '../onboarding/onboarding-milestones'
@@ -10,6 +11,7 @@ import { getTransactionId } from '../postgres/helpers'
 import { PostgresDb } from '../postgres/postgres-db.service'
 import { SlackService } from '../slack/slack.service'
 import {
+	ArtifactCommentIdTaken,
 	ArtifactCommentInvalid,
 	ArtifactCommentInvalidInput,
 	ArtifactCommentNotFound,
@@ -57,6 +59,34 @@ export const createArtifactComment = Effect.fn('artifact_comments.create')(funct
 					Access.comment,
 					'Artifact not found',
 				)
+				if (input.id) {
+					// A retry after a dropped connection reuses the client id. The lock makes a retry that
+					// races the original wait for it, so both see the committed row instead of a key error.
+					yield* tx.query(
+						tx.client.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.id}, 0))`),
+					)
+					const [prior] = yield* tx.query(
+						tx.client
+							.select({
+								artifact_id: artifactComments.artifact_id,
+								created_by_user_id: artifactComments.created_by_user_id,
+								lastWriteTxid: sql<string>`xmin::text`,
+							})
+							.from(artifactComments)
+							.where(eq(artifactComments.id, input.id)),
+					)
+					if (prior) {
+						if (prior.artifact_id !== found.id || prior.created_by_user_id !== input.userInfo.userId)
+							return { idTaken: true as const }
+						// The txid of the committed row, which the client's shape has already streamed.
+						return {
+							success: true as const,
+							commentId: input.id,
+							transactionId: prior.lastWriteTxid,
+							postCommitContext: null,
+						}
+					}
+				}
 				const resourceOwnerUserId = task.resource_owner_user_id ?? found.resource_owner_user_id
 				const { commentId } = yield* insertThreadComment(tx, {
 					artifact: { ...found, task_id: found.task_id, resource_owner_user_id: resourceOwnerUserId },
@@ -101,7 +131,10 @@ export const createArtifactComment = Effect.fn('artifact_comments.create')(funct
 		)
 		.pipe(narrowArtifactCommentDatabaseErrors)
 
+	if ('idTaken' in result)
+		return yield* Effect.fail(new ArtifactCommentIdTaken({ message: 'The comment id is already in use' }))
 	const postCommitContext = result.postCommitContext
+	if (!postCommitContext) return result
 
 	yield* Effect.gen(function* () {
 		const slack = yield* SlackService
