@@ -5,6 +5,7 @@
 //! turn's `Arc` pointer, the width, and whether it is expanded.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use ratatui::Frame;
@@ -15,11 +16,13 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 use serde_json::Value;
 
 use openlayer_client::view::{
-    Approval, ApprovalStatus, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
+    Approval, ApprovalStatus, Artifact, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
     QueuedMessage, SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
     WriteRow,
 };
-use openlayer_tui_app::{PaneFocus, SessionMode, SessionScreen, TranscriptCursor};
+use openlayer_tui_app::{
+    PaneFocus, SessionMode, SessionScreen, TranscriptCursor, written_artifact,
+};
 
 use super::copy::{self, Tone};
 use super::{markdown, text, tone_style};
@@ -72,8 +75,37 @@ pub(super) struct TurnCache {
     used: HashSet<TurnKey>,
 }
 
-/// A turn's `Arc` pointer, the width, and the current turn: whatever changes all its items.
-type TurnKey = (usize, usize, CurrentTurn);
+/// A turn's `Arc` pointer, the width, the current turn, and the written-artifact marks:
+/// whatever changes all its items.
+type TurnKey = (usize, usize, CurrentTurn, u64);
+
+/// What `ga` opens from a tool card: the task's slug and its live artifacts, matched by path
+/// when the card is drawn (ADR 0019). The fold knows no artifacts, so the view marks cards.
+pub(super) struct Written<'a> {
+    pub(super) slug: Option<&'a str>,
+    pub(super) artifacts: &'a [&'a Artifact],
+}
+
+impl Written<'_> {
+    /// The file name `ga` opens from `call`, if any.
+    fn of(&self, call: &ToolCall) -> Option<&str> {
+        let id = written_artifact(call, self.slug?, self.artifacts)?;
+        self.artifacts
+            .iter()
+            .find(|artifact| artifact.id == id)
+            .map(|artifact| artifact.file_name.as_str())
+    }
+
+    /// Changes whenever a mark could, so a cached turn never shows a stale one.
+    fn generation(&self) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.slug.hash(&mut hasher);
+        for artifact in self.artifacts {
+            (&artifact.id, &artifact.file_name).hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+}
 
 struct CachedTurn {
     _turn: Arc<Turn>,
@@ -89,8 +121,14 @@ impl TurnCache {
         width: usize,
         expanded: &BTreeSet<ItemKey>,
         current: CurrentTurn,
+        written: &Written<'_>,
     ) -> Vec<Line<'static>> {
-        let key = (Arc::as_ptr(turn).addr(), width, current);
+        let key = (
+            Arc::as_ptr(turn).addr(),
+            width,
+            current,
+            written.generation(),
+        );
         self.used.insert(key);
         let entry = self.entries.entry(key).or_insert_with(|| CachedTurn {
             _turn: Arc::clone(turn),
@@ -106,7 +144,7 @@ impl TurnCache {
             Some((start, unfinished)) if index >= start => unfinished,
             _ => Unfinished::Quiet,
         };
-        let lines = item_lines(&turn.items[index], width, open, unfinished);
+        let lines = item_lines(&turn.items[index], width, open, unfinished, written);
         entry.items[index] = Some((open, lines.clone()));
         lines
     }
@@ -141,6 +179,7 @@ pub(super) fn draw(
     screen: &SessionScreen,
     view: &SessionView<'_>,
     cache: &mut TurnCache,
+    written: &Written<'_>,
     now_ms: i64,
 ) {
     let approvals = view.pending_approvals();
@@ -223,6 +262,7 @@ pub(super) fn draw(
         cache,
         width,
         expanded: &screen.expanded,
+        written,
         current: turns
             .last()
             .and_then(|turn| turn.current_turn_start())
@@ -257,6 +297,7 @@ struct Walker<'a> {
     cache: &'a mut TurnCache,
     width: usize,
     expanded: &'a BTreeSet<ItemKey>,
+    written: &'a Written<'a>,
     /// The current turn within the last turn.
     current: CurrentTurn,
 }
@@ -329,8 +370,14 @@ impl Walker<'_> {
             ],
             Pos::Item(t, i) => {
                 let current = self.current.filter(|_| t + 1 == self.turns.len());
-                self.cache
-                    .item(&self.turns[t], i, self.width, self.expanded, current)
+                self.cache.item(
+                    &self.turns[t],
+                    i,
+                    self.width,
+                    self.expanded,
+                    current,
+                    self.written,
+                )
             }
             Pos::Tail(k) => self.tail[k].clone(),
         }
@@ -437,6 +484,7 @@ fn item_lines(
     width: usize,
     expanded: bool,
     unfinished: Unfinished,
+    written: &Written<'_>,
 ) -> Vec<Line<'static>> {
     let quiet = tone_style(Tone::Quiet);
     let mut lines: Vec<Line<'static>> = match item {
@@ -457,7 +505,9 @@ fn item_lines(
             lines
         }
         TranscriptItem::Thinking { text, .. } => thinking_lines(text, width, expanded),
-        TranscriptItem::Tool(call) => tool_lines(call, width, expanded, unfinished),
+        TranscriptItem::Tool(call) => {
+            tool_lines(call, width, expanded, unfinished, written.of(call))
+        }
         TranscriptItem::System { text, .. } => plain(text, width, quiet).collect(),
     };
     lines.push(Line::raw(""));
@@ -500,11 +550,13 @@ fn input_summary(input: &Value) -> String {
     )
 }
 
+/// A call's one-line card. `opens` is the artifact `ga` opens from it, drawn as a marker.
 fn tool_head(
     call: &ToolCall,
     width: usize,
     expanded: bool,
     unfinished: Unfinished,
+    opens: Option<&str>,
 ) -> Line<'static> {
     let (status, tone) = match (&call.outcome, call.denied) {
         (_, true)
@@ -549,13 +601,15 @@ fn tool_head(
     } else {
         format!(" · {}", facts.join(" · "))
     };
+    let mark = opens.map(|file| format!(" ↗ {file}")).unwrap_or_default();
     let name = format!("● {} ", call.name);
-    let room = width.saturating_sub(text::width(&name) + text::width(&facts));
+    let room = width.saturating_sub(text::width(&name) + text::width(&facts) + text::width(&mark));
     let summary = text::truncate(&input_summary(&call.input), room);
     Line::from(vec![
         Span::styled(name, Style::new().add_modifier(Modifier::BOLD)),
         Span::raw(summary),
         Span::styled(facts, tone_style(tone).remove_modifier(Modifier::BOLD)),
+        Span::styled(mark, Style::new().fg(Color::Cyan)),
     ])
 }
 
@@ -564,8 +618,9 @@ fn tool_lines(
     width: usize,
     expanded: bool,
     unfinished: Unfinished,
+    opens: Option<&str>,
 ) -> Vec<Line<'static>> {
-    let mut lines = vec![tool_head(call, width, expanded, unfinished)];
+    let mut lines = vec![tool_head(call, width, expanded, unfinished, opens)];
     if !expanded {
         return lines;
     }
@@ -592,7 +647,7 @@ fn tool_lines(
         lines.extend(indented(result, Style::new()));
     }
     for child in &call.children {
-        let mut head = tool_head(child, indent, false, unfinished);
+        let mut head = tool_head(child, indent, false, unfinished, None);
         head.spans.insert(0, Span::raw("  "));
         lines.push(head);
     }

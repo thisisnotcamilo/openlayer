@@ -153,3 +153,23 @@ fn a_task_screen_pane_says_s_copies() {
     keys(&mut pane, "a<Enter>");
     insta::assert_snapshot!(draw(&pane.app));
 }
+
+#[test]
+fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
+    // Given the plan and two Write cards, one on the task's plan.md and one on a file outside
+    // the task's folder, when the transcript is drawn, then only the first card carries the
+    // marker naming the artifact ga opens
+    let mut pane = pane((80, 12), |target| {
+        Screen::Session(SessionScreen::open(target))
+    });
+    let session = match &pane.app.screen {
+        Screen::Session(screen) => screen.target.session.clone(),
+        _ => unreachable!("the pane opens on the session"),
+    };
+    pane.fixture
+        .write_call(&session, "/repo/.openlayer/tasks/fix-login/plan.md");
+    pane.fixture.write_call(&session, "/repo/src/plan.md");
+    pane.app.client = pane.fixture.build(fixtures::environment());
+    update(&mut pane.app, Msg::Tick, Instant::now());
+    insta::assert_snapshot!(draw(&pane.app));
+}

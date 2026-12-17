@@ -29,7 +29,7 @@ pub use artifact::{ArtifactPane, PaneFocus};
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
 pub use overlay::{Interrupting, Overlay};
-pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor};
+pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor, written_artifact};
 pub use task::TaskScreen;
 
 /// What the user is on. One variant at a time; each carries what that screen needs and

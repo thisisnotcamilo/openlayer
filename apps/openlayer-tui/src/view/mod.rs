@@ -98,7 +98,12 @@ impl View {
                         .and_then(|s| s.display_title())
                         .unwrap_or("Untitled session"),
                 );
-                let artifacts = app.client.task_artifacts(&screen.target.task).len();
+                let artifacts = app.client.task_artifacts(&screen.target.task);
+                let written = session::Written {
+                    slug: task.task.and_then(|task| task.slug.as_deref()),
+                    artifacts: &artifacts,
+                };
+                let artifacts = artifacts.len();
                 let status = view
                     .session()
                     .map(|session| copy::session_label(session.status, view.host(now_ms)))
@@ -117,7 +122,15 @@ impl View {
                 );
                 let pane = (&screen.artifacts, screen.pane, &screen.target.task);
                 if let Some(main) = with_pane(frame, body, app, pane, now_ms) {
-                    session::draw(frame, main, screen, &view, &mut self.turns, now_ms);
+                    session::draw(
+                        frame,
+                        main,
+                        screen,
+                        &view,
+                        &mut self.turns,
+                        &written,
+                        now_ms,
+                    );
                 }
             }
         }
