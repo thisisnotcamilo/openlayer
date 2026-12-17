@@ -176,7 +176,7 @@ describe('ArtifactComments', () => {
 			)
 			expect(agentReply.parentCommentId).toBe(ownerRoot.commentId)
 			expect(settings?.first_inbound_comment_received_at).not.toBeNull()
-			expect(humanComment.postCommitContext.ownerUserId).toBe(userId)
+			expect(humanComment.postCommitContext?.ownerUserId).toBe(userId)
 		}).pipe(Effect.provide(makeLayer())),
 	)
 
@@ -235,7 +235,7 @@ describe('ArtifactComments', () => {
 						db.select().from(userSettings).where(eq(userSettings.user_id, ownerUserId)),
 					)
 					expect(settings).toBeUndefined()
-					expect(selfComment.postCommitContext.ownerUserId).toBe(userId)
+					expect(selfComment.postCommitContext?.ownerUserId).toBe(userId)
 
 					const crossUserComment = yield* artifactComments.create({
 						artifactId: artifact.id,

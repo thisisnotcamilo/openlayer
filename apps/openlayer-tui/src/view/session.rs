@@ -38,7 +38,7 @@ const QUEUED_ROWS: usize = 3;
 /// status and the current turn (`AgentGroupEventRow`); its plain tool rows pulse until a result
 /// arrives, which leaves a call cut off by an interrupt looking busy forever, so the TUI applies
 /// the group rule to every call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Unfinished {
     Running,
     Interrupted,
@@ -68,14 +68,15 @@ type CurrentTurn = Option<(usize, Unfinished)>;
 /// lives; entries a frame did not touch are dropped.
 #[derive(Default)]
 pub(super) struct TurnCache {
-    entries: HashMap<usize, CachedTurn>,
-    used: HashSet<usize>,
+    entries: HashMap<TurnKey, CachedTurn>,
+    used: HashSet<TurnKey>,
 }
+
+/// A turn's `Arc` pointer, the width, and the current turn: whatever changes all its items.
+type TurnKey = (usize, usize, CurrentTurn);
 
 struct CachedTurn {
     _turn: Arc<Turn>,
-    width: usize,
-    current: CurrentTurn,
     /// Per item: whether it was wrapped expanded, and its lines.
     items: Vec<Option<(bool, Vec<Line<'static>>)>>,
 }
@@ -89,19 +90,12 @@ impl TurnCache {
         expanded: &BTreeSet<ItemKey>,
         current: CurrentTurn,
     ) -> Vec<Line<'static>> {
-        let key = Arc::as_ptr(turn).addr();
+        let key = (Arc::as_ptr(turn).addr(), width, current);
         self.used.insert(key);
         let entry = self.entries.entry(key).or_insert_with(|| CachedTurn {
             _turn: Arc::clone(turn),
-            width,
-            current,
             items: vec![None; turn.items.len()],
         });
-        if entry.width != width || entry.current != current {
-            entry.width = width;
-            entry.current = current;
-            entry.items = vec![None; turn.items.len()];
-        }
         let open = expanded.contains(&turn.keys[index]);
         if let Some((was_open, lines)) = &entry.items[index]
             && *was_open == open

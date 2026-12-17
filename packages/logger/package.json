@@ -7,7 +7,7 @@
     "test:watch": "bun vitest"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "catalog:",
     "@openlayer/vitest-config": "workspace:*",
     "vitest": "catalog:"
   },

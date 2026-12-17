@@ -130,6 +130,7 @@ describe('path parameter validation', () => {
 
 	describe.each([
 		['tasks', 'taskId', 'artifacts'],
+		['tasks', 'taskId', 'artifact-comments'],
 		['tasks', 'taskId', 'sessions'],
 		['sessions', 'sessionId', 'events'],
 		['sessions', 'sessionId', 'queued-messages'],

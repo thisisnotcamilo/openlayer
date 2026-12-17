@@ -2,7 +2,7 @@
 # One-shot commands for the VM: the migrator, Zitadel provisioning and the bucket CORS setup.
 # Build context: the repository root.
 
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS builder
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS builder
 WORKDIR /usr/src/app
 COPY package.json bun.lock bunfig.toml ./
 COPY patches ./patches
@@ -19,7 +19,7 @@ RUN mkdir /out \
 	&& bun build apps/openlayer-api/scripts/configure-bucket-cors.ts --target bun --outfile /out/configure-bucket-cors.js \
 	&& cp -r packages/db/drizzle /out/drizzle
 
-FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
 WORKDIR /app
 COPY --from=builder /out/ ./
 COPY scripts/provision-zitadel.ts ./

@@ -41,7 +41,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@openlayer/effect-proper-lockfile": "workspace:*",
-    "@types/bun": "^1.3.4",
+    "@types/bun": "catalog:",
     "vitest": "catalog:"
   }
 }

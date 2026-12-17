@@ -16,6 +16,7 @@ import { createOpenlayerMcpServer } from '@/agents/claudecode/mcp/openlayer-serv
 import type { InterruptStateService } from '@/agents/shared/interrupt-state.service'
 import { getArtifactStorageRoot, getArtifactSymlinkPath } from '@/lib/artifact-paths'
 import { createArtifactSyncLedger } from '@/lib/artifact-sync-ledger'
+import { HTML_MOCKUP_NOTE } from '@/lib/html-mockup-note'
 import { renderSessionInformation } from '@/lib/session-information'
 import { isInGitWorktree } from '@/lib/workspace/detect-worktree'
 import { PROJECT_WORKSPACE_SOURCE_PATH } from '@/lib/workspace/project-workspace-view'
@@ -282,7 +283,7 @@ export function prepareClaudeRun(input: ExecuteClaudeSessionInput, configuration
 								Note: The artifact file must be written to the task directory first. This syntax works both in conversation messages and in markdown documents you write to the task directory.
 								Note: Do not use task-artifact fenced blocks for Markdown artifacts. To reference a Markdown artifact, tell the user the artifact file name and that it is available in the Artifacts tab of the sidebar.
 								Note: To show an image, save it here (Bash is fine) and embed it with ![alt](${artifactPath}/image.png). Images elsewhere, like /tmp, won't display.
-								Note: Write each HTML mockup as one self-contained file that renders without a browser: CSS in one <style> block, inline SVG, no JavaScript, no external URLs (data: URLs are fine). Avoid border-collapse: collapse, writing-mode, text-overflow: ellipsis, native checkboxes and radios, and <use> pointing into another <svg>. Give tables table-layout: fixed with <col> widths, and space inline pieces with inline-block or gap.
+								${HTML_MOCKUP_NOTE}
 								</artifacts_directory_information>
 			`)
 		}

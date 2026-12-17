@@ -70,7 +70,7 @@ const s3TestLayer = Layer.succeed(S3, {
 	uploadArtifactBytes: () => Effect.void,
 })
 
-export const fakeSlackLayer = Layer.succeed(SlackService, {
+export const fakeSlackService = SlackService.of({
 	configured: true,
 	createInstallUrl: () => Effect.die('createInstallUrl not implemented in test runtime'),
 	exchangeCode: () => Effect.die('exchangeCode not implemented in test runtime'),
@@ -82,6 +82,8 @@ export const fakeSlackLayer = Layer.succeed(SlackService, {
 	verifyInteractionRequest: () => Effect.die('verifyInteractionRequest not implemented in test runtime'),
 	handleInteractionPayload: () => Effect.void,
 })
+
+export const fakeSlackLayer = Layer.succeed(SlackService, fakeSlackService)
 
 const fakeGitHubLayer = Layer.succeed(GitHubService, {
 	configured: true,

@@ -14,6 +14,9 @@ export class ArtifactCommentInvalidRow extends Data.TaggedError('ArtifactComment
 export class ArtifactCommentForbidden extends Data.TaggedError('ArtifactCommentForbidden')<{
 	readonly message: string
 }> {}
+export class ArtifactCommentIdTaken extends Data.TaggedError('ArtifactCommentIdTaken')<{
+	readonly message: string
+}> {}
 export class ArtifactCommentIdAmbiguous extends Data.TaggedError('ArtifactCommentIdAmbiguous')<{
 	readonly message: string
 }> {}
