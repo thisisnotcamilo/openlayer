@@ -899,6 +899,11 @@ pub enum Settled {
         roots: Vec<CommentId>,
         why: Refusal,
     },
+    /// The server took an artifact's feedback: sent to the agent, or `queued` behind its turn.
+    FeedbackAccepted {
+        write: WriteId,
+        queued: bool,
+    },
     /// A send-now found its queued message already delivered (`QUEUED_MESSAGE_SEND_FAILED`):
     /// what the user wanted happened, so it settles as done.
     AlreadyDelivered {
@@ -1092,10 +1097,35 @@ impl Ledger {
         let Some(entry) = self.entries.get_mut(&write) else {
             return Vec::new();
         };
+        // Feedback says it was sent only once the server says how it took the message, as the
+        // web's toast follows the reply (useSessionDelivery).
+        let feedback_accepted = match (&entry.write, &result) {
+            (
+                Write::Session {
+                    kind:
+                        WriteKind::Send {
+                            origin: Origin::Feedback { .. },
+                            ..
+                        },
+                    ..
+                },
+                Ok(Posted::Continue(
+                    outcome @ (ContinueOutcome::Queued(_) | ContinueOutcome::Continued(_)),
+                )),
+            ) => Some(Settled::FeedbackAccepted {
+                write,
+                queued: matches!(outcome, ContinueOutcome::Queued(_)),
+            }),
+            _ => None,
+        };
         if entry.state != State::Posting {
-            return Vec::new();
+            // Its row can confirm it before the reply; the reply still says how it was taken.
+            return feedback_accepted
+                .filter(|_| matches!(entry.state, State::Confirmed { .. }))
+                .into_iter()
+                .collect();
         }
-        let mut settled = Vec::new();
+        let mut settled: Vec<Settled> = feedback_accepted.into_iter().collect();
         match result {
             Ok(Posted::Continue(ContinueOutcome::Rejected { reason })) => {
                 settled.push(entry.refuse(write, Refusal::Rejected { reason }, now));

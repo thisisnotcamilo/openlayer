@@ -119,10 +119,6 @@ pub enum Notice {
     Refused(Refused),
     /// Feedback was copied because no session can take it (S9 D2), with why.
     Copied(openlayer_client::CopyReason),
-    /// Feedback was sent to the session on screen, or queued behind its turn.
-    FeedbackSent {
-        queued: bool,
-    },
 }
 
 /// Why an action did nothing, for the copy module.

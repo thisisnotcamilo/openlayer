@@ -408,6 +408,13 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 format!("Could not post the comment. {} Your text is back in the editor.", refusal(why)),
                 Tone::Error,
             ),
+            Settled::FeedbackAccepted { queued: false, .. } => {
+                ("Comments sent to the agent.".to_owned(), Tone::Quiet)
+            }
+            Settled::FeedbackAccepted { queued: true, .. } => (
+                "The agent is working, so your comments are queued.".to_owned(),
+                Tone::Quiet,
+            ),
             Settled::ResolveRefused { why, .. } => (
                 format!("Could not resolve the comments. {} They are still open.", refusal(why)),
                 Tone::Error,
@@ -440,13 +447,6 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             Tone::Warn,
         ),
         Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
-        Notice::FeedbackSent { queued: false } => {
-            ("Comments sent to the agent.".to_owned(), Tone::Quiet)
-        }
-        Notice::FeedbackSent { queued: true } => (
-            "The agent is working, so your comments are queued.".to_owned(),
-            Tone::Quiet,
-        ),
     }
 }
 

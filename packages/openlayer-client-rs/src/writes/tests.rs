@@ -857,6 +857,69 @@ fn a_send_and_resolve_opens_its_resolve_once_when_the_send_is_accepted() {
 }
 
 #[test]
+fn feedback_reads_as_sent_only_when_the_server_says_how_it_took_it() {
+    // Given a feedback send posting, then nothing says it was sent yet
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let write = send_and_resolve(&mut ledger, &["c1"]);
+    assert!(ledger.take_due().is_empty());
+
+    // When the server answers that it queued the message behind the turn
+    let settled = ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
+        &shapes,
+        now,
+    );
+
+    // Then the feedback reads as queued
+    assert_eq!(
+        settled,
+        [Settled::FeedbackAccepted {
+            write,
+            queued: true
+        }]
+    );
+
+    // Given another whose row confirmed it before the reply arrived
+    let mut shapes = Shapes::default();
+    let write = send_and_resolve(&mut ledger, &["c2"]);
+    let Some(Entry {
+        write:
+            Write::Session {
+                kind: WriteKind::Send { request, .. },
+                ..
+            },
+        ..
+    }) = ledger.entries.get(&write)
+    else {
+        panic!("the send is open");
+    };
+    let row = request.message_id.hyphenated().to_string();
+    shapes.rows.insert((events(), row));
+    assert_eq!(
+        ledger.observe(&events(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+
+    // When the reply says it was sent, then the feedback still reads as sent
+    let settled = ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Continued(TxId(8)))),
+        &shapes,
+        now,
+    );
+    assert_eq!(
+        settled,
+        [Settled::FeedbackAccepted {
+            write,
+            queued: false
+        }]
+    );
+}
+
+#[test]
 fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_resolve() {
     // Given a feedback send whose post failed with an unknown outcome
     let mut ledger = Ledger::default();

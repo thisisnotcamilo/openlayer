@@ -188,7 +188,8 @@ fn s_sends_and_resolves_and_a_refused_send_leaves_the_composer_alone() {
     // When the user presses S
     press(app, "S");
 
-    // Then the export goes to the session on screen as a send, and the notice says so
+    // Then the export goes to the session on screen as a send, and nothing says it was sent
+    // before the server answers
     let posted = calls(app);
     let [send_call] = posted.as_slice() else {
         panic!("one send: {posted:?}");
@@ -197,7 +198,7 @@ fn s_sends_and_resolves_and_a_refused_send_leaves_the_composer_alone() {
     assert_eq!(session, session_screen(app).target.session);
     assert_eq!(delivery, Delivery::Send);
     assert!(text.contains("Say why."));
-    assert_eq!(app.notice(), Some(&Notice::FeedbackSent { queued: false }));
+    assert_eq!(app.notice(), None);
 
     // When the server refuses it
     let Call::Send { write, .. } = send_call else {
@@ -226,7 +227,7 @@ fn s_on_an_accepted_send_resolves_the_exported_threads() {
     press(app, "S");
     let posted = calls(app);
     assert_eq!(sent(&posted[0]).map(|(_, _, d)| d), Some(Delivery::Queue));
-    assert_eq!(app.notice(), Some(&Notice::FeedbackSent { queued: true }));
+    assert_eq!(app.notice(), None);
     // And a second S while it posts is refused
     press(app, "S");
     assert_eq!(
@@ -236,11 +237,18 @@ fn s_on_an_accepted_send_resolves_the_exported_threads() {
         )))
     );
 
-    // When the server accepts it, then the thread is resolved
+    // When the server queues it, then the notice says so and the thread is resolved
     send(
         app,
         Msg::Core(fixtures::reply(&posted[0], Reply::Accepted(4)).unwrap()),
     );
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::Settled(Settled::FeedbackAccepted {
+            queued: true,
+            ..
+        }))
+    ));
     let posted = calls(app);
     assert!(matches!(posted.as_slice(), [Call::ResolveComments { roots, .. }] if roots.len() == 1));
     assert_eq!(open_threads(app, &review.plan), Vec::<String>::new());

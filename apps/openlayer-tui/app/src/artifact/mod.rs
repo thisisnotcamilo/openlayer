@@ -795,10 +795,8 @@ fn back(app: &mut App) {
 /// can take them.
 fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: ExportMode) -> Flow {
     match app.client.deliver_feedback(route, artifact, mode) {
-        Ok(Delivered::Sending { queued, .. }) => {
-            app.notify(Notice::FeedbackSent { queued });
-            Flow::Continue
-        }
+        // The notice waits for the server's answer (`Settled::FeedbackAccepted`).
+        Ok(Delivered::Sending { .. }) => Flow::Continue,
         Ok(Delivered::Copy { text, why }) => {
             app.notify(Notice::Copied(why));
             Flow::CopyToClipboard(text)
