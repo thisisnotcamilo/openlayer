@@ -499,6 +499,14 @@ impl SessionHost {
     }
 }
 
+/// A member of the user's organization, from `organization.members.list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    pub id: String,
+    /// First and last name, else the email, as the web names a member everywhere.
+    pub name: String,
+}
+
 /// One `online_hosts` row the user can see.
 #[derive(Debug, Clone)]
 #[cfg_attr(

@@ -554,9 +554,7 @@
 		"organization.members.list": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: owner names and the owner filter on Home."
+			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"organization.members.listActive": {
 			"status": "deferred",
@@ -900,9 +898,7 @@
 		"hosts.alias.list": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status).",
-			"planned": true,
-			"remaining": "No api.rs call; host labels show the host name, else the first six characters of its id."
+			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status)."
 		}
 	},
 	"rules": {

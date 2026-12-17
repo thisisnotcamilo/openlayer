@@ -20,7 +20,7 @@ pub use crate::domain::{
     ApprovalStatus, Decision, PermissionsMode, QueuedMessageStatus, SessionErrorReason,
     SessionLabel, SessionStatus,
 };
-pub use crate::domain::{HostState, SessionHost};
+pub use crate::domain::{HostState, Member, SessionHost};
 pub use crate::sessions::HostView;
 pub use crate::sessions::live::{LiveBlock, LiveBlockKind, LiveStatus};
 pub use crate::sessions::markdown;

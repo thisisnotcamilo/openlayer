@@ -6513,6 +6513,126 @@
 					}
 				}
 			}
+		},
+		"/hosts/alias/list": {
+			"post": {
+				"operationId": "hosts.alias.list",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"aliases": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"hostId": {
+														"type": "string"
+													},
+													"displayName": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"hostId",
+													"displayName"
+												]
+											}
+										}
+									},
+									"required": [
+										"aliases"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "400",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "401",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "403",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "404",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					},
+					"426": {
+						"description": "426",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "500",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "503",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OrpcError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {

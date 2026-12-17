@@ -25,7 +25,8 @@ use crate::artifacts::{
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
 use crate::domain::{
-    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, SessionId, TaskId,
+    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, Member, SessionId,
+    TaskId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
@@ -119,6 +120,14 @@ pub(crate) enum CmdKind {
     FetchMe {
         epoch: Epoch,
     },
+    /// `organization.members.list` with the credential of `epoch`, for owner names.
+    FetchMembers {
+        epoch: Epoch,
+    },
+    /// `hosts.alias.list` with the credential of `epoch`, for host labels.
+    FetchHostAliases {
+        epoch: Epoch,
+    },
 }
 
 /// Something the driver learned. Opaque to the shell: it can only pass it to `Client::apply`.
@@ -165,6 +174,16 @@ pub(crate) enum InputKind {
         epoch: Epoch,
         user: Result<Me, ApiError>,
     },
+    /// `organization.members.list` answered for the credential of `epoch`.
+    Members {
+        epoch: Epoch,
+        members: Vec<Member>,
+    },
+    /// `hosts.alias.list` answered for the credential of `epoch`: host id to nickname.
+    HostAliases {
+        epoch: Epoch,
+        aliases: HashMap<String, String>,
+    },
 }
 
 /// The signed-in user, from `auth.session.me`.
@@ -197,7 +216,9 @@ impl Input {
             | InputKind::Posted { .. }
             | InputKind::AuthRejected { .. }
             | InputKind::Auth(_)
-            | InputKind::Me { .. } => None,
+            | InputKind::Me { .. }
+            | InputKind::Members { .. }
+            | InputKind::HostAliases { .. } => None,
         }
     }
 }
@@ -369,8 +390,25 @@ impl Client {
                     _ => return Applied::default(),
                 }
             }
+            InputKind::Members { epoch, members } => {
+                if !self.is_current(epoch) {
+                    return Applied::default();
+                }
+                self.store.home.members = Some(members);
+                self.rebuild_review();
+            }
+            InputKind::HostAliases { epoch, aliases } => {
+                if !self.is_current(epoch) {
+                    return Applied::default();
+                }
+                self.store.home.host_aliases = aliases;
+            }
         }
         applied
+    }
+
+    fn is_current(&self, epoch: Epoch) -> bool {
+        self.auth.current.as_ref().map(|c| c.epoch) == Some(epoch)
     }
 
     /// Timers: the unconfirmed threshold and pruning settled writes. The loop calls it at
@@ -694,6 +732,8 @@ impl Client {
             self.outbox.push(Cmd(CmdKind::Auth(effect)));
             if let Some(epoch) = installed {
                 self.outbox.push(Cmd(CmdKind::FetchMe { epoch }));
+                self.outbox.push(Cmd(CmdKind::FetchMembers { epoch }));
+                self.outbox.push(Cmd(CmdKind::FetchHostAliases { epoch }));
                 let posts = self.writes.resume_after_sign_in();
                 self.outbox
                     .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
@@ -713,6 +753,24 @@ impl Client {
         self.outbox.push(Cmd(CmdKind::Post(post)));
         self.rebuild_review();
         write
+    }
+
+    /// The organization's members, `None` until they load.
+    pub fn members(&self) -> Option<&[Member]> {
+        self.store.home.members.as_deref()
+    }
+
+    /// A member's name by user id.
+    pub fn member_name(&self, user: &str) -> Option<&str> {
+        self.members()?
+            .iter()
+            .find(|member| member.id == user)
+            .map(|member| member.name.as_str())
+    }
+
+    /// The signed-in user's id, once `auth.session.me` answered.
+    pub fn user_id(&self) -> Option<&str> {
+        self.me_id()
     }
 
     pub(crate) fn me_id(&self) -> Option<&str> {
@@ -761,9 +819,10 @@ impl Client {
             Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts,
             Focus::Home(_) => return,
         };
+        let members = self.store.home.members.as_deref().unwrap_or_default();
         self.store
             .artifacts
-            .rebuild_review(artifacts, &self.writes, self.me.as_ref());
+            .rebuild_review(artifacts, &self.writes, self.me.as_ref(), members);
     }
 
     /// Stops the session's live reader and starts a fresh one, which hydrates the stream again

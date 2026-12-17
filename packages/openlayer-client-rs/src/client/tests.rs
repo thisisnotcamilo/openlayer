@@ -296,18 +296,21 @@ fn a_401_parks_shapes_and_writes_and_a_new_credential_resumes_them() {
     client.apply(Input(InputKind::Auth(signed_in)), now);
     // Then a newer credential is published, the user is asked for, and the same request posts
     let mut published = None;
-    let mut fetched = None;
+    let mut fetched = Vec::new();
     let mut reposted = Vec::new();
     for cmd in client.drain_cmds() {
         match cmd.0 {
             CmdKind::Auth(AuthEffect::Use(Some(credential))) => published = Some(credential.epoch),
-            CmdKind::FetchMe { epoch } => fetched = Some(epoch),
+            CmdKind::FetchMe { epoch }
+            | CmdKind::FetchMembers { epoch }
+            | CmdKind::FetchHostAliases { epoch } => fetched.push(epoch),
             CmdKind::Post(post) => reposted.push((post.write, post.request)),
             _ => {}
         }
     }
     assert!(published.is_some_and(|new| new > epoch));
-    assert_eq!(fetched, published);
+    // The user, the members' names, and the host nicknames are asked for under it
+    assert_eq!(fetched, [published.unwrap(); 3]);
     let Call::Send { message_id, .. } = &first[0] else {
         unreachable!()
     };
@@ -1134,4 +1137,47 @@ fn a_queued_edit_shows_in_the_queue_and_an_empty_one_is_refused() {
         .map(|message| message.content.clone())
         .collect();
     assert_eq!(queued, ["Then lint and test"]);
+}
+
+#[test]
+fn a_host_reads_by_its_nickname_and_a_member_by_name() {
+    // Given a session on host "studio" the user nicknamed "Desk mac", and a member Ana Diaz
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
+    fixture.host(&session, "studio", true, 0);
+    fixture.host_alias(&session, "Desk mac");
+    fixture.member("user-ana", "Ana Diaz");
+    let target = SessionTarget { task, session };
+    fixture.focus(Focus::session(target.clone()));
+    let client = fixture.build(fixtures::environment());
+
+    // Then the host's label is the nickname, before its name, as the web labels it
+    let host = client.session_view(&target).host(0).expect("a host");
+    assert_eq!(host.label, "Desk mac");
+    // And the member's id reads as her name, and an unknown id as nothing
+    assert_eq!(client.member_name("user-ana"), Some("Ana Diaz"));
+    assert_eq!(client.member_name("user-zed"), None);
+}
+
+#[test]
+fn members_and_nicknames_for_an_old_credential_are_dropped() {
+    // Given a signed-in client
+    let mut client = ClientFixture::signed_in(Focus::Home(mine())).build(fixtures::environment());
+    let epoch = client.auth.current.as_ref().map(|c| c.epoch).unwrap();
+    let stale = Epoch(epoch.0 + 1);
+    // When members answer for a credential that is not the current one
+    let members = vec![crate::domain::Member {
+        id: "user-ana".into(),
+        name: "Ana Diaz".into(),
+    }];
+    client.apply(
+        Input(InputKind::Members {
+            epoch: stale,
+            members,
+        }),
+        Instant::now(),
+    );
+    // Then nothing is known
+    assert_eq!(client.members(), None);
 }

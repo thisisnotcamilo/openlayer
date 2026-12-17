@@ -163,14 +163,16 @@ pub(crate) fn host_of<'a>(
         .rows()
         .iter()
         .find(|row| row.host_id == host_id && row.user_id == session.created_by);
+    // The web labels a host with the user's nickname first (useCodingAgentSetupHost).
+    let alias = store.home.host_aliases.get(host_id).map(String::as_str);
     Some(match row {
         Some(row) => HostView {
             state: row.state(now_ms),
-            label: row.label(),
+            label: alias.unwrap_or_else(|| row.label()),
         },
         None => HostView {
             state: HostState::Offline,
-            label: host_id.get(..6).unwrap_or(host_id),
+            label: alias.unwrap_or_else(|| host_id.get(..6).unwrap_or(host_id)),
         },
     })
 }

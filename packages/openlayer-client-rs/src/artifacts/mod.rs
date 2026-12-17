@@ -24,8 +24,8 @@ use crate::api::{CreateCommentRequest, ResolveCommentsRequest};
 use crate::client::{Me, Want};
 use crate::document::{AnchorInvalid, BlockIndex, Document, Embed, SourceMarkup, Utf16Offset};
 use crate::domain::{
-    Artifact, ArtifactBody, ArtifactId, ArtifactKind, Comment, CommentId, CommentKind, Session,
-    SessionStatus, TaskId,
+    Artifact, ArtifactBody, ArtifactId, ArtifactKind, Comment, CommentId, CommentKind, Member,
+    Session, SessionStatus, TaskId,
 };
 use crate::error::FetchFault;
 use crate::feedback::{Placements, Projection};
@@ -402,9 +402,10 @@ impl ArtifactTables {
         focus: &ArtifactsFocus,
         ledger: &Ledger,
         me: Option<&Me>,
+        members: &[Member],
     ) {
         self.review = match focus {
-            ArtifactsFocus::Open(id) => self.build_review(id, ledger, me),
+            ArtifactsFocus::Open(id) => self.build_review(id, ledger, me, members),
             ArtifactsFocus::Hidden | ArtifactsFocus::List => None,
         };
     }
@@ -414,6 +415,7 @@ impl ArtifactTables {
         id: &ArtifactId,
         ledger: &Ledger,
         me: Option<&Me>,
+        members: &[Member],
     ) -> Option<Review> {
         let (task, row) = self.row(id)?;
         let target = ArtifactTarget {
@@ -456,8 +458,14 @@ impl ArtifactTables {
             if resolving.contains(&&row.id) {
                 row.resolved = true;
             }
+            // The web names an author from the member list (useSyncedArtifactReview); the
+            // signed-in user is known before the list loads.
             if let Some(me) = me.filter(|me| me.id == row.author_key) {
                 row.author_display_name = Some(me.display_name.clone());
+            } else if row.author_display_name.is_none()
+                && let Some(member) = members.iter().find(|m| m.id == row.author_key)
+            {
+                row.author_display_name = Some(member.name.clone());
             }
         }
         self.placements.version(&content_hash);

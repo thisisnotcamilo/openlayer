@@ -157,7 +157,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `projectWorkspaces.repositorySources.recover` | POST  | 1 |  | web-only | Workspace setup and recovery are settings screens. |
 | `projectWorkspaces.retryRepositorySetup` | POST  | 1 |  | web-only | Workspace setup and recovery are settings screens. |
 | `projectWorkspaces.skipRepositorySetupStep` | POST  | 1 |  | web-only | Workspace setup and recovery are settings screens. |
-| `organization.members.list` | POST  | 1 | generated | covered (B), planned | Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `organization.members.list` | POST  | 1 | called | covered (B) | Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | `organization.members.listActive` | POST  | 1 |  | deferred | Active members for sharing and mention pickers, after A+B. |
 | `sharing.organization.update` | POST  | 2 |  | web-only | Sharing dialogs manage other people's access; a TUI user shares from the web. |
 | `sharing.user.update` | POST  | 2 |  | web-only | Sharing dialogs manage other people's access; a TUI user shares from the web. |
@@ -240,7 +240,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `integrations.slack.deleteAutomation` | POST  | 1 |  | web-only | Slack integration and automations are admin settings. |
 | `hosts.delete` | POST  | 1 |  | web-only | Host management in settings. |
 | `hosts.alias.upsert` | POST  | 1 |  | web-only | Host management in settings. |
-| `hosts.alias.list` | POST  | 1 | generated | covered (B), planned | Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status). |
+| `hosts.alias.list` | POST  | 1 | called | covered (B) | Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status). |
 | `hosts.update.request` | POST  | 1 |  | web-only | Host management in settings. |
 
 ## 3. Web rules
@@ -389,15 +389,13 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 8 planned
+### Slice B: 6 planned
 
 | Kind | Row | What remains |
 |---|---|---|
 | shape | `/v2/artifact-comments` | Route has no artifact-comments variant. |
 | shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
-| procedure | `organization.members.list` | No api.rs call: owner names and the owner filter on Home. |
 | procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
-| procedure | `hosts.alias.list` | No api.rs call; host labels show the host name, else the first six characters of its id. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |

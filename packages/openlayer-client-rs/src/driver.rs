@@ -208,6 +208,37 @@ impl Driver {
                     })
                 });
             }
+            // Names and nicknames are labels: a failed lookup leaves ids and host names.
+            CmdKind::FetchMembers { epoch } => {
+                let fetch = fetch_label(
+                    self.api.subscribe(),
+                    epoch,
+                    self.out.clone(),
+                    async |api: Api| api.members().await,
+                    move |members| InputKind::Members { epoch, members },
+                );
+                self.spawn(fetch, move || {
+                    Input(InputKind::Members {
+                        epoch,
+                        members: Vec::new(),
+                    })
+                });
+            }
+            CmdKind::FetchHostAliases { epoch } => {
+                let fetch = fetch_label(
+                    self.api.subscribe(),
+                    epoch,
+                    self.out.clone(),
+                    async |api: Api| api.host_aliases().await,
+                    move |aliases| InputKind::HostAliases { epoch, aliases },
+                );
+                self.spawn(fetch, move || {
+                    Input(InputKind::HostAliases {
+                        epoch,
+                        aliases: std::collections::HashMap::new(),
+                    })
+                });
+            }
         }
     }
 
@@ -470,6 +501,38 @@ async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Se
             Err(ApiError::Unauthorized) => {
                 return send(&out, InputKind::AuthRejected { epoch }).await;
             }
+            Err(_) => {
+                tokio::time::sleep(backoff(attempt)).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
+/// A label lookup for the credential of `epoch`, retried with backoff while its outcome is
+/// unknown. A refusal (an older server without the procedure) gives up quietly, a 401 reports
+/// the credential, and a newer credential runs its own lookup.
+async fn fetch_label<T>(
+    api: watch::Receiver<Option<Api>>,
+    epoch: Epoch,
+    out: mpsc::Sender<Input>,
+    lookup: impl AsyncFn(Api) -> Result<T, ApiError>,
+    found: impl Fn(T) -> InputKind,
+) {
+    let mut attempt = 0;
+    loop {
+        let current = api.borrow().clone();
+        let Some(current) =
+            current.filter(|api| api.credential().is_some_and(|c| c.epoch == epoch))
+        else {
+            return;
+        };
+        match lookup(current).await {
+            Ok(value) => return send(&out, found(value)).await,
+            Err(ApiError::Unauthorized) => {
+                return send(&out, InputKind::AuthRejected { epoch }).await;
+            }
+            Err(ApiError::Refused { .. }) => return,
             Err(_) => {
                 tokio::time::sleep(backoff(attempt)).await;
                 attempt += 1;

@@ -7,7 +7,7 @@
 //! delivers the rows again to whatever a client runs later, as `Input`s the shell's update
 //! takes. [`calls`] reads what the client asked the driver to do, and [`reply`] answers a post.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use serde_json::{Map, Value};
@@ -20,8 +20,9 @@ use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
 use crate::document::Document;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Artifact, ArtifactBody, ArtifactId, ArtifactKind,
-    Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, PermissionsMode,
-    QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task, TaskId, TxId,
+    Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, Member,
+    PermissionsMode, QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task,
+    TaskId, TxId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, FetchFault, SyncFault};
@@ -47,6 +48,8 @@ pub struct ClientFixture {
     hosts: Vec<SessionHost>,
     artifacts: Vec<Artifact>,
     comments: Vec<Comment>,
+    members: Vec<Member>,
+    host_aliases: HashMap<String, String>,
     next: u64,
 }
 
@@ -67,7 +70,29 @@ impl ClientFixture {
             hosts: Vec::new(),
             artifacts: Vec::new(),
             comments: Vec::new(),
+            members: Vec::new(),
+            host_aliases: HashMap::new(),
             next: 0,
+        }
+    }
+
+    /// A member of the user's organization, as `organization.members.list` returns it.
+    pub fn member(&mut self, id: &str, name: &str) {
+        self.members.push(Member {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        });
+    }
+
+    /// The user's nickname for the host of `session`, as `hosts.alias.list` returns it.
+    pub fn host_alias(&mut self, session: &SessionId, nickname: &str) {
+        if let Some(host) = self
+            .sessions
+            .iter()
+            .find(|row| &row.id == session)
+            .and_then(|row| row.host_id.clone())
+        {
+            self.host_aliases.insert(host, nickname.to_owned());
         }
     }
 
@@ -411,6 +436,16 @@ impl ClientFixture {
         if let Some(epoch) = client.auth.current.as_ref().map(|c| c.epoch) {
             let user = Ok(crate::client::Me::fixture(USER));
             client.apply(Input(InputKind::Me { epoch, user }), Instant::now());
+            // A fixture with no members stands for a list that has not loaded.
+            if !self.members.is_empty() {
+                let members = self.members.clone();
+                client.apply(Input(InputKind::Members { epoch, members }), Instant::now());
+            }
+            let aliases = self.host_aliases.clone();
+            client.apply(
+                Input(InputKind::HostAliases { epoch, aliases }),
+                Instant::now(),
+            );
         }
         client.drain_cmds().for_each(drop);
         client
@@ -658,7 +693,9 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
             | CmdKind::Start { .. }
             | CmdKind::Load { .. }
             | CmdKind::Stop { .. }
-            | CmdKind::FetchMe { .. } => None,
+            | CmdKind::FetchMe { .. }
+            | CmdKind::FetchMembers { .. }
+            | CmdKind::FetchHostAliases { .. } => None,
         })
         .collect()
 }
