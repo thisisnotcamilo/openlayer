@@ -630,7 +630,7 @@ async fn read_live(
             },
         )
         .await;
-        return std::future::pending().await;
+        match std::future::pending::<Infallible>().await {}
     };
     let mut refused: Option<Epoch> = None;
     let mut hydrated = false;

@@ -168,7 +168,7 @@ impl<R: ShapeRow> Follower<R> {
         let Ok(base) = self.origin.join(&self.route.path()) else {
             self.set_state(SyncState::Stopped(StopCause::RouteMissing))
                 .await;
-            return std::future::pending().await;
+            match std::future::pending::<Infallible>().await {}
         };
         self.set_state(SyncState::Connecting).await;
         let mut retry = RETRY_FIRST;
