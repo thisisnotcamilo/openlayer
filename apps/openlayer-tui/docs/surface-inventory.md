@@ -45,7 +45,7 @@ Client-readable routes mounted in `apps/openlayer-electric-proxy/src/server.ts`.
 | `/v2/sessions/:sessionId/approvals` | shape | approvals | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v3/hosts` | shape (column subset) | online_hosts | user | yes | yes |  | deferred | The caller's own hosts: launch defaults and host checks. Launch comes after A+B. |
 | `/v3/session-hosts` | shape (column subset) | online_hosts | user | yes | yes | yes | covered (A) | Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet. |
-| `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes |  | covered (B), planned | The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes | yes | covered (B) | The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | `/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status` | stream |  | user | yes |  |  | deferred | PR checks and the merge row. Part of review, after A+B. The web builds this URL from a computed streamPath. |
 | `/v2/streams/tasks/:taskId/diff-files` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
 | `/v2/streams/tasks/:taskId/diff-patches` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
@@ -190,7 +190,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `providerLogin.submitCode` | POST  | 1 |  | web-only | Signing a host in to an agent provider is onboarding. |
 | `providerLogin.cancel` | POST  | 1 |  | web-only | Signing a host in to an agent provider is onboarding. |
 | `providerLogin.list` | POST  | 0 |  | web-only | Signing a host in to an agent provider is onboarding. |
-| `agentCommands.discoverWorkspace` | POST  | 1 | generated | covered (B), planned | Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `agentCommands.discoverWorkspace` | POST  | 1 | called | covered (B) | Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | `ai.generateTitle` | POST  | 2 |  | deferred | Title suggestion in the launcher, after A+B. |
 | `sync.v2.sessions` | POST  | 1 |  | deferred | Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed. |
 | `sync.v2.tasks` | POST  | 1 |  | deferred | Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed. |
@@ -309,8 +309,8 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | fork-rules | `useSessionForkMode` | `apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts` | Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source. |  |  | deferred | Fork, after A+B. |
 | fork-excluded-messages | `isForkExcludedMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Local command, synthetic skill prompt, and interrupted messages are not fork points. |  |  | deferred | Fork, after A+B. |
 | slash-command-rewrite | `getTextFromContent` | `apps/openlayer-ui/src/utils/tiptap-content.ts` | /bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths. | slash-command-parity | `commands/mod.rs:message_text` | covered (A) |  |
-| slash-command-merge | `mergeAgentSlashCommands` | `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts` | Workspace row, then host row, then fallback list; skills win over same-named commands. | slash-command-parity | `commands/mod.rs:available` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
-| slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| slash-command-merge | `mergeAgentSlashCommands` | `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts` | Workspace row, then host row, then fallback list; skills win over same-named commands. | slash-command-parity | `commands/mod.rs:available` | covered (B) |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (B) |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | anchor-create-range | `createRangeAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A range anchor with quote and context for a selection. | anchor-parity | `artifacts/mod.rs:comment_write` | covered (B) |  |
 | anchor-create-block | `createWholeBlockAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A whole-block anchor for keyboard or block comments. | anchor-parity | `document/mod.rs:anchor_block` | covered (B) |  |
 | anchor-parse | `parseAnchorV2` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Validates stored anchor_json; any other shape is not v2. | anchor-parity | `document/anchor.rs:parse_anchor_v2` | covered (B) |  |
@@ -389,12 +389,8 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 5 planned
+### Slice B: 1 planned
 
 | Kind | Row | What remains |
 |---|---|---|
 | shape | `/v2/artifact-comments` | Route has no artifact-comments variant. |
-| shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
-| procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
-| rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
-| rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |

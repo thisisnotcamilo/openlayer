@@ -26,6 +26,7 @@ use crate::auth::{
     next_poll_interval,
 };
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
+use crate::commands::ReportedCommands;
 use crate::discovery;
 use crate::domain::{
     Approval, Artifact, ArtifactKind, Comment, ConversationEvent, QueuedMessage, Session,
@@ -139,6 +140,15 @@ impl Driver {
                             forever(follow::<SessionHost>(route, sub, ctx, Rows::SessionHosts)),
                             stopped,
                         ),
+                        Route::AgentSlashCommands => self.spawn(
+                            forever(follow::<ReportedCommands>(
+                                route,
+                                sub,
+                                ctx,
+                                Rows::SlashCommands,
+                            )),
+                            stopped,
+                        ),
                         Route::TaskArtifacts(_) => self.spawn(
                             forever(follow::<Artifact>(route, sub, ctx, Rows::Artifacts)),
                             stopped,
@@ -173,34 +183,50 @@ impl Driver {
                     task.abort();
                 }
             }
-            CmdKind::Post(Post { write, request }) => {
-                let api = self.api.borrow().clone();
-                let out = self.out.clone();
-                self.spawn(
-                    async move {
-                        let result = match &api {
-                            Some(api) => post(api, &request).await,
-                            None => Err(ApiError::Unauthorized),
-                        };
-                        let refused = api.as_ref().and_then(Api::credential).map(|c| c.epoch);
-                        if let (Err(ApiError::Unauthorized), Some(epoch)) = (&result, refused) {
-                            send(&out, InputKind::AuthRejected { epoch }).await;
-                        }
-                        send(&out, InputKind::Posted { write, result }).await;
-                    },
-                    // The request may have reached the server before the panic.
-                    move || {
-                        Input(InputKind::Posted {
-                            write,
-                            result: Err(ApiError::Unreachable),
-                        })
-                    },
-                );
-            }
+            CmdKind::Post(post) => self.post(post),
             CmdKind::Auth(effect) => self.run_auth(effect),
             CmdKind::FetchMe { epoch } => self.fetch_user(epoch),
             CmdKind::FetchMembers { epoch } => self.fetch_members(epoch),
             CmdKind::FetchHostAliases { epoch } => self.fetch_host_aliases(epoch),
+            CmdKind::DiscoverCommands { host, workspace } => {
+                self.discover_commands(host, workspace);
+            }
+        }
+    }
+
+    /// Posts one write and answers it with exactly one `Posted`, a panic included.
+    fn post(&self, Post { write, request }: Post) {
+        let api = self.api.borrow().clone();
+        let out = self.out.clone();
+        self.spawn(
+            async move {
+                let result = match &api {
+                    Some(api) => post(api, &request).await,
+                    None => Err(ApiError::Unauthorized),
+                };
+                let refused = api.as_ref().and_then(Api::credential).map(|c| c.epoch);
+                if let (Err(ApiError::Unauthorized), Some(epoch)) = (&result, refused) {
+                    send(&out, InputKind::AuthRejected { epoch }).await;
+                }
+                send(&out, InputKind::Posted { write, result }).await;
+            },
+            // The request may have reached the server before the panic.
+            move || {
+                Input(InputKind::Posted {
+                    write,
+                    result: Err(ApiError::Unreachable),
+                })
+            },
+        );
+    }
+
+    /// Silent and not retried, as the web asks (`context: { silent: true }`, `retry: false`):
+    /// the menu keeps the host's list or the fallback either way.
+    fn discover_commands(&self, host: String, workspace: String) {
+        if let Some(api) = self.api.borrow().clone() {
+            tokio::spawn(async move {
+                let _ = api.discover_commands(&host, &workspace).await;
+            });
         }
     }
 

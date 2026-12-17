@@ -469,6 +469,24 @@ impl Api {
         })
     }
 
+    /// `agentCommands.discoverWorkspace` for Claude Code, the one agent the web asks for.
+    pub(crate) async fn discover_commands(
+        &self,
+        host: &str,
+        workspace: &str,
+    ) -> Result<(), ApiError> {
+        let body = types::AgentCommandsDiscoverWorkspaceBody {
+            agent: "claude".to_owned(),
+            host_id: host
+                .try_into()
+                .map_err(|_| invalid("the host id is empty"))?,
+            workspace_path: workspace
+                .try_into()
+                .map_err(|_| invalid("the workspace path is empty"))?,
+        };
+        call(self.client.agent_commands_discover_workspace(&body).await).map(drop)
+    }
+
     /// `organization.members.list`: every member of the user's organization.
     pub(crate) async fn members(&self) -> Result<Vec<Member>, ApiError> {
         let body = serde_json::Map::new();

@@ -144,8 +144,13 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 | `ctrl-u` | Delete back to the start of the line |
+| `ctrl-n` | Next slash command in the menu |
+| `ctrl-p` | Previous slash command in the menu |
+| `ctrl-y` | Complete the slash command chosen in the menu |
 
 After `Enter` the composer is empty and the keys are in normal mode, so `y` and `n` answer approvals. With an approval waiting, the text denies it as feedback instead of sending. As on the web, `Enter` and `S` queue the text while the agent works (running or waiting for its usage limit) and send it otherwise; `Q` also queues while the agent waits for an approval decision.
+
+Typing a `/` word opens the slash command menu over the composer: the commands and skills the session's host reported for its working directory, else for the host, else the web's default list. `ctrl-n` and `ctrl-p` choose and `ctrl-y` completes the word; `Enter` still sends the text as typed.
 
 ## Command line
 

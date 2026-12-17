@@ -339,6 +339,11 @@ pub enum ComposerAction {
     KillLine,
     /// Enter: submit, then normal mode with the composer empty, so `y` and `n` answer.
     Submit,
+    /// `ctrl-n` and `ctrl-p`: the next or previous slash command in the menu.
+    NextCommand,
+    PreviousCommand,
+    /// `ctrl-y`: complete the typed `/` word with the slash command chosen in the menu.
+    PickCommand,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -699,6 +704,9 @@ pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
         Binding { keys: &[ctrl('j')], action: ComposerAction::Newline, help: "New line" },
         Binding { keys: &[code(KeyCode::Backspace)], action: ComposerAction::Backspace, help: "Delete the last character" },
         Binding { keys: &[ctrl('u')], action: ComposerAction::KillLine, help: "Delete back to the start of the line" },
+        Binding { keys: &[ctrl('n')], action: ComposerAction::NextCommand, help: "Next slash command in the menu" },
+        Binding { keys: &[ctrl('p')], action: ComposerAction::PreviousCommand, help: "Previous slash command in the menu" },
+        Binding { keys: &[ctrl('y')], action: ComposerAction::PickCommand, help: "Complete the slash command chosen in the menu" },
     ],
 };
 
@@ -1157,7 +1165,12 @@ impl Action for ConfirmInterruptAction {
 impl Action for ComposerAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Type(_) | Self::Newline | Self::Backspace | Self::KillLine => Reach::Text,
+            Self::Type(_)
+            | Self::Newline
+            | Self::Backspace
+            | Self::KillLine
+            | Self::PickCommand => Reach::Text,
+            Self::NextCommand | Self::PreviousCommand => Reach::Move,
             Self::Submit => Reach::Session,
         }
     }

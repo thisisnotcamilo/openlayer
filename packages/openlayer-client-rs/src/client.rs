@@ -14,7 +14,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Instant, SystemTime};
 
 use crate::api::ResolveCommentsRequest;
@@ -127,6 +127,12 @@ pub(crate) enum CmdKind {
     /// `hosts.alias.list` with the credential of `epoch`, for host labels.
     FetchHostAliases {
         epoch: Epoch,
+    },
+    /// `agentCommands.discoverWorkspace`: asks `host` to report Claude Code's commands for
+    /// `workspace`. Its answer arrives as a row of the slash commands shape.
+    DiscoverCommands {
+        host: String,
+        workspace: String,
     },
 }
 
@@ -245,6 +251,9 @@ pub struct Client {
     running_by_sub: HashMap<SubId, Want>,
     next_sub: u64,
     outbox: Vec<Cmd>,
+    /// The hosts and workspaces asked to report their commands in this run, so each is asked
+    /// once (useDiscoverWorkspaceAgentCommands, `retry: false`).
+    discovered: HashSet<(String, String)>,
 }
 
 impl Client {
@@ -266,6 +275,7 @@ impl Client {
             running_by_sub: HashMap::new(),
             next_sub: 0,
             outbox: Vec::new(),
+            discovered: HashSet::new(),
         };
         client.push_auth(effects);
         client.reconcile();
@@ -284,6 +294,7 @@ impl Client {
             self.reconcile();
             self.rebuild_home_list();
             self.rebuild_review();
+            self.discover_commands();
         }
     }
 
@@ -314,6 +325,7 @@ impl Client {
                 // A shape's first batch releases gated wants: the live reader after events,
                 // Home's shapes after the focused ones.
                 self.reconcile();
+                self.discover_commands();
             }
             InputKind::ShapeState { sub, state } => match self.running_by_sub.get(&sub).cloned() {
                 Some(Want::Shape(route)) => self.store.set_state(&route, state),
@@ -827,6 +839,45 @@ impl Client {
         self.store
             .artifacts
             .rebuild_review(artifacts, &self.writes, self.me.as_ref(), members);
+    }
+
+    /// Asks the open session's host to report the commands of the session's working directory
+    /// when the slash commands shape has loaded without them, once per host and directory
+    /// per run. The web asks only for Claude Code.
+    fn discover_commands(&mut self) {
+        let Focus::Session { target, .. } = &self.focus else {
+            return;
+        };
+        let Some(session) = self.store.home.session(&target.task, &target.session) else {
+            return;
+        };
+        let workspace = session.working_directory.as_deref().map(str::trim);
+        let (Some(host), Some(workspace)) = (
+            session.host_id.as_deref(),
+            workspace.filter(|path| !path.is_empty()),
+        ) else {
+            return;
+        };
+        let Some(reported) = self
+            .store
+            .sessions
+            .slash_commands
+            .as_ref()
+            .filter(|reported| reported.health.loaded)
+        else {
+            return;
+        };
+        let known = reported.table.rows().iter().any(|row| {
+            row.host_id == host
+                && row.agent == session.coding_agent
+                && row.workspace_path == workspace
+        });
+        let wanted = (host.to_owned(), workspace.to_owned());
+        if session.coding_agent == "claude" && !known && self.discovered.insert(wanted.clone()) {
+            let (host, workspace) = wanted;
+            self.outbox
+                .push(Cmd(CmdKind::DiscoverCommands { host, workspace }));
+        }
     }
 
     /// Stops the session's live reader and starts a fresh one, which hydrates the stream again

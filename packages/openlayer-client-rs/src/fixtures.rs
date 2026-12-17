@@ -17,6 +17,7 @@ use crate::api::{ContinueIntent, ContinueOutcome};
 use crate::artifacts::{BodyState, parse_body};
 use crate::auth::{AuthInput, DeviceCode, SavedSession};
 use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
+use crate::commands::{Reported, ReportedCommands};
 use crate::document::Document;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Artifact, ArtifactBody, ArtifactId, ArtifactKind,
@@ -50,6 +51,7 @@ pub struct ClientFixture {
     comments: Vec<Comment>,
     members: Vec<Member>,
     host_aliases: HashMap<String, String>,
+    slash_commands: Vec<ReportedCommands>,
     next: u64,
 }
 
@@ -72,6 +74,7 @@ impl ClientFixture {
             comments: Vec::new(),
             members: Vec::new(),
             host_aliases: HashMap::new(),
+            slash_commands: Vec::new(),
             next: 0,
         }
     }
@@ -81,6 +84,41 @@ impl ClientFixture {
         self.members.push(Member {
             id: id.to_owned(),
             name: name.to_owned(),
+        });
+    }
+
+    /// What the host of `session` reported for Claude Code: for the session's working
+    /// directory when `workspace`, else for the host as a whole. Each entry is a name and a
+    /// description.
+    pub fn reported_commands(
+        &mut self,
+        session: &SessionId,
+        workspace: bool,
+        commands: &[(&str, &str)],
+    ) {
+        let Some(row) = self.sessions.iter().find(|row| &row.id == session) else {
+            return;
+        };
+        let host_id = row.host_id.clone().unwrap_or_default();
+        let workspace_path = if workspace {
+            row.working_directory.clone().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        self.slash_commands.push(ReportedCommands {
+            key: format!("{USER}/{host_id}/claude/{workspace_path}"),
+            host_id,
+            agent: "claude".to_owned(),
+            workspace_path,
+            commands: commands
+                .iter()
+                .map(|(name, description)| Reported {
+                    name: (*name).to_owned(),
+                    description: Some((*description).to_owned()),
+                    scope: Some("project".to_owned()),
+                })
+                .collect(),
+            skills: Vec::new(),
         });
     }
 
@@ -514,6 +552,7 @@ impl ClientFixture {
             Route::Tasks => Rows::Tasks(self.tasks.clone()),
             Route::Sessions => Rows::Sessions(self.sessions.clone()),
             Route::SessionHosts => Rows::SessionHosts(self.hosts.clone()),
+            Route::AgentSlashCommands => Rows::SlashCommands(self.slash_commands.clone()),
             Route::TaskSessions(task) => {
                 Rows::Sessions(of(&self.sessions, |s| s.task_id.as_ref() == Some(task)))
             }
@@ -624,6 +663,11 @@ pub enum Call {
         artifact: ArtifactId,
         roots: Vec<CommentId>,
     },
+    /// `agentCommands.discoverWorkspace`, which has no reply to answer.
+    DiscoverCommands {
+        host: String,
+        workspace: String,
+    },
     BeginSignIn,
     CancelSignIn,
     EndSession,
@@ -696,6 +740,9 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
             | CmdKind::FetchMe { .. }
             | CmdKind::FetchMembers { .. }
             | CmdKind::FetchHostAliases { .. } => None,
+            CmdKind::DiscoverCommands { host, workspace } => {
+                Some(Call::DiscoverCommands { host, workspace })
+            }
         })
         .collect()
 }
@@ -721,7 +768,10 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         | Call::UpdateSession { write, .. }
         | Call::Comment { write, .. }
         | Call::ResolveComments { write, .. } => *write,
-        Call::BeginSignIn | Call::CancelSignIn | Call::EndSession => return None,
+        Call::BeginSignIn
+        | Call::CancelSignIn
+        | Call::EndSession
+        | Call::DiscoverCommands { .. } => return None,
     };
     let result = match (reply, call) {
         (Reply::Accepted(txid), Call::Send { .. }) => {

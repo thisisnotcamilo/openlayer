@@ -1314,3 +1314,56 @@ fn owners_narrows_everyones_tasks_to_the_people_picked() {
     press(&mut app, "j <Enter>");
     assert_eq!(home_names(&app), ["gamma", "beta", "alpha"]);
 }
+
+#[test]
+fn a_slash_word_opens_the_menu_and_ctrl_y_completes_the_chosen_command() {
+    // Given a Claude Code session whose host reported /deploy and /dev-server for its directory
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
+    fixture.host(&session, "studio", true, 0);
+    fixture.edit_session(&session, |row| {
+        row.coding_agent = "claude".to_owned();
+        row.working_directory = Some("/work/app".to_owned());
+    });
+    fixture.reported_commands(
+        &session,
+        true,
+        &[("deploy", "Ship it"), ("dev-server", "Run the app")],
+    );
+    let target = SessionTarget { task, session };
+    let screen = Screen::Session(SessionScreen::open(target.clone()));
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        screen,
+        home,
+        Instant::now(),
+    );
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    let menu = |app: &App| -> Vec<String> {
+        app.client
+            .session_view(&target)
+            .slash_commands(session_screen(app).composer.text())
+            .into_iter()
+            .map(|command| command.name)
+            .collect()
+    };
+
+    // When the user types "/de", then the menu offers both, the host's order first
+    press(&mut app, "ifix it then /de");
+    assert_eq!(&menu(&app)[..2], ["/deploy", "/dev-server"]);
+    assert_eq!(session_screen(&app).composer.command(), 0);
+
+    // When the user chooses the next one and completes it
+    press(&mut app, "<C-n><C-y>");
+
+    // Then the word is replaced by the command and a space, and the menu closes
+    assert_eq!(
+        session_screen(&app).composer.text(),
+        "fix it then /dev-server "
+    );
+    assert!(menu(&app).is_empty());
+    assert_eq!(app.layer(), Layer::Composer);
+}

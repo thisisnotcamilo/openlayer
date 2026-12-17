@@ -495,10 +495,20 @@ impl ShapeRow for ReportedCommands {
                 },
             )
         };
+        let host_id = text(row, what, "host_id")?;
+        let agent = text(row, what, "agent")?;
+        let workspace_path = text(row, what, "workspace_path")?;
         Ok(Self {
-            host_id: text(row, what, "host_id")?,
-            agent: text(row, what, "agent")?,
-            workspace_path: text(row, what, "workspace_path")?,
+            key: [
+                text(row, what, "user_id")?.as_str(),
+                &host_id,
+                &agent,
+                &workspace_path,
+            ]
+            .join("/"),
+            host_id,
+            agent,
+            workspace_path,
             commands: list("commands")?,
             skills: list("skills")?,
         })

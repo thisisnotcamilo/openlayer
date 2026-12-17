@@ -106,9 +106,7 @@
 		"/v3/agent-slash-commands": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "Route has no agent-slash-commands variant; the composer has no slash command list."
+			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status": {
 			"status": "deferred",
@@ -690,9 +688,7 @@
 		"agentCommands.discoverWorkspace": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: asking the host for a workspace slash command list."
+			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"ai.generateTitle": {
 			"status": "deferred",
@@ -1365,8 +1361,6 @@
 			"status": "covered",
 			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:available",
-			"planned": true,
-			"remaining": "commands::available exists but only commands::matching, itself unused, calls it.",
 			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"slash-command-match": {
@@ -1376,8 +1370,6 @@
 			"status": "covered",
 			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:matching",
-			"planned": true,
-			"remaining": "commands::matching exists but nothing calls it: the composer has no slash command menu.",
 			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"anchor-create-range": {

@@ -293,6 +293,9 @@ fn hint(app: &App) -> &'static str {
         Layer::Composer if composer_edits(app) => {
             "-- INSERT --  Enter saves · ctrl-j new line · Esc cancels"
         }
+        Layer::Composer if composer_menu(app) => {
+            "-- INSERT --  ctrl-n/ctrl-p choose · ctrl-y completes · Enter sends"
+        }
         Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
         Layer::Transcript => transcript_hint(app),
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
@@ -316,6 +319,12 @@ fn hint(app: &App) -> &'static str {
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     }
+}
+
+/// Whether the composer shows the slash command menu.
+fn composer_menu(app: &App) -> bool {
+    matches!(&app.screen, Screen::Session(screen)
+        if !app.client.session_view(&screen.target).slash_commands(screen.composer.text()).is_empty())
 }
 
 /// Whether the composer holds a queued message being edited.

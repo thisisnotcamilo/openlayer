@@ -50,6 +50,7 @@ fn rows(golden: &[GoldenRow]) -> Vec<ReportedCommands> {
     golden
         .iter()
         .map(|row| ReportedCommands {
+            key: row.workspace_path.clone(),
             host_id: "host".into(),
             agent: "claude".into(),
             workspace_path: row.workspace_path.clone(),

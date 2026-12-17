@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use crate::client::Want;
+use crate::commands::ReportedCommands;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Decision, HostState, PermissionsMode, QueuedMessage,
     QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
@@ -47,6 +48,8 @@ pub(crate) struct SessionTables {
     pub(crate) followed: HashMap<SessionId, Followed>,
     /// Registrations behind visible sessions, while a session is open (`/v3/session-hosts`).
     pub(crate) hosts: Option<Synced<Table<SessionHost>>>,
+    /// What the user's hosts reported for the composer's slash menu, while a session is open.
+    pub(crate) slash_commands: Option<Synced<Table<ReportedCommands>>>,
 }
 
 /// One followed session.
@@ -125,6 +128,7 @@ pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {
         Want::Shape(Route::SessionQueued(session.clone())),
         Want::Shape(Route::SessionApprovals(session.clone())),
         Want::Shape(Route::SessionHosts),
+        Want::Shape(Route::AgentSlashCommands),
     ];
     let events_live = store
         .sessions
@@ -372,6 +376,12 @@ impl SessionTables {
             }
             return;
         }
+        if let (Route::AgentSlashCommands, Some(reported)) = (route, &mut self.slash_commands) {
+            if let Rows::SlashCommands(rows) = delta.upserts {
+                reported.table.apply(delta.kind, rows, &delta.removed);
+            }
+            return;
+        }
         let (Route::SessionEvents(session)
         | Route::SessionQueued(session)
         | Route::SessionApprovals(session)) = route
@@ -488,6 +498,7 @@ impl Followed {
             Rows::Tasks(_)
             | Rows::Sessions(_)
             | Rows::SessionHosts(_)
+            | Rows::SlashCommands(_)
             | Rows::Artifacts(_)
             | Rows::Comments(_) => {}
         }

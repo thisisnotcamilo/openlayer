@@ -17,8 +17,8 @@ use serde_json::Value;
 
 use openlayer_client::view::{
     Approval, ApprovalStatus, Artifact, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
-    QueuedMessage, SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
-    WriteRow,
+    QueuedMessage, SessionStatus, SessionView, SlashCommand, ToolCall, ToolOutcome, TranscriptItem,
+    Turn, WriteRow,
 };
 use openlayer_tui_app::{
     PaneFocus, SessionMode, SessionScreen, TranscriptCursor, written_artifact,
@@ -36,6 +36,8 @@ const GUTTER: usize = 2;
 const NOTE_LINES: usize = 3;
 /// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
 const QUEUED_ROWS: usize = 3;
+/// Slash commands the menu shows before it scrolls to the chosen one.
+const MENU_ROWS: usize = 6;
 
 /// What a call with no result says. The web decides it for an agent group from the session
 /// status and the current turn (`AgentGroupEventRow`); its plain tool rows pulse until a result
@@ -208,14 +210,20 @@ pub(super) fn draw(
     } else {
         1 + queued.len().min(QUEUED_ROWS)
     };
-    let [transcript, notes_area, bar, queue, composer] = Layout::vertical([
+    let commands = match screen.mode {
+        SessionMode::Insert => view.slash_commands(screen.composer.text()),
+        SessionMode::Normal => Vec::new(),
+    };
+    let [transcript, notes_area, bar, queue, menu, composer] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(u16::try_from(note_lines.len()).unwrap_or(0)),
         Constraint::Length(u16::from(!approvals.is_empty())),
         Constraint::Length(u16::try_from(queued_height).unwrap_or(0)),
+        Constraint::Length(u16::try_from(commands.len().min(MENU_ROWS)).unwrap_or(0)),
         Constraint::Length(composer_height),
     ])
     .areas(area);
+    draw_menu(frame, menu, &commands, screen.composer.command());
     frame.render_widget(Paragraph::new(note_lines), notes_area);
     if !approvals.is_empty() {
         draw_approval_bar(frame, bar, approvals);
@@ -753,6 +761,42 @@ pub(super) fn draw_queued(
             ])
         },
     ));
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// The slash commands the typed `/` word matches, docked on the composer as the web's menu
+/// opens over it, with the chosen one marked.
+fn draw_menu(frame: &mut Frame<'_>, area: Rect, commands: &[SlashCommand], chosen: usize) {
+    if commands.is_empty() {
+        return;
+    }
+    let width = usize::from(area.width);
+    let first = (chosen + 1).saturating_sub(MENU_ROWS);
+    let names = commands
+        .iter()
+        .map(|command| text::width(&command.name))
+        .max()
+        .unwrap_or(0)
+        .min(width / 2);
+    let lines: Vec<Line> = commands
+        .iter()
+        .enumerate()
+        .skip(first)
+        .take(MENU_ROWS)
+        .map(|(index, command)| {
+            let (marker, style) = super::cursor_style(index == chosen);
+            let name = text::truncate(&command.name, names);
+            let pad = " ".repeat(names.saturating_sub(text::width(&name)) + 2);
+            let room = width.saturating_sub(GUTTER + names + 2);
+            let description = text::truncate(command.description.as_deref().unwrap_or(""), room);
+            Line::from(vec![
+                marker,
+                Span::styled(name, style),
+                Span::raw(pad),
+                Span::styled(description, tone_style(Tone::Quiet)),
+            ])
+        })
+        .collect();
     frame.render_widget(Paragraph::new(lines), area);
 }
 

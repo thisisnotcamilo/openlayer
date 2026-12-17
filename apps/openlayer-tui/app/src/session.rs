@@ -43,9 +43,30 @@ pub struct Composer {
     text: String,
     /// While a queued message is edited here: its id, and the draft put aside meanwhile.
     editing: Option<(String, String)>,
+    /// The slash command chosen in the menu, an index into what the typed `/` word matches;
+    /// back to the first whenever the text changes.
+    command: usize,
 }
 
 impl Composer {
+    /// The slash command chosen in the menu.
+    pub fn command(&self) -> usize {
+        self.command
+    }
+
+    /// Completes the `/` word at the end of the text with `inserted`, then a space, as picking
+    /// a command in the web's menu does.
+    fn complete(&mut self, inserted: &str) {
+        let Some((query, _)) = openlayer_client::view::typed_slash_query(&self.text) else {
+            return;
+        };
+        let start = self.text.len() - query.len() - 1;
+        self.text.truncate(start);
+        self.text.push_str(inserted);
+        self.text.push(' ');
+        self.command = 0;
+    }
+
     /// The queued message being edited, if any.
     pub fn editing(&self) -> Option<&str> {
         self.editing.as_ref().map(|(queued, _)| queued.as_str())
@@ -545,7 +566,38 @@ pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
     let Screen::Session(screen) = &mut app.screen else {
         return Flow::Continue;
     };
+    let commands = app
+        .client
+        .session_view(&screen.target)
+        .slash_commands(screen.composer.text());
+    let composer = &mut screen.composer;
     match action {
+        ComposerAction::NextCommand | ComposerAction::PreviousCommand => {
+            let last = commands.len().saturating_sub(1);
+            composer.command = match action {
+                ComposerAction::NextCommand if composer.command >= last => 0,
+                ComposerAction::NextCommand => composer.command + 1,
+                _ if composer.command == 0 => last,
+                _ => composer.command - 1,
+            };
+            return Flow::Continue;
+        }
+        ComposerAction::PickCommand => {
+            if let Some(command) = commands.get(composer.command) {
+                composer.complete(command.inserted());
+            }
+            return Flow::Continue;
+        }
+        ComposerAction::Type(_)
+        | ComposerAction::Newline
+        | ComposerAction::Backspace
+        | ComposerAction::KillLine
+        | ComposerAction::Submit => composer.command = 0,
+    }
+    match action {
+        ComposerAction::NextCommand
+        | ComposerAction::PreviousCommand
+        | ComposerAction::PickCommand => {}
         ComposerAction::Type(c) => screen.composer.text.push(c),
         ComposerAction::Newline => screen.composer.text.push('\n'),
         ComposerAction::Backspace => {

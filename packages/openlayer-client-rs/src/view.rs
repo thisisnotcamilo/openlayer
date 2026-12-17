@@ -13,6 +13,7 @@ use crate::sync::{Route, SyncState};
 use crate::writes::{SessionTarget, WriteId, WriteStatus};
 
 pub use crate::board::{ListRow, ScopeMode, TaskScope, TaskStatus};
+pub use crate::commands::{SlashCommand, typed_query as typed_slash_query};
 pub use crate::domain::{
     Approval, AutoAdvanceFlags, MultiplayerPrompting, QueuedMessage, Session, Task,
 };
@@ -218,6 +219,38 @@ impl<'a> SessionView<'a> {
                 _ => Cow::Borrowed(message),
             })
             .collect()
+    }
+
+    /// The slash commands the composer offers for `draft`, best first, while its last word is
+    /// a `/` command: the host's report for the session's agent and working directory, else
+    /// its host-wide report, else the web's fallback list (`slash-command-merge`), matched as
+    /// the web's menu matches (`slash-command-match`). Empty when no `/` word is typed.
+    pub fn slash_commands(&self, draft: &str) -> Vec<SlashCommand> {
+        let Some((query, at_start)) = crate::commands::typed_query(draft) else {
+            return Vec::new();
+        };
+        let rows = self
+            .client
+            .store()
+            .sessions
+            .slash_commands
+            .as_ref()
+            .map_or(&[][..], |reported| reported.table.rows());
+        let session = self.session();
+        let session = session.as_deref();
+        let available = crate::commands::available(
+            rows,
+            session
+                .and_then(|s| s.host_id.as_deref())
+                .unwrap_or_default(),
+            session.map_or("", |s| s.coding_agent.as_str()),
+            session
+                .and_then(|s| s.working_directory.as_deref())
+                .map_or("", str::trim),
+            crate::commands::composer_fallback(),
+            false,
+        );
+        crate::commands::matching(&available, query, at_start)
     }
 
     /// Sends, answers, and interrupts of this session that are open or recently settled.

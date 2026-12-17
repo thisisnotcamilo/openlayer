@@ -341,6 +341,7 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
         Want::Shape(Route::SessionApprovals(session.clone())),
         Want::Live(session.clone()),
         Want::Shape(Route::SessionHosts),
+        Want::Shape(Route::AgentSlashCommands),
     ]
     .iter()
     .map(|want| sub_of(&client, want))
@@ -358,7 +359,8 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
         approvals_of: None,
         artifacts: ArtifactsFocus::Hidden,
     });
-    // Then exactly the session's four readers and the hosts shape stop, and its rows go
+    // Then exactly the session's four readers, the hosts shape, and the slash commands shape
+    // stop, and its rows go
     let mut stopped: Vec<SubId> = client
         .drain_cmds()
         .filter_map(|cmd| match cmd.0 {
@@ -1180,4 +1182,56 @@ fn members_and_nicknames_for_an_old_credential_are_dropped() {
     );
     // Then nothing is known
     assert_eq!(client.members(), None);
+}
+
+#[test]
+fn a_session_asks_its_host_for_its_workspace_commands_once_and_the_menu_merges_them() {
+    // Given a Claude Code session in /work/app on a host that reported only host-wide commands
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
+    fixture.host(&session, "studio", true, 0);
+    fixture.edit_session(&session, |row| {
+        row.coding_agent = "claude".to_owned();
+        row.working_directory = Some("/work/app".to_owned());
+    });
+    fixture.reported_commands(&session, false, &[("deploy", "Ship it")]);
+    let target = SessionTarget { task, session };
+    fixture.focus(Focus::Home(mine()));
+    let mut client = fixture.build(fixtures::environment());
+
+    // When the session opens and its shapes load
+    client.focus(Focus::session(target.clone()));
+    for input in fixture.inputs(&client) {
+        client.apply(input, Instant::now());
+    }
+
+    // Then its host is asked once for the working directory's commands
+    let asked: Vec<Call> = fixtures::calls(&mut client)
+        .into_iter()
+        .filter(|call| matches!(call, Call::DiscoverCommands { .. }))
+        .collect();
+    let [Call::DiscoverCommands { workspace, .. }] = asked.as_slice() else {
+        panic!("one discovery: {asked:?}");
+    };
+    assert_eq!(workspace, "/work/app");
+    for input in fixture.inputs(&client) {
+        client.apply(input, Instant::now());
+    }
+    assert!(
+        !fixtures::calls(&mut client)
+            .iter()
+            .any(|call| matches!(call, Call::DiscoverCommands { .. }))
+    );
+
+    // And the menu for "/de" offers the host's command before the fallback list
+    let view = client.session_view(&target);
+    let names: Vec<String> = view
+        .slash_commands("/de")
+        .into_iter()
+        .map(|command| command.name)
+        .collect();
+    assert_eq!(names.first().map(String::as_str), Some("/deploy"));
+    // And text with no slash word asks for no menu
+    assert!(view.slash_commands("deploy now").is_empty());
 }

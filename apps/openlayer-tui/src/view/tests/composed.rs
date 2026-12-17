@@ -992,3 +992,32 @@ fn the_owner_picker_lists_members_and_home_names_each_tasks_owner() {
     let home = draw(&mut View::default(), &app, 64, 6);
     insta::assert_snapshot!(format!("{picker}\n{home}"));
 }
+
+#[test]
+fn a_slash_word_shows_the_menu_over_the_composer_with_the_choice_marked() {
+    // Given a Claude Code session whose host reported two commands for its directory, when
+    // the user types "/de" and chooses the second, then the menu docks on the composer with
+    // the host's commands first, the second marked, and the bottom line names the menu keys
+    let (mut fixture, target) = session_world(1);
+    fixture.host(&target.session, "studio", true, 0);
+    fixture.edit_session(&target.session, |row| {
+        row.coding_agent = "claude".to_owned();
+        row.working_directory = Some("/work/app".to_owned());
+    });
+    fixture.reported_commands(
+        &target.session,
+        true,
+        &[("deploy", "Ship it"), ("dev-server", "Run the app")],
+    );
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    for key in "i/de".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    let next = openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Char('n'),
+        ctrl: true,
+        alt: false,
+    };
+    update(&mut app, Msg::Key(next), Instant::now());
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 80, 14));
+}
