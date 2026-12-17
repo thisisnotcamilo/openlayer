@@ -64,8 +64,8 @@ fn shape(client: &Client, route: Route, upserts: Rows) -> Input {
 
 fn me(client: &Client) -> Input {
     let epoch = client.auth.current.as_ref().map(|c| c.epoch).unwrap();
-    let user_id = Ok(USER.to_owned());
-    Input(InputKind::Me { epoch, user_id })
+    let user = Ok(Me::fixture(USER));
+    Input(InputKind::Me { epoch, user })
 }
 
 fn stream(values: &[Value]) -> Vec<StreamValue> {

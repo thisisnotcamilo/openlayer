@@ -804,7 +804,12 @@ fn resolve_of(roots: &[&str]) -> ArtifactWrite {
 fn send_and_resolve(ledger: &mut Ledger, roots: &[&str]) -> WriteId {
     let (write, _) = ledger.open_then(
         target(),
-        WriteKind::send("s1".into(), "feedback".to_owned(), Delivery::Send),
+        WriteKind::feedback(
+            "a1".into(),
+            "s1".into(),
+            "feedback".to_owned(),
+            Delivery::Send,
+        ),
         FollowUp {
             target: artifact_target(),
             kind: resolve_of(roots),
@@ -865,7 +870,7 @@ fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_reso
     let Some(Entry {
         write:
             Write::Session {
-                kind: WriteKind::Send { request },
+                kind: WriteKind::Send { request, .. },
                 ..
             },
         ..
@@ -898,10 +903,41 @@ fn a_refused_send_and_resolve_drops_its_resolve() {
         code: ErrorCode::Forbidden,
         message: String::new(),
     };
-    ledger.posted(write, Err(refused), &shapes, now);
+    let settled = ledger.posted(write, Err(refused.clone()), &shapes, now);
 
-    // Then no resolve is ever posted, so the threads stay open
+    // Then it settles as refused feedback, which no composer takes back as a draft
+    assert_eq!(
+        settled,
+        [Settled::FeedbackRefused {
+            write,
+            artifact: "a1".into(),
+            why: Refusal::Api(refused),
+        }]
+    );
+    assert_eq!(settled[0].draft_for(&target(), ""), None);
+    // And no resolve is ever posted, so the threads stay open
     assert!(ledger.take_due().is_empty());
+}
+
+#[test]
+fn a_feedback_send_is_in_flight_per_artifact_and_session_whatever_its_text() {
+    // Given artifact a1's feedback posting to s1, and a composer send of the same text
+    let mut ledger = Ledger::default();
+    let now = Instant::now();
+    let write = send_and_resolve(&mut ledger, &["c1"]);
+    ledger.open(
+        target(),
+        WriteKind::send("s1".into(), "feedback".to_owned(), Delivery::Send),
+    );
+
+    // Then a1 to s1 is sending, and neither another artifact nor another session is
+    assert!(ledger.sending(&"s1".into(), &"a1".into()));
+    assert!(!ledger.sending(&"s1".into(), &"a2".into()));
+    assert!(!ledger.sending(&"s2".into(), &"a1".into()));
+
+    // When the post's outcome is unknown, then it no longer blocks the next delivery
+    ledger.posted(write, Err(server_error()), &Shapes::default(), now);
+    assert!(!ledger.sending(&"s1".into(), &"a1".into()));
 }
 
 #[test]

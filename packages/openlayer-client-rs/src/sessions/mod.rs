@@ -5,7 +5,7 @@
 //! `Focus::Session` variant and the session write kinds (send, answer, interrupt); the
 //! ledger in `crate::writes` tracks them. The read view over it is in `crate::view`.
 
-mod access;
+pub(crate) mod access;
 #[cfg_attr(
     not(feature = "parity"),
     expect(dead_code, reason = "carried fork rules for a later slice")

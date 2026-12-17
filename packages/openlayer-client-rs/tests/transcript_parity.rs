@@ -104,6 +104,7 @@ fn decode(fixture: &Value) -> Rows {
             content_hash: String::new(),
             last_updated_at_ms: int(row, "last_updated_at"),
             is_deleted: row["is_deleted"].as_bool().expect("is_deleted"),
+            resource_owner_user_id: String::new(),
         })
         .collect();
     Rows {

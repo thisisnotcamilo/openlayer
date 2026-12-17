@@ -68,8 +68,8 @@ pub(crate) struct ResolveRequest {
 
 /// One `comments.create` call, built once at compose time. `id` is the client-minted `UUIDv7`:
 /// a repost sends it again, the primary key refuses the second insert (a 5xx that wrote
-/// nothing), and the row with that id confirms the write. The anchor's neighbor texts are
-/// also sent as the legacy `previousBlockText`/`nextBlockText`, as the web's V2 create does.
+/// nothing), and the row with that id confirms the write. Like the web's V2 create it sends no
+/// legacy block texts: the anchor carries them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CreateCommentRequest {
     pub(crate) id: CommentId,
@@ -114,6 +114,8 @@ pub(crate) struct Api {
 
 /// A procedure call answers in seconds; a hung connection must not hold a write's outcome.
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
+/// A body is megabytes at most; a stalled object store must not hold the load forever.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl Api {
     /// `{api_origin}/rpc/api/v1` with the credential as a sensitive Bearer header, or no header
@@ -239,13 +241,36 @@ impl Api {
         )
     }
 
-    /// `comments.create`; the txid of its transaction.
+    /// `comments.create` with the fields the web's V2 create sends (`createV2CommentPersistence`);
+    /// the txid of its transaction.
     pub(crate) async fn create_comment(
         &self,
         request: &CreateCommentRequest,
     ) -> Result<TxId, ApiError> {
-        let _ = request;
-        todo!("comments.create with the client-minted id")
+        let anchor = serde_json::to_value(&*request.anchor)
+            .and_then(serde_json::from_value)
+            .map_err(|_| invalid("the anchor does not match the contract"))?;
+        let body = types::CommentsCreateBody {
+            anchor_json: Some(anchor),
+            artifact_id: uuid(request.artifact.as_str())?,
+            commented_upon_block_text: None,
+            content_json: None,
+            content_text: request
+                .text
+                .as_str()
+                .try_into()
+                .map_err(|_| invalid("the comment is empty"))?,
+            id: Some(uuid(request.id.as_str())?),
+            kind: Some(match request.kind {
+                CommentKind::Comment => types::CommentsCreateBodyKind::Comment,
+                CommentKind::Approval => types::CommentsCreateBodyKind::Approval,
+                CommentKind::Deletion => types::CommentsCreateBodyKind::Deletion,
+            }),
+            next_block_text: None,
+            previous_block_text: None,
+            reply_to_comment_id: None,
+        };
+        parse_txid(&call(self.client.comments_create(&body).await)?.transaction_id)
     }
 
     /// `comments.resolveBatch`; the txid of its transaction.
@@ -253,23 +278,56 @@ impl Api {
         &self,
         request: &ResolveCommentsRequest,
     ) -> Result<TxId, ApiError> {
-        let _ = request;
-        todo!("comments.resolveBatch")
+        let body = types::CommentsResolveBatchBody {
+            artifact_id: uuid(request.artifact.as_str())?,
+            root_comment_ids: request
+                .roots
+                .iter()
+                .map(|root| uuid(root.as_str()))
+                .collect::<Result<_, _>>()?,
+        };
+        parse_txid(&call(self.client.comments_resolve_batch(&body).await)?.transaction_id)
     }
 
     /// `uploads.downloadUrl`, then a GET of the presigned URL with no credential, capped at
     /// `limit` bytes. The caller checks the bytes against the row's hash.
-    #[expect(
-        dead_code,
-        reason = "scaffold: called by the driver's body load, a todo!()"
-    )]
     pub(crate) async fn download(
         &self,
         artifact: &ArtifactId,
         limit: u64,
     ) -> Result<Vec<u8>, crate::error::FetchFault> {
-        let _ = (artifact, limit);
-        todo!("uploads.downloadUrl, then the GET")
+        use crate::error::FetchFault;
+        let body = types::UploadsDownloadUrlBody {
+            artifact_id: uuid(artifact.as_str()).map_err(FetchFault::Link)?,
+        };
+        let link = call(self.client.uploads_download_url(&body).await)
+            .map_err(FetchFault::Link)?
+            .download_url;
+        // The presigned URL carries its own authorization; the API credential must not leak to
+        // object storage.
+        let mut response = reqwest::Client::new()
+            .get(link)
+            .timeout(DOWNLOAD_TIMEOUT)
+            .send()
+            .await
+            .map_err(|_| FetchFault::Unreachable)?;
+        if !response.status().is_success() {
+            return Err(FetchFault::Storage {
+                status: response.status().as_u16(),
+            });
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| FetchFault::Unreachable)?
+        {
+            bytes.extend_from_slice(&chunk);
+            if bytes.len() as u64 > limit {
+                return Err(FetchFault::TooLarge { limit });
+            }
+        }
+        Ok(bytes)
     }
 
     /// `durableStreams.sessions.getOrHydrate`, retrying `ErrorCode::NotFound` up to ten times
@@ -346,8 +404,12 @@ impl Api {
     }
 
     /// `auth.session.me`: the signed-in user's id.
-    pub(crate) async fn session_me(&self) -> Result<String, ApiError> {
-        Ok(call(self.client.auth_session_me().await)?.user.id)
+    pub(crate) async fn session_me(&self) -> Result<crate::client::Me, ApiError> {
+        let user = call(self.client.auth_session_me().await)?.user;
+        Ok(crate::client::Me {
+            id: user.id,
+            display_name: user.display_name,
+        })
     }
 
     /// `auth.session.end`. `UNAUTHORIZED` means already signed out and returns `Ok`.

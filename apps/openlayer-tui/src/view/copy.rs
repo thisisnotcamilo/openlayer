@@ -400,6 +400,10 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 "The message was queued instead of interrupting. It runs after the current turn.".to_owned(),
                 Tone::Warn,
             ),
+            Settled::FeedbackRefused { why, .. } => (
+                format!("Could not send comments to the agent. {} They are still open; press S to send them again.", refusal(why)),
+                Tone::Error,
+            ),
             Settled::CommentRefused { why, .. } => (
                 format!("Could not post the comment. {} Your text is back in the editor.", refusal(why)),
                 Tone::Error,

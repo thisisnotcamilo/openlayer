@@ -156,8 +156,13 @@ pub(crate) enum Posted {
 /// `Ledger::posted` show every place a new kind must be handled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum WriteKind {
-    /// Send, queue, or interrupt-and-send. The sessions journey.
-    Send { request: ContinueRequest },
+    /// Send, queue, or interrupt-and-send. The sessions journey builds it from the composer,
+    /// the artifacts journey from an artifact's feedback; `origin` says which, so a feedback
+    /// send is identified by what it is, never by its text.
+    Send {
+        request: ContinueRequest,
+        origin: Origin,
+    },
     /// Approve or deny one approval, a deny maybe with feedback. The sessions journey.
     Answer {
         approval: ApprovalId,
@@ -172,11 +177,33 @@ pub(crate) enum WriteKind {
     SendQueuedNow { queued: QueuedMessageId },
 }
 
+/// Who composed a send. A refused composer send gives its text back to the composer; a refused
+/// feedback send leaves the composer alone, because its text is the export, not a draft.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Origin {
+    Composer,
+    Feedback { artifact: ArtifactId },
+}
+
 impl WriteKind {
-    /// A send of `text` with one fresh `UUIDv7`, used as both `messageId` and `eventId`: the
-    /// daemon's drain inserts the event with the queued row's id, so one id carries a message
-    /// from queued to delivered (ADR 0011).
+    /// A composer send of `text` with one fresh `UUIDv7`, used as both `messageId` and
+    /// `eventId`: the daemon's drain inserts the event with the queued row's id, so one id
+    /// carries a message from queued to delivered (ADR 0011).
     pub(crate) fn send(session: SessionId, text: String, delivery: Delivery) -> Self {
+        Self::send_from(Origin::Composer, session, text, delivery)
+    }
+
+    /// A send of `artifact`'s exported feedback, otherwise the same message as a composer send.
+    pub(crate) fn feedback(
+        artifact: ArtifactId,
+        session: SessionId,
+        text: String,
+        delivery: Delivery,
+    ) -> Self {
+        Self::send_from(Origin::Feedback { artifact }, session, text, delivery)
+    }
+
+    fn send_from(origin: Origin, session: SessionId, text: String, delivery: Delivery) -> Self {
         let intent = match delivery {
             Delivery::Send => ContinueIntent::Send,
             Delivery::Queue => ContinueIntent::Queue,
@@ -189,6 +216,7 @@ impl WriteKind {
                 text,
                 intent,
             },
+            origin,
         }
     }
 
@@ -286,7 +314,7 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
         }
     };
     match kind {
-        WriteKind::Send { request } => {
+        WriteKind::Send { request, .. } => {
             let session = &request.session;
             let txid = match posted {
                 Some(Posted::Continue(ContinueOutcome::Queued(txid))) => {
@@ -596,10 +624,6 @@ pub struct ArtifactTarget {
 
 /// Every artifacts-journey write, closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once artifacts::comment is filled in"
-)]
 pub(crate) enum ArtifactWrite {
     /// `comments.create` with a client-minted id.
     Comment { request: CreateCommentRequest },
@@ -620,7 +644,7 @@ impl Write {
     fn request(&self) -> Request {
         match self {
             Self::Session { target, kind } => match kind {
-                WriteKind::Send { request } => Request::Continue(request.clone()),
+                WriteKind::Send { request, .. } => Request::Continue(request.clone()),
                 WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
                 WriteKind::Interrupt => Request::Interrupt(target.session.clone()),
                 WriteKind::RemoveQueued { queued } => Request::RemoveQueued {
@@ -643,7 +667,7 @@ impl Write {
     fn text(&self) -> Option<&str> {
         match self {
             Self::Session {
-                kind: WriteKind::Send { request },
+                kind: WriteKind::Send { request, .. },
                 ..
             } => Some(&request.text),
             Self::Session {
@@ -769,11 +793,27 @@ impl Entry {
         match &self.write {
             Write::Session {
                 target,
-                kind: WriteKind::Send { request },
+                kind:
+                    WriteKind::Send {
+                        request,
+                        origin: Origin::Composer,
+                    },
             } => Settled::SendRefused {
                 write,
                 target: target.clone(),
                 text: request.text.clone(),
+                why,
+            },
+            Write::Session {
+                kind:
+                    WriteKind::Send {
+                        origin: Origin::Feedback { artifact },
+                        ..
+                    },
+                ..
+            } => Settled::FeedbackRefused {
+                write,
+                artifact: artifact.clone(),
                 why,
             },
             Write::Artifact {
@@ -835,6 +875,13 @@ pub enum Settled {
     /// The server queued an interrupt-and-send (send-interrupt-controls says it must not).
     InterruptQueued {
         write: WriteId,
+    },
+    /// An artifact's feedback send refused before acceptance. Nothing was sent and no thread
+    /// was resolved; the composer is untouched, and `S` sends the threads again.
+    FeedbackRefused {
+        write: WriteId,
+        artifact: ArtifactId,
+        why: Refusal,
     },
     /// A comment refused before acceptance: its thread leaves the pane, and `text` goes back to
     /// the comment editor of `artifact` if that editor is empty (comment-v2-optimistic).
@@ -927,13 +974,6 @@ impl Ledger {
 
     /// A send whose follow-up the ledger opens once the send is known committed: feedback with
     /// send-and-resolve. The send itself is the sessions journey's write, unchanged.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "scaffold: called by Client::deliver_feedback, a todo!()"
-        )
-    )]
     pub(crate) fn open_then(
         &mut self,
         target: SessionTarget,
@@ -983,10 +1023,6 @@ impl Ledger {
     }
 
     /// The comments this client is posting on `artifact`, merged into its projection.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once rebuild_review is filled in"
-    )]
     pub(crate) fn pending_comments<'a>(
         &'a self,
         artifact: &'a ArtifactId,
@@ -1006,10 +1042,6 @@ impl Ledger {
     }
 
     /// Roots of `artifact` an open resolve names, drawn resolved while it posts.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once rebuild_review is filled in"
-    )]
     pub(crate) fn resolving<'a>(
         &'a self,
         artifact: &'a ArtifactId,
@@ -1027,21 +1059,18 @@ impl Ledger {
             .flatten()
     }
 
-    /// Whether a send of exactly `text` to `session` is posting now, so a second `S` is refused
-    /// instead of sending the same threads twice. The export is a function of the artifact, its
-    /// open threads, and the mode, so equal text is the same delivery. Unresolved and settled
-    /// sends do not count, so a lost delivery never blocks the next one.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once Client::deliver_feedback is filled in"
-    )]
-    pub(crate) fn sending(&self, session: &SessionId, text: &str) -> bool {
+    /// Whether `artifact`'s feedback to `session` is posting now, so a second `S` is refused
+    /// instead of sending the same threads twice. Unresolved and settled sends do not count,
+    /// so a lost delivery never blocks the next one.
+    pub(crate) fn sending(&self, session: &SessionId, artifact: &ArtifactId) -> bool {
         self.entries.values().any(|entry| {
             entry.state == State::Posting
                 && matches!(
                     &entry.write,
-                    Write::Session { target, kind: WriteKind::Send { request } }
-                        if &target.session == session && request.text == text
+                    Write::Session {
+                        target,
+                        kind: WriteKind::Send { origin: Origin::Feedback { artifact: sent }, .. },
+                    } if &target.session == session && sent == artifact
                 )
         })
     }
@@ -1075,7 +1104,7 @@ impl Ledger {
                 let interrupt_queued = matches!(
                     (&entry.write, &posted),
                     (
-                        Write::Session { kind: WriteKind::Send { request }, .. },
+                        Write::Session { kind: WriteKind::Send { request, .. }, .. },
                         Posted::Continue(ContinueOutcome::Queued(_)),
                     ) if request.intent == ContinueIntent::InterruptAndSend
                 );

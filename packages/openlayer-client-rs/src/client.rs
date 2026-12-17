@@ -17,13 +17,16 @@ mod tests;
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Instant, SystemTime};
 
+use crate::api::ResolveCommentsRequest;
 use crate::artifacts::{
     ArtifactsFocus, BodyKey, BodySource, BodyState, CommentRefused, DeliverRefused, Delivered,
-    FeedbackRoute, ResolveRefused, Selection,
+    DeliveryRoute, FeedbackRoute, ResolveRefused, ReviewAccess, ReviewContent, Selection,
 };
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
-use crate::domain::{ApprovalId, ArtifactId, CommentId, CommentKind, Decision, SessionId, TaskId};
+use crate::domain::{
+    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, SessionId, TaskId,
+};
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
 use crate::feedback::ExportMode;
@@ -31,8 +34,9 @@ use crate::sessions::live::{LiveStatus, StreamValue};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
 use crate::writes::{
-    AnswerRefused, Delivery, Ledger, Post, Posted, QueuedRefused, QuitRisk, ResendRefused,
-    SessionTarget, Settled, SubmitRefused, Submitted, WriteId, WriteKind,
+    AnswerRefused, ArtifactTarget, ArtifactWrite, Delivery, FollowUp, Ledger, Post, Posted,
+    QueuedRefused, QuitRisk, ResendRefused, SessionTarget, Settled, SubmitRefused, Submitted,
+    WriteId, WriteKind, WriteStatus,
 };
 
 /// What the user is looking at. The shell derives it from its screen after every update
@@ -97,10 +101,12 @@ pub(crate) enum CmdKind {
         sub: SubId,
         want: Want,
     },
-    /// Starts a `Want::Body`: the source tells the driver whether to fetch first.
+    /// Starts a `Want::Body`: the source tells the driver whether to fetch first, and the kind
+    /// how to parse.
     Load {
         sub: SubId,
         key: BodyKey,
+        kind: ArtifactKind,
         source: BodySource,
     },
     Stop {
@@ -138,10 +144,6 @@ pub(crate) enum InputKind {
         status: LiveStatus,
     },
     /// A body load's progress or end.
-    #[expect(
-        dead_code,
-        reason = "scaffold: sent once the driver's body load is filled in"
-    )]
     Body {
         sub: SubId,
         state: BodyState,
@@ -160,8 +162,26 @@ pub(crate) enum InputKind {
     /// transient failure itself, so an `Err` here means its task died.
     Me {
         epoch: Epoch,
-        user_id: Result<String, ApiError>,
+        user: Result<Me, ApiError>,
     },
+}
+
+/// The signed-in user, from `auth.session.me`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Me {
+    pub(crate) id: String,
+    /// The name the web's member lookup shows on this user's comments.
+    pub(crate) display_name: String,
+}
+
+impl Me {
+    #[cfg(any(test, feature = "fixtures"))]
+    pub(crate) fn fixture(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            display_name: "Fixture User".to_owned(),
+        }
+    }
 }
 
 impl Input {
@@ -192,8 +212,8 @@ pub struct Applied {
 pub struct Client {
     environment: Environment,
     pub(crate) auth: Auth,
-    /// The signed-in user's id, from `auth.session.me`; `None` until it answers.
-    me: Option<String>,
+    /// The signed-in user, from `auth.session.me`; `None` until it answers.
+    me: Option<Me>,
     store: Store,
     writes: Ledger,
     pub(crate) focus: Focus,
@@ -241,6 +261,7 @@ impl Client {
             self.focus = focus;
             self.reconcile();
             self.rebuild_home_list();
+            self.rebuild_review();
         }
     }
 
@@ -319,10 +340,13 @@ impl Client {
                 self.store.artifacts.bodies.insert(key, state);
                 // A ready markdown body releases its embeds' loads and gets its review.
                 self.reconcile();
+                self.rebuild_review();
             }
             InputKind::Posted { write, result } => {
                 applied.settled = self.writes.posted(write, result, &self.store, now);
                 self.post_due();
+                // A refused comment leaves the review and a refused resolve reopens its threads.
+                self.rebuild_review();
             }
             InputKind::AuthRejected { epoch } => {
                 let effects = self.auth.rejected(epoch);
@@ -332,12 +356,13 @@ impl Client {
                 let effects = self.auth.on_input(input);
                 self.push_auth(effects);
             }
-            InputKind::Me { epoch, user_id } => {
+            InputKind::Me { epoch, user } => {
                 let current = self.auth.current.as_ref().map(|c| c.epoch);
-                match user_id {
-                    Ok(user_id) if current == Some(epoch) => {
-                        self.me = Some(user_id);
+                match user {
+                    Ok(user) if current == Some(epoch) => {
+                        self.me = Some(user);
                         self.rebuild_home_list();
+                        self.rebuild_review();
                     }
                     _ => return Applied::default(),
                 }
@@ -377,7 +402,7 @@ impl Client {
             &target,
             text,
             delivery,
-            self.me.as_deref(),
+            self.me_id(),
             wall_clock_ms(),
         )?;
         let denied = match &kind {
@@ -471,14 +496,14 @@ impl Client {
     /// when its row arrives (`comment-v2-optimistic`). A refusal hands the text back.
     pub fn comment(
         &mut self,
-        selection: Selection,
+        selection: &Selection,
         text: String,
         kind: CommentKind,
     ) -> Result<WriteId, CommentRefused> {
-        // access = artifacts::access(row, me); (target, write) = artifacts::comment(review,
-        // &selection, text, kind, access)?; open_artifact, queue the post, rebuild the review.
-        let _ = (selection, text, kind);
-        todo!("open a comment write")
+        let access = self.review_access(&selection.artifact);
+        let review = self.store.artifacts.review(&selection.artifact);
+        let (target, write) = crate::artifacts::comment(review, selection, text, kind, access)?;
+        Ok(self.open_artifact_write(target, write))
     }
 
     /// Resolves threads of the artifact under review (`r` on a thread, or again after a
@@ -486,10 +511,12 @@ impl Client {
     pub fn resolve(
         &mut self,
         artifact: &ArtifactId,
-        roots: Vec<CommentId>,
+        roots: &[CommentId],
     ) -> Result<WriteId, ResolveRefused> {
-        let _ = (artifact, roots);
-        todo!("open a resolve write")
+        let access = self.review_access(artifact);
+        let review = self.store.artifacts.review(artifact);
+        let (target, write) = crate::artifacts::resolve(review, roots, access)?;
+        Ok(self.open_artifact_write(target, write))
     }
 
     /// Delivers the open threads of `artifact` (S9 D1, D2). The export comes from the core's
@@ -503,21 +530,94 @@ impl Client {
         artifact: &ArtifactId,
         mode: ExportMode,
     ) -> Result<Delivered, DeliverRefused> {
-        // review of `artifact`, Markdown, else NotReviewable; a pending comment of it ->
-        // CommentsSaving; no open thread -> NoOpenThreads; artifacts::delivery_route(..)?;
-        // Copy(why) -> Ok(Copy { text: export(Send), why }); writes.sending(session, text) ->
-        // AlreadySending; WriteKind::send(session, text, Send or Queue); SendAndResolve ->
-        // writes.open_then(target, kind, FollowUp { resolve of the exported roots }), else
-        // writes.open(target, kind).
-        let _ = (route, artifact, mode);
-        todo!("deliver an artifact's feedback")
+        let review = self.store.artifacts.review(artifact);
+        let Some((review, projection)) = review.and_then(|review| match &review.content {
+            ReviewContent::Markdown { projection, .. } => Some((review, projection)),
+            ReviewContent::Unthreaded => None,
+        }) else {
+            return Err(DeliverRefused::NotReviewable);
+        };
+        let saving = self
+            .writes
+            .pending_comments(artifact)
+            .any(|pending| pending.status != WriteStatus::Refused);
+        if saving {
+            return Err(DeliverRefused::CommentsSaving);
+        }
+        let Some((_, row)) = self.store.artifacts.row(artifact) else {
+            return Err(DeliverRefused::NotReviewable);
+        };
+        let exported = projection.export(&row.file_name, mode);
+        if exported.root_comment_ids.is_empty() {
+            return Err(DeliverRefused::NoOpenThreads);
+        }
+        let session = match &route {
+            FeedbackRoute::Session(target) => {
+                self.store.home.session(&target.task, &target.session)
+            }
+            FeedbackRoute::Task => None,
+        };
+        let prompt = session.is_some_and(|session| {
+            !crate::sessions::access::cannot_prompt(session, self.me_id(), wall_clock_ms())
+        });
+        let delivery = match crate::artifacts::delivery_route(row, &route, session, prompt)? {
+            DeliveryRoute::Copy(why) => {
+                let text = projection.export(&row.file_name, ExportMode::Send).markdown;
+                return Ok(Delivered::Copy { text, why });
+            }
+            DeliveryRoute::Send => Delivery::Send,
+            DeliveryRoute::Queue => Delivery::Queue,
+        };
+        let FeedbackRoute::Session(target) = route else {
+            return Err(DeliverRefused::NotLoaded);
+        };
+        if self.writes.sending(&target.session, artifact) {
+            return Err(DeliverRefused::AlreadySending);
+        }
+        let then = (mode == ExportMode::SendAndResolve).then(|| FollowUp {
+            target: review.target.clone(),
+            kind: ArtifactWrite::Resolve {
+                request: ResolveCommentsRequest {
+                    artifact: artifact.clone(),
+                    roots: exported.root_comment_ids.clone(),
+                },
+            },
+        });
+        let kind = WriteKind::feedback(
+            artifact.clone(),
+            target.session.clone(),
+            exported.markdown,
+            delivery,
+        );
+        let (write, post) = match then {
+            Some(then) => self.writes.open_then(target, kind, then),
+            None => self.writes.open(target, kind),
+        };
+        self.outbox.push(Cmd(CmdKind::Post(post)));
+        Ok(Delivered::Sending {
+            write,
+            queued: delivery == Delivery::Queue,
+        })
     }
 
-    /// Loads a failed body again (`:reload`): restarts its want with a fresh generation and
-    /// clears the artifact's render faults in the binary.
+    /// Loads a body again (`:reload`): restarts the want of each version of `artifact` with a
+    /// fresh generation. The binary forgets its render faults for the artifact on its own.
     pub fn reload_body(&mut self, artifact: &ArtifactId) {
-        let _ = artifact;
-        todo!("restart a failed body load")
+        let stale: Vec<Want> = self
+            .running
+            .keys()
+            .filter(|want| matches!(want, Want::Body(key) if &key.artifact == artifact))
+            .cloned()
+            .collect();
+        for want in stale {
+            if let Some(sub) = self.running.remove(&want) {
+                self.running_by_sub.remove(&sub);
+                self.outbox.push(Cmd(CmdKind::Stop { sub }));
+                self.store.close(&want);
+            }
+        }
+        self.reconcile();
+        self.rebuild_review();
     }
 
     pub fn sign_in(&mut self) {
@@ -581,12 +681,39 @@ impl Client {
         write
     }
 
+    /// Opens a comment or resolve and redraws the review with it pending.
+    fn open_artifact_write(&mut self, target: ArtifactTarget, kind: ArtifactWrite) -> WriteId {
+        let (write, post) = self.writes.open_artifact(target, kind);
+        self.outbox.push(Cmd(CmdKind::Post(post)));
+        self.rebuild_review();
+        write
+    }
+
+    pub(crate) fn me_id(&self) -> Option<&str> {
+        self.me.as_ref().map(|me| me.id.as_str())
+    }
+
+    /// What the signed-in user may do on `artifact`; nothing until its row and the user are
+    /// known.
+    pub(crate) fn review_access(&self, artifact: &ArtifactId) -> ReviewAccess {
+        self.store.artifacts.row(artifact).map_or(
+            ReviewAccess {
+                comment: false,
+                resolve: false,
+            },
+            |(_, row)| crate::artifacts::access(row, self.me_id()),
+        )
+    }
+
     /// Home's list for the focused scope, the mine scope read as the signed-in user. Only
     /// while Home is focused; focusing Home rebuilds it.
     fn rebuild_home_list(&mut self) {
         if let Focus::Home(scope) = &self.focus {
             let scope = TaskScope {
-                current_user_id: self.me.clone().or_else(|| scope.current_user_id.clone()),
+                current_user_id: self
+                    .me_id()
+                    .map(str::to_owned)
+                    .or_else(|| scope.current_user_id.clone()),
                 ..scope.clone()
             };
             self.store.home.rebuild_list(&scope);
@@ -608,7 +735,9 @@ impl Client {
             Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts,
             Focus::Home(_) => return,
         };
-        self.store.artifacts.rebuild_review(artifacts, &self.writes);
+        self.store
+            .artifacts
+            .rebuild_review(artifacts, &self.writes, self.me.as_ref());
     }
 
     /// Stops the session's live reader and starts a fresh one, which hydrates the stream again
@@ -695,8 +824,13 @@ impl Client {
             self.running_by_sub.insert(sub, want.clone());
             let cmd = match want {
                 Want::Body(key) => {
-                    let source = self.store.artifacts.body_source(&key);
-                    CmdKind::Load { sub, key, source }
+                    let (kind, source) = self.store.artifacts.body_source(&key);
+                    CmdKind::Load {
+                        sub,
+                        key,
+                        kind,
+                        source,
+                    }
                 }
                 want @ (Want::Shape(_) | Want::Live(_)) => CmdKind::Start { sub, want },
             };
@@ -706,7 +840,7 @@ impl Client {
 }
 
 /// The wall clock for the multiplayer window, which the server compares in epoch ms.
-fn wall_clock_ms() -> i64 {
+pub(crate) fn wall_clock_ms() -> i64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| {

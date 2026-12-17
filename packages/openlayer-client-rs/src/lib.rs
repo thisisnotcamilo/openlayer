@@ -56,13 +56,6 @@ mod domain;
 mod driver;
 mod env;
 mod error;
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "carried feedback export for slice B's artifact views"
-    )
-)]
 mod feedback;
 #[cfg(feature = "fixtures")]
 pub mod fixtures;

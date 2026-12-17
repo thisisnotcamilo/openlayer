@@ -377,12 +377,15 @@ impl<'a> ArtifactView<'a> {
     /// A comment's pending write, for the pane's "sending" and "not sent" marks. `None` once
     /// its row arrived: the saved row is then the only copy.
     pub fn comment_status(&self, comment: &CommentId) -> Option<WriteStatus> {
-        let _ = comment;
-        todo!("the ledger's pending comment by client id")
+        self.client
+            .ledger()
+            .pending_comments(self.artifact)
+            .find(|pending| &pending.request.id == comment)
+            .map(|pending| pending.status)
     }
 
     pub fn access(&self) -> ReviewAccess {
-        todo!("artifacts::access for the signed-in user")
+        self.client.review_access(self.artifact)
     }
 
     /// Where `S` sends from `route`, so the hint line says "send" or "copy" before the key is
@@ -391,13 +394,44 @@ impl<'a> ArtifactView<'a> {
         &self,
         route: &crate::artifacts::FeedbackRoute,
     ) -> Result<crate::artifacts::DeliveryRoute, crate::artifacts::DeliverRefused> {
-        let _ = route;
-        todo!("artifacts::delivery_route")
+        let artifact = self
+            .artifact()
+            .ok_or(crate::artifacts::DeliverRefused::NotReviewable)?;
+        let session = match route {
+            crate::artifacts::FeedbackRoute::Session(target) => self
+                .client
+                .store()
+                .home
+                .session(&target.task, &target.session),
+            crate::artifacts::FeedbackRoute::Task => None,
+        };
+        let prompt = session.is_some_and(|session| {
+            !crate::sessions::access::cannot_prompt(
+                session,
+                self.client.me_id(),
+                crate::client::wall_clock_ms(),
+            )
+        });
+        crate::artifacts::delivery_route(artifact, route, session, prompt)
     }
 
     pub fn embed(&self, embed: &'a Embed) -> EmbedBody<'a> {
-        let _ = embed;
-        todo!("resolve an embed to a task artifact by name")
+        let name = match embed {
+            Embed::Mermaid { source } => return EmbedBody::Mermaid(source),
+            Embed::TaskArtifact { file_name } => file_name,
+            Embed::Image { target, .. } => target,
+        };
+        let artifacts = &self.client.store().artifacts;
+        match artifacts.by_file_name(self.task, name) {
+            Some(artifact) => EmbedBody::Artifact {
+                artifact,
+                body: artifacts.bodies.get(&crate::artifacts::BodyKey {
+                    artifact: artifact.id.clone(),
+                    content_hash: artifact.content_hash.clone(),
+                }),
+            },
+            None => EmbedBody::Elsewhere { target: name },
+        }
     }
 
     /// The artifacts and comments shapes, worst first.
@@ -414,8 +448,44 @@ impl<'a> ArtifactView<'a> {
 
 impl Client {
     pub fn artifact_list(&self, task: &TaskId) -> ArtifactListView<'_> {
-        let _ = task;
-        todo!("the task's artifacts in the web's list order")
+        let artifacts = &self.store().artifacts;
+        let comments = artifacts.comments(task).filter(|c| c.health.loaded);
+        let mut rows: Vec<&Artifact> = artifacts
+            .artifacts
+            .get(task)
+            .map_or(&[][..], |rows| rows.table.rows())
+            .iter()
+            .collect();
+        rows.sort_by_key(|a| (a.is_deleted, std::cmp::Reverse(a.last_updated_at_ms)));
+        ArtifactListView {
+            rows: rows
+                .into_iter()
+                .map(|artifact| ArtifactRow {
+                    artifact,
+                    open_threads: comments.map(|c| open_threads(c.table.rows(), &artifact.id)),
+                })
+                .collect(),
+            health: health_of(
+                self.store(),
+                &[
+                    Route::TaskArtifacts(task.clone()),
+                    Route::TaskArtifactComments(task.clone()),
+                ],
+            ),
+        }
+    }
+
+    /// The task's live artifacts, for the session header's count and `ga`. Empty until they
+    /// load.
+    pub fn task_artifacts(&self, task: &TaskId) -> Vec<&Artifact> {
+        self.store()
+            .artifacts
+            .artifacts
+            .get(task)
+            .map_or(&[][..], |rows| rows.table.rows())
+            .iter()
+            .filter(|artifact| !artifact.is_deleted)
+            .collect()
     }
 
     pub fn artifact_view<'a>(
@@ -429,4 +499,15 @@ impl Client {
             artifact,
         }
     }
+}
+
+/// Open V2 threads of `artifact` among a task's comments: roots with an anchor, neither
+/// resolved nor deleted. The list counts without placing anchors, which only the open
+/// artifact's review does.
+fn open_threads(comments: &[Comment], artifact: &ArtifactId) -> usize {
+    comments
+        .iter()
+        .filter(|c| &c.artifact_id == artifact)
+        .filter(|c| c.parent_id.is_none() && c.anchor.is_some() && !c.resolved && !c.is_deleted)
+        .count()
 }

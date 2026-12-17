@@ -147,6 +147,9 @@ pub enum FetchFault {
     /// Past the per-body cap that keeps one artifact from taking the memory budget.
     #[error("the body is larger than {limit} bytes")]
     TooLarge { limit: u64 },
+    /// The stored bytes do not match the row's hash: a newer version replaced them meanwhile.
+    #[error("the body changed while it loaded")]
+    Changed,
 }
 
 /// The TUI's own session file (`tui-session-<server or stack>.json`) could not be used.

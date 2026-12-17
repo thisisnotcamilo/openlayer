@@ -20,6 +20,7 @@ use tokio::task::AbortHandle;
 use url::Url;
 
 use crate::api::{Api, DevicePoll};
+use crate::artifacts::{BodyKey, BodySource, BodyState};
 use crate::auth::{
     AuthEffect, AuthInput, Credential, DeviceCode, Epoch, LoginFailure, SessionFile,
     next_poll_interval,
@@ -27,11 +28,13 @@ use crate::auth::{
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
 use crate::discovery;
 use crate::domain::{
-    Approval, Artifact, Comment, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId,
-    Task,
+    Approval, Artifact, ArtifactKind, Comment, ConversationEvent, QueuedMessage, Session,
+    SessionHost, SessionId, Task,
 };
 use crate::env::{EnvKind, Environment, Origins};
-use crate::error::{ApiError, DiscoveryError, ErrorCode, LiveFault, SessionFileError, StopCause};
+use crate::error::{
+    ApiError, DiscoveryError, ErrorCode, FetchFault, LiveFault, SessionFileError, StopCause,
+};
 use crate::sessions::live::{LiveStatus, StreamValue, stream_path};
 use crate::sync::follower::{FollowerCtx, follow};
 use crate::sync::{Route, Rows, SyncState};
@@ -159,15 +162,12 @@ impl Driver {
                     previous.abort();
                 }
             }
-            CmdKind::Load { sub, key, source } => {
-                // TODO: spawn one task: Remote -> uploads.downloadUrl, GET with gzip, a size cap,
-                //       one retry on an expired link, backoff 0.5 s..8 s on transport faults,
-                //       reporting BodyState::Loading { attempt } as it goes; then parse by kind on
-                //       spawn_blocking (Markdown: Document::parse + SourceMarkup::parse) and send
-                //       one InputKind::Body { sub, state: Ready | Failed }. Aborted by Stop.
-                let _ = (sub, key, source);
-                todo!("load an artifact body")
-            }
+            CmdKind::Load {
+                sub,
+                key,
+                kind,
+                source,
+            } => self.load(sub, key, kind, source),
             CmdKind::Stop { sub } => {
                 if let Some(task) = self.readers.remove(&sub) {
                     task.abort();
@@ -204,10 +204,24 @@ impl Driver {
                 self.spawn(fetch_me(api, epoch, out), move || {
                     Input(InputKind::Me {
                         epoch,
-                        user_id: Err(ApiError::Unreachable),
+                        user: Err(ApiError::Unreachable),
                     })
                 });
             }
+        }
+    }
+
+    fn load(&mut self, sub: SubId, key: BodyKey, kind: ArtifactKind, source: BodySource) {
+        let api = self.api.subscribe();
+        let out = self.out.clone();
+        let task = self.spawn(load_body(sub, key, kind, source, api, out), move || {
+            Input(InputKind::Body {
+                sub,
+                state: BodyState::Failed(FetchFault::Unreachable),
+            })
+        });
+        if let Some(previous) = self.readers.insert(sub, task) {
+            previous.abort();
         }
     }
 
@@ -352,6 +366,71 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
     }
 }
 
+/// One body: its bytes, fetched first when they live in object storage, then parsed by kind on
+/// a blocking task. Reports `Loading { attempt }` before each retry and ends with one `Ready` or
+/// `Failed`. Aborted by `Stop` when the want goes.
+async fn load_body(
+    sub: SubId,
+    key: BodyKey,
+    kind: ArtifactKind,
+    source: BodySource,
+    mut api: watch::Receiver<Option<Api>>,
+    out: mpsc::Sender<Input>,
+) {
+    let bytes = match source {
+        BodySource::Inline(text) => Ok(text.as_bytes().to_vec()),
+        BodySource::Remote => {
+            let mut attempt = 0;
+            loop {
+                let current = wait_for_api(&mut api, None).await;
+                match current.download(&key.artifact, BODY_LIMIT).await {
+                    Ok(bytes) if sha256_hex(&bytes) == key.content_hash => break Ok(bytes),
+                    // The object was replaced after the row was read; the next row brings its hash.
+                    Ok(_) => break Err(FetchFault::Changed),
+                    Err(FetchFault::Unreachable | FetchFault::Storage { .. })
+                        if attempt < BODY_RETRIES =>
+                    {
+                        tokio::time::sleep(backoff(attempt)).await;
+                        attempt += 1;
+                        let state = BodyState::Loading { attempt };
+                        send(&out, InputKind::Body { sub, state }).await;
+                    }
+                    Err(fault) => break Err(fault),
+                }
+            }
+        }
+    };
+    let state = match bytes {
+        Ok(bytes) => {
+            match tokio::task::spawn_blocking(move || crate::artifacts::parse_body(kind, bytes))
+                .await
+            {
+                Ok(Ok(body)) => BodyState::Ready(body),
+                Ok(Err(fault)) => BodyState::Failed(fault),
+                Err(_) => BodyState::Failed(FetchFault::Unreachable),
+            }
+        }
+        Err(fault) => BodyState::Failed(fault),
+    };
+    send(&out, InputKind::Body { sub, state }).await;
+}
+
+/// A body past this is refused, so one artifact cannot take the memory budget (ADR 0018).
+const BODY_LIMIT: u64 = 32 * 1024 * 1024;
+/// Transport faults on a remote body are retried this many times with backoff, then drawn.
+const BODY_RETRIES: u32 = 4;
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
 async fn clear_if(
     file: SessionFile,
     sent: crate::auth::SavedSession,
@@ -373,9 +452,9 @@ async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Se
             return;
         };
         match current.session_me().await {
-            Ok(user_id) => {
-                let user_id = Ok(user_id);
-                return send(&out, InputKind::Me { epoch, user_id }).await;
+            Ok(user) => {
+                let user = Ok(user);
+                return send(&out, InputKind::Me { epoch, user }).await;
             }
             Err(ApiError::Unauthorized) => {
                 return send(&out, InputKind::AuthRejected { epoch }).await;

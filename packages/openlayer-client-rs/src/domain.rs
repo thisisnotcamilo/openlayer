@@ -125,6 +125,8 @@ pub struct Artifact {
     pub content_hash: String,
     pub last_updated_at_ms: i64,
     pub is_deleted: bool,
+    /// The task owner, who may comment and resolve (`task-permissions`, owner half).
+    pub resource_owner_user_id: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,8 +147,9 @@ pub struct Comment {
     /// The web's `commentAuthorKey`: `created_by_user_id`, else `anonymous_author_id`, else the
     /// comment's own id. The feedback export keys display names by it.
     pub author_key: String,
-    /// The member's display name, the guest name, or `Agent` for an agent row without a member
-    /// identity, as the web projects it. `None` exports as `Unknown`.
+    /// The guest name, or `Agent` for an agent row, as decoded. A review names the signed-in
+    /// user's own rows with their display name, as the web's member lookup does; other members
+    /// export as `Unknown` until the TUI reads member names.
     pub author_display_name: Option<String>,
     /// `None` for legacy (V1) threads, which the TUI shows but never creates.
     pub anchor: Option<crate::document::AnchorV2>,

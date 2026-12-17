@@ -12,14 +12,20 @@
 //! module only through a `Review`, which is built for one artifact id, so no caller can export
 //! another artifact's threads.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::api::CreateCommentRequest;
-use crate::client::Want;
-use crate::document::{AnchorInvalid, BlockIndex, Document, SourceMarkup};
+use uuid::Uuid;
+
+use crate::api::{CreateCommentRequest, ResolveCommentsRequest};
+use crate::client::{Me, Want};
+use crate::document::{AnchorInvalid, BlockIndex, Document, Embed, SourceMarkup, Utf16Offset};
 use crate::domain::{
-    Artifact, ArtifactBody, ArtifactId, Comment, CommentId, CommentKind, Session, TaskId,
+    Artifact, ArtifactBody, ArtifactId, ArtifactKind, Comment, CommentId, CommentKind, Session,
+    SessionStatus, TaskId,
 };
 use crate::error::FetchFault;
 use crate::feedback::{Placements, Projection};
@@ -52,10 +58,6 @@ pub(crate) struct BodyKey {
 
 /// Where a body comes from, given to the driver with the start of its load.
 #[derive(Debug, Clone)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once Client::reconcile's body source is filled in"
-)]
 pub(crate) enum BodySource {
     /// The row's `content`: parsed on a blocking task, never on the loop thread.
     Inline(Arc<str>),
@@ -204,10 +206,6 @@ pub enum ResolveRefused {
 
 /// The review of the artifact on screen at one version.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once rebuild_review is filled in"
-)]
 pub(crate) struct Review {
     /// Built from the artifact row, so a comment's task cannot disagree with its artifact.
     pub(crate) target: ArtifactTarget,
@@ -218,10 +216,6 @@ pub(crate) struct Review {
 /// What the review holds, by kind. Only markdown carries threads, so a comment on a mockup or
 /// an image cannot be built, as the web's generic viewer offers none.
 #[derive(Debug)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once rebuild_review is filled in"
-)]
 pub(crate) enum ReviewContent {
     Markdown {
         markdown: Arc<Markdown>,
@@ -233,10 +227,6 @@ pub(crate) enum ReviewContent {
 
 /// A comment the ledger is posting, merged into the projection until its row arrives.
 #[derive(Debug, Clone, Copy)]
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once rebuild_review is filled in"
-)]
 pub(crate) struct PendingComment<'a> {
     pub(crate) request: &'a CreateCommentRequest,
     pub(crate) status: WriteStatus,
@@ -299,13 +289,36 @@ fn embedded_bodies<'a>(
     markdown: &'a Markdown,
     tables: &'a ArtifactTables,
 ) -> impl Iterator<Item = BodyKey> + 'a {
-    let _ = (task, markdown, tables);
-    todo!("the embeds' body keys");
-    #[expect(
-        unreachable_code,
-        reason = "scaffold: names the iterator type for todo!()"
-    )]
-    std::iter::empty()
+    markdown.document.blocks.iter().filter_map(move |block| {
+        let name = match block.embed.as_ref()? {
+            Embed::TaskArtifact { file_name } => file_name,
+            Embed::Image { target, .. } => target,
+            Embed::Mermaid { .. } => return None,
+        };
+        let artifact = tables.by_file_name(task, name)?;
+        Some(BodyKey {
+            artifact: artifact.id.clone(),
+            content_hash: artifact.content_hash.clone(),
+        })
+    })
+}
+
+/// Parses a body by its artifact's kind. Run on a blocking task, never on the loop thread.
+pub(crate) fn parse_body(kind: ArtifactKind, bytes: Vec<u8>) -> Result<Body, FetchFault> {
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).map_err(|_| FetchFault::NotText);
+    Ok(match kind {
+        ArtifactKind::Markdown => {
+            let text = text(bytes)?;
+            Body::Markdown(Arc::new(Markdown {
+                document: Document::parse(&text),
+                markup: SourceMarkup::parse(&text),
+                text,
+            }))
+        }
+        ArtifactKind::Html => Body::Html(Arc::from(text(bytes)?)),
+        ArtifactKind::Image => Body::Image(Arc::from(bytes)),
+        ArtifactKind::Other => Body::Text(Arc::from(text(bytes)?)),
+    })
 }
 
 impl ArtifactTables {
@@ -362,43 +375,116 @@ impl ArtifactTables {
 
     /// An artifact of `task` by the file name a `task-artifact` fence or an image path gives.
     /// The newest live row wins when two share a name, as the web's resolver does.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once embedded_bodies is filled in"
-    )]
     pub(crate) fn by_file_name(&self, task: &TaskId, file_name: &str) -> Option<&Artifact> {
-        let _ = (task, file_name);
-        todo!("the web's current-artifact-resolver match by name")
+        let name = file_name.strip_prefix("./").unwrap_or(file_name);
+        self.artifacts
+            .get(task)?
+            .table
+            .rows()
+            .iter()
+            .filter(|artifact| !artifact.is_deleted && artifact.file_name == name)
+            .max_by_key(|artifact| artifact.last_updated_at_ms)
+    }
+
+    /// The row of `artifact` in whichever task's shape holds it, with that task.
+    pub(crate) fn row(&self, artifact: &ArtifactId) -> Option<(&TaskId, &Artifact)> {
+        self.artifacts
+            .iter()
+            .find_map(|(task, rows)| Some((task, rows.table.get(artifact.as_str())?)))
     }
 
     /// Rebuilds the review of the artifact on screen from its rows, the ledger's pending
     /// comments and resolves of it, and its body. Called after every delta of its task's
     /// comments or artifacts, after its body loads, and after a review write opens or settles.
     /// `None` when nothing is open; `Unthreaded` unless the body is ready markdown.
-    pub(crate) fn rebuild_review(&mut self, focus: &ArtifactsFocus, ledger: &Ledger) {
-        let ArtifactsFocus::Open(_) = focus else {
-            self.review = None;
-            return;
+    pub(crate) fn rebuild_review(
+        &mut self,
+        focus: &ArtifactsFocus,
+        ledger: &Ledger,
+        me: Option<&Me>,
+    ) {
+        self.review = match focus {
+            ArtifactsFocus::Open(id) => self.build_review(id, ledger, me),
+            ArtifactsFocus::Hidden | ArtifactsFocus::List => None,
         };
-        // rows = the task's comments with artifact_id == id, plus ledger.pending_comments(id)
-        // as rows (a synced row wins by id), with ledger.resolving(id) read as resolved;
-        // placements cleared when the content hash changed; projection =
-        // feedback::project(id, &markdown.document, &rows, &mut self.placements).
-        let _ = (focus, ledger, &mut self.placements);
-        todo!("rebuild the review of the artifact on screen")
     }
 
-    /// Where `key`'s bytes come from: the row's inline content, else object storage.
-    pub(crate) fn body_source(&self, key: &BodyKey) -> BodySource {
-        let inline = self
-            .artifacts
-            .values()
-            .find_map(|rows| rows.table.get(key.artifact.as_str()))
-            .and_then(|row| match &row.body {
-                ArtifactBody::Inline(text) => Some(Arc::from(text.as_str())),
-                ArtifactBody::Remote => None,
-            });
-        inline.map_or(BodySource::Remote, BodySource::Inline)
+    fn build_review(
+        &mut self,
+        id: &ArtifactId,
+        ledger: &Ledger,
+        me: Option<&Me>,
+    ) -> Option<Review> {
+        let (task, row) = self.row(id)?;
+        let target = ArtifactTarget {
+            task: row.task_id.clone().unwrap_or_else(|| task.clone()),
+            artifact: id.clone(),
+        };
+        let content_hash = row.content_hash.clone();
+        let key = BodyKey {
+            artifact: id.clone(),
+            content_hash: content_hash.clone(),
+        };
+        let markdown = match self.bodies.get(&key) {
+            Some(BodyState::Ready(Body::Markdown(markdown))) => Arc::clone(markdown),
+            Some(BodyState::Ready(_)) => {
+                return Some(Review {
+                    target,
+                    content_hash,
+                    content: ReviewContent::Unthreaded,
+                });
+            }
+            Some(BodyState::Loading { .. } | BodyState::Failed(_)) | None => return None,
+        };
+        let synced = self.comments.get(task).filter(|c| c.health.loaded)?;
+        let resolving: Vec<&CommentId> = ledger.resolving(id).collect();
+        let mut rows: Vec<Comment> = synced
+            .table
+            .rows()
+            .iter()
+            .filter(|comment| &comment.artifact_id == id)
+            .cloned()
+            .collect();
+        for pending in ledger.pending_comments(id) {
+            if pending.status != WriteStatus::Refused
+                && synced.table.get(pending.request.id.as_str()).is_none()
+            {
+                rows.push(pending_row(pending.request, me));
+            }
+        }
+        for row in &mut rows {
+            if resolving.contains(&&row.id) {
+                row.resolved = true;
+            }
+            if let Some(me) = me.filter(|me| me.id == row.author_key) {
+                row.author_display_name = Some(me.display_name.clone());
+            }
+        }
+        self.placements.version(&content_hash);
+        let projection =
+            crate::feedback::project(id, &markdown.document, &rows, &mut self.placements);
+        Some(Review {
+            target,
+            content_hash,
+            content: ReviewContent::Markdown {
+                markdown,
+                projection,
+            },
+        })
+    }
+
+    /// How `key`'s bytes parse and where they come from: the row's inline content, else
+    /// object storage.
+    pub(crate) fn body_source(&self, key: &BodyKey) -> (ArtifactKind, BodySource) {
+        match self.row(&key.artifact) {
+            Some((_, row)) => match &row.body {
+                ArtifactBody::Inline(text) => {
+                    (row.kind, BodySource::Inline(Arc::from(text.as_str())))
+                }
+                ArtifactBody::Remote => (row.kind, BodySource::Remote),
+            },
+            None => (ArtifactKind::Other, BodySource::Remote),
+        }
     }
 
     pub(crate) fn review(&self, artifact: &ArtifactId) -> Option<&Review> {
@@ -408,12 +494,34 @@ impl ArtifactTables {
     }
 }
 
+/// A comment this client is posting, as the row the server will write
+/// (`createV2CommentPersistence`), so the pane shows it at once.
+fn pending_row(request: &CreateCommentRequest, me: Option<&Me>) -> Comment {
+    // A v7 id carries its creation time, so the pending row sorts where its saved row will.
+    let created_at_ms = Uuid::parse_str(request.id.as_str())
+        .ok()
+        .and_then(|id| id.get_timestamp())
+        .map_or(0, |at| {
+            let (secs, nanos) = at.to_unix();
+            i64::try_from(secs).unwrap_or(0) * 1_000 + i64::from(nanos / 1_000_000)
+        });
+    Comment {
+        id: request.id.clone(),
+        artifact_id: request.artifact.clone(),
+        parent_id: None,
+        kind: request.kind,
+        content_text: request.text.clone(),
+        author_key: me.map_or_else(|| request.id.as_str().to_owned(), |me| me.id.clone()),
+        author_display_name: None,
+        anchor: Some((*request.anchor).clone()),
+        resolved: false,
+        is_deleted: false,
+        created_at_ms,
+    }
+}
+
 /// Builds the comment write for `selection` against the review on screen. Mints the comment id
 /// (`UUIDv7`) here, once: every repost carries it and its row confirms the write.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once Client::comment is filled in"
-)]
 pub(crate) fn comment(
     review: Option<&Review>,
     selection: &Selection,
@@ -421,50 +529,136 @@ pub(crate) fn comment(
     kind: CommentKind,
     access: ReviewAccess,
 ) -> Result<(ArtifactTarget, ArtifactWrite), CommentRefused> {
-    // Empty after trim -> Empty. No review of selection.artifact, or Unthreaded ->
-    // NotReviewable. content_hash differs -> Stale. !access.comment -> NoAccess.
-    // first == last ? anchor_block(first) : anchor((first, 0), (last, end)); None -> NoAnchor;
-    // validate() -> InvalidAnchor.
-    let _ = (review, selection, text, kind, access);
-    todo!("build a comment on whole blocks")
+    if text.trim().is_empty() {
+        return Err(CommentRefused::Empty);
+    }
+    let reviewed = review.filter(|review| review.target.artifact == selection.artifact);
+    let Some((review, markdown)) = reviewed.and_then(|review| match &review.content {
+        ReviewContent::Markdown { markdown, .. } => Some((review, markdown)),
+        ReviewContent::Unthreaded => None,
+    }) else {
+        return Err(CommentRefused::NotReviewable { text });
+    };
+    if review.content_hash != selection.content_hash {
+        return Err(CommentRefused::Stale { text });
+    }
+    if !access.comment {
+        return Err(CommentRefused::NoAccess { text });
+    }
+    let document = &markdown.document;
+    let (first, last) = (
+        selection.first.min(selection.last),
+        selection.first.max(selection.last),
+    );
+    let anchor = if first == last {
+        document.anchor_block(first)
+    } else {
+        document.blocks.get(last).and_then(|block| {
+            document.anchor(
+                (first, Utf16Offset(0)),
+                (last, Utf16Offset::len_of(&block.text)),
+            )
+        })
+    };
+    let Some(anchor) = anchor else {
+        return Err(CommentRefused::NoAnchor { text });
+    };
+    if let Err(why) = anchor.validate() {
+        return Err(CommentRefused::InvalidAnchor { text, why });
+    }
+    let request = CreateCommentRequest {
+        id: CommentId::from(Uuid::now_v7()),
+        artifact: selection.artifact.clone(),
+        text: text.trim().to_owned(),
+        kind,
+        anchor: Box::new(anchor),
+    };
+    Ok((review.target.clone(), ArtifactWrite::Comment { request }))
+}
+
+/// The resolve of `roots` that are open in the review, for `r` and send-and-resolve.
+pub(crate) fn resolve(
+    review: Option<&Review>,
+    roots: &[CommentId],
+    access: ReviewAccess,
+) -> Result<(ArtifactTarget, ArtifactWrite), ResolveRefused> {
+    let Some(review) =
+        review.filter(|review| matches!(review.content, ReviewContent::Markdown { .. }))
+    else {
+        return Err(ResolveRefused::NotReviewable);
+    };
+    if !access.resolve {
+        return Err(ResolveRefused::NoAccess);
+    }
+    let open = open_roots(review);
+    let roots: Vec<CommentId> = roots
+        .iter()
+        .filter(|root| open.contains(root))
+        .cloned()
+        .collect();
+    if roots.is_empty() {
+        return Err(ResolveRefused::NothingOpen);
+    }
+    let request = ResolveCommentsRequest {
+        artifact: review.target.artifact.clone(),
+        roots,
+    };
+    Ok((review.target.clone(), ArtifactWrite::Resolve { request }))
 }
 
 /// `task-permissions` and `comment-bulk-access`, owner half: the owner comments and resolves.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once Client::comment is filled in"
-)]
 pub(crate) fn access(artifact: &Artifact, me: Option<&str>) -> ReviewAccess {
-    let _ = (artifact, me);
-    todo!("computeSessionPermissions narrowed to the task owner")
+    let owner = me == Some(artifact.resource_owner_user_id.as_str());
+    ReviewAccess {
+        comment: owner,
+        resolve: owner,
+    }
 }
 
 /// `artifact-delivery-capability` and `send-capable`: where feedback for `artifact` goes from
 /// `route`. Never denies a pending approval: feedback is not `submit-with-approval-check`.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once Client::deliver_feedback is filled in"
-)]
 pub(crate) fn delivery_route(
     artifact: &Artifact,
     route: &FeedbackRoute,
     session: Option<&Session>,
     prompt_access: bool,
 ) -> Result<DeliveryRoute, DeliverRefused> {
-    // Task -> Copy(NoSession). Session(target): artifact.task_id != Some(target.task) ->
-    // Copy(OtherTask); session row not loaded -> NotLoaded; !prompt_access ->
-    // Copy(NoPromptAccess); Running | NeedsApproval | WaitingForUsageLimit -> Queue;
-    // ReadyForInput | Interrupted | Failed | Lost -> Send; else Copy(CannotDeliver).
-    let _ = (artifact, route, session, prompt_access);
-    todo!("useSessionDeliveryCapability")
+    let FeedbackRoute::Session(target) = route else {
+        return Ok(DeliveryRoute::Copy(CopyReason::NoSession));
+    };
+    if artifact.task_id.as_ref() != Some(&target.task) {
+        return Ok(DeliveryRoute::Copy(CopyReason::OtherTask));
+    }
+    let Some(session) = session else {
+        return Err(DeliverRefused::NotLoaded);
+    };
+    if !prompt_access {
+        return Ok(DeliveryRoute::Copy(CopyReason::NoPromptAccess));
+    }
+    Ok(match session.status {
+        SessionStatus::Running
+        | SessionStatus::NeedsApproval
+        | SessionStatus::WaitingForUsageLimit => DeliveryRoute::Queue,
+        SessionStatus::ReadyForInput
+        | SessionStatus::Interrupted
+        | SessionStatus::Failed
+        | SessionStatus::Lost => DeliveryRoute::Send,
+        SessionStatus::ReadyForLaunch
+        | SessionStatus::WaitingForWorkspace
+        | SessionStatus::Draft
+        | SessionStatus::Launching
+        | SessionStatus::InterruptRequested
+        | SessionStatus::Resuming => DeliveryRoute::Copy(CopyReason::CannotDeliver),
+    })
 }
 
 /// The roots a resolve of the review may name: its open threads, in rail order.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once Client::resolve is filled in"
-)]
 pub(crate) fn open_roots(review: &Review) -> Vec<CommentId> {
-    let _ = review;
-    todo!("the projection's open roots")
+    match &review.content {
+        ReviewContent::Markdown { projection, .. } => projection
+            .visible(crate::feedback::Visibility::Open)
+            .map(|thread| thread.root.id.clone())
+            .collect(),
+        ReviewContent::Unthreaded => Vec::new(),
+    }
 }

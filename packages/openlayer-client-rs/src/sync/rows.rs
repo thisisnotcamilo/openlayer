@@ -187,6 +187,7 @@ impl ShapeRow for Artifact {
             content_hash: text(row, what, "content_hash")?,
             last_updated_at_ms: int8(row, what, "last_updated_at")?,
             is_deleted: bool_column(row, what, "is_deleted")?,
+            resource_owner_user_id: text(row, what, "resource_owner_user_id")?,
         })
     }
 }
@@ -218,9 +219,12 @@ impl ShapeRow for Comment {
             kind,
             content_text: text(row, what, "content_text")?,
             author_key,
-            // shortcut: only guests carry a name on the row; a signed-in author's name needs a user
-            // lookup the shapes do not provide, upgrade when the shell shows author names.
-            author_display_name: optional_text(row, "anonymous_guest_name"),
+            // shortcut: only guests and agents carry a name on the row; another member's name needs
+            // organization.members.list, upgrade when the TUI reads member names.
+            author_display_name: optional_text(row, "anonymous_guest_name").or_else(|| {
+                (row.get("created_by_agent") == Some(&Value::Bool(true)))
+                    .then(|| "Agent".to_owned())
+            }),
             anchor,
             resolved: bool_column(row, what, "is_resolved")?,
             is_deleted: bool_column(row, what, "is_deleted")?,
@@ -592,7 +596,8 @@ mod tests {
             .into();
         let row = |file_name: &str, storage_type: &str| {
             let Value::Object(row) = json!({"id": "01a27114-cad0-7903-89d0-0000000000a1", "task_id": null, "file_name": file_name, "content": "",
-                "content_hash": "h", "last_updated_at": "5", "is_deleted": "false", "storage_type": storage_type})
+                "content_hash": "h", "last_updated_at": "5", "is_deleted": "false", "storage_type": storage_type,
+                "resource_owner_user_id": "u1"})
             else {
                 unreachable!()
             };

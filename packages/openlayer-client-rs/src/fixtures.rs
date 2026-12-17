@@ -14,15 +14,17 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::api::{ContinueIntent, ContinueOutcome};
+use crate::artifacts::{BodyState, parse_body};
 use crate::auth::{AuthInput, DeviceCode, SavedSession};
 use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
+use crate::document::Document;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, ArtifactId, CommentId, ConversationEvent, Decision,
-    EventType, PermissionsMode, QueuedMessage, Role, Session, SessionHost, SessionId,
-    SessionStatus, Task, TaskId, TxId,
+    Approval, ApprovalId, ApprovalStatus, Artifact, ArtifactBody, ArtifactId, ArtifactKind,
+    Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, PermissionsMode,
+    QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task, TaskId, TxId,
 };
 use crate::env::Environment;
-use crate::error::{ApiError, SyncFault};
+use crate::error::{ApiError, FetchFault, SyncFault};
 use crate::sessions::live::{LiveBlockKind, LiveStatus};
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
@@ -42,6 +44,8 @@ pub struct ClientFixture {
     approvals: Vec<Approval>,
     queued: Vec<QueuedMessage>,
     hosts: Vec<SessionHost>,
+    artifacts: Vec<Artifact>,
+    comments: Vec<Comment>,
     next: u64,
 }
 
@@ -60,6 +64,8 @@ impl ClientFixture {
             approvals: Vec::new(),
             queued: Vec::new(),
             hosts: Vec::new(),
+            artifacts: Vec::new(),
+            comments: Vec::new(),
             next: 0,
         }
     }
@@ -286,6 +292,77 @@ impl ClientFixture {
         });
     }
 
+    /// An artifact of `task` stored inline, owned by the fixture user; its kind follows the
+    /// file name's extension, as the row decoder's does.
+    pub fn artifact(&mut self, task: &TaskId, file_name: &str, content: &str) -> ArtifactId {
+        let (id, at) = self.mint();
+        let id = ArtifactId::from(id);
+        let extension = file_name.rsplit_once('.').map_or("", |(_, e)| e);
+        self.artifacts.push(Artifact {
+            id: id.clone(),
+            task_id: Some(task.clone()),
+            file_name: file_name.to_owned(),
+            kind: match extension {
+                "md" => ArtifactKind::Markdown,
+                "html" => ArtifactKind::Html,
+                "png" | "svg" => ArtifactKind::Image,
+                _ => ArtifactKind::Other,
+            },
+            body: ArtifactBody::Inline(content.to_owned()),
+            content_hash: format!("hash-{}", self.next),
+            last_updated_at_ms: at,
+            is_deleted: false,
+            resource_owner_user_id: USER.to_owned(),
+        });
+        id
+    }
+
+    /// A new version of `artifact`: its content and hash change, as when the agent edits it.
+    pub fn edit_artifact(&mut self, artifact: &ArtifactId, content: &str) {
+        let (_, at) = self.mint();
+        let next = self.next;
+        if let Some(row) = self.artifacts.iter_mut().find(|a| &a.id == artifact) {
+            row.body = ArtifactBody::Inline(content.to_owned());
+            row.content_hash = format!("hash-{next}");
+            row.last_updated_at_ms = at;
+        }
+    }
+
+    /// A whole-block thread by the fixture user on block `block` of `artifact`'s document.
+    pub fn comment(&mut self, artifact: &ArtifactId, block: usize, text: &str) -> CommentId {
+        let (id, at) = self.mint();
+        let id = CommentId::from(id);
+        let anchor = self
+            .artifacts
+            .iter()
+            .find(|a| &a.id == artifact)
+            .and_then(|a| match &a.body {
+                ArtifactBody::Inline(content) => Document::parse(content).anchor_block(block),
+                ArtifactBody::Remote => None,
+            });
+        self.comments.push(Comment {
+            id: id.clone(),
+            artifact_id: artifact.clone(),
+            parent_id: None,
+            kind: CommentKind::Comment,
+            content_text: text.to_owned(),
+            author_key: USER.to_owned(),
+            author_display_name: None,
+            anchor,
+            resolved: false,
+            is_deleted: false,
+            created_at_ms: at,
+        });
+        id
+    }
+
+    /// Marks a thread root resolved, as a resolve confirmed on the server would.
+    pub fn resolve_comment(&mut self, comment: &CommentId) {
+        if let Some(row) = self.comments.iter_mut().find(|c| &c.id == comment) {
+            row.resolved = true;
+        }
+    }
+
     /// A signed-in client, told who its user is, with every shape its focus wants synced and
     /// live, and an empty outbox.
     pub fn build(&self, environment: Environment) -> Client {
@@ -317,8 +394,8 @@ impl ClientFixture {
         };
         let mut client = Client::new(environment, Ok(Some(saved)), self.focus.clone());
         if let Some(epoch) = client.auth.current.as_ref().map(|c| c.epoch) {
-            let user_id = Ok(USER.to_owned());
-            client.apply(Input(InputKind::Me { epoch, user_id }), Instant::now());
+            let user = Ok(crate::client::Me::fixture(USER));
+            client.apply(Input(InputKind::Me { epoch, user }), Instant::now());
         }
         client.drain_cmds().for_each(drop);
         client
@@ -343,8 +420,25 @@ impl ClientFixture {
                     inputs.push(Input(InputKind::LiveState { sub, status }));
                     continue;
                 }
-                // TODO(slice B): a fixture body store, so view tests sync artifacts too.
-                Want::Body(_) => continue,
+                Want::Body(key) => {
+                    let state = self
+                        .artifacts
+                        .iter()
+                        .find(|a| a.id == key.artifact && a.content_hash == key.content_hash)
+                        .and_then(|a| match &a.body {
+                            ArtifactBody::Inline(text) => Some((a.kind, text.clone())),
+                            ArtifactBody::Remote => None,
+                        })
+                        .map_or(
+                            BodyState::Failed(FetchFault::Unreachable),
+                            |(kind, text)| {
+                                parse_body(kind, text.into_bytes())
+                                    .map_or_else(BodyState::Failed, BodyState::Ready)
+                            },
+                        );
+                    inputs.push(Input(InputKind::Body { sub, state }));
+                    continue;
+                }
             };
             let delta = Delta {
                 kind: DeltaKind::UpToDate,
@@ -382,9 +476,14 @@ impl ClientFixture {
             Route::SessionApprovals(session) => {
                 Rows::Approvals(of(&self.approvals, |a| &a.session_id == session))
             }
-            // TODO(slice B): artifact and comment fixture rows.
-            Route::TaskArtifacts(_) => Rows::Artifacts(Vec::new()),
-            Route::TaskArtifactComments(_) => Rows::Comments(Vec::new()),
+            Route::TaskArtifacts(task) => {
+                Rows::Artifacts(of(&self.artifacts, |a| a.task_id.as_ref() == Some(task)))
+            }
+            Route::TaskArtifactComments(task) => Rows::Comments(of(&self.comments, |c| {
+                self.artifacts
+                    .iter()
+                    .any(|a| a.id == c.artifact_id && a.task_id.as_ref() == Some(task))
+            })),
         }
     }
 
