@@ -439,6 +439,10 @@ export function taskSessionsVisibleTo(auth: SyncAuth, taskId: string): SQL {
 	return and(rowsVisibleToUser(sessions, auth), columnEquals(sessions.task_id, taskId)) as SQL
 }
 
+export function taskArtifactCommentsVisibleTo(auth: SyncAuth, taskId: string): SQL {
+	return and(rowsVisibleToUser(artifactComments, auth), columnEquals(artifactComments.task_id, taskId)) as SQL
+}
+
 type SessionChildTable = typeof conversationEvents | typeof queuedMessages | typeof approvals
 
 export function sessionChildRowsVisibleTo(table: SessionChildTable, auth: SyncAuth, sessionId: string): SQL {

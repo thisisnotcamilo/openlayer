@@ -127,6 +127,13 @@ const scopedShapes = [
 		scopeId: (rows: TaskAccessRows) => rows.taskId,
 		pick: (rows: TaskAccessRows) => rows.sessionId,
 	},
+	{
+		scoped: (rows: TaskAccessRows) => `/v2/tasks/${rows.taskId}/artifact-comments`,
+		unscoped: '/v2/artifact-comments',
+		scopeColumn: 'task_id',
+		scopeId: (rows: TaskAccessRows) => rows.taskId,
+		pick: (rows: TaskAccessRows) => rows.artifactCommentId,
+	},
 	...(
 		[
 			['events', '/v2/events', (rows: TaskAccessRows) => rows.eventId],

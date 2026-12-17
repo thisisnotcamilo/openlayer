@@ -3,6 +3,7 @@ import {
 	rowsVisibleToUser,
 	sessionChildRowsVisibleTo,
 	type SyncAuth,
+	taskArtifactCommentsVisibleTo,
 	taskArtifactsVisibleTo,
 	taskSessionsVisibleTo,
 	userHostRowsVisibleTo,
@@ -106,6 +107,7 @@ export function createV2App(config: AppConfig) {
 	// The id narrows the shape on the server, because Electric ignores subset filters on subquery shapes.
 	const scopedShapes = [
 		['/tasks/:taskId/artifacts', 'taskId', artifacts, taskArtifactsVisibleTo],
+		['/tasks/:taskId/artifact-comments', 'taskId', artifactComments, taskArtifactCommentsVisibleTo],
 		['/tasks/:taskId/sessions', 'taskId', sessions, taskSessionsVisibleTo],
 		[
 			'/sessions/:sessionId/events',
