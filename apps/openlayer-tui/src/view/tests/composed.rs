@@ -682,7 +682,7 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
     );
     assert_eq!(
         hint(SessionStatus::Running, false, true),
-        "S send now · dd remove · q back · ? keys"
+        "S send now · dd remove · e edit · q back · ? keys"
     );
 }
 
@@ -931,4 +931,32 @@ fn home_facts_sit_in_fixed_columns() {
     assert!(counts.iter().all(|&at| at == counts[0]), "{screen}");
     assert_eq!(ages.len(), 2, "{screen}");
     assert!(ages.iter().all(|&at| at == ages[0]), "{screen}");
+}
+
+#[test]
+fn a_queued_edit_and_a_permission_change_show_before_the_server_answers() {
+    // Given a running session with two queued messages, when the user turns bypass
+    // permissions on and edits the oldest queued message, then the header names the mode at
+    // once, the composer is titled for the edit and holds the message's text, and the bottom
+    // line names what Enter and Esc do there
+    let (mut fixture, target) = session_world(2);
+    fixture.queued_message(&target.session, "Then run the linter");
+    fixture.queued_message(&target.session, "And open a pull request");
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    for key in ":bypass".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    update(
+        &mut app,
+        Msg::Key(openlayer_tui_app::keys::Key {
+            code: openlayer_tui_app::keys::KeyCode::Enter,
+            ctrl: false,
+            alt: false,
+        }),
+        Instant::now(),
+    );
+    for key in "je and the tests".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
 }

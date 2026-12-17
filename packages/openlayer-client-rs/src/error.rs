@@ -70,6 +70,8 @@ pub enum ErrorCode {
     InputValidationFailed,
     /// `sessions.queuedMessages.sendNow`: the message was already delivered.
     QueuedMessageSendFailed,
+    /// `sessions.queuedMessages.update`: the message was already delivered.
+    QueuedMessageUpdateFailed,
     LoginRejected,
     IdentityProviderUnavailable,
     ServiceUnavailable,
@@ -85,6 +87,7 @@ impl ErrorCode {
             "FORBIDDEN" => Self::Forbidden,
             "INPUT_VALIDATION_FAILED" => Self::InputValidationFailed,
             "QUEUED_MESSAGE_SEND_FAILED" => Self::QueuedMessageSendFailed,
+            "QUEUED_MESSAGE_UPDATE_FAILED" => Self::QueuedMessageUpdateFailed,
             "LOGIN_REJECTED" => Self::LoginRejected,
             "IDENTITY_PROVIDER_UNAVAILABLE" => Self::IdentityProviderUnavailable,
             "SERVICE_UNAVAILABLE" => Self::ServiceUnavailable,

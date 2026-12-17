@@ -1,6 +1,7 @@
 //! What the shell draws from: borrowed views over the client's rows. A view copies nothing;
 //! a frame costs what the screen shows, not what the session holds.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -72,7 +73,7 @@ pub struct HomeView<'a> {
 pub struct TaskView<'a> {
     pub task: Option<&'a Task>,
     /// Most recently active first, archived last (compareSessionsByActivityMinute, ADR-58).
-    pub sessions: Vec<&'a Session>,
+    pub sessions: Vec<Cow<'a, Session>>,
     pub health: HealthLine,
 }
 
@@ -93,11 +94,14 @@ pub struct SessionView<'a> {
 
 impl<'a> SessionView<'a> {
     /// The session row: from the task's scoped shape, else from Home's while that loads.
-    pub fn session(&self) -> Option<&'a Session> {
-        self.client
+    /// The session row with its open updates laid over it.
+    pub fn session(&self) -> Option<Cow<'a, Session>> {
+        let row = self
+            .client
             .store()
             .home
-            .session(&self.target.task, &self.target.session)
+            .session(&self.target.task, &self.target.session)?;
+        Some(self.client.patched(row))
     }
 
     /// The task's sessions shape and the session's three shapes. The live reader has its
@@ -148,7 +152,12 @@ impl<'a> SessionView<'a> {
     /// The session's host and whether it can take messages now. `None` for a session with no
     /// host, or until the hosts shape has loaded.
     pub fn host(&self, now_ms: i64) -> Option<HostView<'a>> {
-        crate::sessions::host_of(self.client.store(), self.session()?, now_ms)
+        let row = self
+            .client
+            .store()
+            .home
+            .session(&self.target.task, &self.target.session)?;
+        crate::sessions::host_of(self.client.store(), row, now_ms)
     }
 
     /// Subagents still working, nested ones included as the web counts them
@@ -190,7 +199,9 @@ impl<'a> SessionView<'a> {
     }
 
     /// Pending queued messages, oldest first, without those being removed or sent now.
-    pub fn queued(&self) -> Vec<&'a QueuedMessage> {
+    /// Pending queued messages, oldest first, without those being removed or sent now, and
+    /// with the text of an open edit.
+    pub fn queued(&self) -> Vec<Cow<'a, QueuedMessage>> {
         let ledger = self.client.ledger();
         self.client
             .store()
@@ -199,6 +210,13 @@ impl<'a> SessionView<'a> {
             .map_or(&[][..], |followed| followed.transcript.queued())
             .iter()
             .filter(|message| !ledger.taking_queued(&message.id))
+            .map(|message| match ledger.edited(&message.id) {
+                Some(text) if text != message.content => Cow::Owned(QueuedMessage {
+                    content: text.to_owned(),
+                    ..message.clone()
+                }),
+                _ => Cow::Borrowed(message),
+            })
             .collect()
     }
 
@@ -270,6 +288,19 @@ fn severity(health: &Health) -> u8 {
 }
 
 impl Client {
+    /// `row` with the open updates of its session laid over it, the read boundary of
+    /// `session-mutations-optimistic`.
+    fn patched<'a>(&self, row: &'a Session) -> Cow<'a, Session> {
+        match self.ledger().patch_of(&row.id) {
+            Some(patch) if !patch.shown_by(row) => {
+                let mut session = row.clone();
+                patch.apply(&mut session);
+                Cow::Owned(session)
+            }
+            _ => Cow::Borrowed(row),
+        }
+    }
+
     pub fn home(&self) -> HomeView<'_> {
         HomeView {
             rows: self.store().home.list(),
@@ -281,7 +312,11 @@ impl Client {
         let home = &self.store().home;
         TaskView {
             task: home.task(task),
-            sessions: home.sessions_of(task),
+            sessions: home
+                .sessions_of(task)
+                .into_iter()
+                .map(|session| self.patched(session))
+                .collect(),
             health: health_of(self.store(), &[Route::TaskSessions(task.clone())]),
         }
     }

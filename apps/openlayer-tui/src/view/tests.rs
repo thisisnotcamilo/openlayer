@@ -338,7 +338,7 @@ fn session_list_shows_the_approval_waiting_on_the_session_under_the_cursor() {
     ];
     let view = TaskView {
         task: Some(&row.task),
-        sessions: sessions.iter().collect(),
+        sessions: sessions.iter().map(std::borrow::Cow::Borrowed).collect(),
         health: live(),
     };
     let screen = TaskScreen::new(row.task.id.clone());
@@ -506,7 +506,8 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
         created_at_ms: NOW_MS,
     })
     .collect();
-    let queued: Vec<&QueuedMessage> = queued.iter().collect();
+    let queued: Vec<std::borrow::Cow<QueuedMessage>> =
+        queued.iter().map(std::borrow::Cow::Borrowed).collect();
     // When the cursor is off the queue, then the oldest three show without keys
     let off = render(50, 4, |frame| {
         session::draw_queued(frame, frame.area(), &queued, None);

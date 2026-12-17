@@ -187,7 +187,7 @@ pub(super) fn draw(
     // Why it failed, then whether its host can take a message: what a send now would meet.
     let notes: Vec<(String, Tone)> = view
         .session()
-        .and_then(|session| copy::session_error(session, view.host(now_ms)))
+        .and_then(|session| copy::session_error(&session, view.host(now_ms)))
         .into_iter()
         .chain(view.host(now_ms).and_then(copy::host_note))
         .collect();
@@ -713,14 +713,14 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
 pub(super) fn draw_queued(
     frame: &mut Frame<'_>,
     area: Rect,
-    queued: &[&QueuedMessage],
+    queued: &[std::borrow::Cow<'_, QueuedMessage>],
     selected: Option<usize>,
 ) {
     let quiet = tone_style(Tone::Quiet);
     let width = usize::from(area.width);
     let tag = " · queued";
     let keys = if selected.is_some() {
-        " · S send now · dd remove"
+        " · S send now · dd remove · e edit"
     } else {
         ""
     };
@@ -793,7 +793,11 @@ pub(super) fn draw_composer(frame: &mut Frame<'_>, area: Rect, screen: &SessionS
     let block = Block::new()
         .borders(Borders::TOP)
         .border_style(quiet)
-        .title(" Message ");
+        .title(if screen.composer.editing().is_some() {
+            " Edit queued message "
+        } else {
+            " Message "
+        });
     let inner = block.inner(area);
     let lines = composer_lines(draft, area.width);
     let shown = usize::from(inner.height);

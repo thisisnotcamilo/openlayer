@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use openlayer_client::view::{
-    Artifact, ArtifactId, Decision, ItemKey, QueuedMessage, SessionStatus, ToolCall, ToolOutcome,
-    TranscriptItem, Turn,
+    Artifact, ArtifactId, Decision, ItemKey, PermissionsMode, QueuedMessage, Session,
+    SessionStatus, ToolCall, ToolOutcome, TranscriptItem, Turn,
 };
-use openlayer_client::{ApprovalId, Delivery, SessionTarget};
+use openlayer_client::{ApprovalId, Delivery, SessionPatch, SessionTarget};
 
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
@@ -41,9 +41,29 @@ pub enum TranscriptCursor {
 #[derive(Debug, Default)]
 pub struct Composer {
     text: String,
+    /// While a queued message is edited here: its id, and the draft put aside meanwhile.
+    editing: Option<(String, String)>,
 }
 
 impl Composer {
+    /// The queued message being edited, if any.
+    pub fn editing(&self) -> Option<&str> {
+        self.editing.as_ref().map(|(queued, _)| queued.as_str())
+    }
+
+    /// Puts the draft aside and holds `text`, the queued message's, for editing.
+    fn start_edit(&mut self, queued: String, text: &str) {
+        let draft = std::mem::replace(&mut self.text, text.to_owned());
+        self.editing = Some((queued, draft));
+    }
+
+    /// Ends an edit: the edited text goes, the draft comes back.
+    pub(super) fn cancel_edit(&mut self) {
+        if let Some((_, draft)) = self.editing.take() {
+            self.text = draft;
+        }
+    }
+
     /// Moves the draft out for a submit; the composer is empty after.
     pub fn take(&mut self) -> String {
         std::mem::take(&mut self.text)
@@ -170,7 +190,7 @@ pub(super) fn key_of_approval(turns: &[Arc<Turn>], approval: &ApprovalId) -> Opt
 fn moved(
     cursor: &TranscriptCursor,
     turns: &[Arc<Turn>],
-    queued: &[&QueuedMessage],
+    queued: &[std::borrow::Cow<'_, QueuedMessage>],
     motion: Motion,
     count: u32,
     page: usize,
@@ -277,8 +297,103 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
         }
         TranscriptAction::Artifacts => crate::artifact::show_list(app),
         TranscriptAction::OpenWritten => open_written(app),
+        TranscriptAction::EditQueued => edit_queued(app),
+        TranscriptAction::AutoAccept => toggle_auto_accept(app),
     }
     Flow::Continue
+}
+
+/// `e`: the queued message under the cursor into the composer, the draft put aside.
+fn edit_queued(app: &mut App) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let Some(queued) = screen.queued_target(&app.client) else {
+        app.notify(Notice::Refused(Refused::NoQueuedMessageToEdit));
+        return;
+    };
+    let text = app
+        .client
+        .session_view(&screen.target)
+        .queued()
+        .iter()
+        .find(|message| message.id == queued)
+        .map(|message| message.content.clone())
+        .unwrap_or_default();
+    screen.composer.start_edit(queued, &text);
+    screen.mode = SessionMode::Insert;
+}
+
+/// `A`, as the web's toggle: any mode but auto-accept edits reads as off
+/// (handleAutoAcceptToggle).
+fn toggle_auto_accept(app: &mut App) {
+    update_session(app, |session| {
+        let mode = if session.permissions_mode == PermissionsMode::AcceptEdits {
+            PermissionsMode::Default
+        } else {
+            PermissionsMode::AcceptEdits
+        };
+        Some(SessionPatch {
+            permissions_mode: Some(mode),
+            ..SessionPatch::default()
+        })
+    });
+}
+
+/// Changes the open session's fields in the patch `change` builds from its row, as the web's
+/// session actions do one field at a time (`session-mutations-optimistic`).
+fn update_session(app: &mut App, change: impl FnOnce(&Session) -> Option<SessionPatch>) {
+    let Screen::Session(screen) = &app.screen else {
+        app.notify(Notice::Refused(Refused::NoSessionOpen));
+        return;
+    };
+    let target = screen.target.clone();
+    let Some(session) = app.client.session_view(&target).session() else {
+        app.notify(Notice::Refused(Refused::SessionLoading));
+        return;
+    };
+    if let Some(patch) = change(&session) {
+        app.client.update_session(target, patch);
+    }
+}
+
+/// `:bypass`: off when it is on, else on. Typing the command is the web's confirmation.
+pub(super) fn toggle_bypass(app: &mut App) {
+    update_session(app, |session| {
+        let mode = if session.permissions_mode == PermissionsMode::Bypass {
+            PermissionsMode::Default
+        } else {
+            PermissionsMode::Bypass
+        };
+        Some(SessionPatch {
+            permissions_mode: Some(mode),
+            ..SessionPatch::default()
+        })
+    });
+}
+
+/// `:archive` and `:unarchive`.
+pub(super) fn set_archived(app: &mut App, archived: bool) {
+    update_session(app, |_| {
+        Some(SessionPatch {
+            archived: Some(archived),
+            ..SessionPatch::default()
+        })
+    });
+}
+
+/// `:rename <title>`.
+pub(super) fn rename(app: &mut App, title: &str) {
+    if title.is_empty() {
+        app.notify(Notice::Refused(Refused::NoTitle));
+        return;
+    }
+    update_session(app, |_| {
+        Some(SessionPatch {
+            title: Some(title.to_owned()),
+            ..SessionPatch::default()
+        })
+    });
 }
 
 /// Keeps the artifact pane of the session being left, so opening the session again in this
@@ -388,13 +503,13 @@ fn send_queued_now(app: &mut App, queued: String) {
         return;
     };
     let subagents = app.client.session_view(&screen.target).running_subagents();
-    if !subagents.is_empty() {
+    if subagents.is_empty() {
+        deliver_queued_now(app, &queued);
+    } else {
         app.overlay = Some(Overlay::ConfirmInterrupt {
             subagents,
             then: Interrupting::SendQueued(queued),
         });
-    } else {
-        deliver_queued_now(app, &queued);
     }
 }
 
@@ -440,12 +555,34 @@ pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
             let start = screen.composer.text.rfind('\n').map_or(0, |i| i + 1);
             screen.composer.text.truncate(start);
         }
+        ComposerAction::Submit if screen.composer.editing.is_some() => save_edit(app),
         ComposerAction::Submit => {
             screen.mode = SessionMode::Normal;
             submit(app, Delivery::Send);
         }
     }
     Flow::Continue
+}
+
+/// `Enter` while editing a queued message: the edit goes to the client, which shows it in the
+/// queue at once, and the draft comes back. An empty edit stays open.
+fn save_edit(app: &mut App) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let Some((queued, _)) = &screen.composer.editing else {
+        return;
+    };
+    let edited =
+        app.client
+            .edit_queued(screen.target.clone(), queued, screen.composer.text.clone());
+    if edited != Err(openlayer_client::QueuedRefused::Empty) {
+        screen.composer.cancel_edit();
+        screen.mode = SessionMode::Normal;
+    }
+    if let Err(refused) = edited {
+        app.notify(Notice::Refused(Refused::Queued(refused)));
+    }
 }
 
 /// The send path: the draft moves into the client, which decides send, queue, or deny-with-

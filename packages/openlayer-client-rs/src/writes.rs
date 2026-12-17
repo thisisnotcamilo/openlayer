@@ -28,9 +28,10 @@ use crate::api::{
 use crate::artifacts::PendingComment;
 use crate::domain::{
     ApprovalId, ApprovalStatus, ArtifactId, CommentId, Decision, QueuedMessageId,
-    QueuedMessageStatus, SessionId, TaskId, TxId,
+    QueuedMessageStatus, Session, SessionId, TaskId, TxId,
 };
 use crate::error::{ApiError, ErrorCode};
+use crate::sessions::SessionPatch;
 use crate::store::Store;
 use crate::sync::Route;
 
@@ -105,6 +106,8 @@ pub enum SubmitRefused {
 pub enum QueuedRefused {
     /// The message is delivered, gone, or already being removed or sent.
     NotPending,
+    /// An edit with no text; removing the message is `dd`.
+    Empty,
 }
 
 /// Why a resend did nothing.
@@ -139,6 +142,15 @@ pub(crate) enum Request {
     SendQueuedNow {
         session: SessionId,
         queued: QueuedMessageId,
+    },
+    EditQueued {
+        session: SessionId,
+        queued: QueuedMessageId,
+        text: String,
+    },
+    UpdateSession {
+        session: SessionId,
+        patch: SessionPatch,
     },
     CreateComment(CreateCommentRequest),
     ResolveComments(ResolveCommentsRequest),
@@ -175,6 +187,15 @@ pub(crate) enum WriteKind {
     RemoveQueued { queued: QueuedMessageId },
     /// Deliver a pending queued message now. The sessions journey.
     SendQueuedNow { queued: QueuedMessageId },
+    /// Replace a pending queued message's text. The sessions journey. Never reposted: a
+    /// delivered row refuses it.
+    EditQueued {
+        queued: QueuedMessageId,
+        text: String,
+    },
+    /// `sessions.update` of the fields in `patch`. The sessions journey. A set is
+    /// idempotent, so it is reposted.
+    UpdateSession { patch: SessionPatch },
 }
 
 /// Who composed a send. A refused composer send gives its text back to the composer; a refused
@@ -271,6 +292,24 @@ pub(crate) enum Confirmation {
         queued: QueuedMessageId,
         txid: Option<TxId>,
     },
+    /// A queued edit: the queued row reads the edited text, or the txid reached the queued
+    /// shape.
+    QueuedEdited {
+        route: Route,
+        session: SessionId,
+        queued: QueuedMessageId,
+        text: String,
+        txid: Option<TxId>,
+    },
+    /// A session update: the session row shows every patched field, or the txid reached the
+    /// task's sessions shape.
+    SessionPatched {
+        route: Route,
+        task: TaskId,
+        session: SessionId,
+        patch: SessionPatch,
+        txid: Option<TxId>,
+    },
     /// A comment: the row with its client-minted id is in the task's comments shape, or its
     /// txid reached that shape. Like a send, presence confirms an unresolved post too.
     CommentRow {
@@ -354,6 +393,20 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
             route: Route::TaskSessions(target.task.clone()),
             txid,
         },
+        WriteKind::EditQueued { queued, text } => Confirmation::QueuedEdited {
+            route: Route::SessionQueued(target.session.clone()),
+            session: target.session.clone(),
+            queued: queued.clone(),
+            text: text.clone(),
+            txid,
+        },
+        WriteKind::UpdateSession { patch } => Confirmation::SessionPatched {
+            route: Route::TaskSessions(target.task.clone()),
+            task: target.task.clone(),
+            session: target.session.clone(),
+            patch: patch.clone(),
+            txid,
+        },
     }
 }
 
@@ -367,6 +420,8 @@ impl Confirmation {
             Self::ApprovalSettled { route: read, .. }
             | Self::Txid { route: read, .. }
             | Self::QueuedSettled { route: read, .. }
+            | Self::QueuedEdited { route: read, .. }
+            | Self::SessionPatched { route: read, .. }
             | Self::CommentRow { route: read, .. }
             | Self::ThreadsResolved { route: read, .. } => read == route,
         }
@@ -412,6 +467,26 @@ impl Confirmation {
                 }
                 (!evidence.queued_pending(session, queued)?).then_some(Outcome::Confirmed)
             }
+            Self::QueuedEdited {
+                route,
+                session,
+                queued,
+                text,
+                txid,
+            } => (txid.is_some_and(|txid| evidence.has_txid(route, txid))
+                || evidence.queued_text(session, queued) == Some(text.as_str()))
+            .then_some(Outcome::Confirmed),
+            Self::SessionPatched {
+                route,
+                task,
+                session,
+                patch,
+                txid,
+            } => (txid.is_some_and(|txid| evidence.has_txid(route, txid))
+                || evidence
+                    .session_row(task, session)
+                    .is_some_and(|row| patch.shown_by(row)))
+            .then_some(Outcome::Confirmed),
             Self::CommentRow {
                 route,
                 comment,
@@ -447,6 +522,10 @@ pub(crate) trait Evidence {
     /// Whether the queued row is still pending; `false` once it is delivered or gone, `None`
     /// while the session's queued messages are not loaded.
     fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool>;
+    /// The queued row's text, while the session's queued messages hold it.
+    fn queued_text(&self, session: &SessionId, queued: &str) -> Option<&str>;
+    /// The session row as the task's sessions or Home's shape holds it.
+    fn session_row(&self, task: &TaskId, session: &SessionId) -> Option<&Session>;
     /// Where a thread root stands on the task's comments shape. `None` only while that shape
     /// has not loaded: a root missing from a loaded shape is [`RootState::Gone`], never `None`,
     /// so a resolve never waits on a root that cannot come back.
@@ -501,6 +580,15 @@ impl Evidence for Store {
                 Some(row) if row.resolved => RootState::Resolved,
                 Some(_) => RootState::Open,
             })
+    }
+
+    fn queued_text(&self, session: &SessionId, queued: &str) -> Option<&str> {
+        let rows = self.sessions.followed(session)?.queued.as_ref()?;
+        rows.table.get(queued).map(|row| row.content.as_str())
+    }
+
+    fn session_row(&self, task: &TaskId, session: &SessionId) -> Option<&Session> {
+        self.home.session(task, session)
     }
 
     fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool> {
@@ -568,6 +656,19 @@ impl State {
             | Self::Accepted { .. }
             | Self::Unconfirmed
             | Self::Unresolved { .. } => None,
+        }
+    }
+
+    /// Whether an optimistic change still shows over its row: until it confirms or is refused.
+    fn overlays(&self) -> bool {
+        match self {
+            Self::Posting
+            | Self::RetryAt { .. }
+            | Self::WaitingForSignIn
+            | Self::Accepted { .. }
+            | Self::Unconfirmed
+            | Self::Unresolved { .. } => true,
+            Self::Confirmed { .. } | Self::Refused { .. } | Self::AnsweredElsewhere { .. } => false,
         }
     }
 
@@ -655,6 +756,15 @@ impl Write {
                     session: target.session.clone(),
                     queued: queued.clone(),
                 },
+                WriteKind::EditQueued { queued, text } => Request::EditQueued {
+                    session: target.session.clone(),
+                    queued: queued.clone(),
+                    text: text.clone(),
+                },
+                WriteKind::UpdateSession { patch } => Request::UpdateSession {
+                    session: target.session.clone(),
+                    patch: patch.clone(),
+                },
             },
             Self::Artifact { kind, .. } => match kind {
                 ArtifactWrite::Comment { request, .. } => Request::CreateComment(request.clone()),
@@ -675,10 +785,27 @@ impl Write {
                     WriteKind::Answer { .. }
                     | WriteKind::Interrupt
                     | WriteKind::RemoveQueued { .. }
-                    | WriteKind::SendQueuedNow { .. },
+                    | WriteKind::SendQueuedNow { .. }
+                    | WriteKind::EditQueued { .. }
+                    | WriteKind::UpdateSession { .. },
                 ..
             }
             | Self::Artifact { .. } => None,
+        }
+    }
+
+    /// Whether the write shows as a pending row under the transcript: what the user sent or
+    /// answered. A queue change shows in the queue, and an update in the session's header.
+    fn has_pending_row(&self) -> bool {
+        match self {
+            Self::Session { kind, .. } => match kind {
+                WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt => true,
+                WriteKind::RemoveQueued { .. }
+                | WriteKind::SendQueuedNow { .. }
+                | WriteKind::EditQueued { .. }
+                | WriteKind::UpdateSession { .. } => false,
+            },
+            Self::Artifact { .. } => false,
         }
     }
 
@@ -691,7 +818,12 @@ impl Write {
                 ..
             } => Some(queued),
             Self::Session {
-                kind: WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt,
+                kind:
+                    WriteKind::Send { .. }
+                    | WriteKind::Answer { .. }
+                    | WriteKind::Interrupt
+                    | WriteKind::EditQueued { .. }
+                    | WriteKind::UpdateSession { .. },
                 ..
             }
             | Self::Artifact { .. } => None,
@@ -701,12 +833,15 @@ impl Write {
     fn retryable(&self) -> bool {
         match self {
             Self::Session { kind, .. } => match kind {
-                WriteKind::Send { .. } | WriteKind::Answer { .. } => true,
-                // A repeat of a delete or send-now that committed is refused as not found or
-                // already delivered, so the row is left to confirm it instead.
+                WriteKind::Send { .. }
+                | WriteKind::Answer { .. }
+                | WriteKind::UpdateSession { .. } => true,
+                // A repeat of a delete, send-now, or edit that committed is refused as not
+                // found or already delivered, so the row is left to confirm it instead.
                 WriteKind::Interrupt
                 | WriteKind::RemoveQueued { .. }
-                | WriteKind::SendQueuedNow { .. } => false,
+                | WriteKind::SendQueuedNow { .. }
+                | WriteKind::EditQueued { .. } => false,
             },
             // A repeated create carries the same id, which the primary key refuses, and a
             // repeated resolve finds the rows resolved: neither can double.
@@ -835,6 +970,14 @@ impl Entry {
                 why,
             },
             Write::Session {
+                kind: WriteKind::UpdateSession { .. },
+                ..
+            } => Settled::UpdateRefused { write, why },
+            Write::Session {
+                kind: WriteKind::EditQueued { .. },
+                ..
+            } => Settled::EditRefused { write, why },
+            Write::Session {
                 kind:
                     WriteKind::Answer { .. }
                     | WriteKind::Interrupt
@@ -897,6 +1040,17 @@ pub enum Settled {
         write: WriteId,
         artifact: ArtifactId,
         roots: Vec<CommentId>,
+        why: Refusal,
+    },
+    /// A session update refused: the session shows its fields as they were.
+    UpdateRefused {
+        write: WriteId,
+        why: Refusal,
+    },
+    /// A queued edit refused, such as for a message already delivered: the queue shows the
+    /// text as it was.
+    EditRefused {
+        write: WriteId,
         why: Refusal,
     },
     /// The server took an artifact's feedback: sent to the agent, or `queued` behind its turn.
@@ -1258,6 +1412,44 @@ impl Ledger {
         })
     }
 
+    /// The fields open updates of `session` set, the newest last, laid over its row until the
+    /// row shows them. A refused update drops out, so the row reads as it was.
+    pub(crate) fn patch_of(&self, session: &SessionId) -> Option<SessionPatch> {
+        self.entries
+            .values()
+            .filter(|entry| entry.state.overlays())
+            .filter_map(|entry| match &entry.write {
+                Write::Session {
+                    target,
+                    kind: WriteKind::UpdateSession { patch },
+                } if target.session == *session => Some(patch),
+                _ => None,
+            })
+            .fold(None, |merged: Option<SessionPatch>, patch| {
+                Some(merged.unwrap_or_default().then(patch))
+            })
+    }
+
+    /// The text an open edit gives `queued`, the newest edit's, shown in the queue until the
+    /// row reads it.
+    pub(crate) fn edited(&self, queued: &str) -> Option<&str> {
+        self.entries
+            .values()
+            .filter(|entry| entry.state.overlays())
+            .filter_map(|entry| match &entry.write {
+                Write::Session {
+                    kind:
+                        WriteKind::EditQueued {
+                            queued: edited,
+                            text,
+                        },
+                    ..
+                } if edited == queued => Some(text.as_str()),
+                _ => None,
+            })
+            .next_back()
+    }
+
     /// The text of an unresolved send, for `Client::resend`; the entry is dismissed.
     pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
         let entry = self.entries.get(&write)?;
@@ -1308,8 +1500,7 @@ impl Ledger {
                     .session()
                     .is_some_and(|target| target.session == *session)
             })
-            // The queue shows these by leaving the row out, so they get no pending row.
-            .filter(|(_, entry)| entry.queued().is_none())
+            .filter(|(_, entry)| entry.write.has_pending_row())
             .filter_map(|(write, entry)| {
                 Some((*write, entry.text().unwrap_or(""), entry.state.status()?))
             })

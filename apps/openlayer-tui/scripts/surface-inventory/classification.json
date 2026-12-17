@@ -422,9 +422,7 @@
 		"sessions.update": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: permission mode, rename, archive, and model changes."
+			"reason": "Permission mode, rename, and archive of the open session (A, :bypass, :rename, :archive). Model, effort, and fast mode ride along with the launch slice, which carries the model rules they need."
 		},
 		"sessions.continue": {
 			"status": "excluded",
@@ -449,9 +447,7 @@
 		"sessions.queuedMessages.update": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Queued messages under the followed session. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: editing a queued message."
+			"reason": "e edits a queued message under the followed session; a delivered one refuses it."
 		},
 		"sessions.queuedMessages.delete": {
 			"status": "covered",
@@ -1197,9 +1193,8 @@
 			"what": "Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"reason": "Title, archive, permissions, and interrupt. Model, effort, and fast mode wait on the carried model rules, and launch, fork, and handoff on the launch slice.",
+			"rust": "packages/openlayer-client-rs/src/view.rs:patched"
 		},
 		"task-mutations-optimistic": {
 			"fn": "createTaskActions",

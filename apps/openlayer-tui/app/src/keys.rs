@@ -242,6 +242,10 @@ pub enum TranscriptAction {
     Artifacts,
     /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
     OpenWritten,
+    /// `e` on a queued message: edit its text in the composer.
+    EditQueued,
+    /// `A`: turn auto-accept edits on or off (useSessionPermissionControls).
+    AutoAccept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -557,6 +561,8 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
         Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
+        Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
+        Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
     ],
 };
 
@@ -809,6 +815,14 @@ pub enum Command {
     SendComments,
     /// Loads the open artifact again and forgets its render faults (ADR 0015).
     Reload,
+    /// Turns bypass permissions on or off for the open session; typing it is the web's
+    /// confirmation.
+    Bypass,
+    /// Archives or unarchives the open session.
+    Archive,
+    Unarchive,
+    /// Renames the open session to the rest of the line.
+    Rename,
 }
 
 /// One command with every name that runs it.
@@ -844,16 +858,43 @@ pub static COMMANDS: &[CommandBinding] = &[
         command: Command::Reload,
         help: "Load the open artifact again, retrying what failed to render",
     },
+    CommandBinding {
+        names: &["bypass"],
+        command: Command::Bypass,
+        help: "Turn bypass permissions on or off for the open session; the agent then runs every tool without asking",
+    },
+    CommandBinding {
+        names: &["archive"],
+        command: Command::Archive,
+        help: "Archive the open session",
+    },
+    CommandBinding {
+        names: &["unarchive"],
+        command: Command::Unarchive,
+        help: "Unarchive the open session",
+    },
+    CommandBinding {
+        names: &["rename"],
+        command: Command::Rename,
+        help: "Rename the open session: `:rename <title>`",
+    },
 ];
 
 impl Command {
-    /// The command a `:` line names, ignoring case and surrounding spaces.
-    pub fn parse(line: &str) -> Option<Self> {
-        let name = line.trim().to_lowercase();
-        COMMANDS
+    /// The command a `:` line names, ignoring case and surrounding spaces, with the rest of
+    /// the line as its argument. Only `:rename` takes one; any other command with text after
+    /// its name is not a command.
+    pub fn parse(line: &str) -> Option<(Self, &str)> {
+        let line = line.trim();
+        let (name, argument) = line
+            .split_once(char::is_whitespace)
+            .map_or((line, ""), |(name, rest)| (name, rest.trim()));
+        let name = name.to_lowercase();
+        let command = COMMANDS
             .iter()
-            .find(|binding| binding.names.contains(&name.as_str()))
-            .map(|binding| binding.command)
+            .find(|binding| binding.names.contains(&name.as_str()))?
+            .command;
+        (command == Self::Rename || argument.is_empty()).then_some((command, argument))
     }
 }
 
@@ -968,8 +1009,11 @@ impl Action for TranscriptAction {
             | Self::Pane
             | Self::OpenWritten => Reach::Mode,
             Self::Artifacts => Reach::View,
-            Self::Toggle | Self::Approve | Self::Deny | Self::Remove => Reach::Item,
+            Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
+                Reach::Item
+            }
             Self::Send
+            | Self::AutoAccept
             | Self::Queue
             | Self::Interrupt
             | Self::InterruptAndSend
@@ -1408,12 +1452,23 @@ mod tests {
 
     #[test]
     fn commands_ignore_case_and_spaces_and_unknown_ones_parse_to_nothing() {
-        assert_eq!(Command::parse("q"), Some(Command::Quit));
-        assert_eq!(Command::parse(" Quit "), Some(Command::Quit));
-        assert_eq!(Command::parse("q!"), Some(Command::ForceQuit));
-        assert_eq!(Command::parse("LOGOUT"), Some(Command::Logout));
-        assert_eq!(Command::parse("archive"), None);
+        assert_eq!(Command::parse("q"), Some((Command::Quit, "")));
+        assert_eq!(Command::parse(" Quit "), Some((Command::Quit, "")));
+        assert_eq!(Command::parse("q!"), Some((Command::ForceQuit, "")));
+        assert_eq!(Command::parse("LOGOUT"), Some((Command::Logout, "")));
+        assert_eq!(Command::parse("archive"), Some((Command::Archive, "")));
+        assert_eq!(Command::parse("delete"), None);
         assert_eq!(Command::parse(""), None);
+    }
+
+    #[test]
+    fn only_rename_takes_the_rest_of_the_line() {
+        assert_eq!(
+            Command::parse("rename  Fix the  cookie "),
+            Some((Command::Rename, "Fix the  cookie"))
+        );
+        assert_eq!(Command::parse("rename"), Some((Command::Rename, "")));
+        assert_eq!(Command::parse("q now"), None);
     }
 
     /// A key as `docs/keys.md` writes it.

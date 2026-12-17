@@ -3,13 +3,14 @@
 //! `to_string()` on an error to show it.
 
 use openlayer_client::view::{
-    Health, HealthLine, HostState, HostView, LiveStatus, Session, SessionErrorReason,
-    SessionStatus, TaskStatus,
+    Health, HealthLine, HostState, HostView, LiveStatus, PermissionsMode, Session,
+    SessionErrorReason, SessionStatus, TaskStatus,
 };
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, CommentRefused, CopyReason, DeliverRefused, DiscoveryError,
-    FetchFault, LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal, ResolveRefused,
-    SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
+    ErrorCode, FetchFault, LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal,
+    ResolveRefused, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
+    SyncFault, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode};
 use openlayer_tui_app::{Notice, Refused};
@@ -148,6 +149,16 @@ pub(super) fn session_label(status: SessionStatus, host: Option<HostView<'_>>) -
             let (label, tone) = session_status(status);
             (label.to_owned(), tone)
         }
+    }
+}
+
+/// A permission mode other than the default, as the session header names it.
+pub(super) fn permissions_mode(mode: PermissionsMode) -> Option<&'static str> {
+    match mode {
+        PermissionsMode::Default => None,
+        PermissionsMode::AcceptEdits => Some("auto-accept edits"),
+        PermissionsMode::Auto => Some("auto mode"),
+        PermissionsMode::Bypass => Some("bypass permissions"),
     }
 }
 
@@ -408,6 +419,21 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 format!("Could not post the comment. {} Your text is back in the editor.", refusal(why)),
                 Tone::Error,
             ),
+            Settled::UpdateRefused { why, .. } => (
+                format!("Could not change the session. {} The change was undone.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::EditRefused {
+                why: Refusal::Api(ApiError::Refused { code: ErrorCode::QueuedMessageUpdateFailed, .. }),
+                ..
+            } => (
+                "That message was already sent and can no longer be edited.".to_owned(),
+                Tone::Warn,
+            ),
+            Settled::EditRefused { why, .. } => (
+                format!("Could not update the queued message. {} It reads as it was.", refusal(why)),
+                Tone::Error,
+            ),
             Settled::FeedbackAccepted { queued: false, .. } => {
                 ("Comments sent to the agent.".to_owned(), Tone::Quiet)
             }
@@ -420,36 +446,49 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 Tone::Error,
             ),
         },
-        Notice::Refused(refused) => (
-            match refused {
-                Refused::Submit(why) => submit_refused(why).to_owned(),
-                Refused::Answer(why) => answer_refused(*why).to_owned(),
-                Refused::NothingWaits => "No approval is waiting.".to_owned(),
-                Refused::OpenTheSession => {
-                    "Approvals are still loading. Open the session to answer.".to_owned()
-                }
-                Refused::Queued(QueuedRefused::NotPending) => {
-                    "That message is no longer queued.".to_owned()
-                }
-                Refused::NoQueuedMessage => "Move to a queued message to remove it.".to_owned(),
-                Refused::NothingToInterrupt => {
-                    "The agent isn't working, so there is nothing to interrupt. S sends the message."
-                        .to_owned()
-                }
-                Refused::NoArtifact => "This task has no artifacts yet.".to_owned(),
-                Refused::Comment(why) => comment_refused(why).to_owned(),
-                Refused::Deliver(why) => deliver_refused(*why).to_owned(),
-                Refused::Resolve(why) => resolve_refused(*why).to_owned(),
-                Refused::CommentsLoading => {
-                    "Comments are loading. Try again in a moment.".to_owned()
-                }
-                Refused::NothingToOpen => {
-                    "Nothing to open here. Enter opens an artifact this one embeds, and ga the one a tool call wrote.".to_owned()
-                }
-            },
-            Tone::Warn,
-        ),
+        Notice::Refused(why) => (refused(why), Tone::Warn),
         Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
+    }
+}
+
+/// Why an action did nothing.
+fn refused(refused: &Refused) -> String {
+    match refused {
+        Refused::Submit(why) => submit_refused(why).to_owned(),
+        Refused::Answer(why) => answer_refused(*why).to_owned(),
+        Refused::NothingWaits => "No approval is waiting.".to_owned(),
+        Refused::OpenTheSession => {
+            "Approvals are still loading. Open the session to answer.".to_owned()
+        }
+        Refused::Queued(QueuedRefused::NotPending) => {
+            "That message is no longer queued.".to_owned()
+        }
+        Refused::Queued(QueuedRefused::Empty) => {
+            "Nothing to save. dd removes a queued message.".to_owned()
+        }
+        Refused::NoQueuedMessage => "Move to a queued message to remove it.".to_owned(),
+        Refused::NothingToInterrupt => {
+            "The agent isn't working, so there is nothing to interrupt. S sends the message."
+                .to_owned()
+        }
+        Refused::NoArtifact => "This task has no artifacts yet.".to_owned(),
+        Refused::Comment(why) => comment_refused(why).to_owned(),
+        Refused::Deliver(why) => deliver_refused(*why).to_owned(),
+        Refused::Resolve(why) => resolve_refused(*why).to_owned(),
+        Refused::NoSessionOpen => "Open a session to change it.".to_owned(),
+        Refused::SessionLoading => {
+            "The session is still loading. Try again in a moment.".to_owned()
+        }
+        Refused::NoTitle => "Type a title after :rename.".to_owned(),
+        Refused::NoQueuedMessageToEdit => {
+            "Move to a queued message to edit it.".to_owned()
+        }
+        Refused::CommentsLoading => {
+            "Comments are loading. Try again in a moment.".to_owned()
+        }
+        Refused::NothingToOpen => {
+            "Nothing to open here. Enter opens an artifact this one embeds, and ga the one a tool call wrote.".to_owned()
+        }
     }
 }
 

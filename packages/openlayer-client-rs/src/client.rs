@@ -30,6 +30,7 @@ use crate::domain::{
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
 use crate::feedback::ExportMode;
+use crate::sessions::SessionPatch;
 use crate::sessions::live::{LiveStatus, StreamValue};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
@@ -411,7 +412,9 @@ impl Client {
             WriteKind::Send { .. }
             | WriteKind::Interrupt
             | WriteKind::RemoveQueued { .. }
-            | WriteKind::SendQueuedNow { .. } => None,
+            | WriteKind::SendQueuedNow { .. }
+            | WriteKind::EditQueued { .. }
+            | WriteKind::UpdateSession { .. } => None,
         };
         let write = self.open(target, kind);
         Ok(match denied {
@@ -490,6 +493,27 @@ impl Client {
         let kind = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)
             .map(|queued| WriteKind::SendQueuedNow { queued })?;
         Ok(self.open(target, kind))
+    }
+
+    /// Replaces a pending queued message's text. The queue shows the edit at once and the
+    /// old text again if the server refuses, as for a message already delivered.
+    pub fn edit_queued(
+        &mut self,
+        target: SessionTarget,
+        queued: &str,
+        text: String,
+    ) -> Result<WriteId, QueuedRefused> {
+        if text.trim().is_empty() {
+            return Err(QueuedRefused::Empty);
+        }
+        let queued = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)?;
+        Ok(self.open(target, WriteKind::EditQueued { queued, text }))
+    }
+
+    /// Changes the session's fields in `patch` (`sessions.update`). Its views show the patch
+    /// at once and the row as it was if the server refuses (`session-mutations-optimistic`).
+    pub fn update_session(&mut self, target: SessionTarget, patch: SessionPatch) -> WriteId {
+        self.open(target, WriteKind::UpdateSession { patch })
     }
 
     /// Comments on the blocks of `selection`: a new thread whose anchor the core builds on the

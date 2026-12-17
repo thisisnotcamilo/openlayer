@@ -28,8 +28,8 @@ use std::time::Instant;
 
 use crate::client::Want;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, Decision, HostState, QueuedMessage, QueuedMessageStatus,
-    Session, SessionHost, SessionId, SessionStatus,
+    Approval, ApprovalId, ApprovalStatus, Decision, HostState, PermissionsMode, QueuedMessage,
+    QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
 };
 use crate::error::LiveFault;
 use crate::store::{Store, Synced, Table};
@@ -58,6 +58,52 @@ pub(crate) struct Followed {
     pub(crate) live: Option<Live>,
     /// Kept current by `apply`, right after the rows it derives from.
     pub(crate) transcript: TranscriptCache,
+}
+
+/// The fields of a session the TUI changes through `sessions.update`, as the web's session
+/// actions set them one at a time (`createSessionActions`). `None` leaves a field alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionPatch {
+    pub title: Option<String>,
+    pub archived: Option<bool>,
+    pub permissions_mode: Option<PermissionsMode>,
+}
+
+impl SessionPatch {
+    /// `self`, then `later` over it.
+    pub(crate) fn then(self, later: &Self) -> Self {
+        Self {
+            title: later.title.clone().or(self.title),
+            archived: later.archived.or(self.archived),
+            permissions_mode: later.permissions_mode.or(self.permissions_mode),
+        }
+    }
+
+    /// The row with the patch laid over it, as the web's optimistic update shows it.
+    pub(crate) fn apply(&self, session: &mut Session) {
+        if let Some(title) = &self.title {
+            session.title = Some(title.clone());
+        }
+        if let Some(archived) = self.archived {
+            session.archived = archived;
+        }
+        if let Some(mode) = self.permissions_mode {
+            session.permissions_mode = mode;
+        }
+    }
+
+    /// Whether the row already holds every field the patch sets.
+    pub(crate) fn shown_by(&self, session: &Session) -> bool {
+        self.title
+            .as_ref()
+            .is_none_or(|title| session.title.as_ref() == Some(title))
+            && self
+                .archived
+                .is_none_or(|archived| session.archived == archived)
+            && self
+                .permissions_mode
+                .is_none_or(|mode| session.permissions_mode == mode)
+    }
 }
 
 /// One followed session's live text and reader state.

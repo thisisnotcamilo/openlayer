@@ -361,6 +361,17 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
         Request::SendQueuedNow { session, queued } => {
             api.send_queued_now(session, queued).await.map(Posted::Txid)
         }
+        Request::EditQueued {
+            session,
+            queued,
+            text,
+        } => api
+            .update_queued(session, queued, text)
+            .await
+            .map(Posted::Txid),
+        Request::UpdateSession { session, patch } => {
+            api.update_session(session, patch).await.map(Posted::Txid)
+        }
         Request::CreateComment(request) => api.create_comment(request).await.map(Posted::Txid),
         Request::ResolveComments(request) => api.resolve_comments(request).await.map(Posted::Txid),
     }

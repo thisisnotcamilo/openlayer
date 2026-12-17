@@ -97,11 +97,15 @@ pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
                 return Flow::Continue;
             }
             match Command::parse(&line) {
-                Some(Command::Quit) => return request_quit(app),
-                Some(Command::ForceQuit) => return Flow::Quit,
-                Some(Command::Logout) => app.client.sign_out(),
-                Some(Command::SendComments) => return crate::artifact::send_comments(app),
-                Some(Command::Reload) => crate::artifact::reload(app),
+                Some((Command::Quit, _)) => return request_quit(app),
+                Some((Command::ForceQuit, _)) => return Flow::Quit,
+                Some((Command::Logout, _)) => app.client.sign_out(),
+                Some((Command::SendComments, _)) => return crate::artifact::send_comments(app),
+                Some((Command::Reload, _)) => crate::artifact::reload(app),
+                Some((Command::Bypass, _)) => crate::session::toggle_bypass(app),
+                Some((Command::Archive, _)) => crate::session::set_archived(app, true),
+                Some((Command::Unarchive, _)) => crate::session::set_archived(app, false),
+                Some((Command::Rename, title)) => crate::session::rename(app, title),
                 None => app.notify(Notice::UnknownCommand(line.trim().to_owned())),
             }
         }

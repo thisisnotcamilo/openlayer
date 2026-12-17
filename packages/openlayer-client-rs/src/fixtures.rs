@@ -25,6 +25,7 @@ use crate::domain::{
 };
 use crate::env::Environment;
 use crate::error::{ApiError, FetchFault, SyncFault};
+use crate::sessions::SessionPatch;
 use crate::sessions::live::{LiveBlockKind, LiveStatus};
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
@@ -567,6 +568,16 @@ pub enum Call {
         write: WriteId,
         queued: String,
     },
+    EditQueued {
+        write: WriteId,
+        queued: String,
+        text: String,
+    },
+    UpdateSession {
+        write: WriteId,
+        session: SessionId,
+        patch: SessionPatch,
+    },
     Comment {
         write: WriteId,
         id: CommentId,
@@ -618,6 +629,16 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
                     write: post.write,
                     queued,
                 },
+                Request::EditQueued { queued, text, .. } => Call::EditQueued {
+                    write: post.write,
+                    queued,
+                    text,
+                },
+                Request::UpdateSession { session, patch } => Call::UpdateSession {
+                    write: post.write,
+                    session,
+                    patch,
+                },
                 Request::CreateComment(request) => Call::Comment {
                     write: post.write,
                     id: request.id,
@@ -659,6 +680,8 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         | Call::Interrupt { write, .. }
         | Call::RemoveQueued { write, .. }
         | Call::SendQueuedNow { write, .. }
+        | Call::EditQueued { write, .. }
+        | Call::UpdateSession { write, .. }
         | Call::Comment { write, .. }
         | Call::ResolveComments { write, .. } => *write,
         Call::BeginSignIn | Call::CancelSignIn | Call::EndSession => return None,

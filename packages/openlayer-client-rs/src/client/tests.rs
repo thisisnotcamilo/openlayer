@@ -14,8 +14,8 @@ use super::*;
 use crate::auth::{Cleared, SignedOutReason};
 use crate::board::ScopeMode;
 use crate::domain::{
-    Approval, ApprovalStatus, HostState, MultiplayerPrompting, QueuedMessage, QueuedMessageStatus,
-    Session, SessionId, SessionStatus, Task, TaskId,
+    Approval, ApprovalStatus, HostState, MultiplayerPrompting, PermissionsMode, QueuedMessage,
+    QueuedMessageStatus, Session, SessionId, SessionStatus, Task, TaskId,
 };
 use crate::fixtures::{self, Call, ClientFixture, Reply, USER};
 use crate::sessions::live::MAX_HELD_DELTAS;
@@ -722,7 +722,7 @@ fn a_submit_with_no_prompt_access_is_refused_before_anything_posts() {
         mut client, target, ..
     } = opened(SessionStatus::ReadyForInput, false);
     let now = Instant::now();
-    let mut theirs = client.session_view(&target).session().unwrap().clone();
+    let mut theirs = client.session_view(&target).session().unwrap().into_owned();
     theirs.created_by = "someone-else".into();
     let route = Route::TaskSessions(target.task.clone());
     client.apply(
@@ -1056,4 +1056,82 @@ fn fixtures_build_a_loading_client_and_report_retrying_shapes() {
             fault
         }
     );
+}
+
+#[test]
+fn a_session_update_shows_at_once_and_confirms_when_the_row_shows_it() {
+    // Given an idle session in the default permission mode
+    let Opened {
+        mut client, target, ..
+    } = opened(SessionStatus::ReadyForInput, false);
+    let now = Instant::now();
+    let mode = |client: &Client| {
+        client
+            .session_view(&target)
+            .session()
+            .map(|session| session.permissions_mode)
+    };
+    assert_eq!(mode(&client), Some(PermissionsMode::Default));
+
+    // When the user turns on auto-accept edits
+    let patch = SessionPatch {
+        permissions_mode: Some(PermissionsMode::AcceptEdits),
+        ..SessionPatch::default()
+    };
+    let write = client.update_session(target.clone(), patch.clone());
+
+    // Then the call carries only that field, and the session reads it before any reply
+    let calls = fixtures::calls(&mut client);
+    assert!(matches!(
+        calls.as_slice(),
+        [Call::UpdateSession { patch: sent, session, .. }] if *sent == patch && *session == target.session
+    ));
+    assert_eq!(mode(&client), Some(PermissionsMode::AcceptEdits));
+
+    // When the task's sessions shape brings the row with the new mode
+    let mut row = client.session_view(&target).session().unwrap().into_owned();
+    row.permissions_mode = PermissionsMode::AcceptEdits;
+    let route = Route::TaskSessions(target.task.clone());
+    let applied = client.apply(shape(&client, route, Rows::Sessions(vec![row])), now);
+
+    // Then the update confirms from the row, with no txid needed
+    assert_eq!(applied.settled, [Settled::Confirmed { write }]);
+    assert_eq!(mode(&client), Some(PermissionsMode::AcceptEdits));
+}
+
+#[test]
+fn a_queued_edit_shows_in_the_queue_and_an_empty_one_is_refused() {
+    // Given a session with one pending queued message
+    let Opened {
+        mut client, target, ..
+    } = opened(SessionStatus::Running, false);
+    let route = Route::SessionQueued(target.session.clone());
+    let row = queued_row(&target, "01a27114-cad0-7903-89d0-0000000000f1", "Then lint");
+    client.apply(
+        shape(&client, route, Rows::Queued(vec![row.clone()])),
+        Instant::now(),
+    );
+
+    // When the user clears its text, then nothing posts
+    assert_eq!(
+        client.edit_queued(target.clone(), &row.id, "  ".to_owned()),
+        Err(QueuedRefused::Empty)
+    );
+    assert!(fixtures::calls(&mut client).is_empty());
+
+    // When the user edits it, then the edit posts and the queue reads the new text
+    client
+        .edit_queued(target.clone(), &row.id, "Then lint and test".to_owned())
+        .expect("a pending message");
+    assert!(matches!(
+        fixtures::calls(&mut client).as_slice(),
+        [Call::EditQueued { queued, text, .. }] if *queued == row.id && text == "Then lint and test"
+    ));
+    let queued: Vec<String> = client
+        .session_view(&target)
+        .queued()
+        .iter()
+        .map(|message| message.content.clone())
+        .collect();
+    assert_eq!(queued, ["Then lint and test"]);
 }

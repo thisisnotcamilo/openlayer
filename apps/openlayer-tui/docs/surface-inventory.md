@@ -125,13 +125,13 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `sessions.v2.continue` | POST  | 4 | called | covered (A) | Send, queue, and interrupt-and-send; also carries artifact feedback in slice B. |
 | `sessions.v2.create` | POST  | 3 |  | deferred | New session on a task, with launch, after A+B. |
 | `sessions.launch` | POST  | 3 | generated | deferred | Launch a session on a host, after A+B. The prototype calls it. |
-| `sessions.update` | POST  | 4 | generated | covered (B), planned | Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `sessions.update` | POST  | 4 | called | covered (B) | Permission mode, rename, and archive of the open session (A, :bypass, :rename, :archive). Model, effort, and fast mode ride along with the launch slice, which carries the model rules they need. |
 | `sessions.continue` | POST  | 3 |  | excluded | Legacy continue kept in createSessionActions; the web's send controls use sessions.v2.continue. |
 | `sessions.interrupt` | POST  | 4 | called | covered (A) |  |
 | `sessions.list` | POST  | 0 | generated | excluded | The TUI reads tasks and sessions from the /v2/tasks, /v2/sessions and scoped session shapes it already follows; a list call would duplicate them. |
 | `sessions.multiplayerPrompting.update` | POST  | 1 |  | deferred | Opening a shared session to others' prompts, after A+B. |
 | `sessions.events.list` | POST  | 0 |  | excluded | The daemon calls it; clients read events from the shape. |
-| `sessions.queuedMessages.update` | POST  | 1 | generated | covered (B), planned | Queued messages under the followed session. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `sessions.queuedMessages.update` | POST  | 1 | called | covered (B) | e edits a queued message under the followed session; a delivered one refuses it. |
 | `sessions.queuedMessages.delete` | POST  | 1 | called | covered (A) | Queued messages under the followed session. |
 | `sessions.queuedMessages.sendNow` | POST  | 1 | called | covered (A) | Queued messages under the followed session. |
 | `tasks.create` | POST  | 3 |  | deferred | Older task create path (mobile page, useTaskActions). New tasks come with launch, after A+B. |
@@ -240,7 +240,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `integrations.slack.deleteAutomation` | POST  | 1 |  | web-only | Slack integration and automations are admin settings. |
 | `hosts.delete` | POST  | 1 |  | web-only | Host management in settings. |
 | `hosts.alias.upsert` | POST  | 1 |  | web-only | Host management in settings. |
-| `hosts.alias.list` | POST  | 1 |  | covered (B), planned | Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status). |
+| `hosts.alias.list` | POST  | 1 | generated | covered (B), planned | Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status). |
 | `hosts.update.request` | POST  | 1 |  | web-only | Host management in settings. |
 
 ## 3. Web rules
@@ -286,7 +286,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | confirm-tx-per-collection | `useSyncInternal` | `apps/openlayer-ui/src/components/providers/SyncProvider.tsx` | confirmTx waits for the txid on that collection with a timeout; a timeout rolls the optimistic write back. |  | `writes.rs:confirmation` | covered (A) |  |
 | continue-v2-optimistic | `createSessionV2Actions` | `apps/openlayer-ui/src/actions/sessions.ts` | Queue inserts a queued_messages row, send inserts a user event with a shared eventId; confirms the collection the server named; on failure deletes the row and restores the draft. |  | `writes.rs:of_session` | covered (A) |  |
 | continue-accept-before-sync | `requestResponseContinuation` | `apps/openlayer-ui/src/actions/sessions.ts` | rejected throws; acceptance precedes Electric confirmation, so a later sync failure does not restore the text. |  | `writes.rs:posted` | covered (A) |  |
-| session-mutations-optimistic | `createSessionActions` | `apps/openlayer-ui/src/actions/sessions.ts` | Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions. |  |  | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| session-mutations-optimistic | `createSessionActions` | `apps/openlayer-ui/src/actions/sessions.ts` | Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions. |  | `view.rs:patched` | covered (B) | Title, archive, permissions, and interrupt. Model, effort, and fast mode wait on the carried model rules, and launch, fork, and handoff on the launch slice. |
 | task-mutations-optimistic | `createTaskActions` | `apps/openlayer-ui/src/actions/tasks.ts` | Create, rename, auto-advance, archive (cascading to sessions), reassign, and drafts confirm on tasks, plus sessions when written. |  |  | deferred | Rename, archive, and auto-advance on tasks, after A+B. |
 | task-draft-launch-optimistic | `applyOptimisticTaskDraftLaunch` | `apps/openlayer-ui/src/actions/tasks.ts` | Launching a draft writes the task, first session, and first event optimistically. |  |  | deferred | Launch, after A+B. |
 | approval-resolve-optimistic | `createApprovalActions` | `apps/openlayer-ui/src/actions/approvals.ts` | Status, responded_at, and applied_suggestions set optimistically, confirmed on approvals. |  | `writes.rs:confirmation` | covered (A) |  |
@@ -389,18 +389,15 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 11 planned
+### Slice B: 8 planned
 
 | Kind | Row | What remains |
 |---|---|---|
 | shape | `/v2/artifact-comments` | Route has no artifact-comments variant. |
 | shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
-| procedure | `sessions.update` | No api.rs call: permission mode, rename, archive, and model changes. |
-| procedure | `sessions.queuedMessages.update` | No api.rs call: editing a queued message. |
 | procedure | `organization.members.list` | No api.rs call: owner names and the owner filter on Home. |
 | procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
 | procedure | `hosts.alias.list` | No api.rs call; host labels show the host name, else the first six characters of its id. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
-| rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |

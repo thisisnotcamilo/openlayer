@@ -32,7 +32,7 @@ From prototype ADR-59.
 | Home filter | Clear the filter and leave it | As `Esc` | Type it |
 | Session list | Nothing | Quit | Command line |
 | Session transcript | Nothing | Quit | Command line |
-| Composer (insert mode) | Back to normal mode, keeping the draft | As `Esc` | Type it |
+| Composer (insert mode) | Back to normal mode, keeping the draft; an edit of a queued message is dropped | As `Esc` | Type it |
 | Command line | Cancel | As `Esc` | Type it |
 | Key help | Close | Quit | Nothing |
 | Quit question | Stay | Quit | Nothing |
@@ -131,6 +131,8 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
 | `ga` | Open the artifact the tool call wrote |
+| `e` | Edit the queued message under the cursor |
+| `A` | Turn auto-accept edits on or off |
 
 ## Composer (insert mode)
 
@@ -254,5 +256,9 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `:logout` | Sign out of openlayer-tui; the CLI stays signed in |
 | `:send-comments` | Send the open artifact's comments to the agent without resolving them |
 | `:reload` | Load the open artifact again, retrying what failed to render |
+| `:bypass` | Turn bypass permissions on or off for the open session; the agent then runs every tool without asking |
+| `:archive` | Archive the open session |
+| `:unarchive` | Unarchive the open session |
+| `:rename` | Rename the open session: `:rename <title>` |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

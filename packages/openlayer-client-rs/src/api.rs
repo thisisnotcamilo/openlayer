@@ -25,9 +25,12 @@ use generated::types;
 
 use crate::auth::{Credential, SavedSession};
 use crate::document::AnchorV2;
-use crate::domain::{ApprovalId, ArtifactId, CommentId, CommentKind, Decision, SessionId, TxId};
+use crate::domain::{
+    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, PermissionsMode, SessionId, TxId,
+};
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
+use crate::sessions::SessionPatch;
 
 /// `sessions.v2.continue` intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,6 +245,55 @@ impl Api {
         parse_txid(
             &call(self.client.sessions_queued_messages_send_now(&body).await)?.transaction_id,
         )
+    }
+
+    /// `sessions.queuedMessages.update`: replaces a pending message's text. A delivered one is
+    /// `QUEUED_MESSAGE_UPDATE_FAILED`.
+    pub(crate) async fn update_queued(
+        &self,
+        session: &SessionId,
+        queued: &str,
+        text: &str,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsQueuedMessagesUpdateBody {
+            queued_message_id: uuid(queued)?,
+            session_id: uuid(session.as_str())?,
+            text: text
+                .try_into()
+                .map_err(|_| invalid("the message is empty"))?,
+        };
+        parse_txid(&call(self.client.sessions_queued_messages_update(&body).await)?.transaction_id)
+    }
+
+    /// `sessions.update` with only the fields the patch sets, as each web action sends one.
+    pub(crate) async fn update_session(
+        &self,
+        session: &SessionId,
+        patch: &SessionPatch,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsUpdateBody {
+            archived: patch.archived,
+            coding_agent: None,
+            effort: None,
+            fast_mode: None,
+            host_id: None,
+            model: None,
+            permissions_mode: patch.permissions_mode.map(|mode| match mode {
+                PermissionsMode::Default => types::SessionsUpdateBodyPermissionsMode::Default,
+                PermissionsMode::AcceptEdits => {
+                    types::SessionsUpdateBodyPermissionsMode::AcceptEdits
+                }
+                PermissionsMode::Auto => types::SessionsUpdateBodyPermissionsMode::Auto,
+                PermissionsMode::Bypass => types::SessionsUpdateBodyPermissionsMode::Bypass,
+            }),
+            prompt: None,
+            provider: None,
+            session_id: uuid(session.as_str())?,
+            task_id: None,
+            title: patch.title.clone(),
+            working_directory: None,
+        };
+        parse_txid(&call(self.client.sessions_update(&body).await)?.transaction_id)
     }
 
     /// `comments.create` with the fields the web's V2 create sends (`createV2CommentPersistence`);

@@ -145,6 +145,14 @@ pub enum Refused {
     NothingToOpen,
     /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
+    /// A session command with no session open.
+    NoSessionOpen,
+    /// A session command before the session's row has loaded.
+    SessionLoading,
+    /// `:rename` with no title after it.
+    NoTitle,
+    /// `e` with the cursor off the queue.
+    NoQueuedMessageToEdit,
 }
 
 impl App {
@@ -414,6 +422,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
         (Layer::Composer, ModeKey::Escape | ModeKey::Interrupt) => {
             if let Screen::Session(screen) = &mut app.screen {
                 screen.mode = SessionMode::Normal;
+                // Leaving an edit drops it and brings the draft back; a draft is kept.
+                screen.composer.cancel_edit();
             }
             done
         }
