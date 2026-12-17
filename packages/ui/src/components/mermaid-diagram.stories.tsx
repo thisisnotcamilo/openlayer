@@ -27,6 +27,16 @@ export const Flowchart: Story = {
 	},
 }
 
+export const Subgraphs: Story = {
+	args: {
+		code: `graph TD
+    subgraph Server
+        B[API] --> C[DB]
+    end
+    A[Client] --> B`,
+	},
+}
+
 export const SequenceDiagram: Story = {
 	args: {
 		code: `sequenceDiagram
