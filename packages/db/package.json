@@ -87,7 +87,7 @@
 	},
 	"devDependencies": {
 		"@electric-sql/pglite": "catalog:",
-		"@types/bun": "latest",
+		"@types/bun": "catalog:",
 		"drizzle-kit": "catalog:",
 		"vitest": "catalog:"
 	},

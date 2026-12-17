@@ -26,7 +26,7 @@
     "test:eval": "bun vitest run --project eval"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "catalog:",
     "vitest": "catalog:",
     "typescript": "^5"
   },

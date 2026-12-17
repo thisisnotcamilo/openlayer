@@ -11,7 +11,7 @@
     "postgres": "^3.4.5"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:"
   },
