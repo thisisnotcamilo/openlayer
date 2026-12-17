@@ -1,6 +1,6 @@
 /**
  * Drives the real openlayer-tui binary in a terminal the driver owns: tmux by default, Rex for
- * the direct kitty path and pixel shots. the drive.ts CLI and session-journey.ts run on it.
+ * the direct kitty path and pixel shots. the drive.ts CLI and the devstack journeys run on it.
  */
 import { attachRex, launchRex, listRex, shootRex } from './rex'
 import { type LaunchOptions, type Terminal, run } from './shared'
