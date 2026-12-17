@@ -173,3 +173,29 @@ fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
     update(&mut pane.app, Msg::Tick, Instant::now());
     insta::assert_snapshot!(draw(&pane.app));
 }
+
+#[test]
+fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
+    // Given the agent rewrote the paragraph the open thread was on, keeping the heading above
+    // it, when the plan is open with the comments pane, then the heading's last row carries
+    // the hollow marker of an approximate place, not the filled marker of an exact one, and
+    // the comments pane says the thread is outdated
+    let mut pane = session_pane((80, 24));
+    let plan = pane
+        .app
+        .client
+        .task_artifacts(match &pane.app.screen {
+            Screen::Session(screen) => &screen.target.task,
+            _ => unreachable!("the pane opens on the session"),
+        })
+        .iter()
+        .find(|artifact| artifact.file_name == "plan.md")
+        .map(|artifact| artifact.id.clone())
+        .expect("the plan");
+    pane.fixture.edit_artifact(
+        &plan,
+        &PLAN.replace("users are signed out mid-task", "nobody stays signed in"),
+    );
+    keys(&mut pane, "a<Enter>t");
+    insta::assert_snapshot!(draw(&pane.app));
+}

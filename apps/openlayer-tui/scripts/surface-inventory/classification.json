@@ -1428,8 +1428,7 @@
 			"what": "A location hint for an Outdated anchor without decorating the document.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Document::resolve places outdated anchors approximately; the pane draws no marker for them yet."
+			"rust": "packages/openlayer-client-rs/src/document/resolve.rs:resolve_approximate"
 		},
 		"comment-format-partition": {
 			"fn": "partitionCommentRowsByRootFormat",
