@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Order board</title>
+<style>
+  :root { --bg: #0f172a; --col: #1e293b; --card: #273449; --ink: #e2e8f0; --muted: #94a3b8; --draft: #a3a3a3; --live: #f59e0b; --done: #10b981; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 16px 20px; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #334155; }
+  header .count { color: var(--muted); font-size: 13px; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 16px; align-items: start; }
+  .column { background: var(--col); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .column h2 { margin: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 3px solid var(--state); padding-bottom: 6px; }
+  .draft { --state: var(--draft); } .live { --state: var(--live); } .done { --state: var(--done); }
+  .card { background: var(--card); border-radius: 8px; padding: 10px 12px; border-left: 4px solid var(--state); }
+  .card h3 { margin: 0 0 6px; font-size: 14px; }
+  .card p { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .card footer { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .tag { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--state) 25%, transparent); color: var(--ink); }
+</style>
+</head>
+<body>
+<header><strong>Service orders</strong><span class="count" id="count">counting</span></header>
+<div class="board">
+      <section class="column draft"><h2>Draft</h2>
+        <article class="card"><h3>SO-100 Fiber install</h3><p>Customer A. Window 8:00 to 10:00. Technician Ana.</p><footer><span class="tag">install</span><time>Dec 1</time></footer></article>
+        <article class="card"><h3>SO-101 Router swap</h3><p>Customer B. Window 9:00 to 11:00. Technician Ben.</p><footer><span class="tag">maint</span><time>Dec 2</time></footer></article>
+        <article class="card"><h3>SO-102 Site survey</h3><p>Customer C. Window 10:00 to 12:00. Technician Chen.</p><footer><span class="tag">survey</span><time>Dec 3</time></footer></article>
+        <article class="card"><h3>SO-103 Cable repair</h3><p>Customer D. Window 11:00 to 13:00. Technician Dara.</p><footer><span class="tag">install</span><time>Dec 4</time></footer></article>
+        <article class="card"><h3>SO-104 Mesh upgrade</h3><p>Customer E. Window 12:00 to 14:00. Technician Eli.</p><footer><span class="tag">maint</span><time>Dec 5</time></footer></article>
+        <article class="card"><h3>SO-105 Fiber install</h3><p>Customer F. Window 13:00 to 15:00. Technician Ana.</p><footer><span class="tag">survey</span><time>Dec 6</time></footer></article>
+        <article class="card"><h3>SO-106 Router swap</h3><p>Customer G. Window 14:00 to 16:00. Technician Ben.</p><footer><span class="tag">install</span><time>Dec 7</time></footer></article>
+        <article class="card"><h3>SO-107 Site survey</h3><p>Customer H. Window 15:00 to 17:00. Technician Chen.</p><footer><span class="tag">maint</span><time>Dec 8</time></footer></article>
+        <article class="card"><h3>SO-108 Cable repair</h3><p>Customer I. Window 16:00 to 18:00. Technician Dara.</p><footer><span class="tag">survey</span><time>Dec 9</time></footer></article>
+        <article class="card"><h3>SO-109 Mesh upgrade</h3><p>Customer J. Window 8:00 to 10:00. Technician Eli.</p><footer><span class="tag">install</span><time>Dec 10</time></footer></article>
+        <article class="card"><h3>SO-110 Fiber install</h3><p>Customer K. Window 9:00 to 11:00. Technician Ana.</p><footer><span class="tag">maint</span><time>Dec 11</time></footer></article>
+        <article class="card"><h3>SO-111 Router swap</h3><p>Customer L. Window 10:00 to 12:00. Technician Ben.</p><footer><span class="tag">survey</span><time>Dec 12</time></footer></article>
+        <article class="card"><h3>SO-112 Site survey</h3><p>Customer M. Window 11:00 to 13:00. Technician Chen.</p><footer><span class="tag">install</span><time>Dec 13</time></footer></article>
+        <article class="card"><h3>SO-113 Cable repair</h3><p>Customer N. Window 12:00 to 14:00. Technician Dara.</p><footer><span class="tag">maint</span><time>Dec 14</time></footer></article>
+      </section>
+      <section class="column live"><h2>In progress</h2>
+        <article class="card"><h3>SO-200 Fiber install</h3><p>Customer A. Window 8:00 to 10:00. Technician Ana.</p><footer><span class="tag">install</span><time>Dec 1</time></footer></article>
+        <article class="card"><h3>SO-201 Router swap</h3><p>Customer B. Window 9:00 to 11:00. Technician Ben.</p><footer><span class="tag">maint</span><time>Dec 2</time></footer></article>
+        <article class="card"><h3>SO-202 Site survey</h3><p>Customer C. Window 10:00 to 12:00. Technician Chen.</p><footer><span class="tag">survey</span><time>Dec 3</time></footer></article>
+        <article class="card"><h3>SO-203 Cable repair</h3><p>Customer D. Window 11:00 to 13:00. Technician Dara.</p><footer><span class="tag">install</span><time>Dec 4</time></footer></article>
+        <article class="card"><h3>SO-204 Mesh upgrade</h3><p>Customer E. Window 12:00 to 14:00. Technician Eli.</p><footer><span class="tag">maint</span><time>Dec 5</time></footer></article>
+        <article class="card"><h3>SO-205 Fiber install</h3><p>Customer F. Window 13:00 to 15:00. Technician Ana.</p><footer><span class="tag">survey</span><time>Dec 6</time></footer></article>
+        <article class="card"><h3>SO-206 Router swap</h3><p>Customer G. Window 14:00 to 16:00. Technician Ben.</p><footer><span class="tag">install</span><time>Dec 7</time></footer></article>
+        <article class="card"><h3>SO-207 Site survey</h3><p>Customer H. Window 15:00 to 17:00. Technician Chen.</p><footer><span class="tag">maint</span><time>Dec 8</time></footer></article>
+        <article class="card"><h3>SO-208 Cable repair</h3><p>Customer I. Window 16:00 to 18:00. Technician Dara.</p><footer><span class="tag">survey</span><time>Dec 9</time></footer></article>
+        <article class="card"><h3>SO-209 Mesh upgrade</h3><p>Customer J. Window 8:00 to 10:00. Technician Eli.</p><footer><span class="tag">install</span><time>Dec 10</time></footer></article>
+        <article class="card"><h3>SO-210 Fiber install</h3><p>Customer K. Window 9:00 to 11:00. Technician Ana.</p><footer><span class="tag">maint</span><time>Dec 11</time></footer></article>
+        <article class="card"><h3>SO-211 Router swap</h3><p>Customer L. Window 10:00 to 12:00. Technician Ben.</p><footer><span class="tag">survey</span><time>Dec 12</time></footer></article>
+        <article class="card"><h3>SO-212 Site survey</h3><p>Customer M. Window 11:00 to 13:00. Technician Chen.</p><footer><span class="tag">install</span><time>Dec 13</time></footer></article>
+        <article class="card"><h3>SO-213 Cable repair</h3><p>Customer N. Window 12:00 to 14:00. Technician Dara.</p><footer><span class="tag">maint</span><time>Dec 14</time></footer></article>
+        <article class="card"><h3>SO-214 Mesh upgrade</h3><p>Customer O. Window 13:00 to 15:00. Technician Eli.</p><footer><span class="tag">survey</span><time>Dec 15</time></footer></article>
+        <article class="card"><h3>SO-215 Fiber install</h3><p>Customer P. Window 14:00 to 16:00. Technician Ana.</p><footer><span class="tag">install</span><time>Dec 16</time></footer></article>
+      </section>
+      <section class="column done"><h2>Done</h2>
+        <article class="card"><h3>SO-300 Fiber install</h3><p>Customer A. Window 8:00 to 10:00. Technician Ana.</p><footer><span class="tag">install</span><time>Dec 1</time></footer></article>
+        <article class="card"><h3>SO-301 Router swap</h3><p>Customer B. Window 9:00 to 11:00. Technician Ben.</p><footer><span class="tag">maint</span><time>Dec 2</time></footer></article>
+        <article class="card"><h3>SO-302 Site survey</h3><p>Customer C. Window 10:00 to 12:00. Technician Chen.</p><footer><span class="tag">survey</span><time>Dec 3</time></footer></article>
+        <article class="card"><h3>SO-303 Cable repair</h3><p>Customer D. Window 11:00 to 13:00. Technician Dara.</p><footer><span class="tag">install</span><time>Dec 4</time></footer></article>
+        <article class="card"><h3>SO-304 Mesh upgrade</h3><p>Customer E. Window 12:00 to 14:00. Technician Eli.</p><footer><span class="tag">maint</span><time>Dec 5</time></footer></article>
+        <article class="card"><h3>SO-305 Fiber install</h3><p>Customer F. Window 13:00 to 15:00. Technician Ana.</p><footer><span class="tag">survey</span><time>Dec 6</time></footer></article>
+        <article class="card"><h3>SO-306 Router swap</h3><p>Customer G. Window 14:00 to 16:00. Technician Ben.</p><footer><span class="tag">install</span><time>Dec 7</time></footer></article>
+        <article class="card"><h3>SO-307 Site survey</h3><p>Customer H. Window 15:00 to 17:00. Technician Chen.</p><footer><span class="tag">maint</span><time>Dec 8</time></footer></article>
+        <article class="card"><h3>SO-308 Cable repair</h3><p>Customer I. Window 16:00 to 18:00. Technician Dara.</p><footer><span class="tag">survey</span><time>Dec 9</time></footer></article>
+        <article class="card"><h3>SO-309 Mesh upgrade</h3><p>Customer J. Window 8:00 to 10:00. Technician Eli.</p><footer><span class="tag">install</span><time>Dec 10</time></footer></article>
+        <article class="card"><h3>SO-310 Fiber install</h3><p>Customer K. Window 9:00 to 11:00. Technician Ana.</p><footer><span class="tag">maint</span><time>Dec 11</time></footer></article>
+        <article class="card"><h3>SO-311 Router swap</h3><p>Customer L. Window 10:00 to 12:00. Technician Ben.</p><footer><span class="tag">survey</span><time>Dec 12</time></footer></article>
+        <article class="card"><h3>SO-312 Site survey</h3><p>Customer M. Window 11:00 to 13:00. Technician Chen.</p><footer><span class="tag">install</span><time>Dec 13</time></footer></article>
+        <article class="card"><h3>SO-313 Cable repair</h3><p>Customer N. Window 12:00 to 14:00. Technician Dara.</p><footer><span class="tag">maint</span><time>Dec 14</time></footer></article>
+        <article class="card"><h3>SO-314 Mesh upgrade</h3><p>Customer O. Window 13:00 to 15:00. Technician Eli.</p><footer><span class="tag">survey</span><time>Dec 15</time></footer></article>
+        <article class="card"><h3>SO-315 Fiber install</h3><p>Customer P. Window 14:00 to 16:00. Technician Ana.</p><footer><span class="tag">install</span><time>Dec 16</time></footer></article>
+        <article class="card"><h3>SO-316 Router swap</h3><p>Customer Q. Window 15:00 to 17:00. Technician Ben.</p><footer><span class="tag">maint</span><time>Dec 17</time></footer></article>
+        <article class="card"><h3>SO-317 Site survey</h3><p>Customer R. Window 16:00 to 18:00. Technician Chen.</p><footer><span class="tag">survey</span><time>Dec 18</time></footer></article>
+      </section>
+</div>
+<script>
+  document.getElementById('count').textContent = document.querySelectorAll('.card').length + ' orders';
+</script>
+</body>
+</html>

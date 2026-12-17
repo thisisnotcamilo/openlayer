@@ -10,6 +10,9 @@
  * - A session's durable stream writes one `text_delta` every `liveIntervalMs`, in blocks of
  *   `DELTAS_PER_BLOCK`. A reader at `-1` gets the current block from its start, so its
  *   `delta_seq` begins at 0, as a daemon's stream does for a new reader.
+ * - A task's artifacts and artifact comments are shapes. Every artifact body is in object
+ *   storage: `uploads.downloadUrl` names `/storage/<artifact id>` here, which serves its bytes
+ *   to a GET with no credential, as a presigned S3 URL does.
  */
 import { gzipSync } from 'bun'
 
@@ -23,6 +26,10 @@ const DELTA_TEXT = 'streamed word '
 
 export type ReplayServer = {
 	origin: string
+	/** Body bytes served from storage so far, so a check can see the bodies were read. */
+	bodyBytesServed: () => number
+	/** Requests it had no answer for: a run that made one measured an error, not the work. */
+	misses: () => string[]
 	/** Values written so far to one session's stream, for the live-to-frame check's sample count. */
 	deltasWritten: (sessionId: string) => number
 	stop: () => Promise<void>
@@ -130,6 +137,16 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 			'sessions',
 			fixture.sessions.filter((session) => session.task_id === task.id),
 		)
+		add(
+			`/v2/tasks/${task.id}/artifacts`,
+			'artifacts',
+			fixture.review.artifacts.filter((artifact) => artifact.task_id === task.id),
+		)
+		add(
+			`/v2/tasks/${task.id}/artifact-comments`,
+			'artifact_comments',
+			fixture.review.comments.filter((comment) => comment.task_id === task.id),
+		)
 	}
 	for (const session of fixture.sessions) {
 		const id = session.id ?? ''
@@ -150,10 +167,16 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 		for (const stream of streams.values()) stream.write()
 	}, liveIntervalMs)
 
+	const misses: string[] = []
+	const miss = (request: string) => {
+		misses.push(request)
+		return new Response(`replay server: no route for ${request}`, { status: 404 })
+	}
+
 	const shapeResponse = async (path: string, url: URL, gzip: boolean): Promise<Response> => {
 		const shape = shapes.get(path)
 		const snapshot = snapshots.get(path)
-		if (!shape || !snapshot) return new Response('no such shape', { status: 404 })
+		if (!shape || !snapshot) return miss(`GET ${path}`)
 		const handle = `replay-${path.replaceAll('/', '-')}`
 		const headers = {
 			'electric-handle': handle,
@@ -189,6 +212,7 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 		return json(values, { headers }, (request.headers.get('accept-encoding') ?? '').includes('gzip'))
 	}
 
+	let bodyBytesServed = 0
 	const server = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
@@ -220,15 +244,28 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 				const body = (await request.json()) as { sessionIds: string[] }
 				return json({ streams: body.sessionIds.map((sessionId) => ({ sessionId, status: 'exists' })) })
 			}
+			if (path === '/rpc/api/v1/uploads/downloadUrl') {
+				const { artifactId } = (await request.json()) as { artifactId: string }
+				return json({ downloadUrl: `${url.origin}/storage/${artifactId}` })
+			}
+			const stored = /^\/storage\/([^/]+)$/u.exec(path)
+			if (stored?.[1] && request.method === 'GET') {
+				const body = fixture.review.bodies.get(stored[1])
+				if (!body) return new Response('no such object', { status: 404 })
+				bodyBytesServed += body.length
+				return new Response(body, { headers: { 'content-type': 'application/octet-stream' } })
+			}
 			const stream = /^\/streams\/sessions\/([^/]+)$/u.exec(path)
 			if (stream?.[1]) return streamResponse(stream[1], request, url)
 			if (request.method === 'GET') return shapeResponse(path, url, gzip)
-			return new Response(`replay server: no route for ${request.method} ${path}`, { status: 404 })
+			return miss(`${request.method} ${path}`)
 		},
 	})
 
 	return {
 		origin: `http://127.0.0.1:${server.port}`,
+		bodyBytesServed: () => bodyBytesServed,
+		misses: () => [...new Set(misses)],
 		deltasWritten: (sessionId) => streams.get(sessionId)?.log.length ?? 0,
 		stop: async () => {
 			clearInterval(ticker)

@@ -1,26 +1,42 @@
 #!/usr/bin/env bun
 /**
- * The slice A budget checks of ADR 0005. Each runs the shipped release binary on a
- * pseudo-terminal with `--server` at the local replay server (ADR 0014), reads its timing log,
- * prints the number and its budget, and exits non-zero when any budget is exceeded.
+ * The budget checks of ADR 0005, measured as ADR 0018 says. Each runs the shipped release
+ * binary on a pseudo-terminal with `--server` at the local replay server (ADR 0014), reads its
+ * timing log, prints the number and its budget, and exits non-zero when any budget is exceeded.
+ * The pseudo-terminal answers as kitty does (`kitty-terminal.ts`), so every run has graphics
+ * and its render worker, as a user in Rex or kitty has.
  *
- * Usage: bun apps/openlayer-tui/e2e/budgets/run.ts [--binary PATH] [cold-start] [session-readable]
- *        [follow]
- * `follow` is one run that yields key to frame, live update to frame, and memory. With no
- * budget named, all run. `check:tui-budgets` builds the binary first.
+ * Usage: bun apps/openlayer-tui/e2e/budgets/run.ts [--binary PATH] [cold-start]
+ *        [session-readable] [follow] [review] [binary]
+ * `follow` is one run that yields key to frame, live update to frame, and, after a review of the
+ * corpus beside the session, memory. `review` yields the slice B times. With no budget named,
+ * all run. `check:tui-budgets` builds the binary first.
  */
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import { type Fixture, buildFixture } from './fixture'
+import { type GraphicsStats, KittyTerminal } from './kitty-terminal'
 import { type ReplayServer, startReplayServer } from './replay-server'
 import { Screen } from './screen'
-import { type TimingKind, type Verdict, formatVerdict, parseTimingLog, peakRssMb, verdict } from './stats'
+import { type TimingKind, type Verdict, formatVerdict, parseTimingLog, percentile, verdict } from './stats'
 
-const BUDGET_MS = { coldStart: 150, keyToFrame: 16, keyToFrameMax: 33, liveToFrame: 100, sessionReadable: 500 }
+const BUDGET_MS = {
+	coldStart: 150,
+	keyToFrame: 16,
+	keyToFrameMax: 33,
+	liveToFrame: 100,
+	sessionReadable: 500,
+	openArtifact: 500,
+	scrollFrame: 8,
+	firstMermaidRaster: 100,
+	firstMockupRaster: 300,
+	cachedRaster: 16,
+}
 const BUDGET_MEMORY_MB = 400
+const BUDGET_BINARY_MB = 60
 const COLUMNS = 160
 const ROWS = 48
 /** One stream delta every 50 ms: a steady agent's token rate, and 20 live frames a second. */
@@ -29,6 +45,16 @@ const COLD_START = { warmup: 2, samples: 20 }
 const SESSION_READABLE = { warmup: 1, samples: 10 }
 const KEYS = { warmup: 20, samples: 200, gapMs: 25 }
 const LIVE_SECONDS = 10
+/**
+ * Each review run is a fresh process. It waits `settleMs` on the artifact list, as a reader
+ * does, so the worker the task screen started is warm. The document's open asks for its first
+ * diagram and `G` for its last; each `gg` and `G` after that brings one back from past the
+ * terminal's residency; each mockup's open asks for its first slice.
+ */
+const REVIEW = { warmup: 2, runs: 10, settleMs: 1_000, scrollKeys: 10, scrollCycles: 3, returns: 3 }
+/** A raster budget gates p95 of at least this many warm samples (ADR 0018). */
+const RASTER_SAMPLES = 20
+const CTRL_F = '\u0006'
 
 const repoRoot = resolve(import.meta.dir, '../../../..')
 
@@ -50,7 +76,7 @@ let runs = 0
  * One fresh TUI process on its own pseudo-terminal, with its own timing log and a saved session
  * for the replay server. Its output is drained as it comes, so a frame never waits on the reader.
  */
-async function launch(context: Context, args: string[], wrap: string[] = []) {
+async function launch(context: Context, args: string[]) {
 	const name = `run-${++runs}`
 	const home = join(context.dir, name)
 	const log = join(context.dir, `${name}.timing.jsonl`)
@@ -59,11 +85,12 @@ async function launch(context: Context, args: string[], wrap: string[] = []) {
 	await Bun.write(join(home, `tui-session-server-${serverId}.json`), JSON.stringify({ session: 'budget-session' }))
 	await writeFile(log, '')
 	const decoder = new TextDecoder()
-	const screen = new Screen(COLUMNS, ROWS)
-	let output = ''
+	let tty: { write(data: string): unknown } | undefined
+	const kitty = new KittyTerminal((reply) => tty?.write(reply))
+	const screen = new Screen(COLUMNS, ROWS, (control) => kitty.control(control))
 	let waiters: { text: string; found: (at: number) => void }[] = []
 	const spawnedAt = performance.now()
-	const child = Bun.spawn([...wrap, context.binary, '--server', context.server.origin, ...args], {
+	const child = Bun.spawn([context.binary, '--server', context.server.origin, ...args], {
 		env: {
 			PATH: Bun.env.PATH ?? '/usr/bin:/bin',
 			HOME: home,
@@ -74,11 +101,10 @@ async function launch(context: Context, args: string[], wrap: string[] = []) {
 		terminal: {
 			cols: COLUMNS,
 			rows: ROWS,
-			data(_terminal, data: Uint8Array) {
+			data(terminal, data: Uint8Array) {
 				const at = performance.now()
-				const text = decoder.decode(data, { stream: true })
-				output += text
-				screen.feed(text)
+				tty = terminal
+				screen.feed(decoder.decode(data, { stream: true }))
 				if (waiters.length === 0) return
 				const shown = screen.text()
 				for (const waiter of waiters) if (shown.includes(waiter.text)) waiter.found(at)
@@ -86,12 +112,29 @@ async function launch(context: Context, args: string[], wrap: string[] = []) {
 			},
 		},
 	})
+	const lines = async () => parseTimingLog(await readFile(log, 'utf8'))
 	const samples = async (kind: TimingKind) =>
-		parseTimingLog(await readFile(log, 'utf8'))
-			.filter((line) => line.kind === kind)
-			.map((line) => line.ms)
+		(await lines()).filter((line) => line.kind === kind).map((line) => line.ms ?? Number.NaN)
 	return {
 		samples,
+		/** Waits until the log holds more than `count` samples of `kind`, then returns them. */
+		more: (kind: TimingKind, count: number, timeoutMs = 15_000) =>
+			until(`sample ${count + 1} of ${kind} in ${log}:\n${screen.text()}`, timeoutMs, async () => {
+				const all = await samples(kind)
+				return all.length > count ? all : undefined
+			}),
+		/** The peak RSS of each process, once both logged it at exit; the worker's is the
+		 *  largest of its generations, which never overlap. */
+		peaks: () =>
+			until(`both processes' peak RSS in ${log}`, 10_000, async () => {
+				const all = await lines()
+				const peak = (kind: TimingKind) =>
+					Math.max(...all.filter((line) => line.kind === kind).map((line) => line.mb ?? Number.NaN))
+				const tui = peak('peak_rss_tui')
+				const worker = peak('peak_rss_worker')
+				return Number.isFinite(tui) && Number.isFinite(worker) ? { tui, worker } : undefined
+			}),
+		graphics: () => kitty.verify(),
 		/** The first sample of `kind`, once the binary has written it. */
 		first: (kind: TimingKind, timeoutMs = 10_000) =>
 			until(`${kind} in ${log}`, timeoutMs, async () => (await samples(kind))[0]),
@@ -112,9 +155,16 @@ async function launch(context: Context, args: string[], wrap: string[] = []) {
 				})
 			}),
 		type: (text: string) => child.terminal?.write(text),
+		/** Types `keys` one at a time, `gapMs` apart, as a reader holding a key. */
+		press: async (keys: string[], gapMs: number) => {
+			for (const key of keys) {
+				child.terminal?.write(key)
+				await Bun.sleep(gapMs)
+			}
+		},
 		exited: async () => {
 			await child.exited
-			return output
+			child.terminal?.close()
 		},
 		kill: async () => {
 			child.kill()
@@ -175,12 +225,12 @@ async function sessionReadable(context: Context, which: 'large' | 'oneTurn'): Pr
 }
 
 /**
- * One process under `/usr/bin/time`: open the large session, let live text stream, move through
- * the transcript, keep streaming, then quit so time reports the peak RSS on the terminal.
+ * One process: open the large session, let live text stream, move through the transcript, keep
+ * streaming, then review the corpus beside it with every image open, and quit. Both processes
+ * log their peak RSS as they end.
  */
 async function follow(context: Context): Promise<Verdict[]> {
-	const wrap = ['/usr/bin/time', process.platform === 'darwin' ? '-l' : '-v']
-	const run = await launch(context, [context.fixture.budgetTask], wrap)
+	const run = await launch(context, [context.fixture.budgetTask])
 	await run.waitFor('One-turn session')
 	run.type('\r')
 	await run.first('session_readable')
@@ -200,8 +250,12 @@ async function follow(context: Context): Promise<Verdict[]> {
 	const keySamples = (await run.samples('key_to_frame')).slice(warmKeys)
 	const liveSamples = (await run.samples('live_to_frame')).slice(warmLive)
 	const deltas = context.server.deltasWritten(context.fixture.large) - liveFrom
+
+	const reviewed = await reviewEverything(context, run)
 	run.type(':q!\r')
-	const rss = peakRssMb(await run.exited())
+	await run.exited()
+	const peaks = await run.peaks()
+	const graphics = run.graphics()
 
 	if (keySamples.length < KEYS.samples) {
 		throw new Error(`only ${keySamples.length} of ${KEYS.samples} keys drew a frame; the check measured nothing`)
@@ -209,6 +263,7 @@ async function follow(context: Context): Promise<Verdict[]> {
 	if (liveSamples.length < 100) {
 		throw new Error(`only ${liveSamples.length} live frames for ${deltas} stream deltas; live text did not draw`)
 	}
+	requireRasters(graphics, reviewed.rasters, 'the memory review')
 	return [
 		verdict(
 			'keypress to frame',
@@ -227,14 +282,200 @@ async function follow(context: Context): Promise<Verdict[]> {
 		),
 		verdict(
 			'memory',
-			'peak RSS of one process that opened the large session, moved through it, and streamed live text',
-			[rss],
+			`peak RSS of the TUI (${peaks.tui.toFixed(1)} MB) plus its render worker (${peaks.worker.toFixed(1)} MB), from getrusage in each, over one process that followed the large session, then paged through ${reviewed.summary} beside it (${graphics.verified} rasters uploaded and verified)`,
+			[peaks.tui + peaks.worker],
 			[{ label: 'max', budget: BUDGET_MEMORY_MB }],
 		),
 	]
 }
 
-const CHECKS = ['cold-start', 'session-readable', 'follow'] as const
+/**
+ * From a session screen: the artifact list, the document paged through its embeds to the end,
+ * then each mockup paged through and each screenshot opened. Returns the rasters that must
+ * have been uploaded, and what was reviewed.
+ */
+async function reviewEverything(context: Context, run: Run) {
+	const { review } = context.fixture
+	run.type('a')
+	await run.waitFor(review.document)
+	let opens = (await run.samples('open_artifact')).length
+	// Slow enough that each screen's embeds render before the next, as a reader pages.
+	const open = async (down: number) => {
+		run.type('\r')
+		await run.more('open_artifact', opens++)
+		await Bun.sleep(300)
+		await run.press(Array<string>(down).fill(CTRL_F), 150)
+		await Bun.sleep(300)
+	}
+	await open(45)
+	run.type('G')
+	await Bun.sleep(500)
+	run.type('q')
+	for (const _ of [...review.mockups, ...review.screenshots]) {
+		run.type('j')
+		await open(8)
+		run.type('q')
+	}
+	const pictures = review.mockups.length + review.screenshots.length
+	// Each picture shows embedded in the document and again opened on its own.
+	return { rasters: review.diagrams + 2 * pictures, summary: `the ${1 + pictures} corpus artifacts` }
+}
+
+type Run = Awaited<ReturnType<typeof launch>>
+
+/** A review that uploaded fewer verified rasters than `expected`, or any bad one, measured nothing. */
+function requireRasters(graphics: GraphicsStats, expected: number, what: string) {
+	if (graphics.failures.length > 0) throw new Error(`${what}: bad uploads: ${graphics.failures.join('; ')}`)
+	if (graphics.verified < expected) {
+		throw new Error(
+			`${what}: ${graphics.verified} rasters uploaded, expected at least ${expected}; rendering did not happen`,
+		)
+	}
+}
+
+/**
+ * Fresh processes, each a reader's first look at the corpus: open the document (its first
+ * diagram), move through its first screens, jump to its end (its last diagram) and back past
+ * residency, then open each mockup (its first slice).
+ */
+async function review(context: Context): Promise<Verdict[]> {
+	const { review } = context.fixture
+	const kept: Record<'opens' | 'onOpen' | 'onJump' | 'mockup' | 'held' | 'resent' | 'scroll', number[]> = {
+		opens: [],
+		onOpen: [],
+		onJump: [],
+		mockup: [],
+		held: [],
+		resent: [],
+		scroll: [],
+	}
+	const documentBytes = review.bodies.get(review.artifacts[0]?.id ?? '')?.length ?? 0
+	let uploads = 0
+	for (let i = 0; i < REVIEW.warmup + REVIEW.runs; i++) {
+		const served = context.server.bodyBytesServed()
+		const run = await launch(context, [context.fixture.budgetTask])
+		await run.waitFor('One-turn session')
+		run.type('a')
+		await run.waitFor(review.document)
+		await Bun.sleep(REVIEW.settleMs)
+		const count = async (kind: TimingKind) => (await run.samples(kind)).length
+		const expect = async (kind: TimingKind) => run.more(kind, await count(kind))
+
+		const opened = expect('open_artifact')
+		const firstDiagram = expect('first_mermaid_raster')
+		run.type('\r')
+		await opened
+		await firstDiagram
+		for (let cycle = 0; cycle < REVIEW.scrollCycles; cycle++) {
+			await run.press(Array<string>(REVIEW.scrollKeys).fill('j'), KEYS.gapMs)
+			await run.press(Array<string>(REVIEW.scrollKeys).fill('k'), KEYS.gapMs)
+		}
+		const held = await count('cached_raster')
+		const lastDiagram = expect('first_mermaid_raster')
+		run.type('G')
+		await lastDiagram
+		for (let back = 0; back < REVIEW.returns; back++) {
+			for (const key of ['gg', 'G']) {
+				const returned = expect('cached_raster')
+				run.type(key)
+				await returned
+			}
+		}
+		run.type('q')
+		for (const _ of review.mockups) {
+			const page = expect('first_mockup_raster')
+			const pageOpened = expect('open_artifact')
+			run.type('j')
+			run.type('\r')
+			await pageOpened
+			await page
+			await run.press([CTRL_F, CTRL_F, CTRL_F], 200)
+			run.type('q')
+		}
+		run.type(':q!\r')
+		await run.exited()
+		const graphics = run.graphics()
+		requireRasters(graphics, 4, `review run ${i + 1}`)
+		if (context.server.bodyBytesServed() - served < documentBytes) {
+			throw new Error(`review run ${i + 1} never read the document's body from storage`)
+		}
+		uploads += graphics.verified
+		if (i < REVIEW.warmup) continue
+		// The document's open; a mockup's opens draw a box from a body its embed already loaded.
+		kept.opens.push(...(await run.samples('open_artifact')).slice(0, 1))
+		const diagrams = await run.samples('first_mermaid_raster')
+		if (diagrams.length !== 2)
+			throw new Error(`review run ${i + 1} timed ${diagrams.length} first diagrams, not the 2 it asked for`)
+		const [onOpen = Number.NaN, onJump = Number.NaN] = diagrams
+		kept.onOpen.push(onOpen)
+		kept.onJump.push(onJump)
+		kept.mockup.push(...(await run.samples('first_mockup_raster')))
+		const cached = await run.samples('cached_raster')
+		kept.held.push(...cached.slice(0, held))
+		kept.resent.push(...cached.slice(held))
+		kept.scroll.push(...(await run.samples('scroll_frame')))
+	}
+	for (const [what, samples] of [
+		['first Mermaid raster', [...kept.onOpen, ...kept.onJump]],
+		['first mockup raster', kept.mockup],
+		['cached raster past residency', kept.resent],
+	] as const) {
+		if (samples.length < RASTER_SAMPLES) {
+			throw new Error(
+				`only ${samples.length} ${what} samples, fewer than ${RASTER_SAMPLES}; the check measured too little`,
+			)
+		}
+	}
+	const runs = `${REVIEW.runs} fresh processes after ${REVIEW.warmup} discarded, ${uploads} rasters uploaded and verified in all`
+	const p95 = (budget: number) => [{ label: 'p95', budget }]
+	return [
+		verdict(
+			'open artifact',
+			`Enter on the artifact list to the first frame with the document's layout and text, rasters excluded: the ${(documentBytes / 1e6).toFixed(2)} MB document read from storage, checked, parsed, and laid out; ${runs}`,
+			kept.opens,
+			[{ label: 'max', budget: BUDGET_MS.openArtifact }],
+		),
+		verdict(
+			'scroll frame',
+			`one j or k read in the document to its frame written, ${KEYS.gapMs} ms apart, when every raster on screen was resident; ${runs}`,
+			kept.scroll,
+			[{ label: 'p99', budget: BUDGET_MS.scrollFrame }],
+		),
+		verdict(
+			'first Mermaid raster',
+			`the demand that first asks the warm worker for a diagram on screen to the frame that places it: the document's first, asked while the open's other work runs (median ${median(kept.onOpen)} ms), and its last, asked on G (median ${median(kept.onJump)} ms); ${runs}`,
+			[...kept.onOpen, ...kept.onJump],
+			p95(BUDGET_MS.firstMermaidRaster),
+		),
+		verdict(
+			'first mockup raster',
+			`the demand that first asks the warm worker for a mockup on screen to the frame that places its first slice (measure, slice render, compression, pipe, upload); ${runs}`,
+			kept.mockup,
+			p95(BUDGET_MS.firstMockupRaster),
+		),
+		verdict(
+			'cached raster',
+			`a key that brings back a diagram placed before, to the frame that places it: gg or G past the terminal's residency, re-sent from the compressed cache (${kept.resent.length}, median ${median(kept.resent)} ms), and k back onto one the terminal still held (${kept.held.length}, median ${median(kept.held)} ms); ${runs}`,
+			[...kept.resent, ...kept.held],
+			p95(BUDGET_MS.cachedRaster),
+		),
+	]
+}
+
+const median = (samples: number[]) => (samples.length > 0 ? percentile(samples, 50).toFixed(1) : 'none')
+
+/** The shipped binary, release-built and stripped by the workspace profile. */
+async function binarySize(context: Context): Promise<Verdict> {
+	const mb = (await stat(context.binary)).size / 1024 / 1024
+	return verdict(
+		'binary size',
+		`the stripped release binary, render stack linked, on ${process.platform} ${process.arch}`,
+		[mb],
+		[{ label: 'max', budget: BUDGET_BINARY_MB }],
+	)
+}
+
+const CHECKS = ['cold-start', 'session-readable', 'follow', 'review', 'binary'] as const
 type Check = (typeof CHECKS)[number]
 
 async function main() {
@@ -263,11 +504,16 @@ async function main() {
 			verdicts.push(await sessionReadable(context, 'large'), await sessionReadable(context, 'oneTurn'))
 		}
 		if (checks.has('follow')) verdicts.push(...(await follow(context)))
+		if (checks.has('review')) verdicts.push(...(await review(context)))
+		if (checks.has('binary')) verdicts.push(await binarySize(context))
+		if (server.misses().length > 0) {
+			throw new Error(`the replay server could not answer ${server.misses().join(', ')}; a run measured an error`)
+		}
 	} finally {
 		await server.stop()
 		await rm(dir, { recursive: true, force: true })
 	}
-	for (const v of verdicts) console.log(formatVerdict(v, v.budget === 'memory' ? 'MB' : 'ms'))
+	for (const v of verdicts) console.log(formatVerdict(v, ['memory', 'binary size'].includes(v.budget) ? 'MB' : 'ms'))
 	if (verdicts.some((v) => !v.pass)) process.exit(1)
 }
 
