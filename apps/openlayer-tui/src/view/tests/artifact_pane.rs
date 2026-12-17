@@ -311,6 +311,24 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
 }
 
 #[test]
+fn a_page_without_kitty_graphics_is_a_box_one_row_below_its_title() {
+    // Given a terminal without kitty graphics, when the mockup opens on its own, then it is
+    // a labelled box with a blank row between it and the title, as a box in markdown has
+    let mut pane = session_pane((80, 10));
+    keys(&mut pane, "aj<Enter>");
+    let mut pixels = crate::pixels::Pixels::with_launch(
+        &crate::terminal::Capabilities::default(),
+        crate::pixels::tests::stand_in,
+    );
+    settle(&mut pane.app, &mut pixels, Vec::new());
+    let mut view = View {
+        fixed_now_ms: Some(FIXTURE_NOW_MS),
+        ..View::default()
+    };
+    insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
+}
+
+#[test]
 fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
     // Given the plan and two Write cards, one on the task's plan.md and one on a file outside
     // the task's folder, when the transcript is drawn, then only the first card carries the
