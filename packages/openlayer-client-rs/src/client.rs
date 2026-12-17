@@ -14,7 +14,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Instant, SystemTime};
 
 use crate::api::ResolveCommentsRequest;
@@ -25,11 +25,13 @@ use crate::artifacts::{
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
 use crate::domain::{
-    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, SessionId, TaskId,
+    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, Member, SessionId,
+    TaskId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
 use crate::feedback::ExportMode;
+use crate::sessions::SessionPatch;
 use crate::sessions::live::{LiveStatus, StreamValue};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
@@ -118,6 +120,20 @@ pub(crate) enum CmdKind {
     FetchMe {
         epoch: Epoch,
     },
+    /// `organization.members.list` with the credential of `epoch`, for owner names.
+    FetchMembers {
+        epoch: Epoch,
+    },
+    /// `hosts.alias.list` with the credential of `epoch`, for host labels.
+    FetchHostAliases {
+        epoch: Epoch,
+    },
+    /// `agentCommands.discoverWorkspace`: asks `host` to report Claude Code's commands for
+    /// `workspace`. Its answer arrives as a row of the slash commands shape.
+    DiscoverCommands {
+        host: String,
+        workspace: String,
+    },
 }
 
 /// Something the driver learned. Opaque to the shell: it can only pass it to `Client::apply`.
@@ -164,6 +180,16 @@ pub(crate) enum InputKind {
         epoch: Epoch,
         user: Result<Me, ApiError>,
     },
+    /// `organization.members.list` answered for the credential of `epoch`.
+    Members {
+        epoch: Epoch,
+        members: Vec<Member>,
+    },
+    /// `hosts.alias.list` answered for the credential of `epoch`: host id to nickname.
+    HostAliases {
+        epoch: Epoch,
+        aliases: HashMap<String, String>,
+    },
 }
 
 /// The signed-in user, from `auth.session.me`.
@@ -196,7 +222,9 @@ impl Input {
             | InputKind::Posted { .. }
             | InputKind::AuthRejected { .. }
             | InputKind::Auth(_)
-            | InputKind::Me { .. } => None,
+            | InputKind::Me { .. }
+            | InputKind::Members { .. }
+            | InputKind::HostAliases { .. } => None,
         }
     }
 }
@@ -223,6 +251,9 @@ pub struct Client {
     running_by_sub: HashMap<SubId, Want>,
     next_sub: u64,
     outbox: Vec<Cmd>,
+    /// The hosts and workspaces asked to report their commands in this run, so each is asked
+    /// once (useDiscoverWorkspaceAgentCommands, `retry: false`).
+    discovered: HashSet<(String, String)>,
 }
 
 impl Client {
@@ -244,6 +275,7 @@ impl Client {
             running_by_sub: HashMap::new(),
             next_sub: 0,
             outbox: Vec::new(),
+            discovered: HashSet::new(),
         };
         client.push_auth(effects);
         client.reconcile();
@@ -262,6 +294,7 @@ impl Client {
             self.reconcile();
             self.rebuild_home_list();
             self.rebuild_review();
+            self.discover_commands();
         }
     }
 
@@ -292,6 +325,7 @@ impl Client {
                 // A shape's first batch releases gated wants: the live reader after events,
                 // Home's shapes after the focused ones.
                 self.reconcile();
+                self.discover_commands();
             }
             InputKind::ShapeState { sub, state } => match self.running_by_sub.get(&sub).cloned() {
                 Some(Want::Shape(route)) => self.store.set_state(&route, state),
@@ -357,19 +391,40 @@ impl Client {
                 let effects = self.auth.on_input(input);
                 self.push_auth(effects);
             }
-            InputKind::Me { epoch, user } => {
-                let current = self.auth.current.as_ref().map(|c| c.epoch);
-                match user {
-                    Ok(user) if current == Some(epoch) => {
-                        self.me = Some(user);
-                        self.rebuild_home_list();
-                        self.rebuild_review();
-                    }
-                    _ => return Applied::default(),
+            lookup @ (InputKind::Me { .. }
+            | InputKind::Members { .. }
+            | InputKind::HostAliases { .. }) => {
+                if !self.found(lookup) {
+                    return Applied::default();
                 }
             }
         }
         applied
+    }
+
+    /// Who signed in, the members, or the host nicknames, for the current credential only.
+    /// Returns whether it was taken.
+    fn found(&mut self, lookup: InputKind) -> bool {
+        let current = self.auth.current.as_ref().map(|c| c.epoch);
+        match lookup {
+            InputKind::Me {
+                epoch,
+                user: Ok(user),
+            } if current == Some(epoch) => {
+                self.me = Some(user);
+                self.rebuild_home_list();
+                self.rebuild_review();
+            }
+            InputKind::Members { epoch, members } if current == Some(epoch) => {
+                self.store.home.members = Some(members);
+                self.rebuild_review();
+            }
+            InputKind::HostAliases { epoch, aliases } if current == Some(epoch) => {
+                self.store.home.host_aliases = aliases;
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Timers: the unconfirmed threshold and pruning settled writes. The loop calls it at
@@ -411,7 +466,9 @@ impl Client {
             WriteKind::Send { .. }
             | WriteKind::Interrupt
             | WriteKind::RemoveQueued { .. }
-            | WriteKind::SendQueuedNow { .. } => None,
+            | WriteKind::SendQueuedNow { .. }
+            | WriteKind::EditQueued { .. }
+            | WriteKind::UpdateSession { .. } => None,
         };
         let write = self.open(target, kind);
         Ok(match denied {
@@ -490,6 +547,27 @@ impl Client {
         let kind = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)
             .map(|queued| WriteKind::SendQueuedNow { queued })?;
         Ok(self.open(target, kind))
+    }
+
+    /// Replaces a pending queued message's text. The queue shows the edit at once and the
+    /// old text again if the server refuses, as for a message already delivered.
+    pub fn edit_queued(
+        &mut self,
+        target: SessionTarget,
+        queued: &str,
+        text: String,
+    ) -> Result<WriteId, QueuedRefused> {
+        if text.trim().is_empty() {
+            return Err(QueuedRefused::Empty);
+        }
+        let queued = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)?;
+        Ok(self.open(target, WriteKind::EditQueued { queued, text }))
+    }
+
+    /// Changes the session's fields in `patch` (`sessions.update`). Its views show the patch
+    /// at once and the row as it was if the server refuses (`session-mutations-optimistic`).
+    pub fn update_session(&mut self, target: SessionTarget, patch: SessionPatch) -> WriteId {
+        self.open(target, WriteKind::UpdateSession { patch })
     }
 
     /// Comments on the blocks of `selection`: a new thread whose anchor the core builds on the
@@ -670,6 +748,8 @@ impl Client {
             self.outbox.push(Cmd(CmdKind::Auth(effect)));
             if let Some(epoch) = installed {
                 self.outbox.push(Cmd(CmdKind::FetchMe { epoch }));
+                self.outbox.push(Cmd(CmdKind::FetchMembers { epoch }));
+                self.outbox.push(Cmd(CmdKind::FetchHostAliases { epoch }));
                 let posts = self.writes.resume_after_sign_in();
                 self.outbox
                     .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
@@ -689,6 +769,24 @@ impl Client {
         self.outbox.push(Cmd(CmdKind::Post(post)));
         self.rebuild_review();
         write
+    }
+
+    /// The organization's members, `None` until they load.
+    pub fn members(&self) -> Option<&[Member]> {
+        self.store.home.members.as_deref()
+    }
+
+    /// A member's name by user id.
+    pub fn member_name(&self, user: &str) -> Option<&str> {
+        self.members()?
+            .iter()
+            .find(|member| member.id == user)
+            .map(|member| member.name.as_str())
+    }
+
+    /// The signed-in user's id, once `auth.session.me` answered.
+    pub fn user_id(&self) -> Option<&str> {
+        self.me_id()
     }
 
     pub(crate) fn me_id(&self) -> Option<&str> {
@@ -737,9 +835,49 @@ impl Client {
             Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts,
             Focus::Home(_) => return,
         };
+        let members = self.store.home.members.as_deref().unwrap_or_default();
         self.store
             .artifacts
-            .rebuild_review(artifacts, &self.writes, self.me.as_ref());
+            .rebuild_review(artifacts, &self.writes, self.me.as_ref(), members);
+    }
+
+    /// Asks the open session's host to report the commands of the session's working directory
+    /// when the slash commands shape has loaded without them, once per host and directory
+    /// per run. The web asks only for Claude Code.
+    fn discover_commands(&mut self) {
+        let Focus::Session { target, .. } = &self.focus else {
+            return;
+        };
+        let Some(session) = self.store.home.session(&target.task, &target.session) else {
+            return;
+        };
+        let workspace = session.working_directory.as_deref().map(str::trim);
+        let (Some(host), Some(workspace)) = (
+            session.host_id.as_deref(),
+            workspace.filter(|path| !path.is_empty()),
+        ) else {
+            return;
+        };
+        let Some(reported) = self
+            .store
+            .sessions
+            .slash_commands
+            .as_ref()
+            .filter(|reported| reported.health.loaded)
+        else {
+            return;
+        };
+        let known = reported.table.rows().iter().any(|row| {
+            row.host_id == host
+                && row.agent == session.coding_agent
+                && row.workspace_path == workspace
+        });
+        let wanted = (host.to_owned(), workspace.to_owned());
+        if session.coding_agent == "claude" && !known && self.discovered.insert(wanted.clone()) {
+            let (host, workspace) = wanted;
+            self.outbox
+                .push(Cmd(CmdKind::DiscoverCommands { host, workspace }));
+        }
     }
 
     /// Stops the session's live reader and starts a fresh one, which hydrates the stream again

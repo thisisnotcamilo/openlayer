@@ -106,9 +106,7 @@
 		"/v3/agent-slash-commands": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "Route has no agent-slash-commands variant; the composer has no slash command list."
+			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status": {
 			"status": "deferred",
@@ -422,9 +420,7 @@
 		"sessions.update": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: permission mode, rename, archive, and model changes."
+			"reason": "Permission mode, rename, and archive of the open session (A, :bypass, :rename, :archive). Model, effort, and fast mode ride along with the launch slice, which carries the model rules they need."
 		},
 		"sessions.continue": {
 			"status": "excluded",
@@ -449,9 +445,7 @@
 		"sessions.queuedMessages.update": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Queued messages under the followed session. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: editing a queued message."
+			"reason": "e edits a queued message under the followed session; a delivered one refuses it."
 		},
 		"sessions.queuedMessages.delete": {
 			"status": "covered",
@@ -558,9 +552,7 @@
 		"organization.members.list": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: owner names and the owner filter on Home."
+			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"organization.members.listActive": {
 			"status": "deferred",
@@ -696,9 +688,7 @@
 		"agentCommands.discoverWorkspace": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: asking the host for a workspace slash command list."
+			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"ai.generateTitle": {
 			"status": "deferred",
@@ -904,9 +894,7 @@
 		"hosts.alias.list": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status).",
-			"planned": true,
-			"remaining": "No api.rs call; host labels show the host name, else the first six characters of its id."
+			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status)."
 		}
 	},
 	"rules": {
@@ -1121,9 +1109,8 @@
 			"what": "mine means owned by the user or holding one of their sessions; everything filters by selected owners.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"reason": "Both halves: o switches mine and everyone's, and :owners picks the people everyone's lists (ADR 0017).",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:matches_scope"
 		},
 		"draft-tasks-owner-only": {
 			"fn": "draftTasksQuery",
@@ -1197,9 +1184,8 @@
 			"what": "Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"reason": "Title, archive, permissions, and interrupt. Model, effort, and fast mode wait on the carried model rules, and launch, fork, and handoff on the launch slice.",
+			"rust": "packages/openlayer-client-rs/src/view.rs:patched"
 		},
 		"task-mutations-optimistic": {
 			"fn": "createTaskActions",
@@ -1226,11 +1212,11 @@
 		"comment-v2-optimistic": {
 			"fn": "createArtifactCommentV2Actions",
 			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts",
-			"what": "Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments.",
+			"what": "Comment create is optimistic and confirms on artifactComments.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built."
+			"reason": "Create only. Edit and delete call comments.edit and comments.delete, which slice B's inventory defers, so their optimistic halves wait with them.",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:pending_comments"
 		},
 		"comment-v2-persistence": {
 			"fn": "createV2CommentPersistence",
@@ -1336,8 +1322,7 @@
 			"status": "covered",
 			"slice": "B",
 			"reason": "Owner moved naming each subagent to slice B at slice A gate 3.",
-			"planned": true,
-			"remaining": "The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none."
+			"rust": "packages/openlayer-client-rs/src/view.rs:running_subagents"
 		},
 		"queue-vs-send-capability": {
 			"fn": "getSessionDeliveryCapability",
@@ -1376,8 +1361,6 @@
 			"status": "covered",
 			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:available",
-			"planned": true,
-			"remaining": "commands::available exists but only commands::matching, itself unused, calls it.",
 			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"slash-command-match": {
@@ -1387,8 +1370,6 @@
 			"status": "covered",
 			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:matching",
-			"planned": true,
-			"remaining": "commands::matching exists but nothing calls it: the composer has no slash command menu.",
 			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"anchor-create-range": {
@@ -1413,8 +1394,7 @@
 			"what": "Validates stored anchor_json; any other shape is not v2.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read."
+			"rust": "packages/openlayer-client-rs/src/document/anchor.rs:parse_anchor_v2"
 		},
 		"anchor-resolve": {
 			"fn": "resolveAnchor",
@@ -1430,8 +1410,7 @@
 			"what": "A location hint for an Outdated anchor without decorating the document.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Document::resolve places outdated anchors approximately; the pane draws no marker for them yet."
+			"rust": "packages/openlayer-client-rs/src/document/resolve.rs:resolve_approximate"
 		},
 		"comment-format-partition": {
 			"fn": "partitionCommentRowsByRootFormat",

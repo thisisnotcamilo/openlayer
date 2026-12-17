@@ -14,8 +14,8 @@ use super::*;
 use crate::auth::{Cleared, SignedOutReason};
 use crate::board::ScopeMode;
 use crate::domain::{
-    Approval, ApprovalStatus, HostState, MultiplayerPrompting, QueuedMessage, QueuedMessageStatus,
-    Session, SessionId, SessionStatus, Task, TaskId,
+    Approval, ApprovalStatus, HostState, MultiplayerPrompting, PermissionsMode, QueuedMessage,
+    QueuedMessageStatus, Session, SessionId, SessionStatus, Task, TaskId,
 };
 use crate::fixtures::{self, Call, ClientFixture, Reply, USER};
 use crate::sessions::live::MAX_HELD_DELTAS;
@@ -296,18 +296,21 @@ fn a_401_parks_shapes_and_writes_and_a_new_credential_resumes_them() {
     client.apply(Input(InputKind::Auth(signed_in)), now);
     // Then a newer credential is published, the user is asked for, and the same request posts
     let mut published = None;
-    let mut fetched = None;
+    let mut fetched = Vec::new();
     let mut reposted = Vec::new();
     for cmd in client.drain_cmds() {
         match cmd.0 {
             CmdKind::Auth(AuthEffect::Use(Some(credential))) => published = Some(credential.epoch),
-            CmdKind::FetchMe { epoch } => fetched = Some(epoch),
+            CmdKind::FetchMe { epoch }
+            | CmdKind::FetchMembers { epoch }
+            | CmdKind::FetchHostAliases { epoch } => fetched.push(epoch),
             CmdKind::Post(post) => reposted.push((post.write, post.request)),
             _ => {}
         }
     }
     assert!(published.is_some_and(|new| new > epoch));
-    assert_eq!(fetched, published);
+    // The user, the members' names, and the host nicknames are asked for under it
+    assert_eq!(fetched, [published.unwrap(); 3]);
     let Call::Send { message_id, .. } = &first[0] else {
         unreachable!()
     };
@@ -338,6 +341,7 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
         Want::Shape(Route::SessionApprovals(session.clone())),
         Want::Live(session.clone()),
         Want::Shape(Route::SessionHosts),
+        Want::Shape(Route::AgentSlashCommands),
     ]
     .iter()
     .map(|want| sub_of(&client, want))
@@ -355,7 +359,8 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
         approvals_of: None,
         artifacts: ArtifactsFocus::Hidden,
     });
-    // Then exactly the session's four readers and the hosts shape stop, and its rows go
+    // Then exactly the session's four readers, the hosts shape, and the slash commands shape
+    // stop, and its rows go
     let mut stopped: Vec<SubId> = client
         .drain_cmds()
         .filter_map(|cmd| match cmd.0 {
@@ -722,7 +727,7 @@ fn a_submit_with_no_prompt_access_is_refused_before_anything_posts() {
         mut client, target, ..
     } = opened(SessionStatus::ReadyForInput, false);
     let now = Instant::now();
-    let mut theirs = client.session_view(&target).session().unwrap().clone();
+    let mut theirs = client.session_view(&target).session().unwrap().into_owned();
     theirs.created_by = "someone-else".into();
     let route = Route::TaskSessions(target.task.clone());
     client.apply(
@@ -818,8 +823,19 @@ fn only_subagents_that_are_still_working_count_as_running() {
     let target = SessionTarget { task, session };
     fixture.focus(Focus::session(target.clone()));
     let client = fixture.build(fixtures::environment());
-    // Then an interrupt would stop two
-    assert_eq!(client.session_view(&target).running_subagents(), 2);
+    // Then an interrupt would stop the two that work, named by type and task in order
+    let running = client.session_view(&target).running_subagents();
+    let named: Vec<(&str, &str, usize)> = running
+        .iter()
+        .map(|agent| (agent.name.as_str(), agent.description.as_str(), agent.calls))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("Explore", "Read the auth tests", 1),
+            ("Explore", "Check the proxy", 1)
+        ]
+    );
 }
 
 /// A running session of `fixture`'s task opened and synced, as the session screen follows it.
@@ -1045,4 +1061,177 @@ fn fixtures_build_a_loading_client_and_report_retrying_shapes() {
             fault
         }
     );
+}
+
+#[test]
+fn a_session_update_shows_at_once_and_confirms_when_the_row_shows_it() {
+    // Given an idle session in the default permission mode
+    let Opened {
+        mut client, target, ..
+    } = opened(SessionStatus::ReadyForInput, false);
+    let now = Instant::now();
+    let mode = |client: &Client| {
+        client
+            .session_view(&target)
+            .session()
+            .map(|session| session.permissions_mode)
+    };
+    assert_eq!(mode(&client), Some(PermissionsMode::Default));
+
+    // When the user turns on auto-accept edits
+    let patch = SessionPatch {
+        permissions_mode: Some(PermissionsMode::AcceptEdits),
+        ..SessionPatch::default()
+    };
+    let write = client.update_session(target.clone(), patch.clone());
+
+    // Then the call carries only that field, and the session reads it before any reply
+    let calls = fixtures::calls(&mut client);
+    assert!(matches!(
+        calls.as_slice(),
+        [Call::UpdateSession { patch: sent, session, .. }] if *sent == patch && *session == target.session
+    ));
+    assert_eq!(mode(&client), Some(PermissionsMode::AcceptEdits));
+
+    // When the task's sessions shape brings the row with the new mode
+    let mut row = client.session_view(&target).session().unwrap().into_owned();
+    row.permissions_mode = PermissionsMode::AcceptEdits;
+    let route = Route::TaskSessions(target.task.clone());
+    let applied = client.apply(shape(&client, route, Rows::Sessions(vec![row])), now);
+
+    // Then the update confirms from the row, with no txid needed
+    assert_eq!(applied.settled, [Settled::Confirmed { write }]);
+    assert_eq!(mode(&client), Some(PermissionsMode::AcceptEdits));
+}
+
+#[test]
+fn a_queued_edit_shows_in_the_queue_and_an_empty_one_is_refused() {
+    // Given a session with one pending queued message
+    let Opened {
+        mut client, target, ..
+    } = opened(SessionStatus::Running, false);
+    let route = Route::SessionQueued(target.session.clone());
+    let row = queued_row(&target, "01a27114-cad0-7903-89d0-0000000000f1", "Then lint");
+    client.apply(
+        shape(&client, route, Rows::Queued(vec![row.clone()])),
+        Instant::now(),
+    );
+
+    // When the user clears its text, then nothing posts
+    assert_eq!(
+        client.edit_queued(target.clone(), &row.id, "  ".to_owned()),
+        Err(QueuedRefused::Empty)
+    );
+    assert!(fixtures::calls(&mut client).is_empty());
+
+    // When the user edits it, then the edit posts and the queue reads the new text
+    client
+        .edit_queued(target.clone(), &row.id, "Then lint and test".to_owned())
+        .expect("a pending message");
+    assert!(matches!(
+        fixtures::calls(&mut client).as_slice(),
+        [Call::EditQueued { queued, text, .. }] if *queued == row.id && text == "Then lint and test"
+    ));
+    let queued: Vec<String> = client
+        .session_view(&target)
+        .queued()
+        .iter()
+        .map(|message| message.content.clone())
+        .collect();
+    assert_eq!(queued, ["Then lint and test"]);
+}
+
+#[test]
+fn a_host_reads_by_its_nickname_and_a_member_by_name() {
+    // Given a session on host "studio" the user nicknamed "Desk mac", and a member Ana Diaz
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
+    fixture.host(&session, "studio", true, 0);
+    fixture.host_alias(&session, "Desk mac");
+    fixture.member("user-ana", "Ana Diaz");
+    let target = SessionTarget { task, session };
+    fixture.focus(Focus::session(target.clone()));
+    let client = fixture.build(fixtures::environment());
+
+    // Then the host's label is the nickname, before its name, as the web labels it
+    let host = client.session_view(&target).host(0).expect("a host");
+    assert_eq!(host.label, "Desk mac");
+    // And the member's id reads as her name, and an unknown id as nothing
+    assert_eq!(client.member_name("user-ana"), Some("Ana Diaz"));
+    assert_eq!(client.member_name("user-zed"), None);
+}
+
+#[test]
+fn members_and_nicknames_for_an_old_credential_are_dropped() {
+    // Given a signed-in client
+    let mut client = ClientFixture::signed_in(Focus::Home(mine())).build(fixtures::environment());
+    let epoch = client.auth.current.as_ref().map(|c| c.epoch).unwrap();
+    let stale = Epoch(epoch.0 + 1);
+    // When members answer for a credential that is not the current one
+    let members = vec![crate::domain::Member {
+        id: "user-ana".into(),
+        name: "Ana Diaz".into(),
+    }];
+    client.apply(
+        Input(InputKind::Members {
+            epoch: stale,
+            members,
+        }),
+        Instant::now(),
+    );
+    // Then nothing is known
+    assert_eq!(client.members(), None);
+}
+
+#[test]
+fn a_session_asks_its_host_for_its_workspace_commands_once_and_the_menu_merges_them() {
+    // Given a Claude Code session in /work/app on a host that reported only host-wide commands
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
+    fixture.host(&session, "studio", true, 0);
+    fixture.edit_session(&session, |row| {
+        row.coding_agent = "claude".to_owned();
+        row.working_directory = Some("/work/app".to_owned());
+    });
+    fixture.reported_commands(&session, false, &[("deploy", "Ship it")]);
+    let target = SessionTarget { task, session };
+    fixture.focus(Focus::Home(mine()));
+    let mut client = fixture.build(fixtures::environment());
+
+    // When the session opens and its shapes load
+    client.focus(Focus::session(target.clone()));
+    for input in fixture.inputs(&client) {
+        client.apply(input, Instant::now());
+    }
+
+    // Then its host is asked once for the working directory's commands
+    let asked: Vec<Call> = fixtures::calls(&mut client)
+        .into_iter()
+        .filter(|call| matches!(call, Call::DiscoverCommands { .. }))
+        .collect();
+    let [Call::DiscoverCommands { workspace, .. }] = asked.as_slice() else {
+        panic!("one discovery: {asked:?}");
+    };
+    assert_eq!(workspace, "/work/app");
+    for input in fixture.inputs(&client) {
+        client.apply(input, Instant::now());
+    }
+    assert!(
+        !fixtures::calls(&mut client)
+            .iter()
+            .any(|call| matches!(call, Call::DiscoverCommands { .. }))
+    );
+
+    // And the menu for "/de" offers the host's command before the fallback list
+    let view = client.session_view(&target);
+    let names: Vec<String> = view
+        .slash_commands("/de")
+        .into_iter()
+        .map(|command| command.name)
+        .collect();
+    assert_eq!(names.first().map(String::as_str), Some("/deploy"));
+    // And text with no slash word asks for no menu
+    assert!(view.slash_commands("deploy now").is_empty());
 }

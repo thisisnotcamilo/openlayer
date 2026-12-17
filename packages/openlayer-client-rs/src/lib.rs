@@ -85,6 +85,7 @@ pub use error::{
     SessionFileError, StopCause, SyncFault,
 };
 pub use feedback::{ExportMode, ExportedFeedback, Projection, Thread, Visibility};
+pub use sessions::SessionPatch;
 pub use writes::{
     AnswerRefused, ArtifactTarget, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused,
     SessionTarget, Settled, SubmitRefused, Submitted, WriteId, WriteStatus,

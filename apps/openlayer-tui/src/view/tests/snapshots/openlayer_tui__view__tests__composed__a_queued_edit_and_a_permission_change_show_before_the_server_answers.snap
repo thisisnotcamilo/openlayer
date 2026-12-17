@@ -1,0 +1,20 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "draw(&mut View::default(), &app, 72, 16)"
+---
+"openlayer · devstack-fixture · Fix login… · Running · bypass permissions"
+"                                                                        "
+"  You                                                                   "
+"  Message 1                                                             "
+"                                                                        "
+"  Message 2                                                             "
+"                                                                        "
+"                                                                        "
+"                                                                        "
+"                                                                        "
+"  2 queued messages · S send now · dd remove · e edit                   "
+"▌ ◷ Then run the linter · queued                                        "
+"  ◷ And open a pull request · queued                                    "
+" Edit queued message ───────────────────────────────────────────────────"
+"  Then run the linter and the tests                                     "
+"-- INSERT --  Enter saves · ctrl-j new line · Esc cancels               "

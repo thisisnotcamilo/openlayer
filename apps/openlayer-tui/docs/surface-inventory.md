@@ -45,7 +45,7 @@ Client-readable routes mounted in `apps/openlayer-electric-proxy/src/server.ts`.
 | `/v2/sessions/:sessionId/approvals` | shape | approvals | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v3/hosts` | shape (column subset) | online_hosts | user | yes | yes |  | deferred | The caller's own hosts: launch defaults and host checks. Launch comes after A+B. |
 | `/v3/session-hosts` | shape (column subset) | online_hosts | user | yes | yes | yes | covered (A) | Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet. |
-| `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes |  | covered (B), planned | The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `/v3/agent-slash-commands` | shape (column subset) | agent_slash_commands | user | yes | yes | yes | covered (B) | The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | `/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status` | stream |  | user | yes |  |  | deferred | PR checks and the merge row. Part of review, after A+B. The web builds this URL from a computed streamPath. |
 | `/v2/streams/tasks/:taskId/diff-files` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
 | `/v2/streams/tasks/:taskId/diff-patches` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
@@ -125,13 +125,13 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `sessions.v2.continue` | POST  | 4 | called | covered (A) | Send, queue, and interrupt-and-send; also carries artifact feedback in slice B. |
 | `sessions.v2.create` | POST  | 3 |  | deferred | New session on a task, with launch, after A+B. |
 | `sessions.launch` | POST  | 3 | generated | deferred | Launch a session on a host, after A+B. The prototype calls it. |
-| `sessions.update` | POST  | 4 | generated | covered (B), planned | Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `sessions.update` | POST  | 4 | called | covered (B) | Permission mode, rename, and archive of the open session (A, :bypass, :rename, :archive). Model, effort, and fast mode ride along with the launch slice, which carries the model rules they need. |
 | `sessions.continue` | POST  | 3 |  | excluded | Legacy continue kept in createSessionActions; the web's send controls use sessions.v2.continue. |
 | `sessions.interrupt` | POST  | 4 | called | covered (A) |  |
 | `sessions.list` | POST  | 0 | generated | excluded | The TUI reads tasks and sessions from the /v2/tasks, /v2/sessions and scoped session shapes it already follows; a list call would duplicate them. |
 | `sessions.multiplayerPrompting.update` | POST  | 1 |  | deferred | Opening a shared session to others' prompts, after A+B. |
 | `sessions.events.list` | POST  | 0 |  | excluded | The daemon calls it; clients read events from the shape. |
-| `sessions.queuedMessages.update` | POST  | 1 | generated | covered (B), planned | Queued messages under the followed session. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `sessions.queuedMessages.update` | POST  | 1 | called | covered (B) | e edits a queued message under the followed session; a delivered one refuses it. |
 | `sessions.queuedMessages.delete` | POST  | 1 | called | covered (A) | Queued messages under the followed session. |
 | `sessions.queuedMessages.sendNow` | POST  | 1 | called | covered (A) | Queued messages under the followed session. |
 | `tasks.create` | POST  | 3 |  | deferred | Older task create path (mobile page, useTaskActions). New tasks come with launch, after A+B. |
@@ -157,7 +157,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `projectWorkspaces.repositorySources.recover` | POST  | 1 |  | web-only | Workspace setup and recovery are settings screens. |
 | `projectWorkspaces.retryRepositorySetup` | POST  | 1 |  | web-only | Workspace setup and recovery are settings screens. |
 | `projectWorkspaces.skipRepositorySetupStep` | POST  | 1 |  | web-only | Workspace setup and recovery are settings screens. |
-| `organization.members.list` | POST  | 1 | generated | covered (B), planned | Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `organization.members.list` | POST  | 1 | called | covered (B) | Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | `organization.members.listActive` | POST  | 1 |  | deferred | Active members for sharing and mention pickers, after A+B. |
 | `sharing.organization.update` | POST  | 2 |  | web-only | Sharing dialogs manage other people's access; a TUI user shares from the web. |
 | `sharing.user.update` | POST  | 2 |  | web-only | Sharing dialogs manage other people's access; a TUI user shares from the web. |
@@ -190,7 +190,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `providerLogin.submitCode` | POST  | 1 |  | web-only | Signing a host in to an agent provider is onboarding. |
 | `providerLogin.cancel` | POST  | 1 |  | web-only | Signing a host in to an agent provider is onboarding. |
 | `providerLogin.list` | POST  | 0 |  | web-only | Signing a host in to an agent provider is onboarding. |
-| `agentCommands.discoverWorkspace` | POST  | 1 | generated | covered (B), planned | Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| `agentCommands.discoverWorkspace` | POST  | 1 | called | covered (B) | Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | `ai.generateTitle` | POST  | 2 |  | deferred | Title suggestion in the launcher, after A+B. |
 | `sync.v2.sessions` | POST  | 1 |  | deferred | Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed. |
 | `sync.v2.tasks` | POST  | 1 |  | deferred | Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed. |
@@ -240,7 +240,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `integrations.slack.deleteAutomation` | POST  | 1 |  | web-only | Slack integration and automations are admin settings. |
 | `hosts.delete` | POST  | 1 |  | web-only | Host management in settings. |
 | `hosts.alias.upsert` | POST  | 1 |  | web-only | Host management in settings. |
-| `hosts.alias.list` | POST  | 1 |  | covered (B), planned | Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status). |
+| `hosts.alias.list` | POST  | 1 | called | covered (B) | Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status). |
 | `hosts.update.request` | POST  | 1 |  | web-only | Host management in settings. |
 
 ## 3. Web rules
@@ -276,7 +276,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | shared-response-eligible | `isSharedResponseEligible` | `apps/openlayer-ui/src/hooks/session-detail/use-response-editor-collaboration.ts` | The collaborative response editor needs a desktop session, active sharing, and the org flag. |  |  | web-only | Gates the Yjs collaborative response editor, which stays web-only. |
 | task-eligible | `isTaskEligible` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | Archived tasks are hidden; drafts are private to their owner. |  | `board/mod.rs:is_eligible` | covered (A) |  |
 | task-eligible-board | `isTaskEligibleForBoard` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | The board never shows drafts. |  |  | deferred | Home's board view. |
-| task-scope-match | `matchesTaskScope` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | mine means owned by the user or holding one of their sessions; everything filters by selected owners. |  |  | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| task-scope-match | `matchesTaskScope` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | mine means owned by the user or holding one of their sessions; everything filters by selected owners. |  | `board/mod.rs:matches_scope` | covered (B) | Both halves: o switches mine and everyone's, and :owners picks the people everyone's lists (ADR 0017). |
 | draft-tasks-owner-only | `draftTasksQuery` | `apps/openlayer-ui/src/lib/tasks/draftTasksQuery.ts` | The drafts list holds the user's own non-archived drafts. | board-parity |  | deferred | Home's drafts view; the TUI launches drafts but never creates them. |
 | sidebar-session-eligible | `isEligibleSession` | `apps/openlayer-ui/src/components/project-sidebar/derive-project-sidebar.ts` | A sidebar session row shows only if not a draft and unread, active, or setting up. |  |  | web-only | The project sidebar is web navigation. |
 | task-owner-reassign | `canReassignTaskOwner` | `apps/openlayer-ui/src/lib/tasks/can-reassign-task-owner.ts` | Only the owner or an admin can reassign the owner. |  |  | web-only | Ownership transfer is a team-management action, rare and not on the loop. |
@@ -286,11 +286,11 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | confirm-tx-per-collection | `useSyncInternal` | `apps/openlayer-ui/src/components/providers/SyncProvider.tsx` | confirmTx waits for the txid on that collection with a timeout; a timeout rolls the optimistic write back. |  | `writes.rs:confirmation` | covered (A) |  |
 | continue-v2-optimistic | `createSessionV2Actions` | `apps/openlayer-ui/src/actions/sessions.ts` | Queue inserts a queued_messages row, send inserts a user event with a shared eventId; confirms the collection the server named; on failure deletes the row and restores the draft. |  | `writes.rs:of_session` | covered (A) |  |
 | continue-accept-before-sync | `requestResponseContinuation` | `apps/openlayer-ui/src/actions/sessions.ts` | rejected throws; acceptance precedes Electric confirmation, so a later sync failure does not restore the text. |  | `writes.rs:posted` | covered (A) |  |
-| session-mutations-optimistic | `createSessionActions` | `apps/openlayer-ui/src/actions/sessions.ts` | Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions. |  |  | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| session-mutations-optimistic | `createSessionActions` | `apps/openlayer-ui/src/actions/sessions.ts` | Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions. |  | `view.rs:patched` | covered (B) | Title, archive, permissions, and interrupt. Model, effort, and fast mode wait on the carried model rules, and launch, fork, and handoff on the launch slice. |
 | task-mutations-optimistic | `createTaskActions` | `apps/openlayer-ui/src/actions/tasks.ts` | Create, rename, auto-advance, archive (cascading to sessions), reassign, and drafts confirm on tasks, plus sessions when written. |  |  | deferred | Rename, archive, and auto-advance on tasks, after A+B. |
 | task-draft-launch-optimistic | `applyOptimisticTaskDraftLaunch` | `apps/openlayer-ui/src/actions/tasks.ts` | Launching a draft writes the task, first session, and first event optimistically. |  |  | deferred | Launch, after A+B. |
 | approval-resolve-optimistic | `createApprovalActions` | `apps/openlayer-ui/src/actions/approvals.ts` | Status, responded_at, and applied_suggestions set optimistically, confirmed on approvals. |  | `writes.rs:confirmation` | covered (A) |  |
-| comment-v2-optimistic | `createArtifactCommentV2Actions` | `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts` | Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments. |  |  | covered (B), planned |  |
+| comment-v2-optimistic | `createArtifactCommentV2Actions` | `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts` | Comment create is optimistic and confirms on artifactComments. |  | `writes.rs:pending_comments` | covered (B) | Create only. Edit and delete call comments.edit and comments.delete, which slice B's inventory defers, so their optimistic halves wait with them. |
 | comment-v2-persistence | `createV2CommentPersistence` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | Inserts the full row locally, persists it, then confirms the txid. |  | `artifacts/mod.rs:pending_row` | covered (B) |  |
 | comment-task-scope | `requireTaskScope` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | A comment write must carry resourceOwnerUserId, taskId, and createdByUserId. |  | `writes.rs:ArtifactTarget` | covered (B) |  |
 | diff-comment-optimistic | `createDiffCommentActions` | `apps/openlayer-ui/src/actions/diff-comments.ts` | Diff comment writes are optimistic and confirmed by txid. |  |  | deferred | Diff review, after A+B. |
@@ -304,18 +304,18 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | bypass-nudge | `usePermissionNudge` | `apps/openlayer-ui/src/hooks/usePermissionNudge.ts` | Suggests bypass after 5 approvals in default mode unless silenced. |  |  | deferred | A suggestion, not a gate, after A+B. |
 | bypass-toggle | `useSessionPermissionControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts` | Bypass off applies at once with rollback; bypass on needs a confirmation. |  |  | deferred | Turning bypass on or off, after A+B. The prototype has :bypass. |
 | send-interrupt-controls | `useSessionSendControls` | `apps/openlayer-ui/src/hooks/session-detail/useSessionSendControls.ts` | Send uses the send intent; interrupt-and-send must not come back queued; interrupt asks first while subagents run; QUEUED_MESSAGE_SEND_FAILED means already delivered. |  | `session.rs:interrupt_and_send` | covered (A) |  |
-| interrupt-confirm-lists-subagents | `InterruptConfirmDialog` | `apps/openlayer-ui/src/components/InterruptConfirmDialog.tsx` | The interrupt question lists each running subagent by name and description. |  |  | covered (B), planned | Owner moved naming each subagent to slice B at slice A gate 3. |
+| interrupt-confirm-lists-subagents | `InterruptConfirmDialog` | `apps/openlayer-ui/src/components/InterruptConfirmDialog.tsx` | The interrupt question lists each running subagent by name and description. |  | `view.rs:running_subagents` | covered (B) | Owner moved naming each subagent to slice B at slice A gate 3. |
 | queue-vs-send-capability | `getSessionDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.ts` | running, needs_approval, and waiting_for_usage_limit queue; ready_for_input, interrupted, failed, and lost send; else copy. |  | `sessions/mod.rs:capability` | covered (A) |  |
 | fork-rules | `useSessionForkMode` | `apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts` | Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source. |  |  | deferred | Fork, after A+B. |
 | fork-excluded-messages | `isForkExcludedMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Local command, synthetic skill prompt, and interrupted messages are not fork points. |  |  | deferred | Fork, after A+B. |
 | slash-command-rewrite | `getTextFromContent` | `apps/openlayer-ui/src/utils/tiptap-content.ts` | /bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths. | slash-command-parity | `commands/mod.rs:message_text` | covered (A) |  |
-| slash-command-merge | `mergeAgentSlashCommands` | `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts` | Workspace row, then host row, then fallback list; skills win over same-named commands. | slash-command-parity | `commands/mod.rs:available` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
-| slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| slash-command-merge | `mergeAgentSlashCommands` | `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts` | Workspace row, then host row, then fallback list; skills win over same-named commands. | slash-command-parity | `commands/mod.rs:available` | covered (B) |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (B) |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | anchor-create-range | `createRangeAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A range anchor with quote and context for a selection. | anchor-parity | `artifacts/mod.rs:comment_write` | covered (B) |  |
 | anchor-create-block | `createWholeBlockAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A whole-block anchor for keyboard or block comments. | anchor-parity | `document/mod.rs:anchor_block` | covered (B) |  |
-| anchor-parse | `parseAnchorV2` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Validates stored anchor_json; any other shape is not v2. | anchor-parity |  | covered (B), planned |  |
+| anchor-parse | `parseAnchorV2` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Validates stored anchor_json; any other shape is not v2. | anchor-parity | `document/anchor.rs:parse_anchor_v2` | covered (B) |  |
 | anchor-resolve | `resolveAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Exact, then normalized, then Outdated; a range never widens to a block. | anchor-parity | `feedback.rs:project` | covered (B) |  |
-| anchor-approximate | `resolveApproximateAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | A location hint for an Outdated anchor without decorating the document. | anchor-parity |  | covered (B), planned |  |
+| anchor-approximate | `resolveApproximateAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | A location hint for an Outdated anchor without decorating the document. | anchor-parity | `document/resolve.rs:resolve_approximate` | covered (B) |  |
 | comment-format-partition | `partitionCommentRowsByRootFormat` | `packages/ui/src/lib/artifact-comment-format.ts` | Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor. |  | `feedback.rs:project` | covered (B) |  |
 | comment-projection | `projectArtifactComments` | `packages/ui/src/artifact-viewer-v2/comments/project-comments.ts` | Replies under roots, deleted dropped; only open roots highlight. | anchor-parity | `feedback.rs:project` | covered (B) |  |
 | thread-resolution-by-root | `isThreadResolved` | `packages/ui/src/artifact-viewer-v2/comments/resolution.ts` | Only the root's is_resolved decides a thread's state. |  | `feedback.rs:is_open` | covered (B) |  |
@@ -389,22 +389,8 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 15 planned
+### Slice B: 1 planned
 
 | Kind | Row | What remains |
 |---|---|---|
 | shape | `/v2/artifact-comments` | Route has no artifact-comments variant. |
-| shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
-| procedure | `sessions.update` | No api.rs call: permission mode, rename, archive, and model changes. |
-| procedure | `sessions.queuedMessages.update` | No api.rs call: editing a queued message. |
-| procedure | `organization.members.list` | No api.rs call: owner names and the owner filter on Home. |
-| procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
-| procedure | `hosts.alias.list` | No api.rs call; host labels show the host name, else the first six characters of its id. |
-| rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
-| rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
-| rule | `comment-v2-optimistic` | Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built. |
-| rule | `interrupt-confirm-lists-subagents` | The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none. |
-| rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
-| rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
-| rule | `anchor-parse` | Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read. |
-| rule | `anchor-approximate` | Document::resolve places outdated anchors approximately; the pane draws no marker for them yet. |

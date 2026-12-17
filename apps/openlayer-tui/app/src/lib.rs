@@ -28,8 +28,8 @@ pub use artifact::pixels::{EmbedKey, EmbedSize, PixelDemand};
 pub use artifact::{ArtifactPane, PaneFocus};
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
-pub use overlay::{Interrupting, Overlay};
-pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor};
+pub use overlay::{Interrupting, Overlay, owner_rows};
+pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor, written_artifact};
 pub use task::TaskScreen;
 
 /// What the user is on. One variant at a time; each carries what that screen needs and
@@ -119,10 +119,6 @@ pub enum Notice {
     Refused(Refused),
     /// Feedback was copied because no session can take it (S9 D2), with why.
     Copied(openlayer_client::CopyReason),
-    /// Feedback was sent to the session on screen, or queued behind its turn.
-    FeedbackSent {
-        queued: bool,
-    },
 }
 
 /// Why an action did nothing, for the copy module.
@@ -147,6 +143,16 @@ pub enum Refused {
     Resolve(openlayer_client::ResolveRefused),
     /// `Enter` in the viewer on a block that embeds no task artifact.
     NothingToOpen,
+    /// A review key on a markdown artifact whose body or comments have not loaded.
+    CommentsLoading,
+    /// A session command with no session open.
+    NoSessionOpen,
+    /// A session command before the session's row has loaded.
+    SessionLoading,
+    /// `:rename` with no title after it.
+    NoTitle,
+    /// `e` with the cursor off the queue.
+    NoQueuedMessageToEdit,
 }
 
 impl App {
@@ -338,6 +344,11 @@ fn route_key(app: &mut App, key: Key) -> Flow {
             dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
         }
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
+        Layer::OwnerPicker => {
+            dispatch!(keys::OWNER_PICKER_KEYS, |a, n| overlay::owner_picker(
+                app, a, n
+            ))
+        }
     }
 }
 
@@ -359,7 +370,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::ConfirmInterrupt
             | Layer::ArtifactList
             | Layer::Document
-            | Layer::Threads,
+            | Layer::Threads
+            | Layer::OwnerPicker,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
         (
@@ -384,7 +396,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Help
             | Layer::ConfirmQuit
             | Layer::ConfirmInterrupt
-            | Layer::Selecting,
+            | Layer::Selecting
+            | Layer::OwnerPicker,
             ModeKey::Command,
         )
         | (
@@ -416,11 +429,17 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
         (Layer::Composer, ModeKey::Escape | ModeKey::Interrupt) => {
             if let Screen::Session(screen) = &mut app.screen {
                 screen.mode = SessionMode::Normal;
+                // Leaving an edit drops it and brings the draft back; a draft is kept.
+                screen.composer.cancel_edit();
             }
             done
         }
         (
-            Layer::CommandLine | Layer::Help | Layer::ConfirmQuit | Layer::ConfirmInterrupt,
+            Layer::CommandLine
+            | Layer::Help
+            | Layer::ConfirmQuit
+            | Layer::ConfirmInterrupt
+            | Layer::OwnerPicker,
             ModeKey::Escape,
         )
         | (Layer::CommandLine, ModeKey::Interrupt) => {
@@ -459,7 +478,8 @@ fn paste(app: &mut App, text: &str) {
         | Layer::ArtifactList
         | Layer::Document
         | Layer::Selecting
-        | Layer::Threads => return,
+        | Layer::Threads
+        | Layer::OwnerPicker => return,
     }
     app.dirty = true;
 }

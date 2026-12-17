@@ -1,0 +1,18 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "draw(&mut View::default(), &app, 80, 14)"
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Running                  "
+"                                                                                "
+"▌ You                                                                           "
+"▌ Message 1                                                                     "
+"                                                                                "
+"                                                                                "
+"  /deploy                         Ship it                                       "
+"▌ /dev-server                     Run the app                                   "
+"  /rpi:describe-pr                                                              "
+"  /rpi:create-design-discussion                                                 "
+"  /rpi:iterate-design-discussion                                                "
+" Message ───────────────────────────────────────────────────────────────────────"
+"  /de                                                                           "
+"-- INSERT --  ctrl-n/ctrl-p choose · ctrl-y completes · Enter sends             "

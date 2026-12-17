@@ -108,7 +108,8 @@ fn draw(app: &App) -> String {
 #[test]
 fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
     // Given a 140-column terminal, when the user presses a, then the list sits beside the
-    // transcript, newest first, the plan with its one open comment
+    // transcript, newest first, the plan with its one open comment, and only the list draws
+    // a cursor bar, because it has the keys
     let mut pane = session_pane((140, 16));
     keys(&mut pane, "a");
     insta::assert_snapshot!(draw(&pane.app));
@@ -307,4 +308,50 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
     ))
     .expect("a short row");
     assert_eq!(buffer[(1 + width, 3)].symbol(), "n\x1b]8;;\x1b\\");
+}
+
+#[test]
+fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
+    // Given the plan and two Write cards, one on the task's plan.md and one on a file outside
+    // the task's folder, when the transcript is drawn, then only the first card carries the
+    // marker naming the artifact ga opens
+    let mut pane = pane((80, 12), |target| {
+        Screen::Session(SessionScreen::open(target))
+    });
+    let session = match &pane.app.screen {
+        Screen::Session(screen) => screen.target.session.clone(),
+        _ => unreachable!("the pane opens on the session"),
+    };
+    pane.fixture
+        .write_call(&session, "/repo/.openlayer/tasks/fix-login/plan.md");
+    pane.fixture.write_call(&session, "/repo/src/plan.md");
+    pane.app.client = pane.fixture.build(fixtures::environment());
+    update(&mut pane.app, Msg::Tick, Instant::now());
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
+fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
+    // Given the agent rewrote the paragraph the open thread was on, keeping the heading above
+    // it, when the plan is open with the comments pane, then the heading's last row carries
+    // the hollow marker of an approximate place, not the filled marker of an exact one, and
+    // the comments pane says the thread is outdated
+    let mut pane = session_pane((80, 24));
+    let plan = pane
+        .app
+        .client
+        .task_artifacts(match &pane.app.screen {
+            Screen::Session(screen) => &screen.target.task,
+            _ => unreachable!("the pane opens on the session"),
+        })
+        .iter()
+        .find(|artifact| artifact.file_name == "plan.md")
+        .map(|artifact| artifact.id.clone())
+        .expect("the plan");
+    pane.fixture.edit_artifact(
+        &plan,
+        &PLAN.replace("users are signed out mid-task", "nobody stays signed in"),
+    );
+    keys(&mut pane, "a<Enter>t");
+    insta::assert_snapshot!(draw(&pane.app));
 }

@@ -206,7 +206,7 @@ impl ShapeRow for Comment {
         let anchor = row
             .get("anchor_json")
             .filter(|anchor| !anchor.is_null())
-            .and_then(|anchor| serde_json::from_value(anchor.clone()).ok());
+            .and_then(crate::document::parse_anchor_v2);
         let id = id(row, what, "id", CommentId::parse)?;
         // Mirrors the web's commentAuthorKey, which the feedback export keys display names by.
         let author_key = optional_text(row, "created_by_user_id")
@@ -495,10 +495,20 @@ impl ShapeRow for ReportedCommands {
                 },
             )
         };
+        let host_id = text(row, what, "host_id")?;
+        let agent = text(row, what, "agent")?;
+        let workspace_path = text(row, what, "workspace_path")?;
         Ok(Self {
-            host_id: text(row, what, "host_id")?,
-            agent: text(row, what, "agent")?,
-            workspace_path: text(row, what, "workspace_path")?,
+            key: [
+                text(row, what, "user_id")?.as_str(),
+                &host_id,
+                &agent,
+                &workspace_path,
+            ]
+            .join("/"),
+            host_id,
+            agent,
+            workspace_path,
             commands: list("commands")?,
             skills: list("skills")?,
         })
@@ -584,6 +594,22 @@ mod tests {
         let comment = Comment::decode(&typed_row(
             &schema,
             &comment_value(&Value::Null, &Value::Null),
+        ))
+        .unwrap();
+        assert!(comment.anchor.is_none());
+    }
+
+    #[test]
+    fn an_anchor_of_another_version_reads_as_a_legacy_thread() {
+        // Given a stored anchor of the V2 shape whose v is not 2, as parseAnchorV2 refuses it
+        let schema = parse_schema(COMMENTS_SCHEMA).unwrap();
+        let point = json!({"blockType": "paragraph", "blockText": "x", "previousBlockText": null, "nextBlockText": null, "offset": 0});
+        let anchor =
+            json!({"v": 3, "scope": "block", "selectedText": "x", "start": point, "end": point});
+        // When the row decodes, then the comment has no V2 anchor
+        let comment = Comment::decode(&typed_row(
+            &schema,
+            &comment_value(&Value::Null, &Value::String(anchor.to_string())),
         ))
         .unwrap();
         assert!(comment.anchor.is_none());

@@ -409,9 +409,10 @@ fn a_failed_session_without_a_message_shows_no_error_line() {
 }
 
 #[test]
-fn the_interrupt_question_counts_the_running_subagents() {
+fn the_interrupt_question_names_the_running_subagents() {
     // Given a running session whose two subagents still work and a draft, when the user
-    // presses I, then a box asks before interrupting them and names the keys.
+    // presses I, then a box asks before interrupting them, lists each by type, calls, and
+    // task as the web's dialog does, and names the keys.
     let (mut fixture, target) = session_world(1);
     fixture.subagent(&target.session, "Read the auth tests", false);
     fixture.subagent(&target.session, "Check the proxy", false);
@@ -421,7 +422,7 @@ fn the_interrupt_question_counts_the_running_subagents() {
     }
     update(&mut app, Msg::Key(esc()), Instant::now());
     update(&mut app, Msg::Key(key_of('I')), Instant::now());
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 14));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 18));
 }
 
 #[test]
@@ -681,7 +682,7 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
     );
     assert_eq!(
         hint(SessionStatus::Running, false, true),
-        "S send now · dd remove · q back · ? keys"
+        "S send now · dd remove · e edit · q back · ? keys"
     );
 }
 
@@ -930,4 +931,93 @@ fn home_facts_sit_in_fixed_columns() {
     assert!(counts.iter().all(|&at| at == counts[0]), "{screen}");
     assert_eq!(ages.len(), 2, "{screen}");
     assert!(ages.iter().all(|&at| at == ages[0]), "{screen}");
+}
+
+#[test]
+fn a_queued_edit_and_a_permission_change_show_before_the_server_answers() {
+    // Given a running session with two queued messages, when the user turns bypass
+    // permissions on and edits the oldest queued message, then the header names the mode at
+    // once, the composer is titled for the edit and holds the message's text, and the bottom
+    // line names what Enter and Esc do there
+    let (mut fixture, target) = session_world(2);
+    fixture.queued_message(&target.session, "Then run the linter");
+    fixture.queued_message(&target.session, "And open a pull request");
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    for key in ":bypass".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    update(
+        &mut app,
+        Msg::Key(openlayer_tui_app::keys::Key {
+            code: openlayer_tui_app::keys::KeyCode::Enter,
+            ctrl: false,
+            alt: false,
+        }),
+        Instant::now(),
+    );
+    for key in "je and the tests".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
+}
+
+#[test]
+fn the_owner_picker_lists_members_and_home_names_each_tasks_owner() {
+    // Given tasks of the user and of Ana Diaz, both members, when the user opens :owners and
+    // selects Ana, then the picker lists the user first with a mark on Ana; when the user
+    // applies it, then Home is titled for Ana and each row names its owner
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    fixture.member(fixtures::USER, "Fixture User");
+    fixture.member("user-ana", "Ana Diaz");
+    fixture.task("Fix login", "fix-login");
+    let theirs = fixture.task("Rotate the keys", "rotate-keys");
+    fixture.edit_task(&theirs, |task| {
+        task.resource_owner_user_id = "user-ana".to_owned();
+    });
+    let mut app = app_on(&mut fixture, Screen::Home);
+    for key in ":owners".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    let enter = openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Enter,
+        ctrl: false,
+        alt: false,
+    };
+    update(&mut app, Msg::Key(enter), Instant::now());
+    for key in "j ".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    let picker = draw(&mut View::default(), &app, 64, 10);
+    update(&mut app, Msg::Key(enter), Instant::now());
+    let home = draw(&mut View::default(), &app, 64, 6);
+    insta::assert_snapshot!(format!("{picker}\n{home}"));
+}
+
+#[test]
+fn a_slash_word_shows_the_menu_over_the_composer_with_the_choice_marked() {
+    // Given a Claude Code session whose host reported two commands for its directory, when
+    // the user types "/de" and chooses the second, then the menu docks on the composer with
+    // the host's commands first, the second marked, and the bottom line names the menu keys
+    let (mut fixture, target) = session_world(1);
+    fixture.host(&target.session, "studio", true, 0);
+    fixture.edit_session(&target.session, |row| {
+        row.coding_agent = "claude".to_owned();
+        row.working_directory = Some("/work/app".to_owned());
+    });
+    fixture.reported_commands(
+        &target.session,
+        true,
+        &[("deploy", "Ship it"), ("dev-server", "Run the app")],
+    );
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    for key in "i/de".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    let next = openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Char('n'),
+        ctrl: true,
+        alt: false,
+    };
+    update(&mut app, Msg::Key(next), Instant::now());
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 80, 14));
 }

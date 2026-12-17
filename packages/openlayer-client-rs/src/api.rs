@@ -16,6 +16,7 @@ mod generated;
 #[cfg(test)]
 pub(crate) mod scripted;
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
@@ -25,9 +26,13 @@ use generated::types;
 
 use crate::auth::{Credential, SavedSession};
 use crate::document::AnchorV2;
-use crate::domain::{ApprovalId, ArtifactId, CommentId, CommentKind, Decision, SessionId, TxId};
+use crate::domain::{
+    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, Member, PermissionsMode, SessionId,
+    TxId,
+};
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
+use crate::sessions::SessionPatch;
 
 /// `sessions.v2.continue` intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +249,55 @@ impl Api {
         )
     }
 
+    /// `sessions.queuedMessages.update`: replaces a pending message's text. A delivered one is
+    /// `QUEUED_MESSAGE_UPDATE_FAILED`.
+    pub(crate) async fn update_queued(
+        &self,
+        session: &SessionId,
+        queued: &str,
+        text: &str,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsQueuedMessagesUpdateBody {
+            queued_message_id: uuid(queued)?,
+            session_id: uuid(session.as_str())?,
+            text: text
+                .try_into()
+                .map_err(|_| invalid("the message is empty"))?,
+        };
+        parse_txid(&call(self.client.sessions_queued_messages_update(&body).await)?.transaction_id)
+    }
+
+    /// `sessions.update` with only the fields the patch sets, as each web action sends one.
+    pub(crate) async fn update_session(
+        &self,
+        session: &SessionId,
+        patch: &SessionPatch,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsUpdateBody {
+            archived: patch.archived,
+            coding_agent: None,
+            effort: None,
+            fast_mode: None,
+            host_id: None,
+            model: None,
+            permissions_mode: patch.permissions_mode.map(|mode| match mode {
+                PermissionsMode::Default => types::SessionsUpdateBodyPermissionsMode::Default,
+                PermissionsMode::AcceptEdits => {
+                    types::SessionsUpdateBodyPermissionsMode::AcceptEdits
+                }
+                PermissionsMode::Auto => types::SessionsUpdateBodyPermissionsMode::Auto,
+                PermissionsMode::Bypass => types::SessionsUpdateBodyPermissionsMode::Bypass,
+            }),
+            prompt: None,
+            provider: None,
+            session_id: uuid(session.as_str())?,
+            task_id: None,
+            title: patch.title.clone(),
+            working_directory: None,
+        };
+        parse_txid(&call(self.client.sessions_update(&body).await)?.transaction_id)
+    }
+
     /// `comments.create` with the fields the web's V2 create sends (`createV2CommentPersistence`);
     /// the txid of its transaction.
     pub(crate) async fn create_comment(
@@ -409,18 +463,51 @@ impl Api {
     /// `auth.session.me`: the signed-in user's id.
     pub(crate) async fn session_me(&self) -> Result<crate::client::Me, ApiError> {
         let user = call(self.client.auth_session_me().await)?.user;
-        // The web names comment authors from the member list the same way
-        // (useSyncedArtifactReview: first and last name, else the email).
-        let name = [user.first_name, user.last_name]
-            .into_iter()
-            .flatten()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
         Ok(crate::client::Me {
+            display_name: member_name(user.first_name, user.last_name, user.email),
             id: user.id,
-            display_name: if name.is_empty() { user.email } else { name },
         })
+    }
+
+    /// `agentCommands.discoverWorkspace` for Claude Code, the one agent the web asks for.
+    pub(crate) async fn discover_commands(
+        &self,
+        host: &str,
+        workspace: &str,
+    ) -> Result<(), ApiError> {
+        let body = types::AgentCommandsDiscoverWorkspaceBody {
+            agent: "claude".to_owned(),
+            host_id: host
+                .try_into()
+                .map_err(|_| invalid("the host id is empty"))?,
+            workspace_path: workspace
+                .try_into()
+                .map_err(|_| invalid("the workspace path is empty"))?,
+        };
+        call(self.client.agent_commands_discover_workspace(&body).await).map(drop)
+    }
+
+    /// `organization.members.list`: every member of the user's organization.
+    pub(crate) async fn members(&self) -> Result<Vec<Member>, ApiError> {
+        let body = serde_json::Map::new();
+        let members = call(self.client.organization_members_list(&body).await)?.members;
+        Ok(members
+            .into_iter()
+            .map(|member| Member {
+                name: member_name(member.first_name, member.last_name, member.email),
+                id: member.id,
+            })
+            .collect())
+    }
+
+    /// `hosts.alias.list`: the user's nickname for each host that has one.
+    pub(crate) async fn host_aliases(&self) -> Result<HashMap<String, String>, ApiError> {
+        let body = serde_json::Map::new();
+        let aliases = call(self.client.hosts_alias_list(&body).await)?.aliases;
+        Ok(aliases
+            .into_iter()
+            .map(|alias| (alias.host_id, alias.display_name))
+            .collect())
     }
 
     /// `auth.session.end`. `UNAUTHORIZED` means already signed out and returns `Ok`.
@@ -439,6 +526,18 @@ fn call<T>(
     result
         .map(generated::ResponseValue::into_inner)
         .map_err(api_error)
+}
+
+/// The web names a member by first and last name, else the email (useSyncedArtifactReview,
+/// the owner picker).
+fn member_name(first: Option<String>, last: Option<String>, email: String) -> String {
+    let name = [first, last]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if name.is_empty() { email } else { name }
 }
 
 /// Ids in the client are validated UUID strings; one that is not cannot be sent.

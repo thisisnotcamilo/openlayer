@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
 use super::*;
+use crate::domain::PermissionsMode;
 use crate::error::ErrorCode;
+use crate::sessions::SessionPatch;
 
 /// The shapes as the ledger sees them: which rows, txids and approval statuses are in.
 #[derive(Default)]
@@ -13,6 +15,8 @@ struct Shapes {
     queued_rows: Option<HashMap<String, QueuedMessageStatus>>,
     /// `None` until the task's comments loaded; a missing root is one that left the shape.
     comment_roots: Option<HashMap<CommentId, RootState>>,
+    /// Queued rows' text by id.
+    queued_texts: HashMap<String, String>,
 }
 
 impl Evidence for Shapes {
@@ -34,6 +38,15 @@ impl Evidence for Shapes {
 
     fn queued_pending(&self, _session: &SessionId, queued: &str) -> Option<bool> {
         Some(self.queued_rows.as_ref()?.get(queued) == Some(&QueuedMessageStatus::Pending))
+    }
+
+    fn queued_text(&self, _session: &SessionId, queued: &str) -> Option<&str> {
+        self.queued_texts.get(queued).map(String::as_str)
+    }
+
+    // The client tests read session rows through the real store.
+    fn session_row(&self, _task: &TaskId, _session: &SessionId) -> Option<&Session> {
+        None
     }
 
     fn root(&self, _task: &TaskId, root: &CommentId) -> Option<RootState> {
@@ -857,6 +870,69 @@ fn a_send_and_resolve_opens_its_resolve_once_when_the_send_is_accepted() {
 }
 
 #[test]
+fn feedback_reads_as_sent_only_when_the_server_says_how_it_took_it() {
+    // Given a feedback send posting, then nothing says it was sent yet
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let write = send_and_resolve(&mut ledger, &["c1"]);
+    assert!(ledger.take_due().is_empty());
+
+    // When the server answers that it queued the message behind the turn
+    let settled = ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
+        &shapes,
+        now,
+    );
+
+    // Then the feedback reads as queued
+    assert_eq!(
+        settled,
+        [Settled::FeedbackAccepted {
+            write,
+            queued: true
+        }]
+    );
+
+    // Given another whose row confirmed it before the reply arrived
+    let mut shapes = Shapes::default();
+    let write = send_and_resolve(&mut ledger, &["c2"]);
+    let Some(Entry {
+        write:
+            Write::Session {
+                kind: WriteKind::Send { request, .. },
+                ..
+            },
+        ..
+    }) = ledger.entries.get(&write)
+    else {
+        panic!("the send is open");
+    };
+    let row = request.message_id.hyphenated().to_string();
+    shapes.rows.insert((events(), row));
+    assert_eq!(
+        ledger.observe(&events(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+
+    // When the reply says it was sent, then the feedback still reads as sent
+    let settled = ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Continued(TxId(8)))),
+        &shapes,
+        now,
+    );
+    assert_eq!(
+        settled,
+        [Settled::FeedbackAccepted {
+            write,
+            queued: false
+        }]
+    );
+}
+
+#[test]
 fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_resolve() {
     // Given a feedback send whose post failed with an unknown outcome
     let mut ledger = Ledger::default();
@@ -974,4 +1050,165 @@ fn a_resolve_waits_while_a_root_is_open_or_the_shape_has_not_loaded() {
     // When the loaded shape still reads the root open, then nothing settles
     shapes.comment_roots = Some(HashMap::from([("c1".into(), RootState::Open)]));
     assert!(ledger.observe(&comments, &shapes, now).is_empty());
+}
+
+#[test]
+fn a_queued_edit_shows_at_once_confirms_on_the_rows_text_and_is_never_reposted() {
+    // Given a pending queued message, when the user edits it
+    let mut ledger = Ledger::default();
+    let mut shapes = with_pending_queued("q1");
+    shapes.queued_texts.insert("q1".into(), "old".into());
+    let now = Instant::now();
+    let (write, post) = ledger.open(
+        target(),
+        WriteKind::EditQueued {
+            queued: "q1".into(),
+            text: "new".into(),
+        },
+    );
+
+    // Then it posts the edit, the queue reads the new text, and it gets no transcript row
+    assert_eq!(
+        post.request,
+        Request::EditQueued {
+            session: "s1".into(),
+            queued: "q1".into(),
+            text: "new".into(),
+        }
+    );
+    assert_eq!(ledger.edited("q1"), Some("new"));
+    assert_eq!(ledger.of_session(&"s1".into()).count(), 0);
+
+    // When the post's outcome is unknown, then it is not reposted
+    ledger.posted(write, Err(server_error()), &shapes, now);
+    assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
+
+    // When the row reads the new text, then the edit confirms and stops overlaying it
+    shapes.queued_texts.insert("q1".into(), "new".into());
+    assert_eq!(
+        ledger.observe(&queued(), &shapes, now),
+        [Settled::Confirmed { write }]
+    );
+    assert_eq!(ledger.edited("q1"), None);
+}
+
+#[test]
+fn an_edit_of_a_delivered_message_is_refused_and_the_queue_reads_as_it_was() {
+    // Given an edit posting
+    let mut ledger = Ledger::default();
+    let shapes = with_pending_queued("q1");
+    let (write, _) = ledger.open(
+        target(),
+        WriteKind::EditQueued {
+            queued: "q1".into(),
+            text: "new".into(),
+        },
+    );
+
+    // When the server answers that the message was already delivered
+    let why = ApiError::Refused {
+        status: 409,
+        code: ErrorCode::QueuedMessageUpdateFailed,
+        message: String::new(),
+    };
+    let settled = ledger.posted(write, Err(why.clone()), &shapes, Instant::now());
+
+    // Then it settles as a refused edit and the queue shows the old text
+    assert_eq!(
+        settled,
+        [Settled::EditRefused {
+            write,
+            why: Refusal::Api(why)
+        }]
+    );
+    assert_eq!(ledger.edited("q1"), None);
+}
+
+#[test]
+fn session_updates_merge_newest_last_until_settled_and_a_refused_one_drops_out() {
+    // Given two open updates of s1, a mode then a title, and a later mode
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let patch = |patch: SessionPatch| WriteKind::UpdateSession { patch };
+    let (first, _) = ledger.open(
+        target(),
+        patch(SessionPatch {
+            permissions_mode: Some(PermissionsMode::AcceptEdits),
+            ..SessionPatch::default()
+        }),
+    );
+    ledger.open(
+        target(),
+        patch(SessionPatch {
+            title: Some("Fix the cookie".into()),
+            ..SessionPatch::default()
+        }),
+    );
+    let (last, _) = ledger.open(
+        target(),
+        patch(SessionPatch {
+            permissions_mode: Some(PermissionsMode::Bypass),
+            ..SessionPatch::default()
+        }),
+    );
+
+    // Then the session reads both fields, the later mode winning, and no transcript row
+    let merged = ledger.patch_of(&"s1".into()).expect("open updates");
+    assert_eq!(merged.permissions_mode, Some(PermissionsMode::Bypass));
+    assert_eq!(merged.title.as_deref(), Some("Fix the cookie"));
+    assert_eq!(ledger.of_session(&"s1".into()).count(), 0);
+
+    // When the later mode is refused, then it settles as a refused update and the earlier
+    // mode shows again
+    let why = ApiError::Refused {
+        status: 403,
+        code: ErrorCode::Forbidden,
+        message: String::new(),
+    };
+    let settled = ledger.posted(last, Err(why.clone()), &shapes, now);
+    assert_eq!(
+        settled,
+        [Settled::UpdateRefused {
+            write: last,
+            why: Refusal::Api(why)
+        }]
+    );
+    assert_eq!(
+        ledger
+            .patch_of(&"s1".into())
+            .and_then(|p| p.permissions_mode),
+        Some(PermissionsMode::AcceptEdits)
+    );
+
+    // When the first is accepted and its txid reaches the task's sessions, then it confirms
+    ledger.posted(first, Ok(Posted::Txid(TxId(9))), &shapes, now);
+    let mut shapes = Shapes::default();
+    shapes.txids.insert((Route::TaskSessions("t1".into()), 9));
+    assert_eq!(
+        ledger.observe(&Route::TaskSessions("t1".into()), &shapes, now),
+        [Settled::Confirmed { write: first }]
+    );
+}
+
+#[test]
+fn a_session_update_whose_outcome_is_unknown_posts_the_same_patch_again() {
+    // Given an update whose post failed with an unknown outcome
+    let mut ledger = Ledger::default();
+    let now = Instant::now();
+    let kind = WriteKind::UpdateSession {
+        patch: SessionPatch {
+            archived: Some(true),
+            ..SessionPatch::default()
+        },
+    };
+    let (write, post) = ledger.open(target(), kind);
+    ledger.posted(write, Err(server_error()), &Shapes::default(), now);
+
+    // Then the retry posts the same request, because a set is idempotent
+    let retries = ledger.tick(now + Duration::from_secs(1));
+    assert_eq!(
+        retries.iter().map(|post| &post.request).collect::<Vec<_>>(),
+        [&post.request]
+    );
 }

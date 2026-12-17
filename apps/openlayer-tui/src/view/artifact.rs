@@ -12,12 +12,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{
-    ArtifactKind, ArtifactView, BodyState, Embed, EmbedBody, Markup, Thread, Visibility,
+    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Edge, Embed, EmbedBody, Markup, Thread,
+    Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Row};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, GUTTER, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode, thread_block,
+    ArtifactPane, GUTTER, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
@@ -246,34 +247,54 @@ fn doc_lines(
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
         ViewerMode::Normal | ViewerMode::Threads { .. } => None,
     };
-    let marked: Vec<usize> = threads.iter().filter_map(|t| thread_block(t)).collect();
-    let top = layout.row_of(viewer.top);
+    // Exact threads mark their block's first row; an outdated thread whose neighbor survived
+    // marks that neighbor's edge apart, a hint that never highlights (resolveApproximateAnchor).
+    let exact: Vec<usize> = threads
+        .iter()
+        .filter_map(|t| match t.placement {
+            AnchorPlacement::Exact { start, .. } => Some(start.0),
+            AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
+        })
+        .collect();
+    let approximate: Vec<(usize, Edge)> = threads
+        .iter()
+        .filter_map(|t| match t.placement {
+            AnchorPlacement::Approximate { block, edge } => Some((block, edge)),
+            AnchorPlacement::Exact { .. } | AnchorPlacement::Outdated => None,
+        })
+        .collect();
+    let block_of = |row: &Row| match row {
+        Row::Text { block, .. } => Some(*block),
+        Row::Embed { block, .. } | Row::StaticPreview { block, .. } => *block,
+        Row::Blank => None,
+    };
+    let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(GUTTER));
-    let mut previous: Option<usize> = None;
     layout
         .rows
         .iter()
-        .skip(usize::try_from(top).unwrap_or(usize::MAX))
+        .enumerate()
+        .skip(top)
         .take(usize::from(area.height))
-        .map(|row| {
-            let block = match row {
-                Row::Text { block, .. } => Some(*block),
-                Row::Embed { block, .. } | Row::StaticPreview { block, .. } => *block,
-                Row::Blank => None,
-            };
-            let first_row = block.is_some() && block != previous;
-            previous = block;
+        .map(|(index, row)| {
+            let block = block_of(row);
+            let before = index.checked_sub(1).and_then(|i| layout.rows.get(i));
+            let first_row = block.is_some() && before.map(block_of) != Some(block);
+            let last_row =
+                block.is_some() && layout.rows.get(index + 1).map(block_of) != Some(block);
             let cursor = block == Some(viewer.cursor) && focused;
+            let mark = match block {
+                Some(b) if first_row && exact.contains(&b) => "●",
+                Some(b)
+                    if (first_row && approximate.contains(&(b, Edge::Before)))
+                        || (last_row && approximate.contains(&(b, Edge::After))) =>
+                {
+                    "○"
+                }
+                _ => " ",
+            };
             let gutter = Span::styled(
-                format!(
-                    "{}{}",
-                    if cursor { "▌" } else { " " },
-                    if first_row && block.is_some_and(|b| marked.contains(&b)) {
-                        "●"
-                    } else {
-                        " "
-                    }
-                ),
+                format!("{}{mark}", if cursor { "▌" } else { " " }),
                 Style::new().fg(Color::Cyan),
             );
             let highlight =
@@ -600,7 +621,7 @@ fn thread_state(thread: &Thread, pending: Option<WriteStatus>) -> String {
         Some(WriteStatus::AnsweredElsewhere) | None => {
             if !thread.is_open() {
                 "Resolved".to_owned()
-            } else if thread_block(thread).is_none() {
+            } else if !matches!(thread.placement, AnchorPlacement::Exact { .. }) {
                 "Outdated".to_owned()
             } else {
                 String::new()

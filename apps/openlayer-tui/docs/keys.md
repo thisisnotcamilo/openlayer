@@ -32,7 +32,7 @@ From prototype ADR-59.
 | Home filter | Clear the filter and leave it | As `Esc` | Type it |
 | Session list | Nothing | Quit | Command line |
 | Session transcript | Nothing | Quit | Command line |
-| Composer (insert mode) | Back to normal mode, keeping the draft | As `Esc` | Type it |
+| Composer (insert mode) | Back to normal mode, keeping the draft; an edit of a queued message is dropped | As `Esc` | Type it |
 | Command line | Cancel | As `Esc` | Type it |
 | Key help | Close | Quit | Nothing |
 | Quit question | Stay | Quit | Nothing |
@@ -42,6 +42,7 @@ From prototype ADR-59.
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
 | Comments pane | Back to the viewer | Quit | Command line |
+| Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
 
@@ -131,6 +132,8 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
 | `ga` | Open the artifact the tool call wrote |
+| `e` | Edit the queued message under the cursor |
+| `A` | Turn auto-accept edits on or off |
 
 ## Composer (insert mode)
 
@@ -141,8 +144,13 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 | `ctrl-u` | Delete back to the start of the line |
+| `ctrl-n` | Next slash command in the menu |
+| `ctrl-p` | Previous slash command in the menu |
+| `ctrl-y` | Complete the slash command chosen in the menu |
 
 After `Enter` the composer is empty and the keys are in normal mode, so `y` and `n` answer approvals. With an approval waiting, the text denies it as feedback instead of sending. As on the web, `Enter` and `S` queue the text while the agent works (running or waiting for its usage limit) and send it otherwise; `Q` also queues while the agent waits for an approval decision.
+
+Typing a `/` word opens the slash command menu over the composer: the commands and skills the session's host reported for its working directory, else for the host, else the web's default list. `ctrl-n` and `ctrl-p` choose and `ctrl-y` completes the word; `Enter` still sends the text as typed.
 
 ## Command line
 
@@ -245,6 +253,19 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
 
+## Owner picker
+
+| Keys | Action |
+|---|---|
+| `j`, `Down` | Next person |
+| `k`, `Up` | Previous person |
+| `gg` | First person |
+| `G` | Last person |
+| `Space` | Select or clear the person under the cursor |
+| `Enter` | List the selected people's tasks on Home; with no one selected, everyone's |
+
+`:owners` opens it from any screen. `Enter` shows Home in everyone's scope, narrowed to the people selected; `o` on Home still switches to your tasks and back.
+
 ## Commands
 
 | Command | Action |
@@ -254,5 +275,10 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `:logout` | Sign out of openlayer-tui; the CLI stays signed in |
 | `:send-comments` | Send the open artifact's comments to the agent without resolving them |
 | `:reload` | Load the open artifact again, retrying what failed to render |
+| `:bypass` | Turn bypass permissions on or off for the open session; the agent then runs every tool without asking |
+| `:archive` | Archive the open session |
+| `:unarchive` | Unarchive the open session |
+| `:owners` | Pick whose tasks Home lists in everyone's scope |
+| `:rename` | Rename the open session: `:rename <title>` |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

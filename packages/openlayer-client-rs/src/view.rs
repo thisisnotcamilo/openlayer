@@ -1,6 +1,7 @@
 //! What the shell draws from: borrowed views over the client's rows. A view copies nothing;
 //! a frame costs what the screen shows, not what the session holds.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -12,6 +13,7 @@ use crate::sync::{Route, SyncState};
 use crate::writes::{SessionTarget, WriteId, WriteStatus};
 
 pub use crate::board::{ListRow, ScopeMode, TaskScope, TaskStatus};
+pub use crate::commands::{SlashCommand, typed_query as typed_slash_query};
 pub use crate::domain::{
     Approval, AutoAdvanceFlags, MultiplayerPrompting, QueuedMessage, Session, Task,
 };
@@ -19,7 +21,7 @@ pub use crate::domain::{
     ApprovalStatus, Decision, PermissionsMode, QueuedMessageStatus, SessionErrorReason,
     SessionLabel, SessionStatus,
 };
-pub use crate::domain::{HostState, SessionHost};
+pub use crate::domain::{HostState, Member, SessionHost};
 pub use crate::sessions::HostView;
 pub use crate::sessions::live::{LiveBlock, LiveBlockKind, LiveStatus};
 pub use crate::sessions::markdown;
@@ -47,6 +49,15 @@ pub enum Health {
     Stopped(StopCause),
 }
 
+/// A subagent an interrupt would stop, as the web's interrupt question lists it: its type
+/// (`subagent_type`, else "Agent"), what it was asked to do, and how many calls it made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningSubagent {
+    pub name: String,
+    pub description: String,
+    pub calls: usize,
+}
+
 /// Health plus the rows skipped because they did not decode.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthLine {
@@ -63,7 +74,7 @@ pub struct HomeView<'a> {
 pub struct TaskView<'a> {
     pub task: Option<&'a Task>,
     /// Most recently active first, archived last (compareSessionsByActivityMinute, ADR-58).
-    pub sessions: Vec<&'a Session>,
+    pub sessions: Vec<Cow<'a, Session>>,
     pub health: HealthLine,
 }
 
@@ -84,11 +95,14 @@ pub struct SessionView<'a> {
 
 impl<'a> SessionView<'a> {
     /// The session row: from the task's scoped shape, else from Home's while that loads.
-    pub fn session(&self) -> Option<&'a Session> {
-        self.client
+    /// The session row with its open updates laid over it.
+    pub fn session(&self) -> Option<Cow<'a, Session>> {
+        let row = self
+            .client
             .store()
             .home
-            .session(&self.target.task, &self.target.session)
+            .session(&self.target.task, &self.target.session)?;
+        Some(self.client.patched(row))
     }
 
     /// The task's sessions shape and the session's three shapes. The live reader has its
@@ -139,23 +153,41 @@ impl<'a> SessionView<'a> {
     /// The session's host and whether it can take messages now. `None` for a session with no
     /// host, or until the hosts shape has loaded.
     pub fn host(&self, now_ms: i64) -> Option<HostView<'a>> {
-        crate::sessions::host_of(self.client.store(), self.session()?, now_ms)
+        let row = self
+            .client
+            .store()
+            .home
+            .session(&self.target.task, &self.target.session)?;
+        crate::sessions::host_of(self.client.store(), row, now_ms)
     }
 
     /// Subagents still working, nested ones included as the web counts them
-    /// (`agent-grouping.ts`); an interrupt would stop them for good, so the web asks first.
-    pub fn running_subagents(&self) -> usize {
-        fn count(call: &ToolCall) -> usize {
-            usize::from(call.is_running_subagent()) + call.children.iter().map(count).sum::<usize>()
+    /// (`agent-grouping.ts`), in transcript order; an interrupt would stop them for good, so
+    /// the web asks first and names each (`InterruptConfirmDialog`).
+    pub fn running_subagents(&self) -> Vec<RunningSubagent> {
+        fn collect(call: &ToolCall, out: &mut Vec<RunningSubagent>) {
+            if call.is_running_subagent() {
+                let field = |key: &str| call.input.get(key).and_then(serde_json::Value::as_str);
+                out.push(RunningSubagent {
+                    name: field("subagent_type")
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or("Agent")
+                        .to_owned(),
+                    description: field("description").unwrap_or_default().to_owned(),
+                    calls: call.children.len(),
+                });
+            }
+            for child in &call.children {
+                collect(child, out);
+            }
         }
-        self.turns()
-            .iter()
-            .flat_map(|turn| &turn.items)
-            .map(|item| match item {
-                TranscriptItem::Tool(call) => count(call),
-                _ => 0,
-            })
-            .sum()
+        let mut running = Vec::new();
+        for item in self.turns().iter().flat_map(|turn| &turn.items) {
+            if let TranscriptItem::Tool(call) = item {
+                collect(call, &mut running);
+            }
+        }
+        running
     }
 
     /// Oldest first; the composer bar shows the first (ADR-40).
@@ -168,7 +200,9 @@ impl<'a> SessionView<'a> {
     }
 
     /// Pending queued messages, oldest first, without those being removed or sent now.
-    pub fn queued(&self) -> Vec<&'a QueuedMessage> {
+    /// Pending queued messages, oldest first, without those being removed or sent now, and
+    /// with the text of an open edit.
+    pub fn queued(&self) -> Vec<Cow<'a, QueuedMessage>> {
         let ledger = self.client.ledger();
         self.client
             .store()
@@ -177,7 +211,46 @@ impl<'a> SessionView<'a> {
             .map_or(&[][..], |followed| followed.transcript.queued())
             .iter()
             .filter(|message| !ledger.taking_queued(&message.id))
+            .map(|message| match ledger.edited(&message.id) {
+                Some(text) if text != message.content => Cow::Owned(QueuedMessage {
+                    content: text.to_owned(),
+                    ..message.clone()
+                }),
+                _ => Cow::Borrowed(message),
+            })
             .collect()
+    }
+
+    /// The slash commands the composer offers for `draft`, best first, while its last word is
+    /// a `/` command: the host's report for the session's agent and working directory, else
+    /// its host-wide report, else the web's fallback list (`slash-command-merge`), matched as
+    /// the web's menu matches (`slash-command-match`). Empty when no `/` word is typed.
+    pub fn slash_commands(&self, draft: &str) -> Vec<SlashCommand> {
+        let Some((query, at_start)) = crate::commands::typed_query(draft) else {
+            return Vec::new();
+        };
+        let rows = self
+            .client
+            .store()
+            .sessions
+            .slash_commands
+            .as_ref()
+            .map_or(&[][..], |reported| reported.table.rows());
+        let session = self.session();
+        let session = session.as_deref();
+        let available = crate::commands::available(
+            rows,
+            session
+                .and_then(|s| s.host_id.as_deref())
+                .unwrap_or_default(),
+            session.map_or("", |s| s.coding_agent.as_str()),
+            session
+                .and_then(|s| s.working_directory.as_deref())
+                .map_or("", str::trim),
+            crate::commands::composer_fallback(),
+            false,
+        );
+        crate::commands::matching(&available, query, at_start)
     }
 
     /// Sends, answers, and interrupts of this session that are open or recently settled.
@@ -248,6 +321,19 @@ fn severity(health: &Health) -> u8 {
 }
 
 impl Client {
+    /// `row` with the open updates of its session laid over it, the read boundary of
+    /// `session-mutations-optimistic`.
+    fn patched<'a>(&self, row: &'a Session) -> Cow<'a, Session> {
+        match self.ledger().patch_of(&row.id) {
+            Some(patch) if !patch.shown_by(row) => {
+                let mut session = row.clone();
+                patch.apply(&mut session);
+                Cow::Owned(session)
+            }
+            _ => Cow::Borrowed(row),
+        }
+    }
+
     pub fn home(&self) -> HomeView<'_> {
         HomeView {
             rows: self.store().home.list(),
@@ -259,7 +345,11 @@ impl Client {
         let home = &self.store().home;
         TaskView {
             task: home.task(task),
-            sessions: home.sessions_of(task),
+            sessions: home
+                .sessions_of(task)
+                .into_iter()
+                .map(|session| self.patched(session))
+                .collect(),
             health: health_of(self.store(), &[Route::TaskSessions(task.clone())]),
         }
     }

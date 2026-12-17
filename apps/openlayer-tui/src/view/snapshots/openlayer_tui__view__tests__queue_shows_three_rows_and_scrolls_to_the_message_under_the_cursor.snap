@@ -7,7 +7,7 @@ expression: "format!(\"{}\\n{}\", off.backend(), on.backend())"
 "  ◷ Alex: Then the e2e suite · queued             "
 "  ◷ Push · queued                                 "
 
-"  4 queued messages · S send now · dd remove      "
+"  4 queued messages · S send now · dd remove · e e"
 "  ◷ Alex: Then the e2e suite · queued             "
 "  ◷ Push · queued                                 "
 "▌ ◷ Open a PR · queued                            "

@@ -26,6 +26,7 @@ use crate::auth::{
     next_poll_interval,
 };
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
+use crate::commands::ReportedCommands;
 use crate::discovery;
 use crate::domain::{
     Approval, Artifact, ArtifactKind, Comment, ConversationEvent, QueuedMessage, Session,
@@ -145,6 +146,15 @@ impl Driver {
                             forever(follow::<SessionHost>(route, sub, ctx, Rows::SessionHosts)),
                             stopped,
                         ),
+                        Route::AgentSlashCommands => self.spawn(
+                            forever(follow::<ReportedCommands>(
+                                route,
+                                sub,
+                                ctx,
+                                Rows::SlashCommands,
+                            )),
+                            stopped,
+                        ),
                         Route::TaskArtifacts(_) => self.spawn(
                             forever(follow::<Artifact>(route, sub, ctx, Rows::Artifacts)),
                             stopped,
@@ -179,42 +189,95 @@ impl Driver {
                     task.abort();
                 }
             }
-            CmdKind::Post(Post { write, request }) => {
-                let api = self.api.borrow().clone();
-                let out = self.out.clone();
-                self.spawn(
-                    async move {
-                        let result = match &api {
-                            Some(api) => post(api, &request).await,
-                            None => Err(ApiError::Unauthorized),
-                        };
-                        let refused = api.as_ref().and_then(Api::credential).map(|c| c.epoch);
-                        if let (Err(ApiError::Unauthorized), Some(epoch)) = (&result, refused) {
-                            send(&out, InputKind::AuthRejected { epoch }).await;
-                        }
-                        send(&out, InputKind::Posted { write, result }).await;
-                    },
-                    // The request may have reached the server before the panic.
-                    move || {
-                        Input(InputKind::Posted {
-                            write,
-                            result: Err(ApiError::Unreachable),
-                        })
-                    },
-                );
-            }
+            CmdKind::Post(post) => self.post(post),
             CmdKind::Auth(effect) => self.run_auth(effect),
-            CmdKind::FetchMe { epoch } => {
-                let api = self.api.subscribe();
-                let out = self.out.clone();
-                self.spawn(fetch_me(api, epoch, out), move || {
-                    Input(InputKind::Me {
-                        epoch,
-                        user: Err(ApiError::Unreachable),
-                    })
-                });
+            CmdKind::FetchMe { epoch } => self.fetch_user(epoch),
+            CmdKind::FetchMembers { epoch } => self.fetch_members(epoch),
+            CmdKind::FetchHostAliases { epoch } => self.fetch_host_aliases(epoch),
+            CmdKind::DiscoverCommands { host, workspace } => {
+                self.discover_commands(host, workspace);
             }
         }
+    }
+
+    /// Posts one write and answers it with exactly one `Posted`, a panic included.
+    fn post(&self, Post { write, request }: Post) {
+        let api = self.api.borrow().clone();
+        let out = self.out.clone();
+        self.spawn(
+            async move {
+                let result = match &api {
+                    Some(api) => post(api, &request).await,
+                    None => Err(ApiError::Unauthorized),
+                };
+                let refused = api.as_ref().and_then(Api::credential).map(|c| c.epoch);
+                if let (Err(ApiError::Unauthorized), Some(epoch)) = (&result, refused) {
+                    send(&out, InputKind::AuthRejected { epoch }).await;
+                }
+                send(&out, InputKind::Posted { write, result }).await;
+            },
+            // The request may have reached the server before the panic.
+            move || {
+                Input(InputKind::Posted {
+                    write,
+                    result: Err(ApiError::Unreachable),
+                })
+            },
+        );
+    }
+
+    /// Silent and not retried, as the web asks (`context: { silent: true }`, `retry: false`):
+    /// the menu keeps the host's list or the fallback either way.
+    fn discover_commands(&self, host: String, workspace: String) {
+        if let Some(api) = self.api.borrow().clone() {
+            tokio::spawn(async move {
+                let _ = api.discover_commands(&host, &workspace).await;
+            });
+        }
+    }
+
+    fn fetch_user(&mut self, epoch: Epoch) {
+        let api = self.api.subscribe();
+        let out = self.out.clone();
+        self.spawn(fetch_me(api, epoch, out), move || {
+            Input(InputKind::Me {
+                epoch,
+                user: Err(ApiError::Unreachable),
+            })
+        });
+    }
+
+    // Names and nicknames are labels: a failed lookup leaves ids and host names.
+    fn fetch_members(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.members().await,
+            move |members| InputKind::Members { epoch, members },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::Members {
+                epoch,
+                members: Vec::new(),
+            })
+        });
+    }
+
+    fn fetch_host_aliases(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.host_aliases().await,
+            move |aliases| InputKind::HostAliases { epoch, aliases },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::HostAliases {
+                epoch,
+                aliases: std::collections::HashMap::new(),
+            })
+        });
     }
 
     fn load(&mut self, sub: SubId, key: BodyKey, kind: ArtifactKind, source: BodySource) {
@@ -367,6 +430,17 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
         Request::SendQueuedNow { session, queued } => {
             api.send_queued_now(session, queued).await.map(Posted::Txid)
         }
+        Request::EditQueued {
+            session,
+            queued,
+            text,
+        } => api
+            .update_queued(session, queued, text)
+            .await
+            .map(Posted::Txid),
+        Request::UpdateSession { session, patch } => {
+            api.update_session(session, patch).await.map(Posted::Txid)
+        }
         Request::CreateComment(request) => api.create_comment(request).await.map(Posted::Txid),
         Request::ResolveComments(request) => api.resolve_comments(request).await.map(Posted::Txid),
     }
@@ -465,6 +539,38 @@ async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Se
             Err(ApiError::Unauthorized) => {
                 return send(&out, InputKind::AuthRejected { epoch }).await;
             }
+            Err(_) => {
+                tokio::time::sleep(backoff(attempt)).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
+/// A label lookup for the credential of `epoch`, retried with backoff while its outcome is
+/// unknown. A refusal (an older server without the procedure) gives up quietly, a 401 reports
+/// the credential, and a newer credential runs its own lookup.
+async fn fetch_label<T>(
+    api: watch::Receiver<Option<Api>>,
+    epoch: Epoch,
+    out: mpsc::Sender<Input>,
+    lookup: impl AsyncFn(Api) -> Result<T, ApiError>,
+    found: impl Fn(T) -> InputKind,
+) {
+    let mut attempt = 0;
+    loop {
+        let current = api.borrow().clone();
+        let Some(current) =
+            current.filter(|api| api.credential().is_some_and(|c| c.epoch == epoch))
+        else {
+            return;
+        };
+        match lookup(current).await {
+            Ok(value) => return send(&out, found(value)).await,
+            Err(ApiError::Unauthorized) => {
+                return send(&out, InputKind::AuthRejected { epoch }).await;
+            }
+            Err(ApiError::Refused { .. }) => return,
             Err(_) => {
                 tokio::time::sleep(backoff(attempt)).await;
                 attempt += 1;

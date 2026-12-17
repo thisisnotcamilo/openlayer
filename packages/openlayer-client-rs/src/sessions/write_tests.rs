@@ -261,6 +261,7 @@ fn a_session_focus_wants_the_live_reader_only_once_its_events_are_live() {
         Want::Shape(Route::SessionQueued("s1".into())),
         Want::Shape(Route::SessionApprovals("s1".into())),
         Want::Shape(Route::SessionHosts),
+        Want::Shape(Route::AgentSlashCommands),
     ];
     // Given a session whose events shape has not loaded
     let mut store = Store::default();

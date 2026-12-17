@@ -68,10 +68,12 @@ pub enum Layer {
     CommentEditor,
     /// `gc`: the comments pane has the keys.
     Threads,
+    /// `:owners`: whose tasks Home lists in everyone's scope.
+    OwnerPicker,
 }
 
 impl Layer {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -88,6 +90,7 @@ impl Layer {
         Self::Selecting,
         Self::CommentEditor,
         Self::Threads,
+        Self::OwnerPicker,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
@@ -105,7 +108,8 @@ impl Layer {
             | Self::ArtifactList
             | Self::Document
             | Self::Selecting
-            | Self::Threads => false,
+            | Self::Threads
+            | Self::OwnerPicker => false,
         }
     }
 }
@@ -242,6 +246,10 @@ pub enum TranscriptAction {
     Artifacts,
     /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
     OpenWritten,
+    /// `e` on a queued message: edit its text in the composer.
+    EditQueued,
+    /// `A`: turn auto-accept edits on or off (useSessionPermissionControls).
+    AutoAccept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -315,6 +323,15 @@ pub enum ThreadsAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerPickerAction {
+    Move(Motion),
+    /// `Space`: select or clear the owner under the cursor.
+    Toggle,
+    /// `Enter`: Home lists the selected owners' tasks; none selected lists everyone's.
+    Apply,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComposerAction {
     Type(char),
     Newline,
@@ -322,6 +339,11 @@ pub enum ComposerAction {
     KillLine,
     /// Enter: submit, then normal mode with the composer empty, so `y` and `n` answer.
     Submit,
+    /// `ctrl-n` and `ctrl-p`: the next or previous slash command in the menu.
+    NextCommand,
+    PreviousCommand,
+    /// `ctrl-y`: complete the typed `/` word with the slash command chosen in the menu.
+    PickCommand,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -557,6 +579,8 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
         Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
+        Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
+        Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
     ],
 };
 
@@ -653,6 +677,24 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
 
 // One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
+pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
+    layer: Layer::OwnerPicker,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: OwnerPickerAction::Move(Motion::Down), help: "Next person" },
+        Binding { keys: &[code(KeyCode::Down)], action: OwnerPickerAction::Move(Motion::Down), help: "Next person" },
+        Binding { keys: &[ch('k')], action: OwnerPickerAction::Move(Motion::Up), help: "Previous person" },
+        Binding { keys: &[code(KeyCode::Up)], action: OwnerPickerAction::Move(Motion::Up), help: "Previous person" },
+        Binding { keys: &[ch('g'), ch('g')], action: OwnerPickerAction::Move(Motion::Top), help: "First person" },
+        Binding { keys: &[ch('G')], action: OwnerPickerAction::Move(Motion::Bottom), help: "Last person" },
+        Binding { keys: &[ch(' ')], action: OwnerPickerAction::Toggle, help: "Select or clear the person under the cursor" },
+        Binding { keys: &[code(KeyCode::Enter)], action: OwnerPickerAction::Apply, help: "List the selected people's tasks on Home; with no one selected, everyone's" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
 pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
     layer: Layer::Composer,
     counts: false,
@@ -662,6 +704,9 @@ pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
         Binding { keys: &[ctrl('j')], action: ComposerAction::Newline, help: "New line" },
         Binding { keys: &[code(KeyCode::Backspace)], action: ComposerAction::Backspace, help: "Delete the last character" },
         Binding { keys: &[ctrl('u')], action: ComposerAction::KillLine, help: "Delete back to the start of the line" },
+        Binding { keys: &[ctrl('n')], action: ComposerAction::NextCommand, help: "Next slash command in the menu" },
+        Binding { keys: &[ctrl('p')], action: ComposerAction::PreviousCommand, help: "Previous slash command in the menu" },
+        Binding { keys: &[ctrl('y')], action: ComposerAction::PickCommand, help: "Complete the slash command chosen in the menu" },
     ],
 };
 
@@ -809,6 +854,16 @@ pub enum Command {
     SendComments,
     /// Loads the open artifact again and forgets its render faults (ADR 0015).
     Reload,
+    /// Turns bypass permissions on or off for the open session; typing it is the web's
+    /// confirmation.
+    Bypass,
+    /// Archives or unarchives the open session.
+    Archive,
+    Unarchive,
+    /// Renames the open session to the rest of the line.
+    Rename,
+    /// Picks whose tasks Home lists (ADR 0017).
+    Owners,
 }
 
 /// One command with every name that runs it.
@@ -844,16 +899,48 @@ pub static COMMANDS: &[CommandBinding] = &[
         command: Command::Reload,
         help: "Load the open artifact again, retrying what failed to render",
     },
+    CommandBinding {
+        names: &["bypass"],
+        command: Command::Bypass,
+        help: "Turn bypass permissions on or off for the open session; the agent then runs every tool without asking",
+    },
+    CommandBinding {
+        names: &["archive"],
+        command: Command::Archive,
+        help: "Archive the open session",
+    },
+    CommandBinding {
+        names: &["unarchive"],
+        command: Command::Unarchive,
+        help: "Unarchive the open session",
+    },
+    CommandBinding {
+        names: &["owners"],
+        command: Command::Owners,
+        help: "Pick whose tasks Home lists in everyone's scope",
+    },
+    CommandBinding {
+        names: &["rename"],
+        command: Command::Rename,
+        help: "Rename the open session: `:rename <title>`",
+    },
 ];
 
 impl Command {
-    /// The command a `:` line names, ignoring case and surrounding spaces.
-    pub fn parse(line: &str) -> Option<Self> {
-        let name = line.trim().to_lowercase();
-        COMMANDS
+    /// The command a `:` line names, ignoring case and surrounding spaces, with the rest of
+    /// the line as its argument. Only `:rename` takes one; any other command with text after
+    /// its name is not a command.
+    pub fn parse(line: &str) -> Option<(Self, &str)> {
+        let line = line.trim();
+        let (name, argument) = line
+            .split_once(char::is_whitespace)
+            .map_or((line, ""), |(name, rest)| (name, rest.trim()));
+        let name = name.to_lowercase();
+        let command = COMMANDS
             .iter()
-            .find(|binding| binding.names.contains(&name.as_str()))
-            .map(|binding| binding.command)
+            .find(|binding| binding.names.contains(&name.as_str()))?
+            .command;
+        (command == Self::Rename || argument.is_empty()).then_some((command, argument))
     }
 }
 
@@ -899,6 +986,17 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Selecting => rows(&SELECTING_KEYS),
         Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
         Layer::Threads => rows(&THREADS_KEYS),
+        Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
+    }
+}
+
+impl Action for OwnerPickerAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Toggle => Reach::Item,
+            Self::Apply => Reach::Mode,
+        }
     }
 }
 
@@ -968,8 +1066,11 @@ impl Action for TranscriptAction {
             | Self::Pane
             | Self::OpenWritten => Reach::Mode,
             Self::Artifacts => Reach::View,
-            Self::Toggle | Self::Approve | Self::Deny | Self::Remove => Reach::Item,
+            Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
+                Reach::Item
+            }
             Self::Send
+            | Self::AutoAccept
             | Self::Queue
             | Self::Interrupt
             | Self::InterruptAndSend
@@ -1064,7 +1165,12 @@ impl Action for ConfirmInterruptAction {
 impl Action for ComposerAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Type(_) | Self::Newline | Self::Backspace | Self::KillLine => Reach::Text,
+            Self::Type(_)
+            | Self::Newline
+            | Self::Backspace
+            | Self::KillLine
+            | Self::PickCommand => Reach::Text,
+            Self::NextCommand | Self::PreviousCommand => Reach::Move,
             Self::Submit => Reach::Session,
         }
     }
@@ -1297,6 +1403,7 @@ mod tests {
             Layer::Selecting => SELECTING_KEYS.text.is_some(),
             Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
             Layer::Threads => THREADS_KEYS.text.is_some(),
+            Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
@@ -1408,12 +1515,23 @@ mod tests {
 
     #[test]
     fn commands_ignore_case_and_spaces_and_unknown_ones_parse_to_nothing() {
-        assert_eq!(Command::parse("q"), Some(Command::Quit));
-        assert_eq!(Command::parse(" Quit "), Some(Command::Quit));
-        assert_eq!(Command::parse("q!"), Some(Command::ForceQuit));
-        assert_eq!(Command::parse("LOGOUT"), Some(Command::Logout));
-        assert_eq!(Command::parse("archive"), None);
+        assert_eq!(Command::parse("q"), Some((Command::Quit, "")));
+        assert_eq!(Command::parse(" Quit "), Some((Command::Quit, "")));
+        assert_eq!(Command::parse("q!"), Some((Command::ForceQuit, "")));
+        assert_eq!(Command::parse("LOGOUT"), Some((Command::Logout, "")));
+        assert_eq!(Command::parse("archive"), Some((Command::Archive, "")));
+        assert_eq!(Command::parse("delete"), None);
         assert_eq!(Command::parse(""), None);
+    }
+
+    #[test]
+    fn only_rename_takes_the_rest_of_the_line() {
+        assert_eq!(
+            Command::parse("rename  Fix the  cookie "),
+            Some((Command::Rename, "Fix the  cookie"))
+        );
+        assert_eq!(Command::parse("rename"), Some((Command::Rename, "")));
+        assert_eq!(Command::parse("q now"), None);
     }
 
     /// A key as `docs/keys.md` writes it.
@@ -1421,6 +1539,7 @@ mod tests {
         keys.iter()
             .map(|key| {
                 let name = match key.code {
+                    KeyCode::Char(' ') => "Space".to_owned(),
                     KeyCode::Char(c) => c.to_string(),
                     KeyCode::Enter => "Enter".to_owned(),
                     KeyCode::Esc => "Esc".to_owned(),
@@ -1460,6 +1579,7 @@ mod tests {
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
             Layer::Threads => "Comments pane",
+            Layer::OwnerPicker => "Owner picker",
         }
     }
 

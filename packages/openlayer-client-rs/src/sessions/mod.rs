@@ -27,9 +27,10 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use crate::client::Want;
+use crate::commands::ReportedCommands;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, Decision, HostState, QueuedMessage, QueuedMessageStatus,
-    Session, SessionHost, SessionId, SessionStatus,
+    Approval, ApprovalId, ApprovalStatus, Decision, HostState, PermissionsMode, QueuedMessage,
+    QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
 };
 use crate::error::LiveFault;
 use crate::store::{Store, Synced, Table};
@@ -47,6 +48,8 @@ pub(crate) struct SessionTables {
     pub(crate) followed: HashMap<SessionId, Followed>,
     /// Registrations behind visible sessions, while a session is open (`/v3/session-hosts`).
     pub(crate) hosts: Option<Synced<Table<SessionHost>>>,
+    /// What the user's hosts reported for the composer's slash menu, while a session is open.
+    pub(crate) slash_commands: Option<Synced<Table<ReportedCommands>>>,
 }
 
 /// One followed session.
@@ -58,6 +61,52 @@ pub(crate) struct Followed {
     pub(crate) live: Option<Live>,
     /// Kept current by `apply`, right after the rows it derives from.
     pub(crate) transcript: TranscriptCache,
+}
+
+/// The fields of a session the TUI changes through `sessions.update`, as the web's session
+/// actions set them one at a time (`createSessionActions`). `None` leaves a field alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionPatch {
+    pub title: Option<String>,
+    pub archived: Option<bool>,
+    pub permissions_mode: Option<PermissionsMode>,
+}
+
+impl SessionPatch {
+    /// `self`, then `later` over it.
+    pub(crate) fn then(self, later: &Self) -> Self {
+        Self {
+            title: later.title.clone().or(self.title),
+            archived: later.archived.or(self.archived),
+            permissions_mode: later.permissions_mode.or(self.permissions_mode),
+        }
+    }
+
+    /// The row with the patch laid over it, as the web's optimistic update shows it.
+    pub(crate) fn apply(&self, session: &mut Session) {
+        if let Some(title) = &self.title {
+            session.title = Some(title.clone());
+        }
+        if let Some(archived) = self.archived {
+            session.archived = archived;
+        }
+        if let Some(mode) = self.permissions_mode {
+            session.permissions_mode = mode;
+        }
+    }
+
+    /// Whether the row already holds every field the patch sets.
+    pub(crate) fn shown_by(&self, session: &Session) -> bool {
+        self.title
+            .as_ref()
+            .is_none_or(|title| session.title.as_ref() == Some(title))
+            && self
+                .archived
+                .is_none_or(|archived| session.archived == archived)
+            && self
+                .permissions_mode
+                .is_none_or(|mode| session.permissions_mode == mode)
+    }
 }
 
 /// One followed session's live text and reader state.
@@ -79,6 +128,7 @@ pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {
         Want::Shape(Route::SessionQueued(session.clone())),
         Want::Shape(Route::SessionApprovals(session.clone())),
         Want::Shape(Route::SessionHosts),
+        Want::Shape(Route::AgentSlashCommands),
     ];
     let events_live = store
         .sessions
@@ -117,14 +167,16 @@ pub(crate) fn host_of<'a>(
         .rows()
         .iter()
         .find(|row| row.host_id == host_id && row.user_id == session.created_by);
+    // The web labels a host with the user's nickname first (useCodingAgentSetupHost).
+    let alias = store.home.host_aliases.get(host_id).map(String::as_str);
     Some(match row {
         Some(row) => HostView {
             state: row.state(now_ms),
-            label: row.label(),
+            label: alias.unwrap_or_else(|| row.label()),
         },
         None => HostView {
             state: HostState::Offline,
-            label: host_id.get(..6).unwrap_or(host_id),
+            label: alias.unwrap_or_else(|| host_id.get(..6).unwrap_or(host_id)),
         },
     })
 }
@@ -324,6 +376,12 @@ impl SessionTables {
             }
             return;
         }
+        if let (Route::AgentSlashCommands, Some(reported)) = (route, &mut self.slash_commands) {
+            if let Rows::SlashCommands(rows) = delta.upserts {
+                reported.table.apply(delta.kind, rows, &delta.removed);
+            }
+            return;
+        }
         let (Route::SessionEvents(session)
         | Route::SessionQueued(session)
         | Route::SessionApprovals(session)) = route
@@ -440,6 +498,7 @@ impl Followed {
             Rows::Tasks(_)
             | Rows::Sessions(_)
             | Rows::SessionHosts(_)
+            | Rows::SlashCommands(_)
             | Rows::Artifacts(_)
             | Rows::Comments(_) => {}
         }
