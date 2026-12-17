@@ -646,7 +646,10 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         })
         .collect();
     let artifact = viewer.artifact.clone();
-    let review = review_state(app, &artifact);
+    if let Some(refused) = review_refusal(review_state(app, &artifact), action) {
+        app.notify(Notice::Refused(refused));
+        return Flow::Continue;
+    }
     let embedded = embedded_artifact(app, viewer);
     let doc_rows = usize::from(PaneGeometry::of(app.size, viewer.threads_shown).doc_rows);
     let Some((pane, route)) = pane_mut(app) else {
@@ -665,23 +668,6 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
                 blocks.filter(|&b| b < viewer.cursor).max()
             };
             viewer.jump(to, doc_rows);
-        }
-        DocumentAction::Select
-        | DocumentAction::Comment
-        | DocumentAction::Approve
-        | DocumentAction::Resolve
-        | DocumentAction::SendFeedback
-            if review == ReviewState::Loading =>
-        {
-            app.notify(Notice::Refused(Refused::CommentsLoading));
-        }
-        DocumentAction::Select | DocumentAction::Comment | DocumentAction::Approve
-            if review == ReviewState::Unthreaded =>
-        {
-            let refused = CommentRefused::NotReviewable {
-                text: String::new(),
-            };
-            app.notify(Notice::Refused(Refused::Comment(refused)));
         }
         DocumentAction::Select => {
             viewer.mode = ViewerMode::Selecting {
@@ -773,6 +759,27 @@ enum ReviewState {
     Loading,
     /// Content other than markdown, which carries no threads.
     Unthreaded,
+}
+
+/// Why a review key does nothing on the open artifact now, if it does nothing.
+fn review_refusal(review: ReviewState, action: DocumentAction) -> Option<Refused> {
+    let reviews = matches!(
+        action,
+        DocumentAction::Select | DocumentAction::Comment | DocumentAction::Approve
+    );
+    let delivers = matches!(
+        action,
+        DocumentAction::Resolve | DocumentAction::SendFeedback
+    );
+    match review {
+        ReviewState::Loading if reviews || delivers => Some(Refused::CommentsLoading),
+        ReviewState::Unthreaded if reviews => {
+            Some(Refused::Comment(CommentRefused::NotReviewable {
+                text: String::new(),
+            }))
+        }
+        ReviewState::Ready | ReviewState::Loading | ReviewState::Unthreaded => None,
+    }
 }
 
 fn review_state(app: &App, artifact: &ArtifactId) -> ReviewState {
