@@ -22,6 +22,7 @@ import { loadEffectiveSettings } from '@/agents/claudecode/effective-settings'
 import { ensureArtifactSymlink, getArtifactSymlinkPath } from '@/lib/artifact-paths'
 import { ConfiguredRepoContext } from '@/lib/configured-repos/service'
 import { commitAttributionEnv } from '@/lib/git/commit-attribution'
+import { HTML_MOCKUP_NOTE } from '@/lib/html-mockup-note'
 import { renderSessionInformation } from '@/lib/session-information'
 import type { ISyncManager } from '@/lib/sync-service-types'
 import { normalizePath } from '@/lib/utils'
@@ -105,7 +106,7 @@ const artifactDirectoryInstructions = (artifactPath: string): string => dedent`
 		${artifactPath}/filename.html
 		\`\`\`
 		Note: To show an image, save it here (Bash is fine) and embed it with ![alt](${artifactPath}/image.png). Images elsewhere, like /tmp, won't display.
-		Note: Write each HTML mockup as one self-contained file that renders without a browser: CSS in one <style> block, inline SVG, no JavaScript, no external URLs (data: URLs are fine). Avoid border-collapse: collapse, writing-mode, text-overflow: ellipsis, native checkboxes and radios, and <use> pointing into another <svg>. Give tables table-layout: fixed with <col> widths, and space inline pieces with inline-block or gap.
+		${HTML_MOCKUP_NOTE}
 	</artifacts_directory_information>
 `
 

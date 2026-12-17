@@ -1,0 +1,3 @@
+// openlayer-tui renders HTML artifacts without a browser engine. The rpi create-prd and iterate-prd skills carry a Markdown copy of this rule.
+export const HTML_MOCKUP_NOTE =
+	'Note: Write each HTML mockup as one self-contained file that renders without a browser: CSS in one <style> block, inline SVG, no JavaScript, no external URLs (data: URLs are fine). Avoid border-collapse: collapse, writing-mode, text-overflow: ellipsis, native checkboxes and radios, and <use> pointing into another <svg>. Give tables table-layout: fixed with <col> widths, and space inline pieces with inline-block or gap.'
