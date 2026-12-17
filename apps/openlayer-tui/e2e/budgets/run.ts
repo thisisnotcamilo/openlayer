@@ -459,7 +459,7 @@ async function review(context: Context): Promise<Verdict[]> {
 		),
 		verdict(
 			'first Mermaid raster',
-			`the demand that first asks the warm worker for a diagram on screen to the frame that places it: the document's first, asked while the open's other work runs (median ${median(kept.onOpen)} ms), and its last, asked on G (median ${median(kept.onJump)} ms); ${runs}`,
+			`the demand that first asks the warm worker for a diagram on screen to the frame that places it: the document's first, a flowchart asked as it opens (median ${median(kept.onOpen)} ms), and its last, a timeline asked on G after the reader paused (median ${median(kept.onJump)} ms); ${runs}`,
 			[...kept.onOpen, ...kept.onJump],
 			p95(BUDGET_MS.firstMermaidRaster),
 		),
