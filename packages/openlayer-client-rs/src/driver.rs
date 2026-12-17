@@ -198,48 +198,54 @@ impl Driver {
                 );
             }
             CmdKind::Auth(effect) => self.run_auth(effect),
-            CmdKind::FetchMe { epoch } => {
-                let api = self.api.subscribe();
-                let out = self.out.clone();
-                self.spawn(fetch_me(api, epoch, out), move || {
-                    Input(InputKind::Me {
-                        epoch,
-                        user: Err(ApiError::Unreachable),
-                    })
-                });
-            }
-            // Names and nicknames are labels: a failed lookup leaves ids and host names.
-            CmdKind::FetchMembers { epoch } => {
-                let fetch = fetch_label(
-                    self.api.subscribe(),
-                    epoch,
-                    self.out.clone(),
-                    async |api: Api| api.members().await,
-                    move |members| InputKind::Members { epoch, members },
-                );
-                self.spawn(fetch, move || {
-                    Input(InputKind::Members {
-                        epoch,
-                        members: Vec::new(),
-                    })
-                });
-            }
-            CmdKind::FetchHostAliases { epoch } => {
-                let fetch = fetch_label(
-                    self.api.subscribe(),
-                    epoch,
-                    self.out.clone(),
-                    async |api: Api| api.host_aliases().await,
-                    move |aliases| InputKind::HostAliases { epoch, aliases },
-                );
-                self.spawn(fetch, move || {
-                    Input(InputKind::HostAliases {
-                        epoch,
-                        aliases: std::collections::HashMap::new(),
-                    })
-                });
-            }
+            CmdKind::FetchMe { epoch } => self.fetch_user(epoch),
+            CmdKind::FetchMembers { epoch } => self.fetch_members(epoch),
+            CmdKind::FetchHostAliases { epoch } => self.fetch_host_aliases(epoch),
         }
+    }
+
+    fn fetch_user(&mut self, epoch: Epoch) {
+        let api = self.api.subscribe();
+        let out = self.out.clone();
+        self.spawn(fetch_me(api, epoch, out), move || {
+            Input(InputKind::Me {
+                epoch,
+                user: Err(ApiError::Unreachable),
+            })
+        });
+    }
+
+    // Names and nicknames are labels: a failed lookup leaves ids and host names.
+    fn fetch_members(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.members().await,
+            move |members| InputKind::Members { epoch, members },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::Members {
+                epoch,
+                members: Vec::new(),
+            })
+        });
+    }
+
+    fn fetch_host_aliases(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.host_aliases().await,
+            move |aliases| InputKind::HostAliases { epoch, aliases },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::HostAliases {
+                epoch,
+                aliases: std::collections::HashMap::new(),
+            })
+        });
     }
 
     fn load(&mut self, sub: SubId, key: BodyKey, kind: ArtifactKind, source: BodySource) {

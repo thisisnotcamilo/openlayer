@@ -379,36 +379,40 @@ impl Client {
                 let effects = self.auth.on_input(input);
                 self.push_auth(effects);
             }
-            InputKind::Me { epoch, user } => {
-                let current = self.auth.current.as_ref().map(|c| c.epoch);
-                match user {
-                    Ok(user) if current == Some(epoch) => {
-                        self.me = Some(user);
-                        self.rebuild_home_list();
-                        self.rebuild_review();
-                    }
-                    _ => return Applied::default(),
-                }
-            }
-            InputKind::Members { epoch, members } => {
-                if !self.is_current(epoch) {
+            lookup @ (InputKind::Me { .. }
+            | InputKind::Members { .. }
+            | InputKind::HostAliases { .. }) => {
+                if !self.found(lookup) {
                     return Applied::default();
                 }
-                self.store.home.members = Some(members);
-                self.rebuild_review();
-            }
-            InputKind::HostAliases { epoch, aliases } => {
-                if !self.is_current(epoch) {
-                    return Applied::default();
-                }
-                self.store.home.host_aliases = aliases;
             }
         }
         applied
     }
 
-    fn is_current(&self, epoch: Epoch) -> bool {
-        self.auth.current.as_ref().map(|c| c.epoch) == Some(epoch)
+    /// Who signed in, the members, or the host nicknames, for the current credential only.
+    /// Returns whether it was taken.
+    fn found(&mut self, lookup: InputKind) -> bool {
+        let current = self.auth.current.as_ref().map(|c| c.epoch);
+        match lookup {
+            InputKind::Me {
+                epoch,
+                user: Ok(user),
+            } if current == Some(epoch) => {
+                self.me = Some(user);
+                self.rebuild_home_list();
+                self.rebuild_review();
+            }
+            InputKind::Members { epoch, members } if current == Some(epoch) => {
+                self.store.home.members = Some(members);
+                self.rebuild_review();
+            }
+            InputKind::HostAliases { epoch, aliases } if current == Some(epoch) => {
+                self.store.home.host_aliases = aliases;
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Timers: the unconfirmed threshold and pruning settled writes. The loop calls it at
