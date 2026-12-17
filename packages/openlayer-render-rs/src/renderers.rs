@@ -69,15 +69,16 @@ impl Target {
 }
 
 /// Loads every system font once, for resvg text. Shared by all workers.
-static SVG_FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
-    usvg::FontdbResolver::new(|| {
-        let mut db = usvg::fontdb::Database::new();
-        db.load_system_fonts();
-        // Chrome maps ui-sans-serif and -apple-system to the system UI font on macOS.
-        db.set_sans_serif_family("Helvetica Neue");
-        db
-    })
-});
+static SVG_FONTS: LazyLock<usvg::FontdbResolver> =
+    LazyLock::new(|| usvg::FontdbResolver::new(svg_font_db));
+
+fn svg_font_db() -> usvg::fontdb::Database {
+    let mut db = usvg::fontdb::Database::new();
+    db.load_system_fonts();
+    // Chrome maps ui-sans-serif and -apple-system to the system UI font on macOS.
+    db.set_sans_serif_family("Helvetica Neue");
+    db
+}
 
 /// Blitz's font collection. Clones share the scanned system fonts.
 static HTML_FONTS: LazyLock<Mutex<blitz_dom::FontContext>> =
@@ -833,6 +834,23 @@ fn inline_svg_sprites(html: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagram_text_finds_an_installed_sans_serif_face() {
+        // Given the fonts this machine has, when a diagram's text falls through its named
+        // families to the generic sans-serif, then an installed face answers it, so resvg
+        // does not fall back to whatever face has the glyphs, a serif one on Linux
+        let db = svg_font_db();
+        let query = usvg::fontdb::Query {
+            families: &[usvg::fontdb::Family::SansSerif],
+            ..usvg::fontdb::Query::default()
+        };
+        assert!(
+            db.query(&query).is_some(),
+            "no face for sans-serif ({})",
+            db.family_name(&usvg::fontdb::Family::SansSerif)
+        );
+    }
 
     #[test]
     fn copies_the_referenced_symbol_into_the_using_svg() {
