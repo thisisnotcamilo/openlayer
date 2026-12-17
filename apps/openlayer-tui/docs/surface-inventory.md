@@ -276,7 +276,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | shared-response-eligible | `isSharedResponseEligible` | `apps/openlayer-ui/src/hooks/session-detail/use-response-editor-collaboration.ts` | The collaborative response editor needs a desktop session, active sharing, and the org flag. |  |  | web-only | Gates the Yjs collaborative response editor, which stays web-only. |
 | task-eligible | `isTaskEligible` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | Archived tasks are hidden; drafts are private to their owner. |  | `board/mod.rs:is_eligible` | covered (A) |  |
 | task-eligible-board | `isTaskEligibleForBoard` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | The board never shows drafts. |  |  | deferred | Home's board view. |
-| task-scope-match | `matchesTaskScope` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | mine means owned by the user or holding one of their sessions; everything filters by selected owners. |  |  | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
+| task-scope-match | `matchesTaskScope` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | mine means owned by the user or holding one of their sessions; everything filters by selected owners. |  | `board/mod.rs:matches_scope` | covered (B) | Both halves: o switches mine and everyone's, and :owners picks the people everyone's lists (ADR 0017). |
 | draft-tasks-owner-only | `draftTasksQuery` | `apps/openlayer-ui/src/lib/tasks/draftTasksQuery.ts` | The drafts list holds the user's own non-archived drafts. | board-parity |  | deferred | Home's drafts view; the TUI launches drafts but never creates them. |
 | sidebar-session-eligible | `isEligibleSession` | `apps/openlayer-ui/src/components/project-sidebar/derive-project-sidebar.ts` | A sidebar session row shows only if not a draft and unread, active, or setting up. |  |  | web-only | The project sidebar is web navigation. |
 | task-owner-reassign | `canReassignTaskOwner` | `apps/openlayer-ui/src/lib/tasks/can-reassign-task-owner.ts` | Only the owner or an admin can reassign the owner. |  |  | web-only | Ownership transfer is a team-management action, rare and not on the loop. |
@@ -389,13 +389,12 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 6 planned
+### Slice B: 5 planned
 
 | Kind | Row | What remains |
 |---|---|---|
 | shape | `/v2/artifact-comments` | Route has no artifact-comments variant. |
 | shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
 | procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
-| rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |

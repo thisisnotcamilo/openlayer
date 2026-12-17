@@ -960,3 +960,35 @@ fn a_queued_edit_and_a_permission_change_show_before_the_server_answers() {
     }
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
 }
+
+#[test]
+fn the_owner_picker_lists_members_and_home_names_each_tasks_owner() {
+    // Given tasks of the user and of Ana Diaz, both members, when the user opens :owners and
+    // selects Ana, then the picker lists the user first with a mark on Ana; when the user
+    // applies it, then Home is titled for Ana and each row names its owner
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    fixture.member(fixtures::USER, "Fixture User");
+    fixture.member("user-ana", "Ana Diaz");
+    fixture.task("Fix login", "fix-login");
+    let theirs = fixture.task("Rotate the keys", "rotate-keys");
+    fixture.edit_task(&theirs, |task| {
+        task.resource_owner_user_id = "user-ana".to_owned();
+    });
+    let mut app = app_on(&mut fixture, Screen::Home);
+    for key in ":owners".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    let enter = openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Enter,
+        ctrl: false,
+        alt: false,
+    };
+    update(&mut app, Msg::Key(enter), Instant::now());
+    for key in "j ".chars() {
+        update(&mut app, Msg::Key(key_of(key)), Instant::now());
+    }
+    let picker = draw(&mut View::default(), &app, 64, 10);
+    update(&mut app, Msg::Key(enter), Instant::now());
+    let home = draw(&mut View::default(), &app, 64, 6);
+    insta::assert_snapshot!(format!("{picker}\n{home}"));
+}

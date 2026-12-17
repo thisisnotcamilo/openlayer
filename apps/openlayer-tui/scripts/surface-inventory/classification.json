@@ -1113,9 +1113,8 @@
 			"what": "mine means owned by the user or holding one of their sessions; everything filters by selected owners.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"reason": "Both halves: o switches mine and everyone's, and :owners picks the people everyone's lists (ADR 0017).",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:matches_scope"
 		},
 		"draft-tasks-owner-only": {
 			"fn": "draftTasksQuery",

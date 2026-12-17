@@ -68,10 +68,12 @@ pub enum Layer {
     CommentEditor,
     /// `gc`: the comments pane has the keys.
     Threads,
+    /// `:owners`: whose tasks Home lists in everyone's scope.
+    OwnerPicker,
 }
 
 impl Layer {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -88,6 +90,7 @@ impl Layer {
         Self::Selecting,
         Self::CommentEditor,
         Self::Threads,
+        Self::OwnerPicker,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
@@ -105,7 +108,8 @@ impl Layer {
             | Self::ArtifactList
             | Self::Document
             | Self::Selecting
-            | Self::Threads => false,
+            | Self::Threads
+            | Self::OwnerPicker => false,
         }
     }
 }
@@ -316,6 +320,15 @@ pub enum ThreadsAction {
     Filter,
     /// `q`: the keys back to the viewer.
     Leave,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerPickerAction {
+    Move(Motion),
+    /// `Space`: select or clear the owner under the cursor.
+    Toggle,
+    /// `Enter`: Home lists the selected owners' tasks; none selected lists everyone's.
+    Apply,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -659,6 +672,24 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
 
 // One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
+pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
+    layer: Layer::OwnerPicker,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: OwnerPickerAction::Move(Motion::Down), help: "Next person" },
+        Binding { keys: &[code(KeyCode::Down)], action: OwnerPickerAction::Move(Motion::Down), help: "Next person" },
+        Binding { keys: &[ch('k')], action: OwnerPickerAction::Move(Motion::Up), help: "Previous person" },
+        Binding { keys: &[code(KeyCode::Up)], action: OwnerPickerAction::Move(Motion::Up), help: "Previous person" },
+        Binding { keys: &[ch('g'), ch('g')], action: OwnerPickerAction::Move(Motion::Top), help: "First person" },
+        Binding { keys: &[ch('G')], action: OwnerPickerAction::Move(Motion::Bottom), help: "Last person" },
+        Binding { keys: &[ch(' ')], action: OwnerPickerAction::Toggle, help: "Select or clear the person under the cursor" },
+        Binding { keys: &[code(KeyCode::Enter)], action: OwnerPickerAction::Apply, help: "List the selected people's tasks on Home; with no one selected, everyone's" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
 pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
     layer: Layer::Composer,
     counts: false,
@@ -823,6 +854,8 @@ pub enum Command {
     Unarchive,
     /// Renames the open session to the rest of the line.
     Rename,
+    /// Picks whose tasks Home lists (ADR 0017).
+    Owners,
 }
 
 /// One command with every name that runs it.
@@ -872,6 +905,11 @@ pub static COMMANDS: &[CommandBinding] = &[
         names: &["unarchive"],
         command: Command::Unarchive,
         help: "Unarchive the open session",
+    },
+    CommandBinding {
+        names: &["owners"],
+        command: Command::Owners,
+        help: "Pick whose tasks Home lists in everyone's scope",
     },
     CommandBinding {
         names: &["rename"],
@@ -940,6 +978,17 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Selecting => rows(&SELECTING_KEYS),
         Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
         Layer::Threads => rows(&THREADS_KEYS),
+        Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
+    }
+}
+
+impl Action for OwnerPickerAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Toggle => Reach::Item,
+            Self::Apply => Reach::Mode,
+        }
     }
 }
 
@@ -1341,6 +1390,7 @@ mod tests {
             Layer::Selecting => SELECTING_KEYS.text.is_some(),
             Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
             Layer::Threads => THREADS_KEYS.text.is_some(),
+            Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
@@ -1476,6 +1526,7 @@ mod tests {
         keys.iter()
             .map(|key| {
                 let name = match key.code {
+                    KeyCode::Char(' ') => "Space".to_owned(),
                     KeyCode::Char(c) => c.to_string(),
                     KeyCode::Enter => "Enter".to_owned(),
                     KeyCode::Esc => "Esc".to_owned(),
@@ -1515,6 +1566,7 @@ mod tests {
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
             Layer::Threads => "Comments pane",
+            Layer::OwnerPicker => "Owner picker",
         }
     }
 

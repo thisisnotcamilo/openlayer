@@ -42,6 +42,7 @@ From prototype ADR-59.
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
 | Comments pane | Back to the viewer | Quit | Command line |
+| Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
 
@@ -247,6 +248,19 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
 
+## Owner picker
+
+| Keys | Action |
+|---|---|
+| `j`, `Down` | Next person |
+| `k`, `Up` | Previous person |
+| `gg` | First person |
+| `G` | Last person |
+| `Space` | Select or clear the person under the cursor |
+| `Enter` | List the selected people's tasks on Home; with no one selected, everyone's |
+
+`:owners` opens it from any screen. `Enter` shows Home in everyone's scope, narrowed to the people selected; `o` on Home still switches to your tasks and back.
+
 ## Commands
 
 | Command | Action |
@@ -259,6 +273,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `:bypass` | Turn bypass permissions on or off for the open session; the agent then runs every tool without asking |
 | `:archive` | Archive the open session |
 | `:unarchive` | Unarchive the open session |
+| `:owners` | Pick whose tasks Home lists in everyone's scope |
 | `:rename` | Rename the open session: `:rename <title>` |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

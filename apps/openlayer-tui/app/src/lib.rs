@@ -28,7 +28,7 @@ pub use artifact::pixels::{EmbedKey, EmbedSize, PixelDemand};
 pub use artifact::{ArtifactPane, PaneFocus};
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
-pub use overlay::{Interrupting, Overlay};
+pub use overlay::{Interrupting, Overlay, owner_rows};
 pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor, written_artifact};
 pub use task::TaskScreen;
 
@@ -344,6 +344,11 @@ fn route_key(app: &mut App, key: Key) -> Flow {
             dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
         }
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
+        Layer::OwnerPicker => {
+            dispatch!(keys::OWNER_PICKER_KEYS, |a, n| overlay::owner_picker(
+                app, a, n
+            ))
+        }
     }
 }
 
@@ -365,7 +370,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::ConfirmInterrupt
             | Layer::ArtifactList
             | Layer::Document
-            | Layer::Threads,
+            | Layer::Threads
+            | Layer::OwnerPicker,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
         (
@@ -390,7 +396,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Help
             | Layer::ConfirmQuit
             | Layer::ConfirmInterrupt
-            | Layer::Selecting,
+            | Layer::Selecting
+            | Layer::OwnerPicker,
             ModeKey::Command,
         )
         | (
@@ -428,7 +435,11 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             done
         }
         (
-            Layer::CommandLine | Layer::Help | Layer::ConfirmQuit | Layer::ConfirmInterrupt,
+            Layer::CommandLine
+            | Layer::Help
+            | Layer::ConfirmQuit
+            | Layer::ConfirmInterrupt
+            | Layer::OwnerPicker,
             ModeKey::Escape,
         )
         | (Layer::CommandLine, ModeKey::Interrupt) => {
@@ -467,7 +478,8 @@ fn paste(app: &mut App, text: &str) {
         | Layer::ArtifactList
         | Layer::Document
         | Layer::Selecting
-        | Layer::Threads => return,
+        | Layer::Threads
+        | Layer::OwnerPicker => return,
     }
     app.dirty = true;
 }

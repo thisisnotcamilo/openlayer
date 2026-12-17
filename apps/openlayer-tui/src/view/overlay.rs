@@ -10,9 +10,10 @@ use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 use openlayer_client::view::RunningSubagent;
 use openlayer_client::{AuthState, DiscoveryError};
 use openlayer_tui_app::keys::{Layer, table_rows};
+use openlayer_tui_app::{App, owner_rows};
 
 use super::copy::{self, Tone};
-use super::{text, tone_style};
+use super::{cursor_style, text, tone_style};
 
 /// A box of `width` x `height` centered in `area`, clipped to it.
 fn centered(area: Rect, width: u16, height: u16) -> Rect {
@@ -132,6 +133,58 @@ pub(super) fn confirm_interrupt(frame: &mut Frame<'_>, area: Rect, subagents: &[
     frame.render_widget(Clear, rect);
     frame.render_widget(
         Paragraph::new(lines).block(Block::bordered().title(format!(" {title} "))),
+        rect,
+    );
+}
+
+/// The owner picker: each member with whether they are selected, the signed-in user first.
+pub(super) fn owner_picker(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    app: &App,
+    cursor: usize,
+    selected: &[String],
+) {
+    let rows = owner_rows(app);
+    let me = app.client.user_id();
+    let width = area.width.saturating_sub(4).min(48);
+    let inner = usize::from(width.saturating_sub(2)).max(1);
+    let shown = usize::from(area.height.saturating_sub(4)).max(1);
+    let first = (cursor + 1).saturating_sub(shown);
+    let lines: Vec<Line> = if rows.is_empty() {
+        vec![Line::styled("Loading members…", tone_style(Tone::Quiet))]
+    } else {
+        rows.iter()
+            .enumerate()
+            .skip(first)
+            .take(shown)
+            .map(|(index, member)| {
+                let (marker, style) = cursor_style(index == cursor);
+                let check = if selected.contains(&member.id) {
+                    "[x] "
+                } else {
+                    "[ ] "
+                };
+                let you = if Some(member.id.as_str()) == me {
+                    " (you)"
+                } else {
+                    ""
+                };
+                let room = inner.saturating_sub(2 + check.len() + you.len());
+                Line::from(vec![
+                    marker,
+                    Span::raw(check),
+                    Span::styled(text::truncate(&member.name, room), style),
+                    Span::styled(you, tone_style(Tone::Quiet)),
+                ])
+            })
+            .collect()
+    };
+    let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
+    let rect = centered(area, width, height);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(lines).block(Block::bordered().title(" Whose tasks ")),
         rect,
     );
 }

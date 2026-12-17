@@ -70,12 +70,13 @@ impl View {
                     frame,
                     header,
                     &environment,
-                    &home::title(&app.home),
+                    &home::title(&app.home, app.client.members().unwrap_or_default()),
                     None,
                     &view.health,
                     None,
                 );
-                home::draw(frame, body, &app.home, &view, now_ms);
+                let members = app.client.members().unwrap_or_default();
+                home::draw(frame, body, &app.home, &view, members, now_ms);
             }
             Screen::Task(screen) => {
                 let view = app.client.task_view(&screen.task);
@@ -104,6 +105,9 @@ impl View {
             }
             Some(Overlay::ConfirmInterrupt { subagents, .. }) => {
                 overlay::confirm_interrupt(frame, body, subagents);
+            }
+            Some(Overlay::OwnerPicker { cursor, selected }) => {
+                overlay::owner_picker(frame, body, app, *cursor, selected);
             }
             Some(Overlay::CommandLine(_)) | None => {}
         }
@@ -310,6 +314,7 @@ fn hint(app: &App) -> &'static str {
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
         Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc cancels",
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
+        Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     }
 }
 

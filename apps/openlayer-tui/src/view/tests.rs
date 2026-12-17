@@ -246,10 +246,10 @@ fn home_before_the_tasks_load_and_when_there_are_none() {
     };
     let home = mine();
     let a = render(60, 3, |frame| {
-        home::draw(frame, frame.area(), &home, &loading, NOW_MS);
+        home::draw(frame, frame.area(), &home, &loading, &[], NOW_MS);
     });
     let b = render(60, 3, |frame| {
-        home::draw(frame, frame.area(), &home, &empty, NOW_MS);
+        home::draw(frame, frame.area(), &home, &empty, &[], NOW_MS);
     });
     insta::assert_snapshot!(format!("{}\n{}", a.backend(), b.backend()));
 }
@@ -280,7 +280,7 @@ fn home_lists_tasks_with_the_cursor_on_the_second() {
     let mut home = mine();
     home.cursor = 1;
     let terminal = render(72, 5, |frame| {
-        home::draw(frame, frame.area(), &home, &view, NOW_MS);
+        home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
     insta::assert_snapshot!(terminal.backend());
 }
@@ -301,11 +301,11 @@ fn home_filter_shows_only_matching_tasks_and_keeps_the_cursor_in_them() {
     // Given a cursor left past the end of the filtered rows, then it stands on the last one
     home.cursor = 5;
     let matching = render(60, 4, |frame| {
-        home::draw(frame, frame.area(), &home, &view, NOW_MS);
+        home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
     home.filter = "nothing".to_owned();
     let none = render(60, 3, |frame| {
-        home::draw(frame, frame.area(), &home, &view, NOW_MS);
+        home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
     insta::assert_snapshot!(format!("{}\n{}", matching.backend(), none.backend()));
 }
@@ -553,7 +553,7 @@ fn home_rows_keep_the_whole_status_and_facts_and_cut_the_title() {
     let facts = "Needs approval  125 sessions · 400 days ago";
     for width in [60_u16, 80, 120, 200] {
         let terminal = render(width, 3, |frame| {
-            home::draw(frame, frame.area(), &mine(), &view, NOW_MS);
+            home::draw(frame, frame.area(), &mine(), &view, &[], NOW_MS);
         });
         let buffer = terminal.backend().buffer();
         for y in 0..3 {

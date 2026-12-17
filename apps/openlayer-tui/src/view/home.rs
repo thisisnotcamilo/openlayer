@@ -5,16 +5,21 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use openlayer_client::view::{HomeView, ScopeMode};
+use openlayer_client::view::{HomeView, Member, ScopeMode};
 use openlayer_tui_app::HomeState;
 
 use super::copy::{self, Tone};
 use super::{cursor_style, label_style, text, tone_style};
 
-pub(super) fn title(home: &HomeState) -> String {
-    match home.scope.mode {
-        ScopeMode::Mine => "Your tasks".to_owned(),
-        ScopeMode::Everything => "Everyone's tasks".to_owned(),
+pub(super) fn title(home: &HomeState, members: &[Member]) -> String {
+    match (home.scope.mode, home.scope.selected_user_ids.as_slice()) {
+        (ScopeMode::Mine, _) => "Your tasks".to_owned(),
+        (ScopeMode::Everything, []) => "Everyone's tasks".to_owned(),
+        (ScopeMode::Everything, [one]) => match name_of(members, one) {
+            Some(name) => format!("Tasks of {name}"),
+            None => "Tasks of 1 person".to_owned(),
+        },
+        (ScopeMode::Everything, many) => format!("Tasks of {} people", many.len()),
     }
 }
 
@@ -23,6 +28,7 @@ pub(super) fn draw(
     area: Rect,
     home: &HomeState,
     view: &HomeView<'_>,
+    members: &[Member],
     now_ms: i64,
 ) {
     let filtering = home.filter_editing() || !home.filter.is_empty();
@@ -71,7 +77,16 @@ pub(super) fn draw(
                     .latest_session_activity_ms
                     .map(|at| copy::age(now_ms, at))
                     .unwrap_or_default();
-                vec![sessions, age]
+                // Everyone's tasks name their owner, as the web's board shows it.
+                let owner = match home.scope.mode {
+                    ScopeMode::Mine => None,
+                    ScopeMode::Everything => Some(
+                        name_of(members, &row.task.resource_owner_user_id)
+                            .unwrap_or_default()
+                            .to_owned(),
+                    ),
+                };
+                owner.into_iter().chain([sessions, age]).collect()
             })
             .collect::<Vec<_>>(),
         " · ",
@@ -113,6 +128,13 @@ pub(super) fn draw(
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list);
+}
+
+fn name_of<'a>(members: &'a [Member], user: &str) -> Option<&'a str> {
+    members
+        .iter()
+        .find(|member| member.id == user)
+        .map(|member| member.name.as_str())
 }
 
 fn empty(frame: &mut Frame<'_>, area: Rect, message: &str) {

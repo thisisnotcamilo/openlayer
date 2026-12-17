@@ -1,0 +1,21 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "format!(\"{picker}\\n{home}\")"
+---
+"openlayer · devstack-fixture · Your tasks                       "
+"                                                                "
+"▌ Fix login  fix-login                            No sessions   "
+"                                                                "
+"        ┌ Whose tasks ─────────────────────────────────┐        "
+"        │  [ ] Fixture User (you)                      │        "
+"        │▌ [x] Ana Diaz                                │        "
+"        └──────────────────────────────────────────────┘        "
+"                                                                "
+"Space selects · Enter shows their tasks · Esc cancels           "
+
+"openlayer · devstack-fixture · Tasks of Ana Diaz                "
+"                                                                "
+"▌ Rotate the keys  rotate-keys         Ana Diaz · No sessions   "
+"                                                                "
+"                                                                "
+"? keys · :q quits                                               "

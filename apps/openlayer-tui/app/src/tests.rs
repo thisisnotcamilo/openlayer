@@ -1254,3 +1254,63 @@ fn session_commands_off_a_session_say_to_open_one() {
         Some(Notice::Refused(Refused::NoSessionOpen))
     );
 }
+
+/// Home over three tasks: alpha and gamma the signed-in user's, beta Ana Diaz's, with both in
+/// the member list.
+fn owners_app() -> App {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    fixture.member(fixtures::USER, "Fixture User");
+    fixture.member("user-ana", "Ana Diaz");
+    fixture.task("alpha", "alpha-1");
+    let beta = fixture.task("beta", "beta-2");
+    fixture.edit_task(&beta, |task| {
+        task.resource_owner_user_id = "user-ana".to_owned();
+    });
+    fixture.task("gamma", "gamma-3");
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        Screen::Home,
+        home,
+        Instant::now(),
+    );
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    send(&mut app, Msg::Tick);
+    app
+}
+
+#[test]
+fn owners_narrows_everyones_tasks_to_the_people_picked() {
+    // Given Home on the user's own tasks
+    let mut app = owners_app();
+    assert_eq!(home_names(&app), ["gamma", "alpha"]);
+
+    // When the user opens the owner picker, then the user is listed first, then by name
+    press(&mut app, ":owners<Enter>");
+    assert_eq!(app.layer(), Layer::OwnerPicker);
+    let listed: Vec<String> = owner_rows(&app).iter().map(|m| m.name.clone()).collect();
+    assert_eq!(listed, ["Fixture User", "Ana Diaz"]);
+
+    // When Esc cancels a selection, then Home's scope is as it was
+    press(&mut app, "j <Esc>");
+    assert!(app.overlay.is_none());
+    assert_eq!(app.home.scope.mode, ScopeMode::Mine);
+
+    // When the user selects Ana and applies
+    press(&mut app, ":owners<Enter>j <Enter>");
+
+    // Then Home lists everyone's tasks owned by Ana only
+    assert_eq!(app.home.scope.mode, ScopeMode::Everything);
+    assert_eq!(app.home.scope.selected_user_ids, ["user-ana"]);
+    assert_eq!(home_names(&app), ["beta"]);
+
+    // When the picker opens again, then Ana is still selected, and clearing her lists everyone
+    press(&mut app, ":owners<Enter>");
+    assert!(matches!(
+        &app.overlay,
+        Some(Overlay::OwnerPicker { selected, .. }) if selected == &["user-ana".to_owned()]
+    ));
+    press(&mut app, "j <Enter>");
+    assert_eq!(home_names(&app), ["gamma", "beta", "alpha"]);
+}
