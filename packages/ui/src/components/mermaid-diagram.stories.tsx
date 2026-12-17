@@ -54,8 +54,8 @@ export const ErrorState: Story = {
 export const MultipleDiagrams: Story = {
 	render: () => (
 		<div className="space-y-4">
-			<MermaidDiagram code="graph TD\nA-->B\nB-->C" />
-			<MermaidDiagram code="graph TD\nX-->Y\nY-->Z" />
+			<MermaidDiagram code={'graph TD\nA-->B\nB-->C'} />
+			<MermaidDiagram code={'graph TD\nX-->Y\nY-->Z'} />
 		</div>
 	),
 }
