@@ -78,20 +78,92 @@ impl Placements {
     }
 }
 
+/// Where a located thread sits on the rail: block, range after block, offset. `None` sorts
+/// after every located one.
+type RailPosition = Option<(usize, bool, u32)>;
+
 /// `projectArtifactComments` for `artifact`: rows of any other artifact are ignored, so a
 /// caller holding a whole task's comments still gets only this artifact's threads. Threads
-/// whose root has no V2 anchor (legacy rows) are left out, as the V2 viewer does.
+/// whose root has no V2 anchor (legacy rows) are left out, as the V2 viewer does. Resolved
+/// roots stay, for the pane's filter; deleted roots and replies do not.
 pub fn project(
     artifact: &ArtifactId,
     document: &Document,
     comments: &[Comment],
     placements: &mut Placements,
 ) -> Projection {
-    // The body of `open_threads` below over rows with artifact_id == artifact, keeping
-    // resolved roots too (the pane's filter shows them), each placed through `placements`;
-    // one sort by compareThreads. `open_threads` then becomes `export`'s filter of this.
-    let _ = (artifact, document, comments, &mut placements.by_root);
-    todo!("projectArtifactComments")
+    let rows: Vec<&Comment> = comments
+        .iter()
+        .filter(|c| &c.artifact_id == artifact)
+        .collect();
+    let by_id: HashMap<&str, &Comment> = rows.iter().map(|c| (c.id.as_str(), *c)).collect();
+    // `partitionCommentRowsByRootFormat`: a dangling chain classifies by its last reachable row.
+    let format_root = |row: &Comment| -> bool {
+        let mut current = row;
+        let mut seen = vec![current.id.as_str()];
+        while let Some(parent_id) = &current.parent_id {
+            match by_id.get(parent_id.as_str()) {
+                Some(parent) if !seen.contains(&parent.id.as_str()) => {
+                    seen.push(parent.id.as_str());
+                    current = parent;
+                }
+                _ => break,
+            }
+        }
+        current.anchor.is_some()
+    };
+    let v2: Vec<&Comment> = rows.iter().copied().filter(|c| format_root(c)).collect();
+    let v2_by_id: HashMap<&str, &Comment> = v2.iter().map(|c| (c.id.as_str(), *c)).collect();
+
+    let mut replies_by_root: HashMap<&str, Vec<&Comment>> = HashMap::new();
+    for row in &v2 {
+        if row.parent_id.is_none() || row.is_deleted {
+            continue;
+        }
+        if let Some(root_id) = thread_root_id(row, &v2_by_id) {
+            replies_by_root.entry(root_id).or_default().push(row);
+        }
+    }
+
+    let mut threads: Vec<(RailPosition, Thread)> = v2
+        .iter()
+        .filter(|root| root.parent_id.is_none() && !root.is_deleted)
+        .filter_map(|root| {
+            let anchor = root.anchor.as_ref()?;
+            let mut replies = replies_by_root.remove(root.id.as_str()).unwrap_or_default();
+            replies.sort_by(|a, b| compare_created(a, b));
+            let placement = placements
+                .by_root
+                .entry(root.id.clone())
+                .or_insert_with(|| document.resolve(anchor))
+                .clone();
+            let position = match placement {
+                // A whole-block placement starts at the block node, before any text position in it.
+                AnchorPlacement::Exact { start, .. } => {
+                    Some((start.0, anchor.scope == AnchorScope::Range, start.1.0))
+                }
+                AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
+            };
+            let thread = Thread {
+                root: (*root).clone(),
+                replies: replies.into_iter().cloned().collect(),
+                placement,
+            };
+            Some((position, thread))
+        })
+        .collect();
+    // `compareThreads`: located threads by position, then the rest, each tie by creation.
+    threads.sort_by(|(a_pos, a), (b_pos, b)| match (a_pos, b_pos) {
+        (Some(a_pos), Some(b_pos)) => a_pos
+            .cmp(b_pos)
+            .then_with(|| compare_created(&a.root, &b.root)),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => compare_created(&a.root, &b.root),
+    });
+    Projection {
+        threads: threads.into_iter().map(|(_, thread)| thread).collect(),
+    }
 }
 
 impl Projection {
@@ -111,71 +183,48 @@ impl Projection {
 
     /// Exports the open threads in rail order, as the web's send does.
     pub fn export(&self, artifact_file_name: &str, mode: ExportMode) -> ExportedFeedback {
-        // TODO: the body of `export` below, reading `self.visible(Visibility::Open)`.
-        let _ = (artifact_file_name, mode);
-        todo!("exportFeedbackMarkdown over the projection")
-    }
-}
-
-struct OpenThread<'a> {
-    root: &'a Comment,
-    replies: Vec<&'a Comment>,
-    /// Rail order key for a located thread; `None` sorts after every located one.
-    position: Option<(usize, bool, u32)>,
-}
-
-/// Exports the open threads of one artifact, in the web's rail order on `document`.
-///
-/// `comments` holds every comment row of the artifact. Threads whose root has no V2 anchor
-/// (legacy rows) are left out, as the V2 viewer does.
-// TODO(slice B): folded into `project(..).export(..)`; the golden then calls that.
-pub fn export(
-    artifact_file_name: &str,
-    document: &Document,
-    comments: &[Comment],
-    mode: ExportMode,
-) -> ExportedFeedback {
-    let threads = open_threads(document, comments);
-    // The web keeps one name lookup for all threads and the last write wins, so a user's root
-    // comment can show the name from that user's reply in another thread (S3 web bug, kept for
-    // parity).
-    let mut names: HashMap<&str, &str> = HashMap::new();
-    for thread in &threads {
-        names.insert(&thread.root.author_key, display_name(thread.root));
-        for reply in &thread.replies {
-            names.insert(&reply.author_key, display_name(reply));
+        let threads: Vec<&Thread> = self.visible(Visibility::Open).collect();
+        // The web keeps one name lookup for all threads and the last write wins, so a user's
+        // root comment can show the name from that user's reply in another thread (S3 web bug,
+        // kept for parity).
+        let mut names: HashMap<&str, &str> = HashMap::new();
+        for thread in &threads {
+            names.insert(&thread.root.author_key, display_name(&thread.root));
+            for reply in &thread.replies {
+                names.insert(&reply.author_key, display_name(reply));
+            }
         }
-    }
-    let name = |key: &str| names.get(key).copied().unwrap_or(key).to_string();
+        let name = |key: &str| names.get(key).copied().unwrap_or(key).to_string();
 
-    let markdown = if threads.is_empty() {
-        String::new()
-    } else {
-        let blocks: Vec<String> = threads
-            .iter()
-            .map(|thread| format_thread(thread, &name))
-            .collect();
-        let for_attr = if artifact_file_name.is_empty() {
+        let markdown = if threads.is_empty() {
             String::new()
         } else {
-            format!(" for=\"{artifact_file_name}\"")
+            let blocks: Vec<String> = threads
+                .iter()
+                .map(|thread| format_thread(thread, &name))
+                .collect();
+            let for_attr = if artifact_file_name.is_empty() {
+                String::new()
+            } else {
+                format!(" for=\"{artifact_file_name}\"")
+            };
+            format!("<comments{for_attr}>\n{}\n</comments>", blocks.join("\n\n"))
         };
-        format!("<comments{for_attr}>\n{}\n</comments>", blocks.join("\n\n"))
-    };
-    let markdown = match mode {
-        ExportMode::Send => markdown,
-        ExportMode::SendAndResolve => match markdown.rfind("</comments>") {
-            Some(at) => format!(
-                "{}{RESOLVED_COMMENTS_NOTE}\n{}",
-                &markdown[..at],
-                &markdown[at..]
-            ),
-            None => format!("{markdown}\n{RESOLVED_COMMENTS_NOTE}"),
-        },
-    };
-    ExportedFeedback {
-        markdown,
-        root_comment_ids: threads.iter().map(|t| t.root.id.clone()).collect(),
+        let markdown = match mode {
+            ExportMode::Send => markdown,
+            ExportMode::SendAndResolve => match markdown.rfind("</comments>") {
+                Some(at) => format!(
+                    "{}{RESOLVED_COMMENTS_NOTE}\n{}",
+                    &markdown[..at],
+                    &markdown[at..]
+                ),
+                None => format!("{markdown}\n{RESOLVED_COMMENTS_NOTE}"),
+            },
+        };
+        ExportedFeedback {
+            markdown,
+            root_comment_ids: threads.iter().map(|t| t.root.id.clone()).collect(),
+        }
     }
 }
 
@@ -183,7 +232,7 @@ fn display_name(comment: &Comment) -> &str {
     comment.author_display_name.as_deref().unwrap_or("Unknown")
 }
 
-fn format_thread(thread: &OpenThread<'_>, name: &impl Fn(&str) -> String) -> String {
+fn format_thread(thread: &Thread, name: &impl Fn(&str) -> String) -> String {
     let mut lines: Vec<String> = Vec::new();
     if let Some(anchor) = &thread.root.anchor {
         let mut push = |prefix: &str, text: Option<&str>| {
@@ -221,74 +270,6 @@ fn format_thread(thread: &OpenThread<'_>, name: &impl Fn(&str) -> String) -> Str
     format!("<comment{id_attr}>\n{}\n</comment>", lines.join("\n"))
 }
 
-/// `projectArtifactComments` narrowed to what the export reads: open V2 threads with their
-/// live replies, in rail order.
-fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<OpenThread<'a>> {
-    let by_id: HashMap<&str, &Comment> = comments.iter().map(|c| (c.id.as_str(), c)).collect();
-    // `partitionCommentRowsByRootFormat`: a dangling chain classifies by its last reachable row.
-    let format_root = |row: &'a Comment| -> &'a Comment {
-        let mut current = row;
-        let mut seen = vec![current.id.as_str()];
-        while let Some(parent_id) = &current.parent_id {
-            match by_id.get(parent_id.as_str()) {
-                Some(parent) if !seen.contains(&parent.id.as_str()) => {
-                    seen.push(parent.id.as_str());
-                    current = parent;
-                }
-                _ => break,
-            }
-        }
-        current
-    };
-    let v2: Vec<&Comment> = comments
-        .iter()
-        .filter(|c| format_root(c).anchor.is_some())
-        .collect();
-    let v2_by_id: HashMap<&str, &Comment> = v2.iter().map(|c| (c.id.as_str(), *c)).collect();
-
-    let mut replies_by_root: HashMap<&str, Vec<&Comment>> = HashMap::new();
-    for row in &v2 {
-        if row.parent_id.is_none() || row.is_deleted {
-            continue;
-        }
-        if let Some(root_id) = thread_root_id(row, &v2_by_id) {
-            replies_by_root.entry(root_id).or_default().push(row);
-        }
-    }
-
-    let mut threads: Vec<OpenThread<'a>> = v2
-        .iter()
-        .filter(|root| root.parent_id.is_none() && !root.is_deleted && !root.resolved)
-        .filter_map(|root| {
-            let anchor = root.anchor.as_ref()?;
-            let mut replies = replies_by_root.remove(root.id.as_str()).unwrap_or_default();
-            replies.sort_by(|a, b| compare_created(a, b));
-            let position = match document.resolve(anchor) {
-                // A whole-block placement starts at the block node, before any text position in it.
-                AnchorPlacement::Exact { start, .. } => {
-                    Some((start.0, anchor.scope == AnchorScope::Range, start.1.0))
-                }
-                AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
-            };
-            Some(OpenThread {
-                root,
-                replies,
-                position,
-            })
-        })
-        .collect();
-    // `compareThreads`: located threads by position, then the rest, each tie by creation.
-    threads.sort_by(|a, b| match (a.position, b.position) {
-        (Some(a_pos), Some(b_pos)) => a_pos
-            .cmp(&b_pos)
-            .then_with(|| compare_created(a.root, b.root)),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => compare_created(a.root, b.root),
-    });
-    threads
-}
-
 /// `findRootId`: the top of a reply chain, or `None` for a dangling or cyclic chain.
 fn thread_root_id<'a>(row: &Comment, by_id: &HashMap<&str, &'a Comment>) -> Option<&'a str> {
     let mut seen = vec![row.id.as_str()];
@@ -313,4 +294,75 @@ fn compare_created(a: &Comment, b: &Comment) -> Ordering {
     a.created_at_ms
         .cmp(&b.created_at_ms)
         .then_with(|| a.id.cmp(&b.id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DOC: &str = "# Title\n\nFirst paragraph.\n\nSecond paragraph.\n";
+
+    fn comment(id: &str, artifact: &str, block: usize, resolved: bool, at: i64) -> Comment {
+        let document = Document::parse(DOC);
+        Comment {
+            id: id.into(),
+            artifact_id: artifact.into(),
+            parent_id: None,
+            kind: crate::domain::CommentKind::Comment,
+            content_text: format!("on block {block}"),
+            author_key: "user".to_owned(),
+            author_display_name: Some("User".to_owned()),
+            anchor: document.anchor_block(block),
+            resolved,
+            is_deleted: false,
+            created_at_ms: at,
+        }
+    }
+
+    const A: &str = "01a27114-cad0-7903-89d0-0000000000a1";
+    const B: &str = "01a27114-cad0-7903-89d0-0000000000b1";
+
+    #[test]
+    fn projection_keeps_one_artifact_in_rail_order_and_filters_without_reordering() {
+        // Given threads on blocks 2, 0, and 1 of artifact A, block 1 resolved, and one thread
+        // of artifact B in the same task's rows
+        let rows = [
+            comment("01a27114-cad0-7903-89d0-0000000000c1", A, 2, false, 1),
+            comment("01a27114-cad0-7903-89d0-0000000000c2", A, 0, false, 2),
+            comment("01a27114-cad0-7903-89d0-0000000000c3", A, 1, true, 3),
+            comment("01a27114-cad0-7903-89d0-0000000000c4", B, 0, false, 4),
+        ];
+        let projection = project(
+            &A.into(),
+            &Document::parse(DOC),
+            &rows,
+            &mut Placements::default(),
+        );
+        let ids = |threads: Vec<&Thread>| -> Vec<String> {
+            threads
+                .iter()
+                .map(|t| t.root.id.as_str()[33..].to_owned())
+                .collect()
+        };
+        // Then B's thread is absent, and every filter reads the one document order
+        assert_eq!(
+            ids(projection.visible(Visibility::All).collect()),
+            ["0c2", "0c3", "0c1"]
+        );
+        assert_eq!(
+            ids(projection.visible(Visibility::Open).collect()),
+            ["0c2", "0c1"]
+        );
+        assert_eq!(
+            ids(projection.visible(Visibility::Resolved).collect()),
+            ["0c3"]
+        );
+        // And the export holds only the open threads, in that order
+        let exported = projection.export("plan.md", ExportMode::Send);
+        assert_eq!(
+            exported.root_comment_ids,
+            [rows[1].id.clone(), rows[0].id.clone()]
+        );
+        assert!(!exported.markdown.contains("on block 1"));
+    }
 }

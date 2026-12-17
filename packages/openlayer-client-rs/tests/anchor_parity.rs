@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use openlayer_client::parity::document::{AnchorPlacement, AnchorV2, Document, Edge, Utf16Offset};
 use openlayer_client::parity::domain::{Comment, CommentKind};
-use openlayer_client::parity::feedback::{ExportMode, export};
+use openlayer_client::parity::feedback::{ExportMode, Placements, project};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -331,12 +331,10 @@ fn feedback_export(mode: ExportMode) -> (String, Vec<String>) {
     let dir = parity_dir().join("fixtures/feedback");
     let fixture: FeedbackFixture = read_json(&dir.join("feedback.json"));
     let document = Document::parse(&fs::read_to_string(dir.join(&fixture.document)).unwrap());
-    let exported = export(
-        &fixture.file_name,
-        &document,
-        &comments_from_rows(&fixture),
-        mode,
-    );
+    let comments = comments_from_rows(&fixture);
+    let artifact = comments[0].artifact_id.clone();
+    let exported = project(&artifact, &document, &comments, &mut Placements::default())
+        .export(&fixture.file_name, mode);
     let roots = exported
         .root_comment_ids
         .iter()
