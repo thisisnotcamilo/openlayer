@@ -440,6 +440,9 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 Refused::Comment(why) => comment_refused(why).to_owned(),
                 Refused::Deliver(why) => deliver_refused(*why).to_owned(),
                 Refused::Resolve(why) => resolve_refused(*why).to_owned(),
+                Refused::CommentsLoading => {
+                    "Comments are loading. Try again in a moment.".to_owned()
+                }
                 Refused::NothingToOpen => {
                     "Nothing to open here. Enter opens an artifact this one embeds, and ga the one a tool call wrote.".to_owned()
                 }

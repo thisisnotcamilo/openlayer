@@ -10,7 +10,8 @@ pub mod layout;
 pub mod pixels;
 
 use openlayer_client::view::{
-    AnchorPlacement, ArtifactId, Body, BodyState, CommentId, CommentKind, EmbedBody, Thread,
+    AnchorPlacement, ArtifactId, ArtifactKind, Body, BodyState, CommentId, CommentKind, EmbedBody,
+    Thread,
 };
 use openlayer_client::view::{BlockIndex, Visibility};
 use openlayer_client::{
@@ -645,8 +646,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         })
         .collect();
     let artifact = viewer.artifact.clone();
-    let reviewable = task_ref(app)
-        .is_some_and(|task| app.client.artifact_view(task, &artifact).review().is_some());
+    let review = review_state(app, &artifact);
     let embedded = embedded_artifact(app, viewer);
     let doc_rows = usize::from(PaneGeometry::of(app.size, viewer.threads_shown).doc_rows);
     let Some((pane, route)) = pane_mut(app) else {
@@ -666,8 +666,17 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
             };
             viewer.jump(to, doc_rows);
         }
+        DocumentAction::Select
+        | DocumentAction::Comment
+        | DocumentAction::Approve
+        | DocumentAction::Resolve
+        | DocumentAction::SendFeedback
+            if review == ReviewState::Loading =>
+        {
+            app.notify(Notice::Refused(Refused::CommentsLoading));
+        }
         DocumentAction::Select | DocumentAction::Comment | DocumentAction::Approve
-            if !reviewable =>
+            if review == ReviewState::Unthreaded =>
         {
             let refused = CommentRefused::NotReviewable {
                 text: String::new(),
@@ -753,6 +762,32 @@ fn resolve(app: &mut App, artifact: &ArtifactId, root: Option<&CommentId>) {
     };
     if let Err(refused) = resolved {
         app.notify(Notice::Refused(Refused::Resolve(refused)));
+    }
+}
+
+/// Whether the open artifact takes comments now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReviewState {
+    Ready,
+    /// Markdown whose body or comments have not loaded yet.
+    Loading,
+    /// Content other than markdown, which carries no threads.
+    Unthreaded,
+}
+
+fn review_state(app: &App, artifact: &ArtifactId) -> ReviewState {
+    let Some(task) = task_ref(app) else {
+        return ReviewState::Unthreaded;
+    };
+    let view = app.client.artifact_view(task, artifact);
+    let markdown = view.markdown().is_some()
+        || view
+            .artifact()
+            .is_some_and(|row| row.kind == ArtifactKind::Markdown);
+    match (view.review().is_some(), markdown) {
+        (true, _) => ReviewState::Ready,
+        (false, true) => ReviewState::Loading,
+        (false, false) => ReviewState::Unthreaded,
     }
 }
 
@@ -928,6 +963,10 @@ pub(super) fn send_comments(app: &mut App) -> Flow {
         )));
         return Flow::Continue;
     };
+    if review_state(app, &artifact) == ReviewState::Loading {
+        app.notify(Notice::Refused(Refused::CommentsLoading));
+        return Flow::Continue;
+    }
     deliver(app, route, &artifact, ExportMode::Send)
 }
 

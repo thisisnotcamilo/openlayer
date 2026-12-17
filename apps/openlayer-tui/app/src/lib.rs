@@ -143,6 +143,8 @@ pub enum Refused {
     Resolve(openlayer_client::ResolveRefused),
     /// `Enter` in the viewer on a block that embeds no task artifact.
     NothingToOpen,
+    /// A review key on a markdown artifact whose body or comments have not loaded.
+    CommentsLoading,
 }
 
 impl App {

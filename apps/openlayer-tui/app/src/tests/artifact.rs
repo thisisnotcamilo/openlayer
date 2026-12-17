@@ -301,3 +301,25 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
     assert_eq!(viewer(app).artifact, review.plan);
     assert_eq!(app.layer(), Layer::Document);
 }
+
+#[test]
+fn review_keys_on_a_plan_still_loading_say_it_loads() {
+    // Given the plan opened before its body and comments arrived
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    assert_eq!(review.app.layer(), Layer::Document);
+
+    // When the user presses c, then the notice says the comments are loading, not that the
+    // plan takes no comments, and no editor opens
+    press(&mut review.app, "c");
+    assert_eq!(
+        review.app.notice(),
+        Some(&Notice::Refused(Refused::CommentsLoading))
+    );
+    assert_eq!(review.app.layer(), Layer::Document);
+
+    // When everything has loaded, then c opens the editor
+    sync(&mut review);
+    press(&mut review.app, "c");
+    assert_eq!(review.app.layer(), Layer::CommentEditor);
+}
