@@ -134,19 +134,29 @@ pub async fn run(start: Start) -> io::Result<()> {
         // After every update, like focus: what the screen shows now decides what it needs.
         want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new());
         marks.observe_screen(&app);
-        app.dirty |= pixels.take_redraw();
         if !app.dirty {
             marks.live = None;
-            pumping = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
+            pumping = pump(&mut pixels, &mut terminal, &mut app)?;
             continue;
         }
         draw_synchronized(&mut terminal, synchronized, |frame| {
             draw(frame, &mut view, &app, &mut pixels);
         })?;
         app.dirty = false;
-        pumping = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
+        pumping = pump(&mut pixels, &mut terminal, &mut app)?;
         marks.record(&mut timing, &app, key_read, Instant::now());
     }
+}
+
+/// Sends upload chunks between frames. A finished upload is owed a frame, so the screen is
+/// marked dirty and the loop comes around at once to draw it: nothing else may wake it, since
+/// the terminal's `OK` is taken out of the input before it reaches the update. Returns whether
+/// the loop must come around at once.
+fn pump(pixels: &mut Pixels, terminal: &mut Tui, app: &mut App) -> io::Result<bool> {
+    let more = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
+    let uploaded = pixels.take_redraw();
+    app.dirty |= uploaded;
+    Ok(more || uploaded)
 }
 
 fn driver_of(link: &mut Option<(Driver, Inbox)>) -> Option<&mut Driver> {
