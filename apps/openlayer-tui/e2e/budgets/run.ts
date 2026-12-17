@@ -58,14 +58,19 @@ const CTRL_F = '\u0006'
 
 const repoRoot = resolve(import.meta.dir, '../../../..')
 
-async function until<T>(what: string, timeoutMs: number, probe: () => Promise<T | undefined>): Promise<T> {
+/** Polls `probe` until it returns a value. `what` is read at the timeout, so it can show the screen then. */
+async function until<T>(
+	what: string | (() => string),
+	timeoutMs: number,
+	probe: () => Promise<T | undefined>,
+): Promise<T> {
 	const deadline = performance.now() + timeoutMs
 	while (performance.now() < deadline) {
 		const value = await probe()
 		if (value !== undefined) return value
 		await Bun.sleep(10)
 	}
-	throw new Error(`timed out after ${timeoutMs} ms waiting for ${what}`)
+	throw new Error(`timed out after ${timeoutMs} ms waiting for ${typeof what === 'string' ? what : what()}`)
 }
 
 type Context = { binary: string; server: ReplayServer; fixture: Fixture; dir: string }
@@ -119,10 +124,14 @@ async function launch(context: Context, args: string[]) {
 		samples,
 		/** Waits until the log holds more than `count` samples of `kind`, then returns them. */
 		more: (kind: TimingKind, count: number, timeoutMs = 15_000) =>
-			until(`sample ${count + 1} of ${kind} in ${log}:\n${screen.text()}`, timeoutMs, async () => {
-				const all = await samples(kind)
-				return all.length > count ? all : undefined
-			}),
+			until(
+				() => `sample ${count + 1} of ${kind} in ${log}:\n${screen.text()}`,
+				timeoutMs,
+				async () => {
+					const all = await samples(kind)
+					return all.length > count ? all : undefined
+				},
+			),
 		/** The peak RSS of each process, once both logged it at exit; the worker's is the
 		 *  largest of its generations, which never overlap. */
 		peaks: () =>
