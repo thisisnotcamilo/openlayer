@@ -7,7 +7,7 @@ expression: draw(&wide.app)
 "  You                                                                 plan.md · 1 open comment                                              "
 "  Message 1                                                             # Login fix plan                                                    "
 "                                                                                                                                            "
-"▌ Message 2                                                           ▌●The session cookie expires before the refresh token, so users are   "
+"  Message 2                                                           ▌●The session cookie expires before the refresh token, so users are   "
 "                                                                      ▌ signed out mid-task.                                                "
 "                                                                                                                                            "
 "                                                                        - Extend the cookie to match the token                              "

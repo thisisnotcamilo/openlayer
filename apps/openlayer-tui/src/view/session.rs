@@ -19,7 +19,7 @@ use openlayer_client::view::{
     QueuedMessage, SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
     WriteRow,
 };
-use openlayer_tui_app::{SessionMode, SessionScreen, TranscriptCursor};
+use openlayer_tui_app::{PaneFocus, SessionMode, SessionScreen, TranscriptCursor};
 
 use super::copy::{self, Tone};
 use super::{markdown, text, tone_style};
@@ -233,7 +233,9 @@ pub(super) fn draw(
                 )
             }),
     };
-    let lines = walker.window(&screen.cursor, usize::from(transcript.height));
+    // The bar shows where keys act, so it goes while the artifact pane has them.
+    let marked = screen.pane == PaneFocus::Main;
+    let lines = walker.window(&screen.cursor, usize::from(transcript.height), marked);
     walker.cache.end_frame();
     frame.render_widget(Paragraph::new(lines), transcript);
 }
@@ -357,8 +359,14 @@ impl Walker<'_> {
     }
 
     /// The `height` lines to show. On the tail they end at the bottom; on an item, the item
-    /// sits a third of the way down, or lower when there is too little below it.
-    fn window(&mut self, cursor: &TranscriptCursor, height: usize) -> Vec<Line<'static>> {
+    /// sits a third of the way down, or lower when there is too little below it. `marked`
+    /// draws the cursor's bar.
+    fn window(
+        &mut self,
+        cursor: &TranscriptCursor,
+        height: usize,
+        marked: bool,
+    ) -> Vec<Line<'static>> {
         let (anchor, highlight) = match cursor {
             TranscriptCursor::Entering | TranscriptCursor::Queued(_) => (None, None),
             TranscriptCursor::Tail => (None, self.last()),
@@ -370,7 +378,7 @@ impl Walker<'_> {
         let gutter = |blocks: Vec<(Pos, Vec<Line<'static>>)>| -> Vec<Line<'static>> {
             blocks
                 .into_iter()
-                .flat_map(|(pos, block)| with_gutter(block, Some(pos) == highlight))
+                .flat_map(|(pos, block)| with_gutter(block, marked && Some(pos) == highlight))
                 .collect()
         };
         let Some(anchor) = anchor else {
@@ -381,7 +389,7 @@ impl Walker<'_> {
             let skip = lines.len().saturating_sub(height);
             return lines.into_iter().skip(skip).collect();
         };
-        let current = with_gutter(self.lines(anchor), true);
+        let current = with_gutter(self.lines(anchor), marked);
         let above_from = self.prev(anchor);
         let mut above = self.collect(above_from, Self::prev, height);
         above.reverse();

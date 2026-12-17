@@ -108,7 +108,8 @@ fn draw(app: &App) -> String {
 #[test]
 fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
     // Given a 140-column terminal, when the user presses a, then the list sits beside the
-    // transcript, newest first, the plan with its one open comment
+    // transcript, newest first, the plan with its one open comment, and only the list draws
+    // a cursor bar, because it has the keys
     let mut pane = session_pane((140, 16));
     keys(&mut pane, "a");
     insta::assert_snapshot!(draw(&pane.app));
