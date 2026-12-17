@@ -865,6 +865,13 @@ fn resolve(app: &mut App, artifact: &ArtifactId, root: Option<&CommentId>) {
     }
 }
 
+/// Whether the open artifact carries threads, so the review keys can do something on it.
+pub fn takes_comments(app: &App) -> bool {
+    pane(app)
+        .and_then(ArtifactPane::viewer)
+        .is_some_and(|viewer| review_state(app, &viewer.artifact) != ReviewState::Unthreaded)
+}
+
 /// Whether the open artifact takes comments now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReviewState {

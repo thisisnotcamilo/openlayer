@@ -322,6 +322,9 @@ fn hint(app: &App) -> &'static str {
         }
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
         Layer::ArtifactList => "Enter opens · q closes · Tab conversation · ? keys",
+        Layer::Document if !openlayer_tui_app::artifact::takes_comments(app) => {
+            "q back · Tab conversation · ? keys"
+        }
         Layer::Document if matches!(app.screen, Screen::Task(_)) => {
             "c comment · v select · t comments · S copies comments · ? keys"
         }
