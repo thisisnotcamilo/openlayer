@@ -11,6 +11,8 @@ license.workspace = true
 # `packages/openlayer-client-rs/scripts/check-no-terminal-deps.sh` and `deny.toml` enforce it.
 [dependencies]
 openlayer-client.workspace = true
+# Display widths for the one text wrap the layout and the transcript share (ADR 0016).
+unicode-width = "0.2"
 
 [dev-dependencies]
 # `update` is tested against a real client whose rows sync through the real store.

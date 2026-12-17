@@ -15,6 +15,7 @@ mod session;
 mod task;
 #[cfg(test)]
 mod tests;
+pub mod text;
 
 use std::time::{Duration, Instant};
 
