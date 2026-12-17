@@ -775,14 +775,17 @@ fn usable(api: &watch::Receiver<Option<Api>>, refused: Option<Epoch>) -> Option<
         .cloned()
 }
 
+/// The usable client: the current one, else the next that arrives. The current value is read
+/// first, because `changed` waits for a value newer than the one this receiver last saw, and a
+/// receiver subscribed after sign-in has already seen it.
 async fn wait_for_api(api: &mut watch::Receiver<Option<Api>>, refused: Option<Epoch>) -> Api {
     loop {
+        if let Some(current) = usable(api, refused) {
+            return current;
+        }
         if api.changed().await.is_err() {
             // The driver is gone, so no credential will ever come.
             return std::future::pending().await;
-        }
-        if let Some(current) = usable(api, refused) {
-            return current;
         }
     }
 }
@@ -1060,6 +1063,47 @@ mod tests {
     const HYDRATE: &str = "POST /rpc/api/v1/durableStreams/sessions/getOrHydrate";
     fn get(offset: &str) -> String {
         format!("GET /streams/sessions/{SESSION}?offset={offset}&live=long-poll")
+    }
+
+    #[tokio::test]
+    async fn a_stored_body_loads_when_the_credential_came_before_the_load() {
+        // Given object storage holding a document, and an API signed in before the load starts
+        let document = "# Review\n\nBody text.\n";
+        let (storage, _) = serve(vec![Reply::text(200, document.into())]).await;
+        let link = json!({"downloadUrl": format!("{storage}object")});
+        let (origin, log) = serve(vec![Reply::json(200, &link)]).await;
+        let (_api, api_rx) = watch::channel(Some(api_at(&origin, Some(&credential("one", 1)))));
+        let (out, mut inbox) = mpsc::channel(8);
+        let key = BodyKey {
+            artifact: crate::domain::ArtifactId::parse("019b1c2d-0000-7000-8000-0000000000a1")
+                .expect("a uuid"),
+            content_hash: sha256_hex(document.as_bytes()),
+        };
+        // When the body loads from storage
+        tokio::spawn(load_body(
+            SUB,
+            key,
+            ArtifactKind::Markdown,
+            BodySource::Remote,
+            api_rx,
+            out,
+        ));
+        // Then it asks for the link once and arrives parsed, with no new credential needed
+        let input = tokio::time::timeout(Duration::from_secs(5), inbox.recv())
+            .await
+            .expect("the body within 5 s")
+            .expect("the inbox is open");
+        assert!(
+            matches!(
+                input.0,
+                InputKind::Body {
+                    state: BodyState::Ready(_),
+                    ..
+                }
+            ),
+            "the body is ready"
+        );
+        assert_eq!(reads(&log), ["POST /rpc/api/v1/uploads/downloadUrl"]);
     }
 
     #[tokio::test]

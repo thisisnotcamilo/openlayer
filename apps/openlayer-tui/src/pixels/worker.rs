@@ -230,7 +230,10 @@ pub fn run() -> std::process::ExitCode {
     // A render must never compete with a key press; failing to lower it costs only that.
     let _ = rustix::process::setpriority_process(None, 10);
     let output = BufWriter::new(io::stdout());
-    match openlayer_render::worker::serve(io::stdin(), output) {
+    let served = openlayer_render::worker::serve(io::stdin(), output);
+    // The worker inherits the TUI's environment, so it logs its own peak beside the TUI's.
+    crate::timing::Timing::from_env().record_peak_memory(crate::timing::Process::RenderWorker);
+    match served {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(_) => std::process::ExitCode::FAILURE,
     }

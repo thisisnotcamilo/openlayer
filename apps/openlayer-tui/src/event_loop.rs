@@ -23,13 +23,16 @@ use std::time::{Duration, Instant};
 
 use crossterm::event::{Event, KeyEvent, KeyEventKind, KeyModifiers};
 use futures_util::StreamExt;
+use openlayer_client::view::ArtifactId;
 use openlayer_client::{DiscoveryError, Driver, Environment, Inbox, Input, SessionTarget};
-use openlayer_tui_app::keys::{Key, KeyCode};
+use openlayer_tui_app::artifact::Viewer;
+use openlayer_tui_app::keys::{Key, KeyCode, Layer};
 use openlayer_tui_app::{App, Connection, Flow, Msg, Screen, TranscriptCursor, update};
 
 use crate::pixels::Pixels;
+use crate::pixels::samples::Frame;
 use crate::terminal::{Capabilities, Tui};
-use crate::timing::{Budget, Timing};
+use crate::timing::{Budget, Process, Timing};
 use crate::view::View;
 
 /// The longest the loop applies queued inputs before it draws and reads keys again.
@@ -79,7 +82,7 @@ pub async fn run(start: Start) -> io::Result<()> {
     }
     // Created only now: the probe read the same input until this point.
     let mut events = crossterm::event::EventStream::new();
-    want_pixels(&mut app, None, &mut pixels, Vec::new());
+    want_pixels(&mut app, None, &mut pixels, Vec::new(), Instant::now());
     loop {
         if link.is_none() && connecting.is_none() && app.connection == Connection::Connecting {
             connecting = Some(connect(&environment, remember));
@@ -97,8 +100,9 @@ pub async fn run(start: Start) -> io::Result<()> {
                     continue;
                 }
                 let Some(msg) = translate(event) else { continue };
-                key_read = Some(Instant::now());
-                step(&mut app, driver_of(&mut link), msg)
+                let read = Instant::now();
+                key_read = Some(read);
+                step_key(&mut app, driver_of(&mut link), msg, read, &mut marks)
             }
             connected = finished(&mut connecting) => {
                 connecting = None;
@@ -119,33 +123,85 @@ pub async fn run(start: Start) -> io::Result<()> {
                 None => Flow::Continue,
             },
             event = pixels.next() => {
-                let sizes = pixels.apply(event, Instant::now());
-                want_pixels(&mut app, driver_of(&mut link), &mut pixels, sizes)
+                let now = Instant::now();
+                let sizes = pixels.apply(event, now);
+                want_pixels(&mut app, driver_of(&mut link), &mut pixels, sizes, now)
             }
             () = sleep_until(deadline) => {
                 deadline_passed(&mut app, driver_of(&mut link), &mut pixels, deadlines)
             }
         };
         match flow {
-            Flow::Quit => return Ok(()),
+            Flow::Quit => {
+                timing.record_peak_memory(Process::Tui);
+                return Ok(());
+            }
             Flow::CopyToClipboard(text) => copy_to_clipboard(terminal.backend_mut(), &text)?,
             Flow::Continue => {}
         }
-        // After every update, like focus: what the screen shows now decides what it needs.
-        want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new());
+        // After every update, like focus: what the screen shows now decides what it needs. A
+        // key's demand is dated by the key, which starts the clock of a raster it brings back.
+        let now = key_read.unwrap_or_else(Instant::now);
+        want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new(), now);
         marks.observe_screen(&app);
-        app.dirty |= pixels.take_redraw();
         if !app.dirty {
             marks.live = None;
-            pumping = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
+            pumping = pump(&mut pixels, &mut terminal, &mut app)?;
             continue;
         }
         draw_synchronized(&mut terminal, synchronized, |frame| {
             draw(frame, &mut view, &app, &mut pixels);
         })?;
+        // The frame is written; uploads pumped after it belong to the frames that place them.
+        let drawn = Instant::now();
         app.dirty = false;
-        pumping = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
-        marks.record(&mut timing, &app, key_read, Instant::now());
+        let rasters = pixels.frame_drawn();
+        pumping = pump(&mut pixels, &mut terminal, &mut app)?;
+        marks.record(&mut timing, &app, key_read, drawn, rasters);
+    }
+}
+
+/// One key's update, noting what its frame will close: a document it moved, an artifact it
+/// opened from the list.
+fn step_key(
+    app: &mut App,
+    driver: Option<&mut Driver>,
+    msg: Msg,
+    read: Instant,
+    marks: &mut Marks,
+) -> Flow {
+    let layer = app.layer();
+    let position = viewer_of(app).map(|viewer| (viewer.top, viewer.cursor));
+    let flow = step(app, driver, msg);
+    let viewer = viewer_of(app);
+    marks.scrolled = layer == Layer::Document
+        && position.is_some()
+        && viewer.map(|viewer| (viewer.top, viewer.cursor)) != position;
+    if layer == Layer::ArtifactList
+        && let Some(viewer) = viewer
+    {
+        marks.artifact = Some((viewer.artifact.clone(), read));
+    }
+    flow
+}
+
+/// Sends upload chunks between frames. A finished upload is owed a frame, so the screen is
+/// marked dirty and the loop comes around at once to draw it: nothing else may wake it, since
+/// the terminal's `OK` is taken out of the input before it reaches the update. Returns whether
+/// the loop must come around at once.
+fn pump(pixels: &mut Pixels, terminal: &mut Tui, app: &mut App) -> io::Result<bool> {
+    let more = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
+    let uploaded = pixels.take_redraw();
+    app.dirty |= uploaded;
+    Ok(more || uploaded)
+}
+
+/// The artifact viewer of the screen, if one is open.
+fn viewer_of(app: &App) -> Option<&Viewer> {
+    match &app.screen {
+        Screen::Session(screen) => screen.artifacts.viewer(),
+        Screen::Task(screen) => screen.artifacts.viewer(),
+        Screen::Home => None,
     }
 }
 
@@ -197,7 +253,7 @@ fn deadline_passed(
             return flow;
         }
     }
-    want_pixels(app, driver, pixels, sizes)
+    want_pixels(app, driver, pixels, sizes, now)
 }
 
 /// One frame: the view, then the pixels of every embed it drew, over the view's boxes.
@@ -264,9 +320,10 @@ fn want_pixels(
     mut driver: Option<&mut Driver>,
     pixels: &mut Pixels,
     mut sizes: Vec<(openlayer_tui_app::EmbedKey, openlayer_tui_app::EmbedSize)>,
+    now: Instant,
 ) -> Flow {
     loop {
-        sizes.extend(pixels.want(&app.pixel_demand(), Instant::now()));
+        sizes.extend(pixels.want(&app.pixel_demand(), now));
         if sizes.is_empty() {
             return Flow::Continue;
         }
@@ -325,6 +382,11 @@ struct Marks {
     live: Option<Instant>,
     /// A session opened and not yet drawn with its loaded tail.
     opening: Option<(SessionTarget, Instant)>,
+    /// An artifact opened from the list and not yet drawn with its layout.
+    artifact: Option<(ArtifactId, Instant)>,
+    /// The last key moved the open document: its frame is a scroll frame if every raster on
+    /// it is resident.
+    scrolled: bool,
 }
 
 impl Marks {
@@ -335,15 +397,33 @@ impl Marks {
         app: &App,
         key_read: Option<Instant>,
         drawn: Instant,
+        rasters: Frame,
     ) {
         if let Some(read) = key_read {
             timing.record(Budget::KeyToFrame, read, drawn);
+            if std::mem::take(&mut self.scrolled) && rasters.resident {
+                timing.record(Budget::ScrollFrame, read, drawn);
+            }
+        }
+        for (budget, from) in rasters.samples {
+            timing.record(budget, from, drawn);
         }
         if let Some(received) = self.live.take() {
             timing.record(Budget::LiveToFrame, received, drawn);
         }
         if let Some(opened) = self.readable(app) {
             timing.record(Budget::SessionReadable, opened, drawn);
+        }
+        if let Some((artifact, opened)) = self.artifact.take() {
+            match viewer_of(app) {
+                Some(viewer) if viewer.artifact == artifact && viewer.layout().is_some() => {
+                    timing.record(Budget::OpenArtifact, opened, drawn);
+                }
+                Some(viewer) if viewer.artifact == artifact => {
+                    self.artifact = Some((artifact, opened));
+                }
+                _ => {}
+            }
         }
     }
 

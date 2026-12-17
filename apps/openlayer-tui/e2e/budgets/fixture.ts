@@ -7,8 +7,10 @@
  * with the size spread of the devstack spike's seed (`q2-seed-events.ts`): 40 B user messages to
  * 40 KB tool results. The one-turn session holds the same bytes with every user message but the
  * first spoken by the assistant, so all 1,500 events are one turn: ADR 0009's worst case for the
- * per-turn fold.
+ * per-turn fold. The budget task also holds the slice B review corpus (`review-corpus.ts`), so the
+ * memory check reviews it beside the p90 session.
  */
+import { type ReviewCorpus, REVIEW_SCHEMAS, buildReviewCorpus } from './review-corpus'
 
 export type Row = Record<string, string | null>
 
@@ -24,6 +26,7 @@ export type Fixture = {
 	budgetTask: string
 	large: string
 	oneTurn: string
+	review: ReviewCorpus
 }
 
 export const EVENTS_PER_SESSION = 1_500
@@ -72,7 +75,10 @@ export const SCHEMAS = {
 	queued_messages: schema({ id: 'uuid', session_id: 'uuid' }),
 	approvals: schema({ id: 'uuid', session_id: 'uuid' }),
 	online_hosts: schema({ host_id: 'uuid', user_id: 'text' }),
+	...REVIEW_SCHEMAS,
 } as const
+
+export type Rng = ReturnType<typeof random>
 
 /** mulberry32: small, seedable, and the same on every platform. */
 function random(seed: number) {
@@ -180,7 +186,7 @@ export function buildFixture(seed = 20_261_216, taskCount = 40): Fixture {
 			created_at: String(at),
 			updated_at: String(at),
 		})
-		return id
+		return { id, slug: tasks.at(-1)?.slug ?? '' }
 	}
 	const session = (taskId: string, title: string, at: number) => {
 		const id = rng.uuid()
@@ -202,13 +208,14 @@ export function buildFixture(seed = 20_261_216, taskCount = 40): Fixture {
 	}
 	for (let n = 0; n < taskCount - 1; n++) {
 		const at = now - (n + 1) * 3_600_000
-		const id = task(`Budget filler task ${n}`, at)
+		const { id } = task(`Budget filler task ${n}`, at)
 		for (let s = rng.between(1, 4); s > 0; s--) {
 			const sessionId = session(id, `Filler session ${n}.${s}`, at + s)
 			events.set(sessionId, sessionEvents(rng, sessionId, at).slice(0, 20))
 		}
 	}
-	const budgetTask = task('Budget session task', now)
+	const budget = task('Budget session task', now)
+	const budgetTask = budget.id
 	// The large session is the most recently active, so the session list opens on it.
 	const large = session(budgetTask, 'Large session', now)
 	const oneTurn = session(budgetTask, 'One-turn session', now - 1)
@@ -223,5 +230,7 @@ export function buildFixture(seed = 20_261_216, taskCount = 40): Fixture {
 			role: index > 0 && row.event_type === 'message' ? 'assistant' : (row.role ?? null),
 		})),
 	)
-	return { userId, tasks, sessions, events, budgetTask, large, oneTurn }
+	// Built last, so the slice A rows stay what they were.
+	const review = buildReviewCorpus(rng, budget, userId, now)
+	return { userId, tasks, sessions, events, budgetTask, large, oneTurn, review }
 }

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checkout flow</title>
+<style>
+  :root { --bg: #f6f7f9; --panel: #fff; --ink: #1f2937; --muted: #6b7280; --line: #e5e7eb; --accent: #2563eb; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header nav a { margin-left: 16px; color: var(--muted); text-decoration: none; }
+  main { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+  .step { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .step h2 { margin: 0 0 12px; font-size: 18px; display: flex; gap: 10px; align-items: center; }
+  .badge { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid .wide { grid-column: span 2; }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+  input, textarea { font: inherit; color: var(--ink); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  textarea { min-height: 70px; }
+  .hint { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { background: #f1f5f9; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .sku { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+  .total { display: flex; justify-content: space-between; font-size: 20px; font-weight: 600; padding: 18px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  button { font: inherit; font-weight: 600; padding: 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+<header><strong>Checkout</strong><nav><a href="#">Cart</a><a href="#">Help</a><a href="#">Account</a></nav></header>
+<main>
+    <section class="step">
+      <h2><span class="badge">1</span> Contact</h2>
+      <div class="grid">
+        <label>First field<input value="Value 1.1"></label>
+        <label>Second field<input value="Value 1.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 1: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 1 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">2</span> Shipping address</h2>
+      <div class="grid">
+        <label>First field<input value="Value 2.1"></label>
+        <label>Second field<input value="Value 2.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 2: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 2 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">3</span> Delivery window</h2>
+      <div class="grid">
+        <label>First field<input value="Value 3.1"></label>
+        <label>Second field<input value="Value 3.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 3: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 3 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">4</span> Installation</h2>
+      <div class="grid">
+        <label>First field<input value="Value 4.1"></label>
+        <label>Second field<input value="Value 4.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 4: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 4 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">5</span> Payment method</h2>
+      <div class="grid">
+        <label>First field<input value="Value 5.1"></label>
+        <label>Second field<input value="Value 5.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 5: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 5 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">6</span> Billing address</h2>
+      <div class="grid">
+        <label>First field<input value="Value 6.1"></label>
+        <label>Second field<input value="Value 6.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 6: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 6 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">7</span> Promotions</h2>
+      <div class="grid">
+        <label>First field<input value="Value 7.1"></label>
+        <label>Second field<input value="Value 7.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 7: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 7 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <section class="step">
+      <h2><span class="badge">8</span> Review</h2>
+      <div class="grid">
+        <label>First field<input value="Value 8.1"></label>
+        <label>Second field<input value="Value 8.2"></label>
+        <label class="wide">Notes<textarea>Delivery notes for step 8: leave the parcel at the front desk and call on arrival.</textarea></label>
+      </div>
+      <p class="hint">Step 8 of 8. Fields marked as required must be filled before the order can be placed.</p>
+    </section>
+    <table>
+      <thead><tr><th>Item</th><th>SKU</th><th class="num">Qty</th><th class="num">Price</th></tr></thead>
+      <tbody>
+      <tr><td>Fiber modem</td><td class="sku">SKU-1000</td><td class="num">1</td><td class="num">$28.00</td></tr>
+      <tr><td>Mesh router</td><td class="sku">SKU-1037</td><td class="num">2</td><td class="num">$35.00</td></tr>
+      <tr><td>Wall mount kit</td><td class="sku">SKU-1074</td><td class="num">3</td><td class="num">$42.00</td></tr>
+      <tr><td>Ethernet cable 5 m</td><td class="sku">SKU-1111</td><td class="num">1</td><td class="num">$49.00</td></tr>
+      <tr><td>Power adapter</td><td class="sku">SKU-1148</td><td class="num">2</td><td class="num">$56.00</td></tr>
+      <tr><td>Signal booster</td><td class="sku">SKU-1185</td><td class="num">3</td><td class="num">$63.00</td></tr>
+      <tr><td>Install visit</td><td class="sku">SKU-1222</td><td class="num">1</td><td class="num">$70.00</td></tr>
+      <tr><td>Priority support</td><td class="sku">SKU-1259</td><td class="num">2</td><td class="num">$77.00</td></tr>
+      <tr><td>Spare filter</td><td class="sku">SKU-1296</td><td class="num">3</td><td class="num">$84.00</td></tr>
+      <tr><td>Patch panel</td><td class="sku">SKU-1333</td><td class="num">1</td><td class="num">$91.00</td></tr>
+      <tr><td>Surge protector</td><td class="sku">SKU-1370</td><td class="num">2</td><td class="num">$98.00</td></tr>
+      <tr><td>Cable clips (20)</td><td class="sku">SKU-1407</td><td class="num">3</td><td class="num">$105.00</td></tr>
+      <tr><td>Fiber modem</td><td class="sku">SKU-1444</td><td class="num">1</td><td class="num">$112.00</td></tr>
+      <tr><td>Mesh router</td><td class="sku">SKU-1481</td><td class="num">2</td><td class="num">$119.00</td></tr>
+      <tr><td>Wall mount kit</td><td class="sku">SKU-1518</td><td class="num">3</td><td class="num">$126.00</td></tr>
+      <tr><td>Ethernet cable 5 m</td><td class="sku">SKU-1555</td><td class="num">1</td><td class="num">$133.00</td></tr>
+      <tr><td>Power adapter</td><td class="sku">SKU-1592</td><td class="num">2</td><td class="num">$140.00</td></tr>
+      <tr><td>Signal booster</td><td class="sku">SKU-1629</td><td class="num">3</td><td class="num">$147.00</td></tr>
+      <tr><td>Install visit</td><td class="sku">SKU-1666</td><td class="num">1</td><td class="num">$154.00</td></tr>
+      <tr><td>Priority support</td><td class="sku">SKU-1703</td><td class="num">2</td><td class="num">$161.00</td></tr>
+      <tr><td>Spare filter</td><td class="sku">SKU-1740</td><td class="num">3</td><td class="num">$168.00</td></tr>
+      <tr><td>Patch panel</td><td class="sku">SKU-1777</td><td class="num">1</td><td class="num">$175.00</td></tr>
+      <tr><td>Surge protector</td><td class="sku">SKU-1814</td><td class="num">2</td><td class="num">$182.00</td></tr>
+      <tr><td>Cable clips (20)</td><td class="sku">SKU-1851</td><td class="num">3</td><td class="num">$9.00</td></tr>
+      </tbody>
+    </table>
+    <div class="total"><span>Total</span><span>$1,284.00</span></div>
+    <button>Place order</button>
+</main>
+</body>
+</html>
