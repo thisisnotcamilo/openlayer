@@ -25,6 +25,7 @@
 )]
 
 mod kitty;
+pub mod samples;
 pub mod worker;
 
 /// The hidden first argument that makes this binary the render worker.
@@ -47,8 +48,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::terminal::Capabilities;
+use crate::timing::Budget;
 
 use self::kitty::{ImageId, Kitty};
+use self::samples::Samples;
 use self::worker::{Launch, WorkerEvent, WorkerLink};
 
 /// Terminal rows per slice. A slice at least as tall as a large screen means at most two are
@@ -197,6 +200,7 @@ pub struct Pixels {
     /// The worker spoke another protocol: the binary on disk was replaced while the TUI ran,
     /// so every embed stays text until a restart.
     mismatched: bool,
+    samples: Samples,
 }
 
 impl Pixels {
@@ -219,6 +223,7 @@ impl Pixels {
             idle_since: None,
             clock: 0,
             mismatched: false,
+            samples: Samples::default(),
         }
     }
 
@@ -321,15 +326,33 @@ impl Pixels {
             }
         }
         for item in demand.items.iter().filter(|i| i.urgency != Urgency::Keep) {
-            self.request(&item.key, &item.source);
+            self.request(&item.key, &item.source, item.urgency, now);
         }
         self.drop_unwanted_jobs();
         self.settle(&mut sizes);
+        let visible = demand
+            .items
+            .iter()
+            .filter(|item| item.urgency == Urgency::Visible)
+            .filter_map(|item| match &self.embeds.get(&item.key)?.state {
+                State::Sized { rows, .. } => {
+                    let wanted = item.rows.clone().unwrap_or(0..u32::MAX);
+                    Some((&item.key, slice_range(&wanted, *rows)))
+                }
+                _ => None,
+            });
+        self.samples.visible(visible, now);
         sizes
     }
 
     /// Asks the worker for what an urgently wanted embed is missing.
-    fn request(&mut self, key: &EmbedKey, source: &EmbedSource<'_>) {
+    fn request(
+        &mut self,
+        key: &EmbedKey,
+        source: &EmbedSource<'_>,
+        urgency: Urgency,
+        now: Instant,
+    ) {
         if !self.worker.running() {
             return;
         }
@@ -389,6 +412,14 @@ impl Pixels {
                     slices[index as usize] = Slice::Asked;
                 }
                 (state, _) => *state = State::Asked,
+            }
+            if slice.is_none() {
+                let budget = match source {
+                    EmbedSource::Mermaid(_) => Some(Budget::FirstMermaidRaster),
+                    EmbedSource::Html(_) => Some(Budget::FirstMockupRaster),
+                    EmbedSource::Image(_) | EmbedSource::Svg(_) => None,
+                };
+                self.samples.asked(key, budget, urgency, now);
             }
         }
     }
@@ -777,12 +808,25 @@ impl Pixels {
         row_offset: u32,
         buffer: &mut Buffer,
     ) -> bool {
+        let placed = self.place_slices(key, area, row_offset, buffer);
+        self.samples.placed(key, placed.as_deref());
+        placed.is_some()
+    }
+
+    /// `place`, returning the indices of the slices drawn.
+    fn place_slices(
+        &mut self,
+        key: &EmbedKey,
+        area: Rect,
+        row_offset: u32,
+        buffer: &mut Buffer,
+    ) -> Option<Vec<u32>> {
         let Some(Embed {
             state: State::Sized { slices, .. },
             ..
         }) = self.embeds.get(key)
         else {
-            return false;
+            return None;
         };
         let visible = row_offset..row_offset + u32::from(area.height);
         let mut parts = Vec::new();
@@ -790,7 +834,7 @@ impl Pixels {
             let top = index as u32 * SLICE_ROWS;
             let Slice::Held(held) = slice else {
                 if top < visible.end && top + SLICE_ROWS > visible.start {
-                    return false;
+                    return None;
                 }
                 continue;
             };
@@ -805,9 +849,9 @@ impl Pixels {
                 Some(image) if self.kitty.ready(image) => {
                     let y = area.y + (from - row_offset) as u16;
                     let part = Rect::new(area.x, y, area.width, (to - from) as u16);
-                    parts.push((image, part, (from - top) as u16));
+                    parts.push((index as u32, image, part, (from - top) as u16));
                 }
-                _ => return false,
+                _ => return None,
             }
         }
         // The box the view drew under the embed would show beside a narrower picture.
@@ -818,10 +862,18 @@ impl Pixels {
                 }
             }
         }
-        for (image, part, first_row) in parts {
+        let mut drawn = Vec::with_capacity(parts.len());
+        for (index, image, part, first_row) in parts {
             self.kitty.place(image, part, first_row, buffer);
+            drawn.push(index);
         }
-        true
+        Some(drawn)
+    }
+
+    /// Closes the frame just drawn for the raster budgets: the samples it ends, and whether
+    /// every raster it placed was resident.
+    pub fn frame_drawn(&mut self) -> samples::Frame {
+        self.samples.frame()
     }
 
     /// Whether an upload finished since the last frame, so one is drawn now.
