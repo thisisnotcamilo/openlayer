@@ -407,3 +407,58 @@ fn review_keys_on_a_plan_still_loading_say_it_loads() {
     press(&mut review.app, "c");
     assert_eq!(review.app.layer(), Layer::CommentEditor);
 }
+
+#[test]
+fn a_diagram_sized_once_keeps_its_rows_when_the_artifact_opens_again() {
+    // Given the plan with a Mermaid fence open, and the shell sized the diagram once
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    review.fixture.edit_artifact(&review.plan, DIAGRAM);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let key = app.pixel_demand().items[0].key.clone();
+    let size = EmbedSize::Raster {
+        rows: 6,
+        static_preview: false,
+    };
+    send(
+        app,
+        Msg::EmbedSized {
+            key: key.clone(),
+            size,
+        },
+    );
+
+    // When the reviewer goes back to the list and opens the plan again, which the shell
+    // answers with no size, as it reports each size once
+    press(app, "q<Enter>");
+    sync(&mut review);
+    let app = &review.app;
+
+    // Then the diagram takes its six raster rows again and is wanted by them
+    let layout = viewer(app).layout().expect("a layout");
+    assert_eq!(layout.embeds_in(0..layout.len()), [(key.clone(), 0..6)]);
+    assert_eq!(
+        demanded(app),
+        [(key.content.clone(), Some(0..6), Urgency::Visible)]
+    );
+}
+
+#[test]
+fn reload_retries_failed_renders_in_an_artifact_opened_again() {
+    // Given the plan open, reloaded once, and opened again from the list
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let first = app.pixel_demand().retry;
+    press(app, ":reload<Enter>");
+    let reloaded = app.pixel_demand().retry;
+    assert_ne!(reloaded, first);
+    press(app, "q<Enter>");
+
+    // Then opening it again retries nothing, and reloading it does
+    assert_eq!(app.pixel_demand().retry, reloaded);
+    press(app, ":reload<Enter>");
+    assert_ne!(app.pixel_demand().retry, reloaded);
+}
