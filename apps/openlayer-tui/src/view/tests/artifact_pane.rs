@@ -152,3 +152,159 @@ fn a_task_screen_pane_says_s_copies() {
     keys(&mut pane, "a<Enter>");
     insta::assert_snapshot!(draw(&pane.app));
 }
+
+/// What the loop does between updates: the demand to `Pixels`, the sizes back to the app.
+fn settle(
+    app: &mut App,
+    pixels: &mut crate::pixels::Pixels,
+    mut sizes: Vec<(openlayer_tui_app::EmbedKey, openlayer_tui_app::EmbedSize)>,
+) {
+    loop {
+        sizes.extend(pixels.want(&app.pixel_demand(), Instant::now()));
+        if sizes.is_empty() {
+            return;
+        }
+        for (key, size) in sizes.drain(..) {
+            update(app, Msg::EmbedSized { key, size }, Instant::now());
+        }
+    }
+}
+
+fn draw_with(app: &App, view: &mut View, pixels: &mut crate::pixels::Pixels) -> String {
+    let mut terminal =
+        Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
+    terminal
+        .draw(|frame| crate::event_loop::draw(frame, view, app, pixels))
+        .expect("a frame");
+    terminal.backend().to_string()
+}
+
+fn kitty() -> crate::terminal::Capabilities {
+    crate::terminal::Capabilities {
+        kitty_graphics: true,
+        unicode_placeholders: true,
+        cell_size_px: Some((8, 16)),
+        ..crate::terminal::Capabilities::default()
+    }
+}
+
+fn compressed(width_px: u32, height_px: u32) -> openlayer_render::protocol::Compressed {
+    openlayer_render::protocol::Compressed {
+        width_px,
+        height_px,
+        zlib_rgba: std::sync::Arc::from(&[1u8, 2, 3][..]),
+    }
+}
+
+#[test]
+fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
+    use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, Reply};
+    // Given the plan open at 80 columns in a kitty terminal, its diagram asked of the worker
+    let mut pane = session_pane((80, 30));
+    keys(&mut pane, "a<Enter>");
+    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
+    settle(&mut pane.app, &mut pixels, Vec::new());
+    // When the worker answers with a picture 24 columns wide and 4 rows tall at 2x
+    crate::pixels::play(
+        &mut pixels,
+        Reply::Hello {
+            protocol: PROTOCOL_VERSION,
+        },
+    );
+    let sizes = crate::pixels::play(
+        &mut pixels,
+        Reply::Picture {
+            id: JobId(1),
+            slices: vec![compressed(384, 128)],
+        },
+    );
+    settle(&mut pane.app, &mut pixels, sizes);
+    let mut view = View {
+        fixed_now_ms: Some(FIXTURE_NOW_MS),
+        ..View::default()
+    };
+    // Then before the upload is out the diagram's rows hold its labelled box
+    insta::assert_snapshot!(
+        "before_upload",
+        draw_with(&pane.app, &mut view, &mut pixels)
+    );
+    // And once it is pumped, its four rows are kitty placeholder cells in place of the fence
+    while pixels
+        .pump(&mut std::io::sink(), usize::MAX)
+        .expect("written")
+    {}
+    insta::assert_snapshot!("placed", draw_with(&pane.app, &mut view, &mut pixels));
+    // The image below is an embed too, still a box: no picture of it was asked for here
+    let areas: Vec<_> = view
+        .placements
+        .iter()
+        .map(|p| (p.area, p.row_offset))
+        .collect();
+    let rect = ratatui::layout::Rect::new;
+    assert_eq!(areas, [(rect(2, 11, 78, 4), 0), (rect(2, 16, 78, 3), 0)]);
+}
+
+#[test]
+fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
+    use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, PageNotes, Reply};
+    // Given the mockup open on its own in a kitty terminal that draws links
+    let mut pane = session_pane((80, 12));
+    keys(&mut pane, "aj<Enter>");
+    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
+    settle(&mut pane.app, &mut pixels, Vec::new());
+    // When the worker measures it 48 CSS px tall, with a script
+    crate::pixels::play(
+        &mut pixels,
+        Reply::Hello {
+            protocol: PROTOCOL_VERSION,
+        },
+    );
+    let sizes = crate::pixels::play(
+        &mut pixels,
+        Reply::Measured {
+            id: JobId(1),
+            height_css: 48.0,
+            notes: PageNotes {
+                scripts: true,
+                external_resources: false,
+            },
+        },
+    );
+    settle(&mut pane.app, &mut pixels, sizes);
+    let mut view = View {
+        fixed_now_ms: Some(FIXTURE_NOW_MS),
+        app_origin: Some("https://app.fixture.localhost".to_owned()),
+        ..View::default()
+    };
+    // Then one row above its three rows says it is a static preview
+    insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
+    // And where the terminal draws links, that row is an OSC 8 link to the artifact on the web
+    view.hyperlinks = true;
+    let mut terminal = Terminal::new(TestBackend::new(80, 12)).expect("a test terminal");
+    terminal
+        .draw(|frame| crate::event_loop::draw(frame, &mut view, &pane.app, &mut pixels))
+        .expect("a frame");
+    let buffer = terminal.backend().buffer();
+    let opening = buffer[(2, 3)].symbol();
+    let mockup = match &pane.app.screen {
+        Screen::Session(screen) => screen
+            .artifacts
+            .viewer()
+            .expect("a viewer")
+            .artifact
+            .clone(),
+        _ => unreachable!("a session screen"),
+    };
+    assert_eq!(
+        opening,
+        format!(
+            "\x1b]8;;https://app.fixture.localhost/artifacts/{}\x1b\\S",
+            mockup.as_str()
+        )
+    );
+    let width = u16::try_from(crate::view::text::width(
+        crate::view::artifact::STATIC_PREVIEW,
+    ))
+    .expect("a short row");
+    assert_eq!(buffer[(1 + width, 3)].symbol(), "n\x1b]8;;\x1b\\");
+}

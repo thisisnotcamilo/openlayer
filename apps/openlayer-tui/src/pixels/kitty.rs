@@ -185,6 +185,13 @@ impl Kitty {
         }
     }
 
+    /// Whether every chunk of this image is out, so its placeholders can be drawn.
+    pub fn ready(&self, image: ImageId) -> bool {
+        self.images
+            .get(&image)
+            .is_some_and(|entry| matches!(entry.state, UploadState::Sent | UploadState::Confirmed))
+    }
+
     /// Whether the terminal refused this image for good.
     pub fn failed(&self, image: ImageId) -> bool {
         self.images
@@ -313,12 +320,12 @@ impl Kitty {
         buffer: &mut Buffer,
     ) -> bool {
         let wrap = self.inside_tmux;
+        if !self.ready(image) {
+            return false;
+        }
         let Some(entry) = self.images.get_mut(&image) else {
             return false;
         };
-        if !matches!(entry.state, UploadState::Sent | UploadState::Confirmed) {
-            return false;
-        }
         let [_, red, green, blue] = image.to_be_bytes();
         let fg = Color::Rgb(red, green, blue);
         let columns = area.width.min(entry.cells.0);

@@ -2,7 +2,10 @@
 //! comment editor, and the comments pane. The layout decided every row; this module only
 //! styles them, each text row from the core's `SourceMarkup` (ADR-25).
 
+use std::num::NonZeroU16;
+
 use ratatui::Frame;
+use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -12,17 +15,36 @@ use openlayer_client::view::{
     ArtifactKind, ArtifactView, BodyState, Embed, EmbedBody, Markup, Thread, Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
-use openlayer_tui_app::App;
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Row};
 use openlayer_tui_app::artifact::{
     ArtifactPane, GUTTER, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode, thread_block,
 };
+use openlayer_tui_app::{App, EmbedKey};
 
 use super::copy::{self, Tone};
 use super::{cursor_style, text, tone_style};
 
 /// Rows of the comment editor at the bottom of the viewer: its title and two lines of text.
 const EDITOR_ROWS: u16 = 3;
+
+/// The row above a page the static render could not finish (ADR 0019).
+pub(super) const STATIC_PREVIEW: &str = "Static preview, scripts did not run";
+
+/// Where a frame drew rows of an embed: `area` shows its rows from `row_offset`. The loop
+/// hands each to `Pixels::place`, which covers the box drawn there once the slices are in the
+/// terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmbedPlacement {
+    pub key: EmbedKey,
+    pub area: Rect,
+    pub row_offset: u32,
+}
+
+/// What drawing the pane hands back, and the web origin its links point to.
+pub(super) struct Out<'a> {
+    pub placements: &'a mut Vec<EmbedPlacement>,
+    pub web: Option<&'a str>,
+}
 
 /// Where the main side and the pane draw inside `body`: beside each other from
 /// `SPLIT_COLUMNS`, else whichever side has the keys (ADR 0019).
@@ -56,11 +78,10 @@ pub(super) fn areas(
 pub(super) fn draw(
     frame: &mut Frame<'_>,
     area: Rect,
-    app: &App,
-    pane: &ArtifactPane,
-    task: &TaskId,
+    (app, pane, task): (&App, &ArtifactPane, &TaskId),
     focused: bool,
     now_ms: i64,
+    out: &mut Out<'_>,
 ) {
     let (client, size) = (&app.client, app.size);
     match &pane.shown {
@@ -68,7 +89,14 @@ pub(super) fn draw(
         Shown::List { cursor } => draw_list(frame, area, client, task, cursor.as_ref(), now_ms),
         Shown::Viewer(viewer) => {
             let geometry = PaneGeometry::of(size, viewer.threads_shown);
-            draw_viewer(frame, area, viewer, (client, task), focused, geometry);
+            draw_viewer(
+                frame,
+                area,
+                viewer,
+                (client, task),
+                (focused, geometry),
+                out,
+            );
         }
     }
 }
@@ -157,8 +185,8 @@ fn draw_viewer(
     area: Rect,
     viewer: &Viewer,
     (client, task): (&Client, &TaskId),
-    focused: bool,
-    geometry: PaneGeometry,
+    (focused, geometry): (bool, PaneGeometry),
+    out: &mut Out<'_>,
 ) {
     let view = client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
@@ -188,6 +216,7 @@ fn draw_viewer(
             .unwrap_or_default();
         let lines = doc_lines(layout, viewer, &view, &threads, doc, focused);
         frame.render_widget(Paragraph::new(lines), doc);
+        embeds_drawn(layout, viewer, &view, doc, frame.buffer_mut(), out);
     }
     if let ViewerMode::Composing(draft) = &viewer.mode {
         draw_editor(
@@ -229,7 +258,7 @@ fn doc_lines(
         .map(|row| {
             let block = match row {
                 Row::Text { block, .. } => Some(*block),
-                Row::Embed { block, .. } => *block,
+                Row::Embed { block, .. } | Row::StaticPreview { block, .. } => *block,
                 Row::Blank => None,
             };
             let first_row = block.is_some() && block != previous;
@@ -274,6 +303,10 @@ fn doc_lines(
                         base.fg(Color::DarkGray),
                     ));
                 }
+                Row::StaticPreview { .. } => spans.push(Span::styled(
+                    STATIC_PREVIEW,
+                    base.fg(Color::DarkGray).add_modifier(Modifier::UNDERLINED),
+                )),
                 Row::Blank => {}
             }
             Line::from(spans)
@@ -381,10 +414,81 @@ fn box_row(label: &(String, &str), row: u32, width: usize) -> String {
             format!("┌ {title} {}┐", "─".repeat(pad))
         }
         r if r + 1 == BOX_ROWS => format!("└{}┘", "─".repeat(inner)),
+        // A raster's rows below its box stay blank until its pixels cover them.
+        r if r >= BOX_ROWS => String::new(),
         _ => {
             let (note, pad) = fit(label.1);
             format!("│ {note}{} │", " ".repeat(pad))
         }
+    }
+}
+
+/// Records where each embed's rows were drawn, and links each static-preview row to its
+/// artifact on the web.
+fn embeds_drawn(
+    layout: &DocLayout,
+    viewer: &Viewer,
+    view: &ArtifactView<'_>,
+    doc: Rect,
+    buffer: &mut Buffer,
+    out: &mut Out<'_>,
+) {
+    let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
+    let x = doc.x + GUTTER;
+    let width = doc.width.saturating_sub(GUTTER);
+    for (y, row) in (doc.y..doc.bottom()).zip(layout.rows.iter().skip(top)) {
+        match row {
+            Row::Embed { key, row, .. } => match out.placements.last_mut() {
+                Some(last)
+                    if last.key == *key
+                        && last.area.bottom() == y
+                        && last.row_offset + u32::from(last.area.height) == *row =>
+                {
+                    last.area.height += 1;
+                }
+                _ => out.placements.push(EmbedPlacement {
+                    key: key.clone(),
+                    area: Rect::new(x, y, width, 1),
+                    row_offset: *row,
+                }),
+            },
+            Row::StaticPreview { block, .. } => {
+                let artifact = match block {
+                    None => Some(viewer.artifact.as_str()),
+                    Some(block) => view
+                        .markdown()
+                        .and_then(|markdown| markdown.document.blocks.get(*block)?.embed.as_ref())
+                        .and_then(|embed| match view.embed(embed) {
+                            EmbedBody::Artifact { artifact, .. } => Some(artifact.id.as_str()),
+                            EmbedBody::Mermaid(_) | EmbedBody::Elsewhere { .. } => None,
+                        }),
+                };
+                if let (Some(origin), Some(artifact)) = (out.web, artifact) {
+                    let url = format!("{}/artifacts/{artifact}", origin.trim_end_matches('/'));
+                    let columns = u16::try_from(text::width(STATIC_PREVIEW)).unwrap_or(0);
+                    link(buffer, Rect::new(x, y, columns.min(width), 1), &url);
+                }
+            }
+            Row::Text { .. } | Row::Blank => {}
+        }
+    }
+}
+
+/// Makes the cells of `area` one OSC 8 link: the opening sequence rides on the first cell and
+/// the closing one on the last, each cell still one column wide.
+fn link(buffer: &mut Buffer, area: Rect, url: &str) {
+    const ONE_COLUMN: CellDiffOption = CellDiffOption::ForcedWidth(NonZeroU16::MIN);
+    if area.is_empty() {
+        return;
+    }
+    let (first, last) = (area.x, area.right() - 1);
+    if let Some(cell) = buffer.cell_mut((first, area.y)) {
+        let symbol = format!("\x1b]8;;{url}\x1b\\{}", cell.symbol());
+        cell.set_symbol(&symbol).set_diff_option(ONE_COLUMN);
+    }
+    if let Some(cell) = buffer.cell_mut((last, area.y)) {
+        let symbol = format!("{}\x1b]8;;\x1b\\", cell.symbol());
+        cell.set_symbol(&symbol).set_diff_option(ONE_COLUMN);
     }
 }
 

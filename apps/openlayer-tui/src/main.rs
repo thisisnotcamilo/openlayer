@@ -6,10 +6,6 @@
 //! the runtime, discovery, the driver, and every shape start after that frame.
 
 mod event_loop;
-#[expect(
-    dead_code,
-    reason = "scaffold: the loop wires it once its todo!() bodies are filled in"
-)]
 mod pixels;
 mod terminal;
 mod timing;
@@ -169,6 +165,7 @@ fn main() -> ExitCode {
     // because both read the same input.
     let probe = terminal::probe();
     view.inside_tmux = probe.capabilities.inside_tmux;
+    view.hyperlinks = probe.capabilities.hyperlinks;
 
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -185,7 +182,7 @@ fn main() -> ExitCode {
         remember,
         timing,
         typed_input: probe.typed_input,
-        synchronized: probe.capabilities.synchronized_output,
+        capabilities: probe.capabilities,
     };
     let result = runtime.block_on(event_loop::run(start));
     drop(guard);

@@ -33,6 +33,12 @@ pub enum Row {
     },
     /// A blank source line, kept as written.
     Blank,
+    /// Above a page the static render could not finish: "Static preview, scripts did not
+    /// run", linked to the artifact on the web.
+    StaticPreview {
+        block: Option<BlockIndex>,
+        key: EmbedKey,
+    },
 }
 
 /// What a layout was built from. A layout whose key differs from the current inputs is
@@ -108,8 +114,8 @@ impl DocLayout {
                 .as_ref()
                 .and_then(|embed| Some((embed, embed_key(index)?)));
             match embed.map(|(embed, key)| (embed, sizes.get(&key), key)) {
-                Some((_, Some(EmbedSize::Raster { rows: height }), key)) => {
-                    rows.extend(embed_rows(Some(index), &key, height));
+                Some((_, Some(size @ EmbedSize::Raster { .. }), key)) => {
+                    rows.extend(sized_rows(Some(index), &key, size));
                 }
                 Some((Embed::Image { .. } | Embed::TaskArtifact { .. }, _, key)) => {
                     rows.extend(embed_rows(Some(index), &key, BOX_ROWS));
@@ -144,11 +150,10 @@ impl DocLayout {
     /// An HTML page or an image opened on its own: one embed, scrolled like text, or a
     /// labelled box until it is sized as a raster.
     pub fn single(key: LayoutKey, embed: &EmbedKey, size: Option<EmbedSize>) -> Self {
-        let height = match size {
-            Some(EmbedSize::Raster { rows }) => rows.max(1),
-            Some(EmbedSize::Text) | None => BOX_ROWS,
+        let rows: Vec<Row> = match size {
+            Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
+            Some(EmbedSize::Text) | None => embed_rows(None, embed, BOX_ROWS).collect(),
         };
-        let rows: Vec<Row> = embed_rows(None, embed, height).collect();
         Self {
             key,
             block_rows: std::iter::once(0..len(&rows)).collect(),
@@ -250,6 +255,28 @@ fn embed_rows(
         key: key.clone(),
         row,
     })
+}
+
+/// A raster's rows, under its static-preview row when it has one.
+fn sized_rows(
+    block: Option<BlockIndex>,
+    key: &EmbedKey,
+    size: EmbedSize,
+) -> impl Iterator<Item = Row> + '_ {
+    let (height, preview) = match size {
+        EmbedSize::Raster {
+            rows,
+            static_preview,
+        } => (rows.max(1), static_preview),
+        EmbedSize::Text => (BOX_ROWS, false),
+    };
+    preview
+        .then(|| Row::StaticPreview {
+            block,
+            key: key.clone(),
+        })
+        .into_iter()
+        .chain(embed_rows(block, key, height))
 }
 
 fn len(rows: &[Row]) -> u32 {
@@ -371,6 +398,7 @@ mod tests {
                     )
                 }
                 Row::Embed { key, row, .. } => format!("[{} {row}]", key.content),
+                Row::StaticPreview { key, .. } => format!("[{} static preview]", key.content),
                 Row::Blank => String::new(),
             })
             .collect()
@@ -426,10 +454,39 @@ mod tests {
             cols: 20,
             max_rows: None,
         };
-        sizes.set(key.clone(), EmbedSize::Raster { rows: 5 });
+        sizes.set(
+            key.clone(),
+            EmbedSize::Raster {
+                rows: 5,
+                static_preview: false,
+            },
+        );
         let (_, layout) = super::tests::layout(text, 20, &sizes);
         assert_eq!(layout.block_rows, [0..1, 2..7, 8..9]);
-        assert_eq!(layout.embeds_in(4..9), [(key, 2..5)]);
+        assert_eq!(layout.embeds_in(4..9), [(key.clone(), 2..5)]);
+
+        // When the shell says the page needs a browser, then one row above its raster says so
+        sizes.set(
+            key.clone(),
+            EmbedSize::Raster {
+                rows: 2,
+                static_preview: true,
+            },
+        );
+        let (doc, layout) = super::tests::layout(text, 20, &sizes);
+        assert_eq!(
+            printed(&doc, &layout),
+            [
+                "Intro.",
+                "",
+                "[embed-1 static preview]",
+                "[embed-1 0]",
+                "[embed-1 1]",
+                "",
+                "End."
+            ]
+        );
+        assert_eq!(layout.embeds_in(0..9), [(key, 0..2)]);
     }
 
     #[test]

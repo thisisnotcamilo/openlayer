@@ -19,7 +19,7 @@ use openlayer_client::{
 };
 
 use self::layout::{DocLayout, LayoutKey, Top};
-use self::pixels::{EmbedKey, EmbedSize, EmbedSizes, PixelDemand};
+use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSizes, EmbedSource, PixelDemand, Urgency};
 use super::{App, Flow, Notice, Overlay, Refused, Screen};
 use crate::keys::{
     ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SelectingAction,
@@ -118,6 +118,8 @@ pub struct Viewer {
     kept: Option<CommentDraft>,
     /// The last draft posted, put back in the editor if the server refuses it.
     posted: Option<(WriteId, CommentDraft)>,
+    /// Bumped by `:reload`, so the shell tries this artifact's failed renders again.
+    retry: u32,
 }
 
 /// The viewer's modes, one at a time. Each maps to one layer.
@@ -212,6 +214,7 @@ impl Viewer {
             sizes: EmbedSizes::default(),
             kept: None,
             posted: None,
+            retry: 0,
         }
     }
 
@@ -518,17 +521,7 @@ pub(super) fn refresh(app: &mut App) {
     let layout = match view.body() {
         Some(BodyState::Ready(Body::Markdown(markdown))) => {
             let embed_key = |block: BlockIndex| {
-                let embed = markdown.document.blocks.get(block)?.embed.as_ref()?;
-                let content = match view.embed(embed) {
-                    EmbedBody::Mermaid(source) => format!("mermaid:{}", stable_hash(source)),
-                    EmbedBody::Artifact { artifact, .. } => artifact.content_hash.clone(),
-                    EmbedBody::Elsewhere { target } => format!("elsewhere:{target}"),
-                };
-                Some(EmbedKey {
-                    content,
-                    cols: columns,
-                    max_rows: fit,
-                })
+                embed_of(&view, markdown, block, columns, fit).map(|(key, _)| key)
             };
             DocLayout::markdown(key, markdown, &viewer.sizes, embed_key)
         }
@@ -555,6 +548,53 @@ pub(super) fn refresh(app: &mut App) {
     viewer.layout = Some(layout);
 }
 
+/// The embed in `block` of a markdown document: its key at `columns`, fitted to `fit` rows,
+/// and its bytes once they are loaded.
+fn embed_of<'a>(
+    view: &openlayer_client::view::ArtifactView<'a>,
+    markdown: &'a openlayer_client::view::Markdown,
+    block: BlockIndex,
+    columns: u16,
+    fit: Option<u16>,
+) -> Option<(EmbedKey, Option<EmbedSource<'a>>)> {
+    let embed = markdown.document.blocks.get(block)?.embed.as_ref()?;
+    let (content, source) = match view.embed(embed) {
+        EmbedBody::Mermaid(source) => (
+            format!("mermaid:{}", stable_hash(source)),
+            Some(EmbedSource::Mermaid(source)),
+        ),
+        EmbedBody::Artifact { artifact, body } => (
+            artifact.content_hash.clone(),
+            match body {
+                Some(BodyState::Ready(body)) => source_of(body),
+                _ => None,
+            },
+        ),
+        EmbedBody::Elsewhere { target } => (format!("elsewhere:{target}"), None),
+    };
+    let key = EmbedKey {
+        content,
+        cols: columns,
+        max_rows: fit,
+    };
+    Some((key, source))
+}
+
+/// A body the shell can draw as pixels. An image body that is SVG text is drawn as SVG.
+fn source_of(body: &Body) -> Option<EmbedSource<'_>> {
+    match body {
+        Body::Html(text) => Some(EmbedSource::Html(text)),
+        Body::Image(bytes) => {
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]);
+            match std::str::from_utf8(bytes) {
+                Ok(text) if head.contains("<svg") => Some(EmbedSource::Svg(text)),
+                _ => Some(EmbedSource::Image(bytes)),
+            }
+        }
+        Body::Markdown(_) | Body::Text(_) => None,
+    }
+}
+
 /// FNV-1a: stable across runs, unlike the standard hasher, so an embed's key names its
 /// content.
 fn stable_hash(text: &str) -> u64 {
@@ -577,9 +617,94 @@ pub(super) fn embed_sized(app: &mut App, key: EmbedKey, size: EmbedSize) {
 
 /// What the viewer on screen needs as pixels: the embeds in the rows on screen, those one
 /// screen ahead in the scroll direction, and those to keep one screen either side.
+///
+/// A task or a session on screen prewarms the worker, whose artifacts may soon need it. An
+/// embed with no size yet is wanted whole, so the shell can size it; a sized page is wanted by
+/// the rows of it in each window.
 pub fn demand_of(app: &App) -> PixelDemand<'_> {
-    let _ = app;
-    todo!("derive the pixel demand from the layout and the scroll")
+    let (pane, task) = match &app.screen {
+        Screen::Session(screen) => (&screen.artifacts, &screen.target.task),
+        Screen::Task(screen) => (&screen.artifacts, &screen.task),
+        Screen::Home => return PixelDemand::default(),
+    };
+    let mut demand = PixelDemand {
+        prewarm: true,
+        ..PixelDemand::default()
+    };
+    let Some((viewer, layout)) = pane
+        .viewer()
+        .and_then(|viewer| Some((viewer, viewer.layout()?)))
+    else {
+        return demand;
+    };
+    demand.retry = viewer.retry;
+    let view = app.client.artifact_view(task, &viewer.artifact);
+    let Some(artifact) = view.artifact() else {
+        return demand;
+    };
+    let geometry = PaneGeometry::of(app.size, viewer.threads_shown);
+    let (columns, fit) = (geometry.text_columns(), Some(geometry.doc_rows));
+    let screen = u32::from(geometry.doc_rows);
+    let top = layout.row_of(viewer.top);
+    let windows = [
+        (top..top + screen, Urgency::Visible),
+        (top + screen..top + 2 * screen, Urgency::Ahead),
+        (top.saturating_sub(screen)..top, Urgency::Keep),
+        (top + 2 * screen..top + 3 * screen, Urgency::Keep),
+    ];
+    for (rows, urgency) in windows {
+        let mut blocks: Vec<Option<BlockIndex>> = Vec::new();
+        for row in layout
+            .rows
+            .iter()
+            .take(rows.end as usize)
+            .skip(rows.start as usize)
+        {
+            let block = match row {
+                layout::Row::Text { block, .. } => Some(*block),
+                layout::Row::Embed { block, .. } | layout::Row::StaticPreview { block, .. } => {
+                    *block
+                }
+                layout::Row::Blank => continue,
+            };
+            if blocks.last() != Some(&block) && !blocks.contains(&block) {
+                blocks.push(block);
+            }
+        }
+        let shown = layout.embeds_in(rows);
+        for block in blocks {
+            let embed = match (block, view.markdown(), view.body()) {
+                (Some(block), Some(markdown), _) => embed_of(&view, markdown, block, columns, fit),
+                (None, _, Some(BodyState::Ready(body))) => {
+                    let key = EmbedKey {
+                        content: artifact.content_hash.clone(),
+                        cols: columns,
+                        max_rows: None,
+                    };
+                    Some((key, source_of(body)))
+                }
+                _ => None,
+            };
+            let Some((key, Some(source))) = embed else {
+                continue;
+            };
+            let rows = match viewer.sizes.get(&key) {
+                Some(EmbedSize::Text) => continue,
+                Some(EmbedSize::Raster { .. }) => match shown.iter().find(|(k, _)| *k == key) {
+                    Some((_, rows)) => Some(rows.clone()),
+                    None => continue,
+                },
+                None => None,
+            };
+            demand.items.push(Demand {
+                key,
+                source,
+                rows,
+                urgency,
+            });
+        }
+    }
+    demand
 }
 
 pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flow {
@@ -934,14 +1059,14 @@ pub(super) fn send_comments(app: &mut App) -> Flow {
 }
 
 /// `:reload`: `Client::reload_body` for the open artifact. Its render faults are kept by the
-/// binary per content key; the swarm's `Pixels` forgets them through `PixelDemand::retry`.
+/// binary per content key; `Viewer::retry` bumps `PixelDemand::retry`, which clears them.
 pub(super) fn reload(app: &mut App) {
-    let artifact = pane(app)
-        .and_then(ArtifactPane::viewer)
-        .map(|viewer| viewer.artifact.clone());
-    if let Some(artifact) = artifact {
-        app.client.reload_body(&artifact);
-    }
+    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+        return;
+    };
+    viewer.retry += 1;
+    let artifact = viewer.artifact.clone();
+    app.client.reload_body(&artifact);
 }
 
 /// `Esc` while selecting, in the comment editor, or the comments pane: back to normal mode.

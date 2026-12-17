@@ -1,0 +1,317 @@
+//! `Pixels` against a stand-in worker that takes jobs and never answers: each test plays the
+//! worker's replies itself, so every policy runs without rendering.
+
+use std::process::Command;
+
+use openlayer_render::protocol::PageNotes;
+use openlayer_tui_app::artifact::pixels::Demand;
+
+use super::*;
+
+/// Reads jobs until its input closes, and answers none.
+pub(crate) fn stand_in() -> Command {
+    let mut command = Command::new("sh");
+    command.args(["-c", "exec cat > /dev/null"]);
+    command
+}
+
+fn graphics() -> Capabilities {
+    Capabilities {
+        kitty_graphics: true,
+        unicode_placeholders: true,
+        cell_size_px: Some((8, 16)),
+        ..Capabilities::default()
+    }
+}
+
+fn key(content: &str) -> EmbedKey {
+    EmbedKey {
+        content: content.to_owned(),
+        cols: 40,
+        max_rows: Some(20),
+    }
+}
+
+fn demand(items: Vec<Demand<'_>>) -> PixelDemand<'_> {
+    PixelDemand {
+        prewarm: true,
+        items,
+        retry: 0,
+    }
+}
+
+fn diagram(rows: Option<Range<u32>>) -> Demand<'static> {
+    Demand {
+        key: key("mermaid:1"),
+        source: EmbedSource::Mermaid("graph TD\n  a --> b"),
+        rows,
+        urgency: Urgency::Visible,
+    }
+}
+
+fn page(rows: Option<Range<u32>>) -> Demand<'static> {
+    Demand {
+        key: key("page"),
+        source: EmbedSource::Html("<p>hi</p><script>go()</script>"),
+        rows,
+        urgency: Urgency::Visible,
+    }
+}
+
+fn reply(pixels: &mut Pixels, reply: Reply) -> Vec<(EmbedKey, EmbedSize)> {
+    let generation = pixels.worker.generation();
+    pixels.apply(WorkerEvent::Reply { generation, reply }, Instant::now())
+}
+
+/// A slice `height_px` tall and 320 px wide: 20 columns of 16 device px.
+fn slice(height_px: u32) -> Compressed {
+    Compressed {
+        width_px: 320,
+        height_px,
+        zlib_rgba: Arc::from(&[1u8, 2, 3][..]),
+    }
+}
+
+fn raster(rows: u32) -> EmbedSize {
+    EmbedSize::Raster {
+        rows,
+        static_preview: false,
+    }
+}
+
+fn sent(pixels: &Pixels) -> Vec<JobId> {
+    let mut jobs: Vec<JobId> = pixels.jobs.keys().copied().collect();
+    jobs.sort();
+    jobs
+}
+
+#[test]
+fn without_kitty_graphics_no_worker_starts_and_every_embed_is_text() {
+    let mut pixels = Pixels::with_launch(&Capabilities::default(), stand_in);
+    let sizes = pixels.want(&demand(vec![diagram(None)]), Instant::now());
+    assert_eq!(sizes, [(key("mermaid:1"), EmbedSize::Text)]);
+    assert!(!pixels.worker.running());
+    // Asked again, nothing is reported twice
+    assert!(
+        pixels
+            .want(&demand(vec![diagram(None)]), Instant::now())
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_picture_is_asked_once_sized_from_its_reply_and_placed_once_uploaded() {
+    // Given a diagram on screen
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    assert!(pixels.want(&demand(vec![diagram(None)]), now).is_empty());
+    assert!(pixels.worker.running());
+    assert_eq!(sent(&pixels), [JobId(1)]);
+    // When the same demand is stated again, then nothing more is asked
+    pixels.want(&demand(vec![diagram(None)]), now);
+    assert_eq!(sent(&pixels), [JobId(1)]);
+
+    // When the worker answers with two slices, 2048 and 160 px tall at 32 px a row
+    assert!(
+        reply(
+            &mut pixels,
+            Reply::Hello {
+                protocol: PROTOCOL_VERSION
+            }
+        )
+        .is_empty()
+    );
+    let sizes = reply(
+        &mut pixels,
+        Reply::Picture {
+            id: JobId(1),
+            slices: vec![slice(2048), slice(160)],
+        },
+    );
+    // Then the app learns it takes 69 rows, and nothing is asked again
+    assert_eq!(sizes, [(key("mermaid:1"), raster(69))]);
+    assert!(
+        pixels
+            .want(&demand(vec![diagram(Some(60..69))]), now)
+            .is_empty()
+    );
+    assert!(sent(&pixels).is_empty());
+
+    // When rows 60..69 are on screen, then only the slices under them are drawn once pumped
+    let area = Rect::new(0, 0, 40, 9);
+    let mut buffer = Buffer::empty(area);
+    assert!(!pixels.place(&key("mermaid:1"), area, 60, &mut buffer));
+    let mut out = Vec::new();
+    while pixels.pump(&mut out, usize::MAX).expect("written") {}
+    let uploads = String::from_utf8(out).expect("ascii");
+    assert_eq!(
+        uploads.matches("a=T").count(),
+        2,
+        "both slices are in the screen's rows"
+    );
+    assert!(uploads.contains("s=320,v=2048,c=20,r=64"), "{uploads:.120}");
+    assert!(uploads.contains("s=320,v=160,c=20,r=5"), "{uploads:.120}");
+    assert!(pixels.take_redraw());
+    assert!(pixels.place(&key("mermaid:1"), area, 60, &mut buffer));
+    // The first four rows are the first slice's last rows, the rest the second slice's
+    let symbol = |y| buffer[(0, y)].symbol().to_owned();
+    assert!(symbol(0).starts_with('\u{10EEEE}'));
+    assert_ne!(buffer[(0, 3)].fg, buffer[(0, 4)].fg, "two kitty images");
+    assert_eq!(
+        buffer[(20, 0)].symbol(),
+        " ",
+        "the box right of the picture is cleared"
+    );
+}
+
+#[test]
+fn an_input_fault_is_text_for_good_until_reload() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    pixels.want(&demand(vec![diagram(None)]), Instant::now());
+    let sizes = reply(
+        &mut pixels,
+        Reply::Failed {
+            id: JobId(1),
+            fault: RenderFault::InvalidMermaid,
+        },
+    );
+    assert_eq!(sizes, [(key("mermaid:1"), EmbedSize::Text)]);
+    // Then the same content is not asked again
+    pixels.want(&demand(vec![diagram(None)]), Instant::now());
+    assert!(sent(&pixels).is_empty());
+    // When the reviewer reloads, then it is asked again
+    let reloaded = PixelDemand {
+        retry: 1,
+        ..demand(vec![diagram(None)])
+    };
+    pixels.want(&reloaded, Instant::now());
+    assert_eq!(sent(&pixels).len(), 1);
+}
+
+#[test]
+fn a_panic_is_retried_once_and_a_second_is_text() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    pixels.want(&demand(vec![diagram(None)]), Instant::now());
+    let panicked = |id| Reply::Failed {
+        id,
+        fault: RenderFault::Panicked,
+    };
+    assert!(reply(&mut pixels, panicked(JobId(1))).is_empty());
+    pixels.want(&demand(vec![diagram(None)]), Instant::now());
+    assert_eq!(sent(&pixels), [JobId(2)]);
+    assert_eq!(
+        reply(&mut pixels, panicked(JobId(2))),
+        [(key("mermaid:1"), EmbedSize::Text)]
+    );
+}
+
+#[test]
+fn a_hung_job_is_text_and_its_worker_killed_and_restarted_after_backoff() {
+    // Given a picture the worker started 5 s ago
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![diagram(None)]), now);
+    reply(&mut pixels, Reply::Started(JobId(1)));
+    let started = pixels.jobs[&JobId(1)].started.expect("started");
+    assert_eq!(pixels.next_deadline(), Some(started + PICTURE_DEADLINE));
+    // When the watchdog fires, then the embed is text
+    let sizes = pixels.tick(started + PICTURE_DEADLINE);
+    assert_eq!(sizes, [(key("mermaid:1"), EmbedSize::Text)]);
+    // And the killed worker's exit backs its restart off
+    let generation = pixels.worker.generation();
+    pixels.apply(WorkerEvent::Exited { generation }, now);
+    assert!(!pixels.worker.running());
+    assert_eq!(
+        pixels.worker.restart_at(),
+        Some(now + Duration::from_millis(500))
+    );
+}
+
+#[test]
+fn a_crash_asks_again_and_a_second_crash_on_the_same_embed_is_text() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![diagram(None)]), now);
+    let crash = |pixels: &mut Pixels, at| {
+        let generation = pixels.worker.generation();
+        pixels.apply(WorkerEvent::Exited { generation }, at)
+    };
+    assert!(crash(&mut pixels, now).is_empty());
+    // After the backoff the worker starts again and the diagram is asked again
+    let later = now + Duration::from_secs(1);
+    pixels.want(&demand(vec![diagram(None)]), later);
+    assert!(pixels.worker.running());
+    assert_eq!(sent(&pixels).len(), 1);
+    assert_eq!(
+        crash(&mut pixels, later),
+        [(key("mermaid:1"), EmbedSize::Text)]
+    );
+}
+
+#[test]
+fn a_page_is_measured_then_asked_by_the_slices_on_screen() {
+    // Given a page with a script, measured 3000 CSS px tall: 188 rows of 16 px
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    pixels.want(&demand(vec![page(None)]), Instant::now());
+    let sizes = reply(
+        &mut pixels,
+        Reply::Measured {
+            id: JobId(1),
+            height_css: 3000.0,
+            notes: PageNotes {
+                scripts: true,
+                external_resources: false,
+            },
+        },
+    );
+    // Then it reserves its rows and the static-preview row
+    let size = EmbedSize::Raster {
+        rows: 188,
+        static_preview: true,
+    };
+    assert_eq!(sizes, [(key("page"), size)]);
+    // When rows 60..70 are on screen, then slices 0 and 1 are asked
+    pixels.want(&demand(vec![page(Some(60..70))]), Instant::now());
+    let slices = |pixels: &Pixels| {
+        let mut slices: Vec<u32> = pixels.jobs.values().filter_map(|p| p.slice).collect();
+        slices.sort_unstable();
+        slices
+    };
+    assert_eq!(slices(&pixels), [0, 1]);
+    // When the reader scrolls to rows 130..140, then slice 0 is dropped and slice 2 asked
+    pixels.want(&demand(vec![page(Some(130..140))]), Instant::now());
+    assert_eq!(slices(&pixels), [2]);
+}
+
+#[test]
+fn a_worker_of_another_protocol_leaves_every_embed_as_text() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    pixels.want(&demand(vec![diagram(None)]), Instant::now());
+    let sizes = reply(
+        &mut pixels,
+        Reply::Hello {
+            protocol: PROTOCOL_VERSION + 1,
+        },
+    );
+    assert_eq!(sizes, [(key("mermaid:1"), EmbedSize::Text)]);
+    assert!(!pixels.worker.running());
+    assert!(
+        pixels
+            .want(&demand(vec![page(None)]), Instant::now())
+            .iter()
+            .all(|(_, size)| *size == EmbedSize::Text)
+    );
+}
+
+#[test]
+fn a_worker_with_nothing_wanted_for_a_minute_exits() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![]), now);
+    assert!(pixels.worker.running());
+    let idle = PixelDemand::default();
+    pixels.want(&idle, now);
+    assert_eq!(pixels.next_deadline(), Some(now + IDLE_EXIT));
+    pixels.tick(now + IDLE_EXIT);
+    assert!(!pixels.worker.running());
+}

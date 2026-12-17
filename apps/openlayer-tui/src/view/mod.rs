@@ -31,12 +31,21 @@ use openlayer_tui_app::{
 
 use self::copy::Tone;
 
+pub use self::artifact::EmbedPlacement;
+
 /// The view's memory between frames: wrapped transcript turns.
 #[derive(Default)]
 pub struct View {
     turns: session::TurnCache,
     /// The TUI runs inside tmux, where a copy reaches the clipboard only with `set-clipboard`.
     pub inside_tmux: bool,
+    /// Where the web app is, once the driver knows; with `hyperlinks`, a page drawn as a
+    /// static preview links to its artifact there.
+    pub app_origin: Option<String>,
+    /// The terminal draws OSC 8 links.
+    pub hyperlinks: bool,
+    /// Where the last frame drew each embed's rows, for the loop's `Pixels::place`.
+    pub placements: Vec<EmbedPlacement>,
     /// The wall clock for ages; snapshot tests fix it so ages read the same on every run.
     pub fixed_now_ms: Option<i64>,
 }
@@ -63,6 +72,10 @@ impl View {
         if !matches!(app.screen, Screen::Session(_)) {
             self.turns.clear();
         }
+        self.placements.clear();
+        let web = self.app_origin.as_deref().filter(|_| self.hyperlinks);
+        let placements = &mut self.placements;
+        let mut out = artifact::Out { placements, web };
         match &app.screen {
             Screen::Home => {
                 let view = app.client.home();
@@ -84,7 +97,7 @@ impl View {
                 let approvals = task::cursor_session(screen, &view)
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
                 let pane = (&screen.artifacts, screen.pane, &screen.task);
-                if let Some(main) = with_pane(frame, body, app, pane, now_ms) {
+                if let Some(main) = with_pane(frame, body, app, pane, now_ms, &mut out) {
                     task::draw(frame, main, screen, &view, approvals, now_ms);
                 }
             }
@@ -116,7 +129,7 @@ impl View {
                     view.live_status(),
                 );
                 let pane = (&screen.artifacts, screen.pane, &screen.target.task);
-                if let Some(main) = with_pane(frame, body, app, pane, now_ms) {
+                if let Some(main) = with_pane(frame, body, app, pane, now_ms, &mut out) {
                     session::draw(frame, main, screen, &view, &mut self.turns, now_ms);
                 }
             }
@@ -152,11 +165,12 @@ fn with_pane(
     app: &App,
     (pane, focus, task): (&ArtifactPane, PaneFocus, &openlayer_client::TaskId),
     now_ms: i64,
+    out: &mut artifact::Out<'_>,
 ) -> Option<Rect> {
     let (main, beside) = artifact::areas(body, pane, focus, app.size);
     if let Some(area) = beside {
         let focused = focus == PaneFocus::Artifact;
-        artifact::draw(frame, area, app, pane, task, focused, now_ms);
+        artifact::draw(frame, area, (app, pane, task), focused, now_ms, out);
     }
     main
 }

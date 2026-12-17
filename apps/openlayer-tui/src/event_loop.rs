@@ -5,10 +5,16 @@
 //! document, read here after the first frame (ADR 0014). Until then keys still work and the
 //! client's commands wait in its outbox.
 //!
-//! Wake sources, in priority order: terminal events, core inputs, and the earliest deadline.
-//! Keys are handled first and drawn at once (keypress to frame). Core inputs are drained in a
-//! burst of at most `INPUT_SLICE` before a frame, so a first load cannot starve the keys and
-//! a stream of deltas costs one frame, not one per delta (live update to frame).
+//! Wake sources, in priority order: terminal events, core inputs, the render worker's replies,
+//! and the earliest deadline. Keys are handled first and drawn at once (keypress to frame).
+//! Core inputs are drained in a burst of at most `INPUT_SLICE` before a frame, so a first load
+//! cannot starve the keys and a stream of deltas costs one frame, not one per delta (live
+//! update to frame).
+//!
+//! Pixels are derived like focus (ADR 0015): after every update the app's `PixelDemand` goes
+//! to `Pixels::want`, and the sizes it learns come back as `Msg::EmbedSized`. Kitty replies
+//! are taken out of the input before keys are translated, and uploads are pumped between
+//! frames under a byte budget.
 
 use std::future::Future;
 use std::io;
@@ -21,12 +27,15 @@ use openlayer_client::{DiscoveryError, Driver, Environment, Inbox, Input, Sessio
 use openlayer_tui_app::keys::{Key, KeyCode};
 use openlayer_tui_app::{App, Connection, Flow, Msg, Screen, TranscriptCursor, update};
 
-use crate::terminal::Tui;
+use crate::pixels::Pixels;
+use crate::terminal::{Capabilities, Tui};
 use crate::timing::{Budget, Timing};
 use crate::view::View;
 
 /// The longest the loop applies queued inputs before it draws and reads keys again.
 const INPUT_SLICE: Duration = Duration::from_millis(4);
+/// Upload bytes written in one gap between frames, so a large slice never holds a key back.
+const PUMP_BUDGET: usize = 64 * 1024;
 
 /// Everything the loop takes over once the first frame is on screen.
 pub struct Start {
@@ -39,8 +48,9 @@ pub struct Start {
     pub timing: Timing,
     /// Keys typed while the probe ran, handled before the first `EventStream` event.
     pub typed_input: Vec<Event>,
-    /// Frames are wrapped in synchronized updates, so a terminal never shows half of one.
-    pub synchronized: bool,
+    /// What the probe found: synchronized updates wrap each frame, so a terminal never shows
+    /// half of one; kitty graphics decide whether a render worker ever starts.
+    pub capabilities: Capabilities,
 }
 
 pub async fn run(start: Start) -> io::Result<()> {
@@ -52,8 +62,11 @@ pub async fn run(start: Start) -> io::Result<()> {
         remember,
         mut timing,
         typed_input,
-        synchronized,
+        capabilities,
     } = start;
+    let synchronized = capabilities.synchronized_output;
+    let mut pixels = Pixels::new(&capabilities);
+    let mut pumping = false;
     let mut marks = Marks::default();
     let mut link: Option<(Driver, Inbox)> = None;
     let mut connecting: Option<Connecting> = None;
@@ -66,18 +79,26 @@ pub async fn run(start: Start) -> io::Result<()> {
     }
     // Created only now: the probe read the same input until this point.
     let mut events = crossterm::event::EventStream::new();
+    want_pixels(&mut app, None, &mut pixels, Vec::new());
     loop {
         if link.is_none() && connecting.is_none() && app.connection == Connection::Connecting {
             connecting = Some(connect(&environment, remember));
         }
-        let deadline = app.next_deadline();
+        let deadlines = [app.next_deadline(), pixels.next_deadline()];
+        // Pending uploads wake the loop at once; `biased` still reads keys first.
+        let pump_now = pumping.then(Instant::now);
+        let deadline = deadlines.into_iter().chain([pump_now]).flatten().min();
         let mut key_read = None;
         let flow = tokio::select! {
             biased;
             Some(event) = events.next() => {
-                let Some(msg) = translate(event?) else { continue };
+                let event = event?;
+                if pixels.intercept(&event) {
+                    continue;
+                }
+                let Some(msg) = translate(event) else { continue };
                 key_read = Some(Instant::now());
-                step(&mut app, link.as_mut().map(|(driver, _)| driver), msg)
+                step(&mut app, driver_of(&mut link), msg)
             }
             connected = finished(&mut connecting) => {
                 connecting = None;
@@ -85,6 +106,7 @@ pub async fn run(start: Start) -> io::Result<()> {
                 match connected {
                     Ok((mut driver, inbox)) => {
                         app.connection = Connection::Connected;
+                        view.app_origin = Some(driver.app_origin().to_string());
                         drain_cmds(&mut app, Some(&mut driver));
                         link = Some((driver, inbox));
                     }
@@ -96,42 +118,103 @@ pub async fn run(start: Start) -> io::Result<()> {
                 Some((driver, inbox)) => apply_burst(&mut app, driver, inbox, input, &mut marks),
                 None => Flow::Continue,
             },
-            () = sleep_until(deadline) => step(&mut app, link.as_mut().map(|(driver, _)| driver), Msg::Tick),
+            event = pixels.next() => {
+                let sizes = pixels.apply(event, Instant::now());
+                want_pixels(&mut app, driver_of(&mut link), &mut pixels, sizes)
+            }
+            () = sleep_until(deadline) => {
+                deadline_passed(&mut app, driver_of(&mut link), &mut pixels, deadlines)
+            }
         };
         match flow {
             Flow::Quit => return Ok(()),
             Flow::CopyToClipboard(text) => copy_to_clipboard(terminal.backend_mut(), &text)?,
             Flow::Continue => {}
         }
+        // After every update, like focus: what the screen shows now decides what it needs.
+        want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new());
         marks.observe_screen(&app);
+        app.dirty |= pixels.take_redraw();
         if !app.dirty {
             marks.live = None;
+            pumping = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
             continue;
         }
-        if synchronized {
-            crossterm::queue!(
-                terminal.backend_mut(),
-                crossterm::terminal::BeginSynchronizedUpdate
-            )?;
-        }
-        terminal.draw(|frame| view.draw(frame, &app))?;
-        if synchronized {
-            crossterm::execute!(
-                terminal.backend_mut(),
-                crossterm::terminal::EndSynchronizedUpdate
-            )?;
-        }
+        draw_synchronized(&mut terminal, synchronized, |frame| {
+            draw(frame, &mut view, &app, &mut pixels);
+        })?;
         app.dirty = false;
-        let drawn = Instant::now();
-        if let Some(read) = key_read {
-            timing.record(Budget::KeyToFrame, read, drawn);
+        pumping = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
+        marks.record(&mut timing, &app, key_read, Instant::now());
+    }
+}
+
+fn driver_of(link: &mut Option<(Driver, Inbox)>) -> Option<&mut Driver> {
+    link.as_mut().map(|(driver, _)| driver)
+}
+
+/// A frame wrapped in a synchronized update when the terminal has them, so it never shows
+/// half of one.
+fn draw_synchronized(
+    terminal: &mut Tui,
+    synchronized: bool,
+    render: impl FnOnce(&mut ratatui::Frame<'_>),
+) -> io::Result<()> {
+    if synchronized {
+        crossterm::queue!(
+            terminal.backend_mut(),
+            crossterm::terminal::BeginSynchronizedUpdate
+        )?;
+    }
+    terminal.draw(render)?;
+    if synchronized {
+        crossterm::execute!(
+            terminal.backend_mut(),
+            crossterm::terminal::EndSynchronizedUpdate
+        )?;
+    }
+    Ok(())
+}
+
+/// The loop slept until `[app, pixels]`'s earliest deadline: whichever passed runs its timers,
+/// then the demand is restated, since a timer can change it.
+fn deadline_passed(
+    app: &mut App,
+    mut driver: Option<&mut Driver>,
+    pixels: &mut Pixels,
+    [app_deadline, pixel_deadline]: [Option<Instant>; 2],
+) -> Flow {
+    let now = Instant::now();
+    let due = |deadline: Option<Instant>| deadline.is_some_and(|at| at <= now);
+    let sizes = if due(pixel_deadline) {
+        pixels.tick(now)
+    } else {
+        Vec::new()
+    };
+    if due(app_deadline) {
+        let flow = step(app, driver.as_deref_mut(), Msg::Tick);
+        if flow != Flow::Continue {
+            return flow;
         }
-        if let Some(received) = marks.live.take() {
-            timing.record(Budget::LiveToFrame, received, drawn);
-        }
-        if let Some(opened) = marks.readable(&app) {
-            timing.record(Budget::SessionReadable, opened, drawn);
-        }
+    }
+    want_pixels(app, driver, pixels, sizes)
+}
+
+/// One frame: the view, then the pixels of every embed it drew, over the view's boxes.
+pub(crate) fn draw(
+    frame: &mut ratatui::Frame<'_>,
+    view: &mut View,
+    app: &App,
+    pixels: &mut Pixels,
+) {
+    view.draw(frame, app);
+    for placement in &view.placements {
+        pixels.place(
+            &placement.key,
+            placement.area,
+            placement.row_offset,
+            frame.buffer_mut(),
+        );
     }
 }
 
@@ -170,6 +253,26 @@ async fn recv(link: &mut Option<(Driver, Inbox)>) -> Option<Input> {
     match link {
         Some((_, inbox)) => inbox.recv().await,
         None => std::future::pending().await,
+    }
+}
+
+/// Hands the app's pixel demand to `Pixels` and the sizes it learns back to the app, until
+/// they settle: a size changes the layout, which can change the demand. Each size is
+/// reported once, so this ends.
+fn want_pixels(
+    app: &mut App,
+    mut driver: Option<&mut Driver>,
+    pixels: &mut Pixels,
+    mut sizes: Vec<(openlayer_tui_app::EmbedKey, openlayer_tui_app::EmbedSize)>,
+) -> Flow {
+    loop {
+        sizes.extend(pixels.want(&app.pixel_demand(), Instant::now()));
+        if sizes.is_empty() {
+            return Flow::Continue;
+        }
+        for (key, size) in sizes.drain(..) {
+            step(app, driver.as_deref_mut(), Msg::EmbedSized { key, size });
+        }
     }
 }
 
@@ -225,6 +328,25 @@ struct Marks {
 }
 
 impl Marks {
+    /// Closes, at the frame drawn at `drawn`, the budgets this frame ends.
+    fn record(
+        &mut self,
+        timing: &mut Timing,
+        app: &App,
+        key_read: Option<Instant>,
+        drawn: Instant,
+    ) {
+        if let Some(read) = key_read {
+            timing.record(Budget::KeyToFrame, read, drawn);
+        }
+        if let Some(received) = self.live.take() {
+            timing.record(Budget::LiveToFrame, received, drawn);
+        }
+        if let Some(opened) = self.readable(app) {
+            timing.record(Budget::SessionReadable, opened, drawn);
+        }
+    }
+
     /// A session screen still `Entering` starts its timer once; leaving it drops the timer.
     fn observe_screen(&mut self, app: &App) {
         match &app.screen {

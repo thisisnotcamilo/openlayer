@@ -5,6 +5,7 @@ use openlayer_client::view::{ArtifactId, Visibility};
 use openlayer_client::{ArtifactsFocus, CopyReason, DeliverRefused};
 
 use super::*;
+use crate::artifact::pixels::{EmbedSource, Urgency};
 use crate::artifact::{Shown, ViewerMode};
 
 const PLAN: &str = "# Plan\n\nFirst step.\n\nSecond step.\n\n- one\n- two\n";
@@ -292,4 +293,87 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
     // Then the artifact it wrote opens with the keys
     assert_eq!(viewer(app).artifact, review.plan);
     assert_eq!(app.layer(), Layer::Document);
+}
+
+const DIAGRAM: &str = "# Plan\n\n```mermaid\ngraph TD\n  a --> b\n```\n\nAfter.\n";
+
+/// The demand's items as (content, rows, urgency), for comparing two derivations.
+fn demanded(app: &App) -> Vec<(String, Option<std::ops::Range<u32>>, Urgency)> {
+    app.pixel_demand()
+        .items
+        .into_iter()
+        .map(|item| (item.key.content, item.rows, item.urgency))
+        .collect()
+}
+
+#[test]
+fn a_diagram_on_screen_is_demanded_whole_then_by_its_rows_once_sized() {
+    // Given the plan, now with a Mermaid fence, open in the viewer
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    review.fixture.edit_artifact(&review.plan, DIAGRAM);
+    press(&mut review.app, "a");
+    press(&mut review.app, "<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let demand = app.pixel_demand();
+    assert!(demand.prewarm, "a session on screen prewarms the worker");
+    assert!(matches!(
+        demand.items.as_slice(),
+        [item] if matches!(item.source, EmbedSource::Mermaid(source) if source.starts_with("graph TD"))
+    ));
+    // Then the unsized diagram is wanted whole, on screen, and its fence shows as text
+    let key = demand.items[0].key.clone();
+    assert_eq!(
+        demanded(app),
+        [(key.content.clone(), None, Urgency::Visible)]
+    );
+    assert_eq!(viewer(app).layout().expect("a layout").len(), 8);
+
+    // When the shell sizes it as six raster rows
+    let size = EmbedSize::Raster {
+        rows: 6,
+        static_preview: false,
+    };
+    send(
+        app,
+        Msg::EmbedSized {
+            key: key.clone(),
+            size,
+        },
+    );
+    // Then it reserves those rows in place of its fence and is wanted by them, the same
+    // demand every time it is derived
+    let layout = viewer(app).layout().expect("a layout");
+    assert_eq!(layout.embeds_in(0..layout.len()), [(key.clone(), 0..6)]);
+    assert_eq!(
+        demanded(app),
+        [(key.content.clone(), Some(0..6), Urgency::Visible)]
+    );
+    assert_eq!(demanded(app), demanded(app));
+
+    // When the render failed for good, then it is text and no longer demanded
+    send(
+        app,
+        Msg::EmbedSized {
+            key,
+            size: EmbedSize::Text,
+        },
+    );
+    assert_eq!(demanded(app), []);
+}
+
+#[test]
+fn reload_bumps_the_retry_so_failed_renders_are_tried_again() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a");
+    press(&mut review.app, "<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    assert_eq!(app.pixel_demand().retry, 0);
+    press(app, ":reload<Enter>");
+    assert_eq!(app.pixel_demand().retry, 1);
+    // Home shows no task, so nothing is demanded and the worker is not prewarmed
+    app.screen = Screen::Home;
+    let home = app.pixel_demand();
+    assert!(!home.prewarm && home.items.is_empty());
 }
