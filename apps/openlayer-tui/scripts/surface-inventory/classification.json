@@ -43,11 +43,8 @@
 			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/approvals."
 		},
 		"/v2/artifact-comments": {
-			"status": "covered",
-			"slice": "B",
-			"reason": "Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments.",
-			"planned": true,
-			"remaining": "Route has no artifact-comments variant."
+			"status": "excluded",
+			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every comment the user can see (ADR 0019). Twin: /v2/tasks/:taskId/artifact-comments."
 		},
 		"/v2/diff-comments": {
 			"status": "deferred",
