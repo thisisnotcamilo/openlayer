@@ -61,10 +61,11 @@ pub(super) fn areas(
     let threads = pane.viewer().is_some_and(|viewer| viewer.threads_shown);
     let geometry = PaneGeometry::of(size, threads);
     if geometry.split {
-        // One blank column keeps the main side's right-aligned facts off the pane's text.
+        // Two blank columns keep the main side's right-aligned facts visibly apart from the
+        // pane's title; one read as a single run of text ("56 min ago plan.md").
         let [main, _, beside] = Layout::horizontal([
             Constraint::Fill(1),
-            Constraint::Length(1),
+            Constraint::Length(2),
             Constraint::Length(geometry.columns),
         ])
         .areas(body);
