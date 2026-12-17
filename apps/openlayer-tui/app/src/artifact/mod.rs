@@ -20,7 +20,7 @@ use openlayer_client::{
 };
 
 use self::layout::{DocLayout, LayoutKey, Top};
-use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSizes, EmbedSource, PixelDemand, Urgency};
+use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
 use super::{App, Flow, Notice, Overlay, Refused, Screen};
 use crate::keys::{
     ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SelectingAction,
@@ -112,15 +112,12 @@ pub struct Viewer {
     /// `t`: the comments pane, hidden at start at every width (ADR-47).
     pub threads_shown: bool,
     pub visibility: Visibility,
-    /// Derived from the document, the width, and `sizes`; see `refresh`.
+    /// Derived from the document, the width, and the app's embed sizes; see `refresh`.
     layout: Option<DocLayout>,
-    sizes: EmbedSizes,
     /// The draft `Esc` left, restored when `c` starts on the same blocks again.
     kept: Option<CommentDraft>,
     /// The last draft posted, put back in the editor if the server refuses it.
     posted: Option<(WriteId, CommentDraft)>,
-    /// Bumped by `:reload`, so the shell tries this artifact's failed renders again.
-    retry: u32,
 }
 
 /// The viewer's modes, one at a time. Each maps to one layer.
@@ -212,10 +209,8 @@ impl Viewer {
             threads_shown: false,
             visibility: Visibility::Open,
             layout: None,
-            sizes: EmbedSizes::default(),
             kept: None,
             posted: None,
-            retry: 0,
         }
     }
 
@@ -360,10 +355,6 @@ impl Viewer {
             self.mode = ViewerMode::Composing(draft);
         }
     }
-
-    pub fn sizes(&self) -> &EmbedSizes {
-        &self.sizes
-    }
 }
 
 fn first_block(layout: &DocLayout) -> Option<BlockIndex> {
@@ -490,7 +481,12 @@ fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
 /// at the same row (ADR-30). Pure; costs nothing when the key is unchanged.
 pub(super) fn refresh(app: &mut App) {
     let size = app.size;
-    let App { client, screen, .. } = app;
+    let App {
+        client,
+        screen,
+        embed_sizes,
+        ..
+    } = app;
     let (pane, task) = match screen {
         Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
         Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
@@ -508,7 +504,7 @@ pub(super) fn refresh(app: &mut App) {
     let key = LayoutKey {
         content_hash: artifact.content_hash.clone(),
         width: geometry.text_columns(),
-        sizes: viewer.sizes.version(),
+        sizes: embed_sizes.version(),
     };
     if viewer
         .layout
@@ -524,7 +520,7 @@ pub(super) fn refresh(app: &mut App) {
             let embed_key = |block: BlockIndex| {
                 embed_of(&view, markdown, block, columns, fit).map(|(key, _)| key)
             };
-            DocLayout::markdown(key, markdown, &viewer.sizes, embed_key)
+            DocLayout::markdown(key, markdown, embed_sizes, embed_key)
         }
         Some(BodyState::Ready(Body::Html(_) | Body::Image(_))) => {
             let embed = EmbedKey {
@@ -532,7 +528,7 @@ pub(super) fn refresh(app: &mut App) {
                 cols: columns,
                 max_rows: None,
             };
-            let size = viewer.sizes.get(&embed);
+            let size = embed_sizes.get(&embed);
             DocLayout::single(key, &embed, size)
         }
         Some(BodyState::Ready(Body::Text(text))) => DocLayout::plain(key, text),
@@ -606,14 +602,7 @@ fn stable_hash(text: &str) -> u64 {
 
 /// `Msg::EmbedSized`: the shell learned how tall an embed is.
 pub(super) fn embed_sized(app: &mut App, key: EmbedKey, size: EmbedSize) {
-    let pane = match &mut app.screen {
-        Screen::Session(screen) => &mut screen.artifacts,
-        Screen::Task(screen) => &mut screen.artifacts,
-        Screen::Home => return,
-    };
-    if let Some(viewer) = pane.viewer_mut() {
-        app.dirty |= viewer.sizes.set(key, size);
-    }
+    app.dirty |= app.embed_sizes.set(key, size);
 }
 
 /// What the viewer on screen needs as pixels: the embeds in the rows on screen, those one
@@ -630,6 +619,7 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
     };
     let mut demand = PixelDemand {
         prewarm: true,
+        retry: app.render_retry,
         ..PixelDemand::default()
     };
     let Some((viewer, layout)) = pane
@@ -638,7 +628,6 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
     else {
         return demand;
     };
-    demand.retry = viewer.retry;
     let view = app.client.artifact_view(task, &viewer.artifact);
     let Some(artifact) = view.artifact() else {
         return demand;
@@ -689,7 +678,7 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
             let Some((key, Some(source))) = embed else {
                 continue;
             };
-            let rows = match viewer.sizes.get(&key) {
+            let rows = match app.embed_sizes.get(&key) {
                 Some(EmbedSize::Text) => continue,
                 Some(EmbedSize::Raster { .. }) => match shown.iter().find(|(k, _)| *k == key) {
                     Some((_, rows)) => Some(rows.clone()),
@@ -1103,13 +1092,13 @@ pub(super) fn send_comments(app: &mut App) -> Flow {
 }
 
 /// `:reload`: `Client::reload_body` for the open artifact. Its render faults are kept by the
-/// binary per content key; `Viewer::retry` bumps `PixelDemand::retry`, which clears them.
+/// binary per content key; `App::render_retry` bumps `PixelDemand::retry`, which clears them.
 pub(super) fn reload(app: &mut App) {
-    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+    let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
         return;
     };
-    viewer.retry += 1;
     let artifact = viewer.artifact.clone();
+    app.render_retry += 1;
     app.client.reload_body(&artifact);
 }
 

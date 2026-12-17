@@ -63,6 +63,11 @@ pub struct App {
     pub keys: KeySeq,
     /// The artifact pane of each session left in this run, restored when it opens again.
     pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
+    /// The embed sizes the shell reported. They live as long as the shell's renders, which
+    /// reports each size once, so a viewer opened again lays its embeds out at once.
+    embed_sizes: artifact::pixels::EmbedSizes,
+    /// Bumped by `:reload`, so the shell tries the open artifact's failed renders again.
+    render_retry: u32,
     /// The bottom line: what the last action did, or why it did nothing, until it expires.
     notice: Option<(Notice, Instant)>,
     pub now: Instant,
@@ -165,6 +170,8 @@ impl App {
             overlay: None,
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
+            embed_sizes: artifact::pixels::EmbedSizes::default(),
+            render_retry: 0,
             notice: None,
             now,
             size: (80, 24),
