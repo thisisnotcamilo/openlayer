@@ -75,6 +75,14 @@ export const SCHEMAS = {
 	queued_messages: schema({ id: 'uuid', session_id: 'uuid' }),
 	approvals: schema({ id: 'uuid', session_id: 'uuid' }),
 	online_hosts: schema({ host_id: 'uuid', user_id: 'text' }),
+	agent_slash_commands: schema({
+		user_id: 'text',
+		host_id: 'text',
+		agent: 'text',
+		workspace_path: 'text',
+		commands: 'jsonb',
+		skills: 'jsonb',
+	}),
 	...REVIEW_SCHEMAS,
 } as const
 

@@ -131,6 +131,8 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 	add('/v2/sessions', 'sessions', fixture.sessions)
 	// The fixture's sessions have no host, so the session screen's hosts shape is empty.
 	add('/v3/session-hosts', 'online_hosts', [])
+	// No host reported its commands, so the composer offers the fallback list.
+	add('/v3/agent-slash-commands', 'agent_slash_commands', [])
 	for (const task of fixture.tasks) {
 		add(
 			`/v2/tasks/${task.id}/sessions`,
