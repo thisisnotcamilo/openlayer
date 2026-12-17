@@ -3,7 +3,7 @@
 # WebKitGTK 4.1.
 FROM ubuntu:22.04 AS build
 
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.4.5
 ARG RUST_VERSION=stable
 
 ENV DEBIAN_FRONTEND=noninteractive \

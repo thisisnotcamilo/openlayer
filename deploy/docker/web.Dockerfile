@@ -3,7 +3,7 @@
 # into the bundle at build time; the Caddyfiles of deploy/ are mounted at run time.
 # Build context: the repository root.
 
-FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS builder
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS builder
 WORKDIR /usr/src/app
 COPY package.json bun.lock bunfig.toml tsconfig.json ./
 COPY patches ./patches
