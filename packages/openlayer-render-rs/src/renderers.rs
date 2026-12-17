@@ -75,10 +75,26 @@ static SVG_FONTS: LazyLock<usvg::FontdbResolver> =
 fn svg_font_db() -> usvg::fontdb::Database {
     let mut db = usvg::fontdb::Database::new();
     db.load_system_fonts();
-    // Chrome maps ui-sans-serif and -apple-system to the system UI font on macOS.
-    db.set_sans_serif_family("Helvetica Neue");
+    // Chrome maps ui-sans-serif and -apple-system to the system UI font on macOS. Linux has
+    // none of those, and fontdb's default sans-serif, Arial, is rarely installed there.
+    let installed = SANS_SERIF.into_iter().find(|family| {
+        db.faces()
+            .any(|face| face.families.iter().any(|(name, _)| name == family))
+    });
+    if let Some(family) = installed {
+        db.set_sans_serif_family(family);
+    }
     db
 }
+
+/// The generic sans-serif for diagram text, the first one installed: macOS's, then the
+/// defaults of common Linux desktops.
+const SANS_SERIF: [&str; 4] = [
+    "Helvetica Neue",
+    "DejaVu Sans",
+    "Noto Sans",
+    "Liberation Sans",
+];
 
 /// Blitz's font collection. Clones share the scanned system fonts.
 static HTML_FONTS: LazyLock<Mutex<blitz_dom::FontContext>> =
