@@ -1,11 +1,10 @@
 //! Pixels for content a terminal cannot draw as text, fully in Rust (ADR-09).
 //!
-//! One service hides the renderers (image, resvg, merman, Blitz), the worker pool, and
-//! the cache. Callers ask for a raster at a CSS width and a device scale, and get it from
-//! cache or later.
-//!
-//! Slice B only. The slice A binary does not depend on this crate, so Blitz, vello, merman,
-//! and resvg stay out of it (rubric: 60 MB binary budget belongs to slice B).
+//! Only the render worker runs this crate (ADR 0015): the TUI binary links it for its
+//! `render-worker` process and speaks to that process through [`protocol`]. The pool below
+//! renders one job per caller id and keeps no raster and no failure: the TUI owns both.
+//! It is public only behind the `bench` feature, for `render_bench` and `render_fidelity`, so
+//! no code in the TUI process can render in process.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -15,26 +14,32 @@
 )]
 #![allow(
     clippy::needless_pass_by_value,
-    clippy::unnecessary_wraps,
     clippy::format_collect,
     reason = "moved as is from the prototype (ADR 0009); slice B owns this crate and triages them"
 )]
 
-mod cache;
 pub mod protocol;
 mod renderers;
 pub mod worker;
 
-pub use cache::RasterCacheStats;
-
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
-use cache::{RasterCache, RasterKey};
+pub use protocol::{PageNotes, RenderFault};
 use renderers::Renderers;
 
-/// The render pool could not start. Render failures per request stay in `RenderOutcome`.
+/// What `render_bench` and `render_fidelity` drive. The TUI process cannot name it.
+#[cfg(feature = "bench")]
+pub mod bench {
+    pub use crate::{
+        PageMeasure, PageSlice, Raster, RenderPoolError, RenderRequest, RenderService,
+        RenderSource, Rendered, Work,
+    };
+}
+
+/// The render pool could not start.
 #[derive(Debug, thiserror::Error)]
 #[error("could not start the render pool: {0}")]
 pub struct RenderPoolError(#[source] std::io::Error);
@@ -58,16 +63,22 @@ pub enum RenderSource {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Theme {
     Light,
     Dark,
 }
 
+/// One slice of a laid-out page, in device rows: rows `index * height_px` onward, the last
+/// slice only as tall as what is left of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageSlice {
+    pub height_px: u32,
+    pub index: u32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderRequest {
-    /// The artifact's content hash, or a hash of an embedded source.
-    pub content_key: String,
     pub source: RenderSource,
     /// The widest box the caller can show, in CSS px. HTML lays out at exactly this width.
     /// SVG and Mermaid draw at their natural CSS size, shrunk to fit. Images treat one
@@ -75,53 +86,55 @@ pub struct RenderRequest {
     pub width_css: u32,
     /// The tallest box the caller can show, in CSS px. A taller raster is scaled down as a
     /// whole, keeping its aspect ratio, never cropped. `None` keeps the full height, which
-    /// is cut off at 8192 CSS px for whole rasters; HTML bands have no cap.
+    /// is cut off at 8192 CSS px for whole rasters; page slices have no cap.
     pub max_height_css: Option<u32>,
     /// Device pixels per CSS px. The raster comes back this many times larger than its
     /// CSS size, so its CSS height is `height / scale`.
     pub scale: f32,
     pub theme: Theme,
-    /// HTML only: paint band `i` of the page `measure` laid out, instead of the whole page.
-    /// `None` renders a whole raster, as diagrams and images always do.
-    pub band: Option<u32>,
-    /// One terminal row in CSS px. A band is `PageLayout::band_rows` of them, so band edges
-    /// fall on row edges.
-    // TODO(slice B): replaced by `protocol::Slicing`, chosen by the caller in device px; with it
-    // go `BAND_ROWS`, `PageLayout::rows`, and the 297-row note, all terminal concepts.
-    pub row_height_css: u32,
+    /// HTML only: paint this slice of the page instead of the whole page.
+    pub slice: Option<PageSlice>,
 }
 
-/// Rows of the terminal one HTML band covers. A band at least as tall as a large terminal
-/// screen means at most two bands are on screen, three with the one ahead. At 64 rows of
-/// 16 CSS px at 2x, a 1200 CSS px wide band is 2400x2048 device px, 19.7 MB of RGBA, so the
-/// three fit the 64 MB raster cache, and a 297-row kitty image holds a band with room left.
-pub const BAND_ROWS: u16 = 64;
-
-/// An HTML page laid out once, cut into bands of whole terminal rows.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PageLayout {
-    pub css_height: f32,
-    /// The page's height in terminal rows, the last one partly filled.
-    pub rows: u32,
-    pub band_rows: u16,
-    pub bands: u32,
-}
-
-impl PageLayout {
-    pub fn new(css_height: f32, row_height_css: u32) -> Self {
-        let rows = (css_height / row_height_css.max(1) as f32).ceil().max(1.0) as u32;
-        Self {
-            css_height,
-            rows,
-            band_rows: BAND_ROWS,
-            bands: rows.div_ceil(u32::from(BAND_ROWS)),
-        }
+impl RenderRequest {
+    /// The laid-out page this request paints from: everything that changes its layout.
+    fn page(&self) -> Option<PageKey> {
+        let RenderSource::Html { text } = &self.source else {
+            return None;
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut hasher);
+        Some(PageKey {
+            html: hasher.finish(),
+            width_css: self.width_css,
+            scale_bits: self.scale.to_bits(),
+            theme: self.theme,
+        })
     }
+}
 
-    /// The rows band `band` covers, from the top of the page.
-    pub fn band_rows(&self, band: u32) -> std::ops::Range<u32> {
-        let start = band * u32::from(self.band_rows);
-        start.min(self.rows)..(start + u32::from(self.band_rows)).min(self.rows)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct PageKey {
+    html: u64,
+    width_css: u32,
+    scale_bits: u32,
+    theme: Theme,
+}
+
+/// A job for the pool.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Work {
+    /// A whole raster, or one slice of a page.
+    Raster(RenderRequest),
+    /// Lay an HTML page out and report its height; the thread that did it keeps the page.
+    Measure(RenderRequest),
+}
+
+impl Work {
+    fn request(&self) -> &RenderRequest {
+        match self {
+            Work::Raster(request) | Work::Measure(request) => request,
+        }
     }
 }
 
@@ -133,101 +146,65 @@ pub struct Raster {
     pub rgba: Arc<[u8]>,
 }
 
-#[derive(Debug, Clone)]
-pub enum RenderOutcome {
-    Ready(Raster),
-    Pending,
-    Failed(String),
+/// A laid-out page: its height and what a static render of it cannot show.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageMeasure {
+    pub css_height: f32,
+    pub notes: PageNotes,
 }
 
 #[derive(Debug, Clone)]
-pub enum MeasureOutcome {
-    Ready(PageLayout),
-    Pending,
-    Failed(String),
+pub enum Rendered {
+    Raster(Raster),
+    Page(PageMeasure),
 }
 
-/// Two workers: rendering is CPU-bound, the viewer requests only the visible screen plus
+/// Two threads: rendering is CPU-bound, the viewer requests only the visible screen plus
 /// one ahead (a few embeds), and a large mockup peaks near 100 MB while it renders (S5), so
-/// each extra worker adds that much to peak memory against the 400 MB budget. Two lets a
+/// each extra thread adds that much to peak memory against the 400 MB budget. Two lets a
 /// diagram render beside a slow mockup without doubling that peak again.
 const WORKERS: usize = 2;
 
-type Callback = Box<dyn FnOnce() + Send>;
+type OnStart = Box<dyn FnOnce() + Send>;
+type OnDone = Box<dyn FnOnce(std::result::Result<Rendered, RenderFault>) + Send>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum JobKey {
-    Raster(RasterKey),
-    /// Lay out an HTML page and report its size.
-    Measure(RasterKey),
-}
-
-impl JobKey {
-    fn raster(&self) -> &RasterKey {
-        match self {
-            JobKey::Raster(key) | JobKey::Measure(key) => key,
-        }
-    }
-
-    /// The page this job needs laid out, so it runs on the worker that holds that page.
-    fn page(&self) -> Option<RasterKey> {
-        match self {
-            JobKey::Measure(key) => Some(key.page()),
-            JobKey::Raster(key) => key.band.map(|_| key.page()),
-        }
-    }
-}
-
-enum Rendered {
-    Raster(Raster),
-    Page(PageLayout),
-}
-
-/// One worker's renderer. Each worker owns one, because merman's engine is not shared and
-/// Blitz documents are not `Send`, so a laid-out page stays on the worker that built it.
-type Render = Box<dyn FnMut(&RenderSource, &JobKey) -> std::result::Result<Rendered, String>>;
+/// One thread's renderer. Each thread owns one, because merman's engine is not shared and
+/// Blitz documents are not `Send`, so a laid-out page stays on the thread that built it.
+type Render = Box<dyn FnMut(&Work) -> std::result::Result<Rendered, RenderFault>>;
 type MakeRender = Arc<dyn Fn() -> Render + Send + Sync>;
 
 struct Job {
-    key: JobKey,
-    source: RenderSource,
+    id: u64,
+    page: Option<PageKey>,
+    work: Work,
+    on_start: OnStart,
+    on_done: OnDone,
 }
 
 struct State {
-    cache: RasterCache,
-    layouts: HashMap<RasterKey, PageLayout>,
     queue: VecDeque<Job>,
-    /// Callbacks for every key that is queued or rendering.
-    waiting: HashMap<JobKey, Vec<Callback>>,
-    // shortcut: failures and page layouts are kept for the whole session so a broken
-    // artifact is not re-rendered on every frame; bound them if sessions start opening
-    // thousands of artifacts.
-    // TODO(slice B): deleted. The TUI's `Pixels` owns failure memory and its retry policy;
-    // `Failed(String)` becomes `protocol::RenderFault`.
-    failed: HashMap<JobKey, String>,
-    /// The page each worker keeps laid out, so later bands skip parsing and layout.
-    pages: [Option<RasterKey>; WORKERS],
+    /// The page each thread keeps laid out, so later slices skip parsing and layout.
+    pages: [Option<PageKey>; WORKERS],
     shutdown: bool,
 }
 
 impl State {
-    /// The next job for `worker`: a band of the page it holds first, then the oldest job
-    /// whose page no other worker holds.
+    /// The next job for `worker`: a slice of the page it holds first, then the oldest job
+    /// whose page no other thread holds.
     fn take(&mut self, worker: usize) -> Option<Job> {
-        let held = |w: usize, page: &RasterKey| self.pages[w].as_ref() == Some(page);
+        let held = |w: usize, page: &PageKey| self.pages[w].as_ref() == Some(page);
         let index = self
             .queue
             .iter()
-            .position(|job| job.key.page().is_some_and(|p| held(worker, &p)))
+            .position(|job| job.page.is_some_and(|p| held(worker, &p)))
             .or_else(|| {
                 self.queue.iter().position(|job| {
-                    job.key
-                        .page()
+                    job.page
                         .is_none_or(|p| !(0..WORKERS).any(|w| w != worker && held(w, &p)))
                 })
             })?;
         let job = self.queue.remove(index)?;
-        if let Some(page) = job.key.page() {
+        if let Some(page) = job.page {
             self.pages[worker] = Some(page);
         }
         Some(job)
@@ -255,31 +232,24 @@ pub struct RenderService {
 impl RenderService {
     /// Starts the renderer pool and begins loading system fonts in the background,
     /// because the first font scan costs about 230 ms.
-    pub fn start(budget_bytes: usize) -> Result<Self> {
+    pub fn start() -> Result<Self> {
         std::thread::Builder::new()
             .name("render-fonts".into())
             .spawn(renderers::preload_fonts)
-            .map_err(spawn_error)?;
-        Self::start_with(
-            budget_bytes,
-            Arc::new(|| {
-                let mut renderers = Renderers::new();
-                Box::new(move |source, key| match key {
-                    JobKey::Raster(key) => renderers.render(source, key).map(Rendered::Raster),
-                    JobKey::Measure(key) => renderers.measure(source, key).map(Rendered::Page),
-                })
-            }),
-        )
+            .map_err(RenderPoolError)?;
+        Self::start_with(Arc::new(|| {
+            let mut renderers = Renderers::new();
+            Box::new(move |work| match work {
+                Work::Raster(request) => renderers.render(request).map(Rendered::Raster),
+                Work::Measure(request) => renderers.measure(request).map(Rendered::Page),
+            })
+        }))
     }
 
-    fn start_with(budget_bytes: usize, make_render: MakeRender) -> Result<Self> {
+    fn start_with(make_render: MakeRender) -> Result<Self> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                cache: RasterCache::new(budget_bytes),
-                layouts: HashMap::new(),
                 queue: VecDeque::new(),
-                waiting: HashMap::new(),
-                failed: HashMap::new(),
                 pages: Default::default(),
                 shutdown: false,
             }),
@@ -291,136 +261,50 @@ impl RenderService {
             std::thread::Builder::new()
                 .name(format!("render-{i}"))
                 .spawn(move || work(&shared, i, &*make_render))
-                .map_err(spawn_error)?;
+                .map_err(RenderPoolError)?;
         }
         Ok(Self { shared })
     }
 
-    /// Returns a cached raster or schedules a render; `on_ready` fires once it lands.
-    ///
-    /// `on_ready` fires only when this call returns `Pending`, exactly once, after the
-    /// raster or failure is available to the next `request`. Requests for a key already
-    /// queued or rendering join that render. A request dropped by `retain` never fires.
-    /// A band request lays its page out again when no worker still holds it.
+    /// Queues `work` under the caller's `id`. `on_start` fires when a thread takes it and
+    /// `on_done` once with the outcome, both on that thread. A job dropped by `retain` fires
+    /// neither. A slice request lays its page out again when no thread still holds it.
     pub fn request(
         &self,
-        request: RenderRequest,
-        on_ready: impl FnOnce() + Send + 'static,
-    ) -> RenderOutcome {
-        let (key, source) = job_key(request);
-        let key = JobKey::Raster(key);
-        let mut state = self.shared.lock();
-        if let Some(raster) = state.cache.get(key.raster()) {
-            return RenderOutcome::Ready(raster);
-        }
-        if let Some(error) = state.failed.get(&key) {
-            return RenderOutcome::Failed(error.clone());
-        }
-        self.schedule(state, key, source, on_ready);
-        RenderOutcome::Pending
-    }
-
-    /// Returns an HTML page's layout, or lays it out on the pool; `on_ready` fires as for
-    /// `request`. The worker keeps the laid-out page, so its first bands skip parsing.
-    /// `band` and `max_height_css` are ignored.
-    pub fn measure(
-        &self,
-        request: RenderRequest,
-        on_ready: impl FnOnce() + Send + 'static,
-    ) -> MeasureOutcome {
-        let (key, source) = job_key(RenderRequest {
-            band: None,
-            max_height_css: None,
-            ..request
-        });
-        let key = JobKey::Measure(key);
-        let state = self.shared.lock();
-        if let Some(layout) = state.layouts.get(key.raster()) {
-            return MeasureOutcome::Ready(*layout);
-        }
-        if let Some(error) = state.failed.get(&key) {
-            return MeasureOutcome::Failed(error.clone());
-        }
-        if !matches!(source, RenderSource::Html { .. }) {
-            return MeasureOutcome::Failed("only HTML pages are measured".into());
-        }
-        self.schedule(state, key, source, on_ready);
-        MeasureOutcome::Pending
-    }
-
-    fn schedule(
-        &self,
-        mut state: MutexGuard<'_, State>,
-        key: JobKey,
-        source: RenderSource,
-        on_ready: impl FnOnce() + Send + 'static,
+        id: u64,
+        work: Work,
+        on_start: impl FnOnce() + Send + 'static,
+        on_done: impl FnOnce(std::result::Result<Rendered, RenderFault>) + Send + 'static,
     ) {
-        if let Some(callbacks) = state.waiting.get_mut(&key) {
-            callbacks.push(Box::new(on_ready));
-            return;
-        }
-        state.waiting.insert(key.clone(), vec![Box::new(on_ready)]);
-        state.queue.push_back(Job { key, source });
-        drop(state);
-        // Every worker wakes, because only the one holding a page takes that page's bands.
+        let job = Job {
+            id,
+            page: work.request().page(),
+            work,
+            on_start: Box::new(on_start),
+            on_done: Box::new(on_done),
+        };
+        self.shared.lock().queue.push_back(job);
+        // Every thread wakes, because only the one holding a page takes that page's slices.
         self.shared.work.notify_all();
     }
 
-    /// Drops queued work nobody wants any more: content that scrolled far out of view, and
-    /// bands of a page that are far from the screen.
-    ///
-    /// `(key, None)` keeps all of that content's work; `(key, Some(band))` keeps that band
-    /// and the page's measure. A render already in progress finishes and is cached, because
-    /// Blitz and resvg cannot be interrupted.
-    pub fn retain(&self, wanted: &[(String, Option<u32>)]) {
-        let wanted: HashSet<(&str, Option<u32>)> =
-            wanted.iter().map(|(k, b)| (k.as_str(), *b)).collect();
-        let mut state = self.shared.lock();
-        let State { queue, waiting, .. } = &mut *state;
-        queue.retain(|job| {
-            let key = job.key.raster();
-            let content = key.content_key.as_str();
-            let keep = wanted.contains(&(content, None))
-                || match job.key {
-                    JobKey::Raster(_) => wanted.contains(&(content, key.band)),
-                    JobKey::Measure(_) => wanted.iter().any(|(k, _)| *k == content),
-                };
-            if !keep {
-                waiting.remove(&job.key);
-            }
-            keep
-        });
+    /// Drops queued jobs whose id is not in `keep`. A render already in progress finishes,
+    /// because Blitz and resvg cannot be interrupted.
+    pub fn retain(&self, keep: &[u64]) {
+        let keep: HashSet<u64> = keep.iter().copied().collect();
+        self.shared
+            .lock()
+            .queue
+            .retain(|job| keep.contains(&job.id));
     }
-
-    pub fn stats(&self) -> RasterCacheStats {
-        self.shared.lock().cache.stats()
-    }
-}
-
-fn job_key(request: RenderRequest) -> (RasterKey, RenderSource) {
-    let key = RasterKey {
-        content_key: request.content_key,
-        width_css: request.width_css,
-        max_height_css: request.max_height_css,
-        scale_bits: request.scale.to_bits(),
-        theme: request.theme,
-        band: request.band,
-        row_height_css: request.row_height_css,
-    };
-    (key, request.source)
-}
-
-fn spawn_error(e: std::io::Error) -> RenderPoolError {
-    RenderPoolError(e)
 }
 
 impl Drop for RenderService {
-    /// Workers finish their current render and exit; nothing waits for them.
+    /// Threads finish their current render and exit; nothing waits for them.
     fn drop(&mut self) {
         let mut state = self.shared.lock();
         state.shutdown = true;
         state.queue.clear();
-        state.waiting.clear();
         drop(state);
         self.shared.work.notify_all();
     }
@@ -444,41 +328,20 @@ fn work(shared: &Shared, worker: usize, make_render: &(dyn Fn() -> Render + Send
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
             }
         };
+        (job.on_start)();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            render.get_or_insert_with(make_render)(&job.source, &job.key)
+            render.get_or_insert_with(make_render)(&job.work)
         }));
-        let outcome = outcome.unwrap_or_else(|panic| {
-            // The renderers may hold broken state after a panic, so build fresh ones.
+        let outcome = outcome.unwrap_or_else(|_| {
+            // The renderers may hold broken state after a panic, so build fresh ones, and
+            // forget the page this thread held with them.
             render = None;
-            let message = panic
-                .downcast_ref::<&str>()
-                .map(|s| (*s).to_string())
-                .or_else(|| panic.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "unknown panic".into());
-            Err(format!("the renderer crashed: {message}"))
+            shared.lock().pages[worker] = None;
+            Err(RenderFault::Panicked)
         });
-        let callbacks = {
-            let mut state = shared.lock();
-            match outcome {
-                Ok(Rendered::Raster(raster)) => {
-                    state.cache.insert(job.key.raster().clone(), raster);
-                }
-                Ok(Rendered::Page(layout)) => {
-                    state.layouts.insert(job.key.raster().clone(), layout);
-                }
-                Err(error) => {
-                    state.failed.insert(job.key.clone(), error);
-                }
-            }
-            let callbacks = state.waiting.remove(&job.key).unwrap_or_default();
-            // Other bands of this page may wait for this worker while it was busy.
-            drop(state);
-            shared.work.notify_all();
-            callbacks
-        };
-        for callback in callbacks {
-            callback();
-        }
+        // Other slices of this page may wait for this thread while it was busy.
+        shared.work.notify_all();
+        (job.on_done)(outcome);
     }
 }
 
@@ -500,20 +363,17 @@ mod tests {
     }
 
     impl Script {
-        fn service(&self, budget_bytes: usize) -> RenderService {
+        fn service(&self) -> RenderService {
             let script = self.clone();
-            RenderService::start_with(
-                budget_bytes,
-                Arc::new(move || {
-                    let script = script.clone();
-                    Box::new(move |source, _| script.render(source).map(Rendered::Raster))
-                }),
-            )
+            RenderService::start_with(Arc::new(move || {
+                let script = script.clone();
+                Box::new(move |work| Ok(Rendered::Raster(script.render(work))))
+            }))
             .unwrap()
         }
 
-        fn render(&self, source: &RenderSource) -> std::result::Result<Raster, String> {
-            let RenderSource::Svg { text } = source else {
+        fn render(&self, work: &Work) -> Raster {
+            let RenderSource::Svg { text } = &work.request().source else {
                 unreachable!()
             };
             self.rendered.lock().unwrap().push(text.to_string());
@@ -528,22 +388,22 @@ mod tests {
                     while !*open {
                         open = opened.wait(open).unwrap();
                     }
-                    Ok(raster(1))
+                    raster(1)
                 }
-                pixels => Ok(raster(pixels.parse().unwrap())),
+                pixels => raster(pixels.parse().unwrap()),
             }
         }
 
-        /// Occupies every worker with a render that waits for `open`.
+        /// Occupies every thread with a render that waits for `open`.
         fn block_workers(&self, service: &RenderService) {
             let (tx, rx) = mpsc::channel();
             *self.started.lock().unwrap() = Some(tx);
             for i in 0..WORKERS {
-                service.request(request(&format!("blocker-{i}"), "block"), || {});
+                service.request(1000 + i as u64, svg("block"), || {}, |_| {});
             }
             for _ in 0..WORKERS {
                 rx.recv_timeout(TIMEOUT)
-                    .expect("a worker picks up the blocker");
+                    .expect("a thread picks up the blocker");
             }
         }
 
@@ -571,215 +431,164 @@ mod tests {
         }
     }
 
-    fn request(key: &str, script: &str) -> RenderRequest {
+    fn request(source: RenderSource) -> RenderRequest {
         RenderRequest {
-            content_key: key.into(),
-            source: RenderSource::Svg {
-                text: script.into(),
-            },
+            source,
             width_css: 100,
             max_height_css: None,
             scale: 1.0,
             theme: Theme::Dark,
-            band: None,
-            row_height_css: 16,
+            slice: None,
         }
     }
 
-    /// Requests and waits for `on_ready`, then returns the follow-up outcome.
-    fn render(service: &RenderService, request: RenderRequest) -> RenderOutcome {
+    fn svg(script: &str) -> Work {
+        Work::Raster(request(RenderSource::Svg {
+            text: script.into(),
+        }))
+    }
+
+    /// Requests and waits for the outcome.
+    fn render(service: &RenderService, work: Work) -> std::result::Result<Rendered, RenderFault> {
         let (tx, rx) = mpsc::channel();
-        match service.request(request.clone(), move || tx.send(()).unwrap()) {
-            RenderOutcome::Pending => {
-                rx.recv_timeout(TIMEOUT).expect("on_ready fires");
-                service.request(request, || panic!("already rendered"))
-            }
-            done => done,
+        service.request(1, work, || {}, move |outcome| tx.send(outcome).unwrap());
+        rx.recv_timeout(TIMEOUT).expect("on_done fires")
+    }
+
+    fn raster_of(outcome: std::result::Result<Rendered, RenderFault>) -> Raster {
+        match outcome {
+            Ok(Rendered::Raster(raster)) => raster,
+            other => panic!("expected a raster, got {other:?}"),
         }
     }
 
     #[test]
-    fn concurrent_requests_for_one_key_render_once_and_each_fires_once() {
-        // Given busy workers and three requests for the same raster
+    fn retain_cancels_queued_jobs_whose_ids_are_not_kept() {
+        // Given busy threads with three queued jobs
         let script = Script::default();
-        let service = script.service(1 << 20);
+        let service = script.service();
         script.block_workers(&service);
-        let (tx, rx) = mpsc::channel();
-        for _ in 0..3 {
+        let (tx, rx) = mpsc::channel::<u64>();
+        for (id, pixels) in [(1, "11"), (2, "12"), (3, "13")] {
             let tx = tx.clone();
-            let outcome = service.request(request("x", "7"), move || tx.send(()).unwrap());
-            assert!(matches!(outcome, RenderOutcome::Pending));
+            service.request(id, svg(pixels), || {}, move |_| tx.send(id).unwrap());
         }
         drop(tx);
-        // When the workers free up
+        // When only job 2 is still wanted
+        service.retain(&[2]);
         script.open();
-        // Then every callback fires exactly once, from a single render
-        let fired: Vec<()> = rx.iter().collect();
-        assert_eq!(fired.len(), 3);
-        assert_eq!(script.renders_of("7"), 1);
-        assert!(matches!(
-            service.request(request("x", "7"), || {}),
-            RenderOutcome::Ready(r) if r.height == 7
-        ));
+        // Then job 2 renders, and jobs 1 and 3 never render and their callbacks drop unfired
+        let fired: Vec<u64> = rx.iter().collect();
+        assert_eq!(fired, [2]);
+        assert_eq!(script.renders_of("11") + script.renders_of("13"), 0);
     }
 
     #[test]
-    fn retain_cancels_queued_work_for_keys_that_are_no_longer_visible() {
-        // Given busy workers with two queued requests
+    fn on_start_fires_when_a_thread_takes_the_job_not_when_it_is_queued() {
         let script = Script::default();
-        let service = script.service(1 << 20);
+        let service = script.service();
         script.block_workers(&service);
-        let (dropped_tx, dropped_rx) = mpsc::channel::<()>();
-        service.request(request("gone", "11"), move || dropped_tx.send(()).unwrap());
-        let (kept_tx, kept_rx) = mpsc::channel();
-        service.request(request("kept", "12"), move || kept_tx.send(()).unwrap());
-        // When only "kept" is still visible
-        service.retain(&[("kept".into(), None)]);
-        script.open();
-        // Then "kept" renders, and "gone" never renders and its callback is dropped unfired
-        kept_rx.recv_timeout(TIMEOUT).unwrap();
+        let (tx, rx) = mpsc::channel();
+        service.request(5, svg("3"), move || tx.send(()).unwrap(), |_| {});
         assert_eq!(
-            dropped_rx.recv_timeout(TIMEOUT),
-            Err(mpsc::RecvTimeoutError::Disconnected)
+            rx.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
         );
-        assert_eq!(script.renders_of("11"), 0);
-        // And asking again schedules a fresh render
-        assert!(matches!(
-            render(&service, request("gone", "11")),
-            RenderOutcome::Ready(_)
-        ));
-    }
-
-    fn band(key: &str, band: u32) -> RenderRequest {
-        RenderRequest {
-            band: Some(band),
-            ..request(key, "13")
-        }
-    }
-
-    #[test]
-    fn retain_keeps_only_the_listed_bands_of_a_page() {
-        // Given busy workers with bands 0, 1, and 2 of a page and a diagram queued
-        let script = Script::default();
-        let service = script.service(1 << 20);
-        script.block_workers(&service);
-        let (tx, rx) = mpsc::channel::<&str>();
-        for (name, request) in [
-            ("band 0", band("page", 0)),
-            ("band 1", band("page", 1)),
-            ("band 2", band("page", 2)),
-            ("diagram", request("diagram", "5")),
-        ] {
-            let tx = tx.clone();
-            service.request(request, move || tx.send(name).unwrap());
-        }
-        drop(tx);
-        // When the viewer scrolled so only band 1 of the page is wanted, and the diagram whole
-        service.retain(&[("page".into(), Some(1)), ("diagram".into(), None)]);
         script.open();
-        // Then band 1 and the diagram render, and bands 0 and 2 are dropped unfired
-        let mut fired: Vec<&str> = rx.iter().collect();
-        fired.sort_unstable();
-        assert_eq!(fired, ["band 1", "diagram"]);
-        assert!(matches!(
-            service.request(band("page", 0), || {}),
-            RenderOutcome::Pending
-        ));
+        rx.recv_timeout(TIMEOUT)
+            .expect("started once a thread is free");
     }
 
     #[test]
-    fn the_real_pool_measures_a_page_once_and_paints_its_bands() {
-        let service = RenderService::start(64 << 20).unwrap();
-        // A 2500 CSS px page, 16 px rows: 157 rows, so bands of 64, 64, and 29 rows.
-        let page = |band| {
-            RenderRequest {
-            content_key: "page".into(),
-            source: RenderSource::Html {
-                text: r#"<body style="margin:0"><div style="height:2500px;background:#00f"></div></body>"#.into(),
-            },
+    fn panics_in_a_renderer_become_panicked_and_every_thread_keeps_rendering() {
+        let script = Script::default();
+        let service = script.service();
+        assert!(matches!(
+            render(&service, svg("panic")),
+            Err(RenderFault::Panicked)
+        ));
+        // Nothing is remembered: asking again renders again, as the caller's policy decides.
+        assert!(matches!(
+            render(&service, svg("panic")),
+            Err(RenderFault::Panicked)
+        ));
+        assert_eq!(script.renders_of("panic"), 2);
+        for _ in 0..=WORKERS {
+            assert_eq!(raster_of(render(&service, svg("2"))).height, 2);
+        }
+    }
+
+    fn page(slice: Option<PageSlice>, html: &str) -> RenderRequest {
+        RenderRequest {
+            slice,
             width_css: 50,
-            max_height_css: None,
             scale: 2.0,
             theme: Theme::Light,
-            band,
-            row_height_css: 16,
+            ..request(RenderSource::Html { text: html.into() })
         }
-        };
-        let (tx, rx) = mpsc::channel();
-        assert!(matches!(
-            service.measure(page(None), move || tx.send(()).unwrap()),
-            MeasureOutcome::Pending
-        ));
-        rx.recv_timeout(TIMEOUT).unwrap();
-        let MeasureOutcome::Ready(layout) = service.measure(page(Some(2)), || panic!("cached"))
-        else {
+    }
+
+    #[test]
+    fn the_real_pool_measures_a_page_and_paints_its_slices() {
+        let service = RenderService::start().unwrap();
+        // A 2500 CSS px page at 2x is 5000 device rows: slices of 2048, 2048, and 904.
+        let html =
+            r#"<body style="margin:0"><div style="height:2500px;background:#00f"></div></body>"#;
+        let Ok(Rendered::Page(measure)) = render(&service, Work::Measure(page(None, html))) else {
             panic!("measured")
         };
-        assert_eq!((layout.rows, layout.bands), (157, 3));
-        assert_eq!(layout.band_rows(2), 128..157);
-        let RenderOutcome::Ready(last) = render(&service, page(Some(2))) else {
-            panic!("a band")
+        assert_eq!(measure.css_height.round() as u32, 2500);
+        assert_eq!(measure.notes, PageNotes::default());
+        let slice = |index| {
+            Some(PageSlice {
+                height_px: 2048,
+                index,
+            })
         };
-        // The last band stops where the page does, partway into its last row.
+        let last = raster_of(render(&service, Work::Raster(page(slice(2), html))));
         assert_eq!((last.width, last.height), (100, 5000 - 2 * 2048));
         assert_eq!(&last.rgba[..4], &[0, 0, 255, 255]);
-        let svg = RenderRequest {
-            content_key: "svg".into(),
-            source: RenderSource::Svg {
-                text: "<svg/>".into(),
-            },
-            ..page(None)
+        assert!(matches!(
+            render(&service, Work::Raster(page(slice(3), html))),
+            Err(RenderFault::NoSuchSlice { index: 3 })
+        ));
+    }
+
+    #[test]
+    fn a_page_with_scripts_or_external_resources_says_so_when_measured() {
+        let service = RenderService::start().unwrap();
+        let notes = |html: &str| match render(&service, Work::Measure(page(None, html))) {
+            Ok(Rendered::Page(measure)) => measure.notes,
+            other => panic!("measured: {other:?}"),
         };
-        assert!(matches!(
-            service.measure(svg, || {}),
-            MeasureOutcome::Failed(_)
-        ));
-    }
-
-    #[test]
-    fn panics_in_a_renderer_become_failures_and_every_worker_keeps_rendering() {
-        let script = Script::default();
-        let service = script.service(1 << 20);
-        let outcome = render(&service, request("bad", "panic"));
-        assert!(
-            matches!(&outcome, RenderOutcome::Failed(m) if m.contains("scripted crash")),
-            "{outcome:?}"
+        assert_eq!(
+            notes("<p>static</p><a href=\"https://example.com\">a link loads nothing</a>"),
+            PageNotes::default()
         );
-        // A failure is remembered instead of re-rendered.
-        assert!(matches!(
-            service.request(request("bad", "panic"), || {}),
-            RenderOutcome::Failed(_)
-        ));
-        assert_eq!(script.renders_of("panic"), 1);
-        for i in 0..=WORKERS {
-            let outcome = render(&service, request(&format!("after-{i}"), "2"));
-            assert!(matches!(outcome, RenderOutcome::Ready(_)), "{outcome:?}");
-        }
+        assert_eq!(
+            notes("<p>x</p><SCRIPT>document.body.innerHTML = ''</SCRIPT>"),
+            PageNotes {
+                scripts: true,
+                external_resources: false
+            }
+        );
+        assert_eq!(
+            notes(r#"<link rel="stylesheet" href="https://cdn.example.com/app.css"><p>x</p>"#),
+            PageNotes {
+                scripts: false,
+                external_resources: true
+            }
+        );
+        assert_eq!(
+            notes(r#"<img src="logo.png">"#),
+            PageNotes {
+                scripts: false,
+                external_resources: true
+            }
+        );
     }
 
-    #[test]
-    fn the_cache_evicts_old_rasters_to_stay_within_the_budget() {
-        // Given a budget of three 100-pixel rasters
-        let script = Script::default();
-        let service = script.service(3 * 100 * 4);
-        // When five are rendered in order
-        for i in 0..5 {
-            render(&service, request(&format!("r{i}"), "100"));
-        }
-        // Then the two oldest were evicted and the cache holds the budget exactly
-        let stats = service.stats();
-        assert_eq!((stats.entries, stats.bytes, stats.evictions), (3, 1200, 2));
-        assert!(matches!(
-            service.request(request("r0", "100"), || {}),
-            RenderOutcome::Pending
-        ));
-        assert!(matches!(
-            service.request(request("r4", "100"), || {}),
-            RenderOutcome::Ready(_)
-        ));
-    }
-
-    fn png_request(key: &str, width: u32) -> RenderRequest {
+    fn png(width: u32) -> RenderSource {
         let mut bytes = Vec::new();
         image::RgbImage::from_fn(width, 300, |x, y| image::Rgb([x as u8, y as u8, 7]))
             .write_to(
@@ -787,30 +596,24 @@ mod tests {
                 image::ImageFormat::Png,
             )
             .unwrap();
-        RenderRequest {
-            content_key: key.into(),
-            source: RenderSource::Image {
-                bytes: bytes.into(),
-            },
-            width_css: 100,
-            max_height_css: None,
-            scale: 2.0,
-            theme: Theme::Light,
-            band: None,
-            row_height_css: 16,
+        RenderSource::Image {
+            bytes: bytes.into(),
         }
     }
 
     #[test]
     fn two_image_requests_on_the_real_pool_never_decode_at_once() {
         use std::sync::atomic::Ordering::SeqCst;
-        // Given both workers free and two different images requested together
-        let service = RenderService::start(64 << 20).unwrap();
+        // Given both threads free and two different images requested together
+        let service = RenderService::start().unwrap();
         let (tx, rx) = mpsc::channel();
-        for (key, width) in [("left", 900), ("right", 901)] {
+        for (id, width) in [(1, 900), (2, 901)] {
             let tx = tx.clone();
-            let outcome = service.request(png_request(key, width), move || tx.send(()).unwrap());
-            assert!(matches!(outcome, RenderOutcome::Pending));
+            let work = Work::Raster(RenderRequest {
+                scale: 2.0,
+                ..request(png(width))
+            });
+            service.request(id, work, || {}, move |_| tx.send(()).unwrap());
         }
         // When both land
         for _ in 0..2 {
@@ -823,36 +626,22 @@ mod tests {
     #[test]
     fn diagrams_and_pages_render_while_an_image_decode_holds_the_lock() {
         // Given an image decode in progress elsewhere, holding the decode lock
-        let service = RenderService::start(64 << 20).unwrap();
+        let service = RenderService::start().unwrap();
         let decoding = renderers::IMAGE_DECODE.lock().unwrap();
         let (image_tx, image_rx) = mpsc::channel();
-        service.request(png_request("waits", 400), move || {
-            image_tx.send(()).unwrap();
-        });
+        service.request(
+            1,
+            Work::Raster(request(png(400))),
+            || {},
+            move |_| image_tx.send(()).unwrap(),
+        );
         // When a diagram and a page are requested
-        let svg = RenderRequest {
-            content_key: "svg".into(),
-            source: RenderSource::Svg {
-                text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.into(),
-            },
-            ..png_request("svg", 1)
-        };
-        let page = RenderRequest {
-            content_key: "page".into(),
-            source: RenderSource::Html {
-                text: "<p>hi</p>".into(),
-            },
-            ..svg.clone()
-        };
+        let svg = request(RenderSource::Svg {
+            text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.into(),
+        });
         // Then both finish while the image still waits for the lock
-        assert!(matches!(render(&service, svg), RenderOutcome::Ready(_)));
-        let (tx, rx) = mpsc::channel();
-        if matches!(
-            service.measure(page, move || tx.send(()).unwrap()),
-            MeasureOutcome::Pending
-        ) {
-            rx.recv_timeout(TIMEOUT).expect("the page is measured");
-        }
+        assert!(render(&service, Work::Raster(svg)).is_ok());
+        assert!(render(&service, Work::Measure(page(None, "<p>hi</p>"))).is_ok());
         assert_eq!(
             image_rx.try_recv(),
             Err(mpsc::TryRecvError::Empty),
@@ -864,40 +653,32 @@ mod tests {
     }
 
     #[test]
-    fn the_real_pool_renders_svg_and_reports_bad_mermaid() {
-        let service = RenderService::start(1 << 20).unwrap();
-        let svg = RenderRequest {
-            content_key: "svg".into(),
-            source: RenderSource::Svg {
-                text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>"#.into(),
-            },
-            width_css: 100,
-            max_height_css: None,
-            scale: 1.0,
-            theme: Theme::Light,
-            band: None,
-            row_height_css: 16,
-        };
-        let RenderOutcome::Ready(raster) = render(&service, svg) else {
-            panic!("expected a raster")
-        };
+    fn the_real_pool_renders_svg_and_types_its_input_faults() {
+        let service = RenderService::start().unwrap();
+        let svg = request(RenderSource::Svg {
+            text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>"#.into(),
+        });
+        let raster = raster_of(render(&service, Work::Raster(svg)));
         assert_eq!((raster.width, raster.height), (8, 8));
         assert_eq!(&raster.rgba[..4], &[255, 0, 0, 255]);
-        let mermaid = RenderRequest {
-            content_key: "mermaid".into(),
-            source: RenderSource::Mermaid {
-                source: "this is not a diagram".into(),
-            },
-            width_css: 100,
-            max_height_css: None,
-            scale: 1.0,
-            theme: Theme::Dark,
-            band: None,
-            row_height_css: 16,
-        };
-        assert!(matches!(
-            render(&service, mermaid),
-            RenderOutcome::Failed(_)
-        ));
+        let fault = |source| render(&service, Work::Raster(request(source))).err();
+        assert_eq!(
+            fault(RenderSource::Mermaid {
+                source: "this is not a diagram".into()
+            }),
+            Some(RenderFault::InvalidMermaid)
+        );
+        assert_eq!(
+            fault(RenderSource::Svg {
+                text: "<svg".into()
+            }),
+            Some(RenderFault::InvalidSvg)
+        );
+        assert_eq!(
+            fault(RenderSource::Image {
+                bytes: vec![1, 2, 3].into()
+            }),
+            Some(RenderFault::UnreadableImage)
+        );
     }
 }

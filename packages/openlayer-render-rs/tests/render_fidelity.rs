@@ -22,7 +22,8 @@ use std::time::Duration;
 
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbaImage};
-use openlayer_render::{RenderOutcome, RenderRequest, RenderService, RenderSource, Theme};
+use openlayer_render::Theme;
+use openlayer_render::bench::{Raster, RenderRequest, RenderService, RenderSource, Rendered, Work};
 
 /// Lowest band edges of S5: >=0.90, 0.80-0.90, 0.70-0.80, <0.70.
 const BANDS: [f64; 3] = [0.9, 0.8, 0.7];
@@ -108,26 +109,33 @@ fn band(score: f64) -> usize {
     BANDS.iter().position(|edge| score >= *edge).unwrap_or(3)
 }
 
+/// Renders one raster and waits for it.
+fn raster(service: &RenderService, request: RenderRequest) -> Result<Raster, String> {
+    let (tx, rx) = mpsc::channel();
+    service.request(
+        0,
+        Work::Raster(request),
+        || {},
+        move |outcome| tx.send(outcome).unwrap(),
+    );
+    match rx.recv_timeout(Duration::from_secs(120)).expect("on_done") {
+        Ok(Rendered::Raster(raster)) => Ok(raster),
+        other => Err(format!("{other:?}")),
+    }
+}
+
 fn render(service: &RenderService, key: &str, source: RenderSource, theme: Theme) -> RgbaImage {
     let request = RenderRequest {
-        content_key: key.into(),
         source,
         width_css: 1200,
         max_height_css: None,
         scale: 1.0,
         theme,
-        band: None,
-        row_height_css: 16,
+        slice: None,
     };
-    let (tx, rx) = mpsc::channel();
-    let mut outcome = service.request(request.clone(), move || tx.send(()).unwrap());
-    if matches!(outcome, RenderOutcome::Pending) {
-        rx.recv_timeout(Duration::from_secs(120)).expect("on_ready");
-        outcome = service.request(request, || {});
-    }
-    match outcome {
-        RenderOutcome::Ready(r) => RgbaImage::from_raw(r.width, r.height, r.rgba.to_vec()).unwrap(),
-        other => panic!("{key}: {other:?}"),
+    match raster(service, request) {
+        Ok(r) => RgbaImage::from_raw(r.width, r.height, r.rgba.to_vec()).unwrap(),
+        Err(error) => panic!("{key}: {error}"),
     }
 }
 
@@ -143,7 +151,7 @@ fn source_for(path: &Path) -> RenderSource {
 
 /// Renders each source and scores it against `<refs>/<stem>.png`.
 fn score_all(sources: &[PathBuf], refs: &Path, theme: Theme) -> Vec<(String, Score)> {
-    let service = RenderService::start(256 << 20).unwrap();
+    let service = RenderService::start().unwrap();
     sources
         .iter()
         .map(|path| {
@@ -374,13 +382,12 @@ fn image_downscale_matches_float_lanczos3() {
     if let Some(corpus) = od97() {
         pngs.extend(files(&corpus.join("od-97/files"), "png"));
     }
-    let service = RenderService::start(256 << 20).unwrap();
+    let service = RenderService::start().unwrap();
     let mut worst = 1.0f64;
     for path in &pngs {
         let original = image::open(path).unwrap();
         let width = (original.width() / 2).max(1);
         let request = RenderRequest {
-            content_key: path.display().to_string(),
             source: RenderSource::Image {
                 bytes: std::fs::read(path).unwrap().into(),
             },
@@ -388,15 +395,9 @@ fn image_downscale_matches_float_lanczos3() {
             max_height_css: None,
             scale: 1.0,
             theme: Theme::Light,
-            band: None,
-            row_height_css: 16,
+            slice: None,
         };
-        let (tx, rx) = mpsc::channel();
-        service.request(request.clone(), move || tx.send(()).unwrap());
-        rx.recv_timeout(Duration::from_secs(60)).unwrap();
-        let RenderOutcome::Ready(r) = service.request(request, || {}) else {
-            panic!("{}", path.display())
-        };
+        let r = raster(&service, request).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let ours = RgbaImage::from_raw(r.width, r.height, r.rgba.to_vec()).unwrap();
         let float = original.resize_exact(r.width, r.height, FilterType::Lanczos3);
         let ssim = image_compare::gray_similarity_structure(
