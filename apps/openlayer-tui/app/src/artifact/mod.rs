@@ -811,10 +811,11 @@ fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: Exp
 }
 
 pub(super) fn selecting(app: &mut App, action: SelectingAction, count: u32) -> Flow {
-    let page = usize::from(PaneGeometry::of(app.size, false).doc_rows);
+    let size = app.size;
     let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
         return Flow::Continue;
     };
+    let page = usize::from(PaneGeometry::of(size, viewer.threads_shown).doc_rows);
     let ViewerMode::Selecting { from } = viewer.mode else {
         return Flow::Continue;
     };

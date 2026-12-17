@@ -283,11 +283,12 @@ impl Client {
                 if route.is_home() {
                     self.rebuild_home_list();
                 }
-                if review {
-                    self.rebuild_review();
-                }
                 applied.settled = self.writes.observe(&route, &self.store, now);
                 self.post_due();
+                // After the follow-ups open, so a resolve due now draws its threads resolved.
+                if review || !applied.settled.is_empty() {
+                    self.rebuild_review();
+                }
                 // A shape's first batch releases gated wants: the live reader after events,
                 // Home's shapes after the focused ones.
                 self.reconcile();
