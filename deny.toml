@@ -14,7 +14,7 @@ deny = [
     # Terminal crates belong to the binary only, so the core and the app crate stay usable and
     # testable without a terminal (ADR 0009). `wrappers` lists the only crates that may depend
     # on each directly; any other dependent fails.
-    { crate = "ratatui", wrappers = ["openlayer-tui", "ratatui-image"], reason = "only the binary draws" },
+    { crate = "ratatui", wrappers = ["openlayer-tui"], reason = "only the binary draws" },
     { crate = "crossterm", wrappers = ["openlayer-tui", "ratatui-crossterm"], reason = "only the binary reads the terminal" },
     # Only openlayer-render may link Blitz, vello, merman, or resvg. The binary links
     # openlayer-render for its render-worker process (ADR 0015). cargo-deny bans a workspace

@@ -6,11 +6,6 @@
 //! the runtime, discovery, the driver, and every shape start after that frame.
 
 mod event_loop;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "slice B wires the artifact viewer to it")
-)]
-mod graphics;
 #[expect(
     dead_code,
     reason = "scaffold: the loop wires it once its todo!() bodies are filled in"

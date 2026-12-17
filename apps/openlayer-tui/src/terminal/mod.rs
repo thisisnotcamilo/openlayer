@@ -45,13 +45,7 @@ pub struct Capabilities {
 }
 
 /// Used when the terminal did not report its cell size, as Rex does for a background tab.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "slice B's graphics transport reads it, and only its tests run yet"
-    )
-)]
+#[expect(dead_code, reason = "Pixels reads it once the loop wires it")]
 const FALLBACK_CELL_SIZE_PX: (u16, u16) = (8, 16);
 
 impl Capabilities {
@@ -62,13 +56,7 @@ impl Capabilities {
 
     /// One cell in CSS px. Terminals that answer with placeholder values (Rex says 8x16 at
     /// any pane size) give 1x pixels, so rasters are drawn at the image scale on top.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "slice B's graphics transport reads it, and only its tests run yet"
-        )
-    )]
+    #[expect(dead_code, reason = "Pixels reads it once the loop wires it")]
     pub fn cell_size(&self) -> (u16, u16) {
         self.cell_size_px.unwrap_or(FALLBACK_CELL_SIZE_PX)
     }
