@@ -83,6 +83,12 @@ impl Driver {
         Ok(Self::new(environment, origins))
     }
 
+    /// The web app's origin: from discovery for a server, the stack's `app` route for a
+    /// devstack. The TUI links to artifacts there.
+    pub fn app_origin(&self) -> &url::Url {
+        &self.origins.app
+    }
+
     fn new(environment: &Environment, origins: Origins) -> (Self, Inbox) {
         let (out, inbox) = mpsc::channel(INBOX_CAPACITY);
         let (credential, _) = watch::channel(None);
@@ -1153,6 +1159,7 @@ mod tests {
         let Ok((mut driver, mut inbox)) = Driver::connect(&environment).await else {
             panic!("discovery passes");
         };
+        assert_eq!(driver.app_origin().as_str(), format!("{api}/"));
         driver.run(Cmd(CmdKind::Auth(AuthEffect::BeginDeviceLogin)));
         // Then discovery was read from the base URL and the grant went to the discovered API
         let code = tokio::time::timeout(Duration::from_secs(5), inbox.recv())

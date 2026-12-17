@@ -71,8 +71,8 @@ pub(crate) async fn discover(server: &Server) -> Result<Origins, DiscoveryError>
     origins_of(&body, server)
 }
 
-/// The document's rules, apart from the transport. `appOrigin` is checked though the TUI never
-/// opens it, so a document the native app refuses is refused here too.
+/// The document's rules, apart from the transport. `appOrigin` is held to them too, though the
+/// TUI only links to it, so a document the native app refuses is refused here too.
 fn origins_of(body: &[u8], server: &Server) -> Result<Origins, DiscoveryError> {
     let document: Document = serde_json::from_slice(body).map_err(|_| DiscoveryError::Malformed)?;
     if document.contract_hash != CONTRACT_HASH {
@@ -91,8 +91,8 @@ fn origins_of(body: &[u8], server: &Server) -> Result<Origins, DiscoveryError> {
     };
     let api = origin("apiOrigin", &document.api_origin)?;
     let sync = origin("syncOrigin", &document.sync_origin)?;
-    origin("appOrigin", &document.app_origin)?;
-    Ok(Origins { api, sync })
+    let app = origin("appOrigin", &document.app_origin)?;
+    Ok(Origins { api, sync, app })
 }
 
 #[cfg(test)]
