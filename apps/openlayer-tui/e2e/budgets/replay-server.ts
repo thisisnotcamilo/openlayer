@@ -240,6 +240,8 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 					},
 				})
 			}
+			if (path === '/rpc/api/v1/organization/members/list') return json({ members: [] })
+			if (path === '/rpc/api/v1/hosts/alias/list') return json({ aliases: [] })
 			if (path === '/rpc/api/v1/durableStreams/sessions/getOrHydrate') {
 				const body = (await request.json()) as { sessionIds: string[] }
 				return json({ streams: body.sessionIds.map((sessionId) => ({ sessionId, status: 'exists' })) })
