@@ -1,0 +1,295 @@
+//! The review journey through `update`: the keys a reviewer presses, what the pane shows,
+//! and the writes the client is asked for.
+
+use openlayer_client::view::{ArtifactId, Visibility};
+use openlayer_client::{ArtifactsFocus, CopyReason, DeliverRefused};
+
+use super::*;
+use crate::artifact::{Shown, ViewerMode};
+
+const PLAN: &str = "# Plan\n\nFirst step.\n\nSecond step.\n\n- one\n- two\n";
+
+struct Review {
+    app: App,
+    plan: ArtifactId,
+    fixture: ClientFixture,
+}
+
+/// Session 1 of task 1, idle, whose `plan.md` has one open thread on its second block, and
+/// whose last tool call wrote the plan. Built with the artifacts on screen so every row and
+/// the plan's body sync.
+fn review(status: SessionStatus, screen: impl FnOnce(SessionTarget) -> Screen) -> Review {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    let task = fixture.task("alpha", "alpha-1");
+    let session = fixture.session(&task, status, 2);
+    let plan = fixture.artifact(&task, "plan.md", PLAN);
+    fixture.comment(&plan, 1, "Say why.");
+    fixture.write_call(&session, "/work/repo/.openlayer/tasks/alpha-1/plan.md");
+    let target = SessionTarget { task, session };
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        screen(target),
+        home,
+        Instant::now(),
+    );
+    app.size = (100, 30);
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    send(&mut app, Msg::Tick);
+    Review { app, plan, fixture }
+}
+
+fn session_review(status: SessionStatus) -> Review {
+    review(status, |target| {
+        Screen::Session(SessionScreen::open(target))
+    })
+}
+
+/// Syncs the fixture's rows to whatever the client runs now, bodies included.
+fn sync(review: &mut Review) {
+    for _ in 0..3 {
+        for input in review.fixture.inputs(&review.app.client) {
+            send(&mut review.app, Msg::Core(input));
+        }
+    }
+}
+
+fn artifacts_focus(app: &App) -> ArtifactsFocus {
+    match fixtures::focus(&app.client) {
+        Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts.clone(),
+        Focus::Home(_) => ArtifactsFocus::Hidden,
+    }
+}
+
+fn viewer(app: &App) -> &crate::artifact::Viewer {
+    session_screen(app).artifacts.viewer().expect("the viewer")
+}
+
+fn open_threads(app: &App, plan: &ArtifactId) -> Vec<String> {
+    let task = &session_screen(app).target.task;
+    app.client
+        .artifact_view(task, plan)
+        .review()
+        .map(|p| {
+            p.visible(Visibility::Open)
+                .map(|t| t.root.content_text.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The anchor text of the comment a create call posted.
+fn commented(call: &Call) -> Option<String> {
+    match call {
+        Call::Comment { text, .. } => Some(text.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_opens_the_list_and_enter_opens_the_artifact_with_its_threads() {
+    // Given an idle session whose task has the plan
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let app = &mut review.app;
+    assert_eq!(app.layer(), Layer::Transcript);
+
+    // When the user presses a, then the list has the keys and the comments load
+    press(app, "a");
+    assert_eq!(app.layer(), Layer::ArtifactList);
+    assert_eq!(artifacts_focus(app), ArtifactsFocus::List);
+
+    // When the user opens the first artifact, then the client loads that artifact
+    press(app, "<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    assert_eq!(
+        artifacts_focus(app),
+        ArtifactsFocus::Open(review.plan.clone())
+    );
+    assert_eq!(app.layer(), Layer::Document);
+    let layout = viewer(app).layout().expect("a layout");
+    // The title, a blank row, two paragraphs with a blank row between, a blank row, two items
+    assert_eq!(layout.len(), 8);
+    assert_eq!(open_threads(app, &review.plan), ["Say why."]);
+
+    // When the user moves to the next thread and back to the conversation
+    press(app, "]c");
+    assert_eq!(viewer(app).cursor, 1);
+    press(app, "<Tab>");
+    assert_eq!(app.layer(), Layer::Transcript);
+    assert_eq!(
+        artifacts_focus(app),
+        ArtifactsFocus::Open(review.plan.clone())
+    );
+}
+
+#[test]
+fn c_writes_a_whole_block_comment_that_shows_pending_and_esc_keeps_the_draft() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // Given a draft on the title that the user leaves with Esc
+    press(app, "cRen");
+    assert_eq!(app.layer(), Layer::CommentEditor);
+    press(app, "<Esc>");
+    assert_eq!(app.layer(), Layer::Document);
+
+    // When the user comments on the title again, then the draft comes back and posts
+    press(app, "came it<Enter>");
+    let posted: Vec<String> = calls(app).iter().filter_map(commented).collect();
+    assert_eq!(posted, ["Rename it"]);
+    assert_eq!(open_threads(app, &review.plan), ["Rename it", "Say why."]);
+    assert!(matches!(viewer(app).mode, ViewerMode::Normal));
+}
+
+#[test]
+fn v_selects_blocks_and_c_comments_on_their_range() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // When the user selects the two paragraphs and comments on them
+    press(app, "jvj");
+    assert_eq!(app.layer(), Layer::Selecting);
+    press(app, "cMerge these<Enter>");
+
+    // Then one comment is posted, anchored across both blocks
+    let posted = calls(app);
+    assert_eq!(
+        posted.iter().filter_map(commented).collect::<Vec<_>>(),
+        ["Merge these"]
+    );
+    let task = &session_screen(app).target.task;
+    let projection = app
+        .client
+        .artifact_view(task, &review.plan)
+        .review()
+        .expect("a review");
+    let thread = projection
+        .threads()
+        .iter()
+        .find(|t| t.root.content_text == "Merge these")
+        .expect("the new thread");
+    let anchor = thread.root.anchor.as_ref().expect("an anchor");
+    assert_eq!(anchor.selected_text, "First step.\nSecond step.");
+}
+
+#[test]
+fn s_sends_and_resolves_and_a_refused_send_leaves_the_composer_alone() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // When the user presses S
+    press(app, "S");
+
+    // Then the export goes to the session on screen as a send, and the notice says so
+    let posted = calls(app);
+    let [send_call] = posted.as_slice() else {
+        panic!("one send: {posted:?}");
+    };
+    let (session, text, delivery) = sent(send_call).expect("a send");
+    assert_eq!(session, session_screen(app).target.session);
+    assert_eq!(delivery, Delivery::Send);
+    assert!(text.contains("Say why."));
+    assert_eq!(app.notice(), Some(&Notice::FeedbackSent { queued: false }));
+
+    // When the server refuses it
+    let Call::Send { write, .. } = send_call else {
+        unreachable!()
+    };
+    let input = fixtures::refuse(send_call).expect("a post");
+    send(app, Msg::Core(input));
+
+    // Then the notice names the refused feedback, and the composer stays empty
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::Settled(Settled::FeedbackRefused { write: w, .. })) if w == write
+    ));
+    assert_eq!(session_screen(app).composer.text(), "");
+    assert!(calls(app).is_empty(), "no resolve follows a refused send");
+}
+
+#[test]
+fn s_on_an_accepted_send_resolves_the_exported_threads() {
+    let mut review = session_review(SessionStatus::Running);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // When the user presses S while the agent works, then the export is queued
+    press(app, "S");
+    let posted = calls(app);
+    assert_eq!(sent(&posted[0]).map(|(_, _, d)| d), Some(Delivery::Queue));
+    assert_eq!(app.notice(), Some(&Notice::FeedbackSent { queued: true }));
+    // And a second S while it posts is refused
+    press(app, "S");
+    assert_eq!(
+        app.notice(),
+        Some(&Notice::Refused(Refused::Deliver(
+            DeliverRefused::AlreadySending
+        )))
+    );
+
+    // When the server accepts it, then the thread is resolved
+    send(
+        app,
+        Msg::Core(fixtures::reply(&posted[0], Reply::Accepted(4)).unwrap()),
+    );
+    let posted = calls(app);
+    assert!(matches!(posted.as_slice(), [Call::ResolveComments { roots, .. }] if roots.len() == 1));
+    assert_eq!(open_threads(app, &review.plan), Vec::<String>::new());
+}
+
+#[test]
+fn s_on_a_task_screen_copies_the_comments() {
+    let mut review = review(SessionStatus::ReadyForInput, |target| {
+        Screen::Task(TaskScreen::new(target.task))
+    });
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // When the user presses S on the task screen's pane
+    let flow = press(app, "S");
+
+    // Then the export goes to the clipboard, nothing is posted, and the notice says why
+    assert!(matches!(flow, Flow::CopyToClipboard(text) if text.contains("Say why.")));
+    assert!(calls(app).is_empty());
+    assert_eq!(app.notice(), Some(&Notice::Copied(CopyReason::NoSession)));
+}
+
+#[test]
+fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wrote() {
+    // Given the plan open with the cursor on its third block, and the user back on the list
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    press(&mut review.app, "jj<Tab>q");
+    assert!(matches!(review.app.screen, Screen::Task(_)));
+
+    // When the user opens the session again
+    press(&mut review.app, "<Enter>");
+    sync(&mut review);
+    send(&mut review.app, Msg::Tick);
+    let app = &mut review.app;
+
+    // Then the plan is open where they left it
+    assert_eq!(viewer(app).artifact, review.plan);
+    assert_eq!(viewer(app).cursor, 2);
+
+    // Given the pane closed, when ga is pressed on the Write card at the tail
+    if let Screen::Session(screen) = &mut app.screen {
+        screen.artifacts.shown = Shown::Hidden;
+    }
+    press(app, "ga");
+
+    // Then the artifact it wrote opens with the keys
+    assert_eq!(viewer(app).artifact, review.plan);
+    assert_eq!(app.layer(), Layer::Document);
+}

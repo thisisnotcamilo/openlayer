@@ -5,6 +5,7 @@
 //! wrapped again (keypress to frame 16 ms on a 1,500-event session). That cache
 //! is the only state here, which is why drawing goes through a [`View`].
 
+mod artifact;
 mod copy;
 mod home;
 mod markdown;
@@ -24,7 +25,9 @@ use ratatui::widgets::Paragraph;
 use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
 use openlayer_tui_app::keys::Layer;
-use openlayer_tui_app::{App, Connection, Overlay, Screen, TranscriptCursor};
+use openlayer_tui_app::{
+    App, ArtifactPane, Connection, Overlay, PaneFocus, Screen, TranscriptCursor,
+};
 
 use self::copy::Tone;
 
@@ -32,15 +35,21 @@ use self::copy::Tone;
 #[derive(Default)]
 pub struct View {
     turns: session::TurnCache,
+    /// The TUI runs inside tmux, where a copy reaches the clipboard only with `set-clipboard`.
+    pub inside_tmux: bool,
+    /// The wall clock for ages; snapshot tests fix it so ages read the same on every run.
+    pub fixed_now_ms: Option<i64>,
 }
 
 impl View {
     pub fn draw(&mut self, frame: &mut Frame<'_>, app: &App) {
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| {
-                i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-            });
+        let now_ms = self.fixed_now_ms.unwrap_or_else(|| {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| {
+                    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+                })
+        });
         // The blank row under the header separates it from the first block, as a blank row
         // separates blocks in the transcript.
         let [header, _, body, status] = Layout::vertical([
@@ -74,7 +83,10 @@ impl View {
                 draw_header(frame, header, &environment, title, None, &view.health, None);
                 let approvals = task::cursor_session(screen, &view)
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
-                task::draw(frame, body, screen, &view, approvals, now_ms);
+                let pane = (&screen.artifacts, screen.pane, &screen.task);
+                if let Some(main) = with_pane(frame, body, app, pane, now_ms) {
+                    task::draw(frame, main, screen, &view, approvals, now_ms);
+                }
             }
             Screen::Session(screen) => {
                 let view = app.client.session_view(&screen.target);
@@ -86,9 +98,14 @@ impl View {
                         .and_then(|s| s.display_title())
                         .unwrap_or("Untitled session"),
                 );
+                let artifacts = app.client.task_artifacts(&screen.target.task).len();
                 let status = view
                     .session()
-                    .map(|session| copy::session_label(session.status, view.host(now_ms)));
+                    .map(|session| copy::session_label(session.status, view.host(now_ms)))
+                    .map(|(label, tone)| match artifacts {
+                        0 => (label, tone),
+                        n => (format!("{label} · {}", copy::artifact_count(n)), tone),
+                    });
                 draw_header(
                     frame,
                     header,
@@ -98,10 +115,13 @@ impl View {
                     &view.health(),
                     view.live_status(),
                 );
-                session::draw(frame, body, screen, &view, &mut self.turns, now_ms);
+                let pane = (&screen.artifacts, screen.pane, &screen.target.task);
+                if let Some(main) = with_pane(frame, body, app, pane, now_ms) {
+                    session::draw(frame, main, screen, &view, &mut self.turns, now_ms);
+                }
             }
         }
-        draw_status(frame, status, app);
+        draw_status(frame, status, app, self.inside_tmux);
         match &app.overlay {
             Some(Overlay::Help { layer, scroll }) => overlay::help(frame, body, *layer, *scroll),
             Some(Overlay::ConfirmQuit) => {
@@ -122,6 +142,23 @@ impl View {
             overlay::sign_in(frame, frame.area(), app.client.auth(), &environment);
         }
     }
+}
+
+/// Draws the artifact pane of a screen and returns where the screen's own side goes, if it
+/// shows.
+fn with_pane(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    app: &App,
+    (pane, focus, task): (&ArtifactPane, PaneFocus, &openlayer_client::TaskId),
+    now_ms: i64,
+) -> Option<Rect> {
+    let (main, beside) = artifact::areas(body, pane, focus, app.size);
+    if let Some(area) = beside {
+        let focused = focus == PaneFocus::Artifact;
+        artifact::draw(frame, area, app, pane, task, focused, now_ms);
+    }
+    main
 }
 
 fn tone_style(tone: Tone) -> Style {
@@ -194,14 +231,17 @@ fn draw_header(
 }
 
 /// The command line while it is open, else the last notice, else the layer's hint.
-fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App) {
+fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) {
     if let Some(Overlay::CommandLine(line)) = &app.overlay {
         overlay::command_line(frame, area, line);
         return;
     }
     let line = match app.notice() {
         Some(notice) => {
-            let (text, tone) = copy::notice(notice);
+            let (mut text, tone) = copy::notice(notice);
+            if inside_tmux && matches!(notice, openlayer_tui_app::Notice::Copied(_)) {
+                text.push_str(copy::TMUX_CLIPBOARD_HINT);
+            }
             Line::styled(text, tone_style(tone).remove_modifier(Modifier::BOLD))
         }
         None => Line::styled(hint(app), tone_style(Tone::Quiet)),
@@ -224,11 +264,14 @@ fn hint(app: &App) -> &'static str {
             "y approve · n deny · Y approve all · ? keys · :q quits"
         }
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
-        Layer::ArtifactList => "Enter opens · Tab conversation · ? keys",
-        Layer::Document => "c comment · V select · S send comments · ? keys",
+        Layer::ArtifactList => "Enter opens · q closes · Tab conversation · ? keys",
+        Layer::Document if matches!(app.screen, Screen::Task(_)) => {
+            "c comment · v select · t comments · S copies comments · ? keys"
+        }
+        Layer::Document => "c comment · v select · t comments · S sends comments · ? keys",
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
         Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc cancels",
-        Layer::Threads => "Enter goes to the block · r resolve · q back",
+        Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
     }
 }
 

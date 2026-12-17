@@ -279,6 +279,20 @@ impl ClientFixture {
         });
     }
 
+    /// A Write call in `session` that wrote `file_path`, with no result yet.
+    pub fn write_call(&mut self, session: &SessionId, file_path: &str) {
+        let event = self.event(session, EventType::ToolCall, Role::Assistant);
+        self.events.push(ConversationEvent {
+            tool_call_id: Some(format!("toolu_{}", event.id)),
+            tool_name: Some("Write".to_owned()),
+            tool_input_json: Some(Value::Object(Map::from_iter([(
+                "file_path".to_owned(),
+                Value::String(file_path.to_owned()),
+            )]))),
+            ..event
+        });
+    }
+
     /// A pending queued message in `session`, as `continue` with `intent: queue` leaves it.
     pub fn queued_message(&mut self, session: &SessionId, text: &str) {
         let (id, at) = self.mint();
@@ -656,6 +670,20 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         (Reply::Accepted(txid), _) => Ok(Posted::Txid(TxId(txid))),
         (Reply::Unreachable, _) => Err(ApiError::Unreachable),
     };
+    Some(Input(InputKind::Posted { write, result }))
+}
+
+/// The server refuses a posted call with a 403: nothing committed. `None` for a call that is
+/// not a post.
+pub fn refuse(call: &Call) -> Option<Input> {
+    let Some(Input(InputKind::Posted { write, .. })) = reply(call, Reply::Unreachable) else {
+        return None;
+    };
+    let result = Err(ApiError::Refused {
+        status: 403,
+        code: crate::error::ErrorCode::Forbidden,
+        message: "Forbidden".to_owned(),
+    });
     Some(Input(InputKind::Posted { write, result }))
 }
 

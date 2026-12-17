@@ -164,10 +164,10 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `sharing.artifact.update` | POST  | 2 |  | web-only | Creates or revokes an artifact's public share link; the link opens in a browser. |
 | `approvals.resolve` | POST  | 1 | called | covered (A) |  |
 | `durableStreams.sessions.getOrHydrate` | POST  | 1 | called | covered (A) | Hydrates the session's durable stream before following it. |
-| `comments.create` | POST  | 3 | generated | covered (B), planned |  |
+| `comments.create` | POST  | 3 | called | covered (B) | Whole-block and multi-block comments with a client-minted id (ADR 0016). |
 | `comments.resolve` | POST  | 3 |  | deferred | Resolve one thread by hand, after A+B. |
 | `comments.resolveAll` | POST  | 1 |  | deferred | Resolve every thread on an artifact, after A+B. |
-| `comments.resolveBatch` | POST  | 2 | generated | covered (B), planned | Send-and-resolve: resolves the delivered roots after the feedback txid confirms. |
+| `comments.resolveBatch` | POST  | 2 | called | covered (B) | Send-and-resolve: resolves the exported roots once the send is accepted, and r on a thread. |
 | `comments.delete` | POST  | 3 | generated | deferred | Delete a comment, after A+B. The prototype calls it. |
 | `comments.edit` | POST  | 3 |  | deferred | Edit a comment, after A+B. |
 | `comments.publicCommentGuestIdentity` | POST  | 1 |  | web-only | Guest identity for comments on the anonymous share-link page. |
@@ -211,7 +211,7 @@ It has 39 procedures. "Web files" counts openlayer-ui and packages/ui files that
 | `sync.v2.providerLoginRequests` | POST  | 1 |  | deferred | Query-mode fallback: the web switches a collection to this oRPC read when its Electric shape is unhealthy (CollectionHealthTracker in SyncProvider). The TUI follows shapes only until a fallback proves needed. |
 | `uploads.create` | POST  | 1 |  | deferred | Uploading files or images into a prompt, after A+B. |
 | `uploads.getPresignedUrl` | POST  | 1 |  | deferred | Uploading files or images into a prompt, after A+B. |
-| `uploads.downloadUrl` | POST  | 2 | generated | covered (B), planned | Presigned URL for S3-stored artifact bodies (images, HTML mockups). |
+| `uploads.downloadUrl` | POST  | 2 | called | covered (B) | Presigned URL for S3-stored artifact bodies (images, HTML mockups), fetched with no credential and checked against the row's sha256. |
 | `uploads.upsertText` | POST  | 1 |  | deferred | Text attachments in the composer, after A+B. |
 | `uploads.v2.getPresignedUrl` | POST  | 1 |  | deferred | Uploading files or images into a prompt, after A+B. |
 | `integrations.github.createInstallUrl` | POST  | 2 |  | web-only | GitHub integration setup is settings and onboarding. |
@@ -258,8 +258,8 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | task-group-by-workflow | `groupTasksByWorkflow` | `apps/openlayer-ui/src/lib/tasks/groupTasksByWorkflow.ts` | Groups task ids into the kanban column definitions in column order. |  |  | deferred | Home's board view; slice A ships Home's list view. |
 | project-sidebar-task-order | `selectProjectSidebarTasks` | `apps/openlayer-ui/src/components/project-sidebar/derive-project-sidebar.ts` | Project sidebar tasks by latest session activity, then task time, then created desc, then id. |  |  | web-only | The project sidebar is web navigation; the TUI navigates through Home. |
 | host-order | `sortHostsByState` | `apps/openlayer-ui/src/lib/host-state.ts` | Hosts online first, then starting or updating, offline, removed, then by label. |  |  | deferred | The host picker in launch, after A+B. |
-| comment-thread-order | `compareThreads` | `packages/ui/src/artifact-viewer-v2/comments/project-comments.ts` | Located threads by document position then creation time, then Outdated threads by creation time. |  | `feedback.rs:export` | covered (B), planned |  |
-| comment-visibility-filter | `visibleThreads` | `packages/ui/src/artifact-viewer-v2/comments/comment-visibility.ts` | The open, resolved, or all filter; all merges both and re-sorts with compareThreads. |  |  | covered (B), planned |  |
+| comment-thread-order | `compareThreads` | `packages/ui/src/artifact-viewer-v2/comments/project-comments.ts` | Located threads by document position then creation time, then Outdated threads by creation time. |  | `feedback.rs:project` | covered (B) |  |
+| comment-visibility-filter | `visibleThreads` | `packages/ui/src/artifact-viewer-v2/comments/comment-visibility.ts` | The open, resolved, or all filter; all merges both and re-sorts with compareThreads. |  | `artifact/mod.rs:visible_threads` | covered (B) |  |
 | comment-dismiss-in-place | `mergeDismissingThreads` | `packages/ui/src/artifact-viewer-v2/comments/thread-dismissal.ts` | A just-resolved thread keeps its index while it collapses, so other cards do not jump. |  |  | web-only | A collapse animation in the web rail. The TUI keeps its cursor on the next thread instead. |
 | transcript-event-order | `useSessionEvents` | `apps/openlayer-ui/src/hooks/useSessionEvents.ts` | Events by created_at, system rows dropped except compaction boundaries, approvals joined by tool_use_id, top-level synthetic skill prompts hidden. | transcript-parity | `sessions/turns.rs:display_order` | covered (A) |  |
 | transcript-agent-groups | `buildAgentGroups` | `packages/ui/src/components/conversation-stream/utils/agent-grouping.ts` | Subagent events fold under their parent Agent call; tool_result rows leave the root list. |  | `sessions/transcript.rs:is_agent_tool` | covered (A) |  |
@@ -270,8 +270,8 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | transcript-synthetic-skill-detect | `isSyntheticSkillPromptMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Detects synthetic skill prompts by content shape, because isSynthetic is not stored. |  | `sessions/transcript.rs:is_synthetic_skill_prompt` | covered (A) |  |
 | transcript-sender-names | `hasMultipleResolvedSenders` | `apps/openlayer-ui/src/lib/sender-presentation.ts` | Sender names show only when authors resolve to more than one org member. |  |  | deferred | Sender names in shared sessions, after A+B. |
 | session-permissions | `computeSessionPermissions` | `apps/openlayer-ui/src/hooks/useSessionPermissions.ts` | Prompt access allows sending and resolving approvals; owner access allows managing the session; includes the multiplayer window. |  | `sessions/access.rs:cannot_prompt` | covered (A) |  |
-| task-permissions | `useTaskPermissions` | `apps/openlayer-ui/src/hooks/useTaskPermissions.ts` | Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting. |  |  | covered (B), planned | The owner half only (ADR 0019). Grants from /v2/task-user-acls and /v2/task-organization-acls stay deferred; on a shared task the server's typed 403 shows its reason. |
-| comment-bulk-access | `useCommentBulkActionAccess` | `apps/openlayer-ui/src/hooks/useCommentBulkActionAccess.ts` | Bulk send needs prompt access to the session; resolve-all needs prompt access to the task. |  |  | covered (B), planned |  |
+| task-permissions | `useTaskPermissions` | `apps/openlayer-ui/src/hooks/useTaskPermissions.ts` | Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting. |  | `artifacts/mod.rs:owner_access` | covered (B) | The owner half only (ADR 0019). Grants from /v2/task-user-acls and /v2/task-organization-acls stay deferred; on a shared task the server's typed 403 shows its reason. |
+| comment-bulk-access | `useCommentBulkActionAccess` | `apps/openlayer-ui/src/hooks/useCommentBulkActionAccess.ts` | Bulk send needs prompt access to the session; resolve-all needs prompt access to the task. |  | `client.rs:review_access` | covered (B) |  |
 | multiplayer-window | `isMultiplayerPromptingActive` | `apps/openlayer-ui/src/hooks/useMultiplayerPromptingNow.ts` | Multiplayer prompting is active only with a user, a start time passed, and no expiry or a future one. |  | `sessions/access.rs:invited` | covered (A) |  |
 | shared-response-eligible | `isSharedResponseEligible` | `apps/openlayer-ui/src/hooks/session-detail/use-response-editor-collaboration.ts` | The collaborative response editor needs a desktop session, active sharing, and the org flag. |  |  | web-only | Gates the Yjs collaborative response editor, which stays web-only. |
 | task-eligible | `isTaskEligible` | `apps/openlayer-ui/src/lib/tasks/taskScope.ts` | Archived tasks are hidden; drafts are private to their owner. |  | `board/mod.rs:is_eligible` | covered (A) |  |
@@ -291,8 +291,8 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | task-draft-launch-optimistic | `applyOptimisticTaskDraftLaunch` | `apps/openlayer-ui/src/actions/tasks.ts` | Launching a draft writes the task, first session, and first event optimistically. |  |  | deferred | Launch, after A+B. |
 | approval-resolve-optimistic | `createApprovalActions` | `apps/openlayer-ui/src/actions/approvals.ts` | Status, responded_at, and applied_suggestions set optimistically, confirmed on approvals. |  | `writes.rs:confirmation` | covered (A) |  |
 | comment-v2-optimistic | `createArtifactCommentV2Actions` | `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts` | Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments. |  |  | covered (B), planned |  |
-| comment-v2-persistence | `createV2CommentPersistence` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | Inserts the full row locally, persists it, then confirms the txid. |  |  | covered (B), planned |  |
-| comment-task-scope | `requireTaskScope` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | A comment write must carry resourceOwnerUserId, taskId, and createdByUserId. |  |  | covered (B), planned |  |
+| comment-v2-persistence | `createV2CommentPersistence` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | Inserts the full row locally, persists it, then confirms the txid. |  | `artifacts/mod.rs:pending_row` | covered (B) |  |
+| comment-task-scope | `requireTaskScope` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | A comment write must carry resourceOwnerUserId, taskId, and createdByUserId. |  | `writes.rs:ArtifactTarget` | covered (B) |  |
 | diff-comment-optimistic | `createDiffCommentActions` | `apps/openlayer-ui/src/actions/diff-comments.ts` | Diff comment writes are optimistic and confirmed by txid. |  |  | deferred | Diff review, after A+B. |
 | multiplayer-update-confirm | `createMultiplayerPromptingActions` | `apps/openlayer-ui/src/actions/multiplayer-prompting.ts` | Updating multiplayer prompting waits for the sessions txid. |  |  | deferred | Multiplayer prompting control, after A+B. |
 | approval-resolve-once | `useApprovalActions` | `apps/openlayer-ui/src/hooks/useApprovalActions.ts` | A module-level guard stops two surfaces resolving one approval at once; approve-with-suggestions drops setMode suggestions. |  | `writes.rs:answering` | covered (A) |  |
@@ -311,21 +311,21 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | slash-command-rewrite | `getTextFromContent` | `apps/openlayer-ui/src/utils/tiptap-content.ts` | /bro becomes the restate prompt, /rpi:* and /hl:* become use-the-skill text, file mentions become paths. | slash-command-parity | `commands/mod.rs:message_text` | covered (A) |  |
 | slash-command-merge | `mergeAgentSlashCommands` | `apps/openlayer-ui/src/hooks/live-queries/use-agent-slash-commands.ts` | Workspace row, then host row, then fallback list; skills win over same-named commands. | slash-command-parity | `commands/mod.rs:available` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
 | slash-command-match | `matchSlashCommands` | `packages/ui/src/lib/slash-command-match.ts` | Filters and ranks slash commands for the typed query. | slash-command-parity | `commands/mod.rs:matching` | covered (B), planned |  Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use. |
-| anchor-create-range | `createRangeAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A range anchor with quote and context for a selection. | anchor-parity |  | covered (B), planned |  |
-| anchor-create-block | `createWholeBlockAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A whole-block anchor for keyboard or block comments. | anchor-parity | `document/mod.rs:anchor_block` | covered (B), planned |  |
+| anchor-create-range | `createRangeAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A range anchor with quote and context for a selection. | anchor-parity | `artifacts/mod.rs:comment_write` | covered (B) |  |
+| anchor-create-block | `createWholeBlockAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/block-text-offsets.ts` | A whole-block anchor for keyboard or block comments. | anchor-parity | `document/mod.rs:anchor_block` | covered (B) |  |
 | anchor-parse | `parseAnchorV2` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Validates stored anchor_json; any other shape is not v2. | anchor-parity |  | covered (B), planned |  |
-| anchor-resolve | `resolveAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Exact, then normalized, then Outdated; a range never widens to a block. | anchor-parity |  | covered (B), planned |  |
+| anchor-resolve | `resolveAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | Exact, then normalized, then Outdated; a range never widens to a block. | anchor-parity | `feedback.rs:project` | covered (B) |  |
 | anchor-approximate | `resolveApproximateAnchor` | `packages/ui/src/artifact-viewer-v2/anchor/resolve.ts` | A location hint for an Outdated anchor without decorating the document. | anchor-parity |  | covered (B), planned |  |
-| comment-format-partition | `partitionCommentRowsByRootFormat` | `packages/ui/src/lib/artifact-comment-format.ts` | Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor. |  | `feedback.rs:export` | covered (B), planned |  |
-| comment-projection | `projectArtifactComments` | `packages/ui/src/artifact-viewer-v2/comments/project-comments.ts` | Replies under roots, deleted dropped; only open roots highlight. | anchor-parity | `feedback.rs:export` | covered (B), planned |  |
-| thread-resolution-by-root | `isThreadResolved` | `packages/ui/src/artifact-viewer-v2/comments/resolution.ts` | Only the root's is_resolved decides a thread's state. |  |  | covered (B), planned |  |
-| feedback-export | `exportFeedbackMarkdown` | `packages/ui/src/artifact-viewer-v2/export/export-feedback.ts` | Feedback holds only open, non-deleted threads and returns their root ids for the resolve. | anchor-parity | `feedback.rs:export` | covered (B), planned |  |
+| comment-format-partition | `partitionCommentRowsByRootFormat` | `packages/ui/src/lib/artifact-comment-format.ts` | Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor. |  | `feedback.rs:project` | covered (B) |  |
+| comment-projection | `projectArtifactComments` | `packages/ui/src/artifact-viewer-v2/comments/project-comments.ts` | Replies under roots, deleted dropped; only open roots highlight. | anchor-parity | `feedback.rs:project` | covered (B) |  |
+| thread-resolution-by-root | `isThreadResolved` | `packages/ui/src/artifact-viewer-v2/comments/resolution.ts` | Only the root's is_resolved decides a thread's state. |  | `feedback.rs:is_open` | covered (B) |  |
+| feedback-export | `exportFeedbackMarkdown` | `packages/ui/src/artifact-viewer-v2/export/export-feedback.ts` | Feedback holds only open, non-deleted threads and returns their root ids for the resolve. | anchor-parity | `feedback.rs:export` | covered (B) |  |
 | feedback-export-thread | `exportThreadFeedbackMarkdown` | `packages/ui/src/artifact-viewer-v2/export/export-feedback.ts` | Per-thread delivery refuses a resolved or deleted root. |  |  | deferred | Per-thread delivery; slice B sends the artifact's open threads together. |
-| feedback-llm-format | `formatAllThreadsForLlm` | `packages/ui/src/lib/comment-utils.ts` | The comments-for-file and comment markup the agent receives; exportFeedbackMarkdown calls it. |  | `feedback.rs:export` | covered (B), planned |  |
-| artifact-delivery-capability | `getArtifactDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useArtifactDeliveryCapability.ts` | Copy instead of send with no session, a session of another task, or no prompt access. |  |  | covered (B), planned |  |
-| send-capable | `isSendCapable` | `packages/ui/src/artifact-viewer-v2/delivery/types.ts` | Only send and queue capabilities dispatch. |  |  | covered (B), planned |  |
-| bulk-delivery | `executeBulkArtifactDelivery` | `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.ts` | Send-and-resolve adds the resolved note, dispatches, confirms the txid, then batch-resolves, reporting a resolve failure apart. | anchor-parity |  | covered (B), planned |  |
-| session-delivery-dispatch | `useSessionDelivery` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDelivery.ts` | sessions.v2.continue with queue or send; the notice follows the server's answer; confirms the matching collection. |  |  | covered (B), planned |  |
+| feedback-llm-format | `formatAllThreadsForLlm` | `packages/ui/src/lib/comment-utils.ts` | The comments-for-file and comment markup the agent receives; exportFeedbackMarkdown calls it. |  | `feedback.rs:format_thread` | covered (B) |  |
+| artifact-delivery-capability | `getArtifactDeliveryCapability` | `apps/openlayer-ui/src/components/comment-delivery/useArtifactDeliveryCapability.ts` | Copy instead of send with no session, a session of another task, or no prompt access. |  | `artifacts/mod.rs:delivery_route` | covered (B) |  |
+| send-capable | `isSendCapable` | `packages/ui/src/artifact-viewer-v2/delivery/types.ts` | Only send and queue capabilities dispatch. |  | `artifacts/mod.rs:delivery_route` | covered (B) |  |
+| bulk-delivery | `executeBulkArtifactDelivery` | `apps/openlayer-ui/src/components/artifact-viewer-v2/delivery/executeBulkArtifactDelivery.ts` | Send-and-resolve adds the resolved note, dispatches, confirms the txid, then batch-resolves, reporting a resolve failure apart. | anchor-parity | `client.rs:deliver_feedback` | covered (B) |  |
+| session-delivery-dispatch | `useSessionDelivery` | `apps/openlayer-ui/src/components/comment-delivery/useSessionDelivery.ts` | sessions.v2.continue with queue or send; the notice follows the server's answer; confirms the matching collection. |  | `writes.rs:send_from` | covered (B) |  |
 | diff-feedback-delivery | `executeDiffFeedbackDelivery` | `apps/openlayer-ui/src/components/diffs/delivery/executeDiffFeedbackDelivery.ts` | Deliver-then-resolve for diff comment feedback. |  |  | deferred | Diff review, after A+B. |
 | diff-comment-projection | `projectDiffComments` | `packages/ui/src/lib/diff-review/project-diff-comments.ts` | Diff comments into threads per file and line. |  |  | deferred | Diff review, after A+B. |
 | task-open-comment-summary | `summarizeTaskComments` | `apps/openlayer-ui/src/lib/kanban/summarizeTaskComments.ts` | Card count covers open, non-deleted roots only. |  |  | deferred | Board card counts, with the board view. |
@@ -389,7 +389,7 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 36 planned
+### Slice B: 15 planned
 
 | Kind | Row | What remains |
 |---|---|---|
@@ -398,34 +398,13 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | procedure | `sessions.update` | No api.rs call: permission mode, rename, archive, and model changes. |
 | procedure | `sessions.queuedMessages.update` | No api.rs call: editing a queued message. |
 | procedure | `organization.members.list` | No api.rs call: owner names and the owner filter on Home. |
-| procedure | `comments.create` | No api.rs call. |
-| procedure | `comments.resolveBatch` | No api.rs call. |
 | procedure | `agentCommands.discoverWorkspace` | No api.rs call: asking the host for a workspace slash command list. |
-| procedure | `uploads.downloadUrl` | No api.rs call. |
 | procedure | `hosts.alias.list` | No api.rs call; host labels show the host name, else the first six characters of its id. |
-| rule | `comment-thread-order` | Ported in feedback.rs, whose export nothing calls: the artifact views are not wired. |
-| rule | `comment-visibility-filter` | No wired Rust: the artifact views are not built. |
-| rule | `task-permissions` | artifacts::access is a scaffold todo!(); the artifact views are not built. |
-| rule | `comment-bulk-access` | No wired Rust: the artifact views are not built. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
-| rule | `comment-v2-optimistic` | No wired Rust: the artifact views are not built. |
-| rule | `comment-v2-persistence` | No wired Rust: the artifact views are not built. |
-| rule | `comment-task-scope` | No wired Rust: the artifact views are not built. |
+| rule | `comment-v2-optimistic` | Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built. |
 | rule | `interrupt-confirm-lists-subagents` | The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |
-| rule | `anchor-create-range` | No wired Rust: the artifact views are not built. |
-| rule | `anchor-create-block` | Document::anchor_block exists but nothing calls it. |
-| rule | `anchor-parse` | No wired Rust: the artifact views are not built. |
-| rule | `anchor-resolve` | No wired Rust: the artifact views are not built. |
-| rule | `anchor-approximate` | No wired Rust: the artifact views are not built. |
-| rule | `comment-format-partition` | Ported in feedback.rs, whose export nothing calls: the artifact views are not wired. |
-| rule | `comment-projection` | Ported in feedback.rs, whose export nothing calls: the artifact views are not wired. |
-| rule | `thread-resolution-by-root` | No wired Rust: the artifact views are not built. |
-| rule | `feedback-export` | Ported in feedback.rs, whose export nothing calls: the artifact views are not wired. |
-| rule | `feedback-llm-format` | Ported in feedback.rs, whose export nothing calls: the artifact views are not wired. |
-| rule | `artifact-delivery-capability` | No wired Rust: the artifact views are not built. |
-| rule | `send-capable` | No wired Rust: the artifact views are not built. |
-| rule | `bulk-delivery` | No wired Rust: the artifact views are not built. |
-| rule | `session-delivery-dispatch` | No wired Rust: the artifact views are not built. |
+| rule | `anchor-parse` | Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read. |
+| rule | `anchor-approximate` | Document::resolve places outdated anchors approximately; the pane draws no marker for them yet. |

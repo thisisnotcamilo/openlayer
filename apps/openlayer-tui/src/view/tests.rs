@@ -519,6 +519,7 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
     insta::assert_snapshot!(format!("{}\n{}", off.backend(), on.backend()));
 }
 
+mod artifact_pane;
 mod composed;
 
 #[test]

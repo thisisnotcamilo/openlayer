@@ -3034,6 +3034,7 @@ dependencies = [
 name = "openlayer-tui"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "crossterm",
  "futures-util",
  "image",

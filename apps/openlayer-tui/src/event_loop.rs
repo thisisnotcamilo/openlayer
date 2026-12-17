@@ -98,8 +98,10 @@ pub async fn run(start: Start) -> io::Result<()> {
             },
             () = sleep_until(deadline) => step(&mut app, link.as_mut().map(|(driver, _)| driver), Msg::Tick),
         };
-        if flow == Flow::Quit {
-            return Ok(());
+        match flow {
+            Flow::Quit => return Ok(()),
+            Flow::CopyToClipboard(text) => copy_to_clipboard(terminal.backend_mut(), &text)?,
+            Flow::Continue => {}
         }
         marks.observe_screen(&app);
         if !app.dirty {
@@ -131,6 +133,15 @@ pub async fn run(start: Start) -> io::Result<()> {
             timing.record(Budget::SessionReadable, opened, drawn);
         }
     }
+}
+
+/// Puts `text` on the terminal's clipboard with OSC 52. Inside tmux the sequence goes to tmux,
+/// which forwards it when `set-clipboard` allows; the notice says so, as the TUI cannot read it.
+fn copy_to_clipboard(out: &mut impl io::Write, text: &str) -> io::Result<()> {
+    use base64::Engine as _;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(text);
+    write!(out, "\x1b]52;c;{encoded}\x07")?;
+    out.flush()
 }
 
 /// Discovery and the driver it builds, polled by the loop beside the keys.
@@ -295,6 +306,18 @@ mod tests {
     use crossterm::event::{KeyEventState, MouseEvent, MouseEventKind};
 
     use super::*;
+
+    #[test]
+    fn a_copy_is_one_osc_52_sequence_with_the_text_in_base64() {
+        // Given the exported comments, when they are copied, then the terminal gets one OSC 52
+        // to the clipboard selection, terminated by BEL
+        let mut out = Vec::new();
+        copy_to_clipboard(&mut out, "<comments>hi</comments>").expect("written");
+        assert_eq!(
+            String::from_utf8(out).expect("ascii"),
+            "\x1b]52;c;PGNvbW1lbnRzPmhpPC9jb21tZW50cz4=\x07"
+        );
+    }
 
     fn press(code: crossterm::event::KeyCode, modifiers: KeyModifiers) -> Event {
         Event::Key(KeyEvent::new(code, modifiers))

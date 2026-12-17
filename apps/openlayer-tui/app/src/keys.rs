@@ -209,6 +209,10 @@ pub enum SessionListAction {
     ApproveAll,
     GoHome,
     Help,
+    /// `Tab`: the keys to the artifact pane, showing its list first if it is hidden.
+    Pane,
+    /// `a`: show the task's artifact list (ADR 0019).
+    Artifacts,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +307,9 @@ pub enum ThreadsAction {
     /// `Enter`: the viewer's cursor to the thread's block, the keys back to the viewer.
     Jump,
     Resolve,
+    /// `f`: show open, resolved, or all threads, in the same order
+    /// (`comment-visibility-filter`).
+    Filter,
     /// `q`: the keys back to the viewer.
     Leave,
 }
@@ -639,6 +646,7 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
         Binding { keys: &[ch('k')], action: ThreadsAction::Move(Motion::Up), help: "Previous comment" },
         Binding { keys: &[code(KeyCode::Enter)], action: ThreadsAction::Jump, help: "Go to the comment's block" },
         Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
+        Binding { keys: &[ch('f')], action: ThreadsAction::Filter, help: "Show open, resolved, or all comments" },
         Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
     ],
 };
@@ -710,6 +718,8 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[ch('Y')], action: SessionListAction::ApproveAll, help: "Approve every tool call waiting now in this session" },
         Binding { keys: &[ch('g'), ch('h')], action: SessionListAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
+        Binding { keys: &[code(KeyCode::Tab)], action: SessionListAction::Pane, help: "The keys to the artifact pane" },
+        Binding { keys: &[ch('a')], action: SessionListAction::Artifacts, help: "Show the task's artifacts" },
     ],
 };
 
@@ -942,6 +952,7 @@ impl Action for ThreadsAction {
             Self::Move(_) => Reach::Move,
             Self::Jump | Self::Leave => Reach::Mode,
             Self::Resolve => Reach::Item,
+            Self::Filter => Reach::View,
         }
     }
 }
@@ -990,9 +1001,10 @@ impl Action for SessionListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::GoHome | Self::Help => Reach::Mode,
+            Self::Open | Self::GoHome | Self::Help | Self::Pane => Reach::Mode,
             Self::Approve | Self::Deny => Reach::Item,
             Self::ApproveAll => Reach::Session,
+            Self::Artifacts => Reach::View,
         }
     }
 }
@@ -1413,7 +1425,7 @@ mod tests {
                     KeyCode::Enter => "Enter".to_owned(),
                     KeyCode::Esc => "Esc".to_owned(),
                     KeyCode::Backspace => "Backspace".to_owned(),
-                    KeyCode::Tab => "tab".to_owned(),
+                    KeyCode::Tab => "Tab".to_owned(),
                     KeyCode::Up => "Up".to_owned(),
                     KeyCode::Down => "Down".to_owned(),
                     KeyCode::Left => "Left".to_owned(),

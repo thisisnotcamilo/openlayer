@@ -590,8 +590,7 @@
 		"comments.create": {
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No api.rs call."
+			"reason": "Whole-block and multi-block comments with a client-minted id (ADR 0016)."
 		},
 		"comments.resolve": {
 			"status": "deferred",
@@ -604,9 +603,7 @@
 		"comments.resolveBatch": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Send-and-resolve: resolves the delivered roots after the feedback txid confirms.",
-			"planned": true,
-			"remaining": "No api.rs call."
+			"reason": "Send-and-resolve: resolves the exported roots once the send is accepted, and r on a thread."
 		},
 		"comments.delete": {
 			"status": "deferred",
@@ -790,9 +787,7 @@
 		"uploads.downloadUrl": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups).",
-			"planned": true,
-			"remaining": "No api.rs call."
+			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups), fetched with no credential and checked against the row's sha256."
 		},
 		"uploads.upsertText": {
 			"status": "deferred",
@@ -986,9 +981,7 @@
 			"what": "Located threads by document position then creation time, then Outdated threads by creation time.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"comment-visibility-filter": {
 			"fn": "visibleThreads",
@@ -996,8 +989,7 @@
 			"what": "The open, resolved, or all filter; all merges both and re-sorts with compareThreads.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "apps/openlayer-tui/app/src/artifact/mod.rs:visible_threads"
 		},
 		"comment-dismiss-in-place": {
 			"fn": "mergeDismissingThreads",
@@ -1083,8 +1075,7 @@
 			"status": "covered",
 			"slice": "B",
 			"reason": "The owner half only (ADR 0019). Grants from /v2/task-user-acls and /v2/task-organization-acls stay deferred; on a shared task the server's typed 403 shows its reason.",
-			"planned": true,
-			"remaining": "artifacts::access is a scaffold todo!(); the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:owner_access"
 		},
 		"comment-bulk-access": {
 			"fn": "useCommentBulkActionAccess",
@@ -1092,8 +1083,7 @@
 			"what": "Bulk send needs prompt access to the session; resolve-all needs prompt access to the task.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/client.rs:review_access"
 		},
 		"multiplayer-window": {
 			"fn": "isMultiplayerPromptingActive",
@@ -1240,7 +1230,7 @@
 			"status": "covered",
 			"slice": "B",
 			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"remaining": "Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built."
 		},
 		"comment-v2-persistence": {
 			"fn": "createV2CommentPersistence",
@@ -1248,8 +1238,7 @@
 			"what": "Inserts the full row locally, persists it, then confirms the txid.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:pending_row"
 		},
 		"comment-task-scope": {
 			"fn": "requireTaskScope",
@@ -1257,8 +1246,7 @@
 			"what": "A comment write must carry resourceOwnerUserId, taskId, and createdByUserId.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/writes.rs:ArtifactTarget"
 		},
 		"diff-comment-optimistic": {
 			"fn": "createDiffCommentActions",
@@ -1409,8 +1397,7 @@
 			"what": "A range anchor with quote and context for a selection.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:comment_write"
 		},
 		"anchor-create-block": {
 			"fn": "createWholeBlockAnchor",
@@ -1418,9 +1405,7 @@
 			"what": "A whole-block anchor for keyboard or block comments.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/document/mod.rs:anchor_block",
-			"planned": true,
-			"remaining": "Document::anchor_block exists but nothing calls it."
+			"rust": "packages/openlayer-client-rs/src/document/mod.rs:anchor_block"
 		},
 		"anchor-parse": {
 			"fn": "parseAnchorV2",
@@ -1429,7 +1414,7 @@
 			"status": "covered",
 			"slice": "B",
 			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"remaining": "Rows decode anchor_json with serde; the v == 2 check of parseAnchorV2 is not applied on read."
 		},
 		"anchor-resolve": {
 			"fn": "resolveAnchor",
@@ -1437,8 +1422,7 @@
 			"what": "Exact, then normalized, then Outdated; a range never widens to a block.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"anchor-approximate": {
 			"fn": "resolveApproximateAnchor",
@@ -1447,7 +1431,7 @@
 			"status": "covered",
 			"slice": "B",
 			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"remaining": "Document::resolve places outdated anchors approximately; the pane draws no marker for them yet."
 		},
 		"comment-format-partition": {
 			"fn": "partitionCommentRowsByRootFormat",
@@ -1455,9 +1439,7 @@
 			"what": "Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"comment-projection": {
 			"fn": "projectArtifactComments",
@@ -1465,9 +1447,7 @@
 			"what": "Replies under roots, deleted dropped; only open roots highlight.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"thread-resolution-by-root": {
 			"fn": "isThreadResolved",
@@ -1475,8 +1455,7 @@
 			"what": "Only the root's is_resolved decides a thread's state.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:is_open"
 		},
 		"feedback-export": {
 			"fn": "exportFeedbackMarkdown",
@@ -1484,9 +1463,7 @@
 			"what": "Feedback holds only open, non-deleted threads and returns their root ids for the resolve.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export"
 		},
 		"feedback-export-thread": {
 			"fn": "exportThreadFeedbackMarkdown",
@@ -1501,9 +1478,7 @@
 			"what": "The comments-for-file and comment markup the agent receives; exportFeedbackMarkdown calls it.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:format_thread"
 		},
 		"artifact-delivery-capability": {
 			"fn": "getArtifactDeliveryCapability",
@@ -1511,8 +1486,7 @@
 			"what": "Copy instead of send with no session, a session of another task, or no prompt access.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:delivery_route"
 		},
 		"send-capable": {
 			"fn": "isSendCapable",
@@ -1520,8 +1494,7 @@
 			"what": "Only send and queue capabilities dispatch.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:delivery_route"
 		},
 		"bulk-delivery": {
 			"fn": "executeBulkArtifactDelivery",
@@ -1529,8 +1502,7 @@
 			"what": "Send-and-resolve adds the resolved note, dispatches, confirms the txid, then batch-resolves, reporting a resolve failure apart.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/client.rs:deliver_feedback"
 		},
 		"session-delivery-dispatch": {
 			"fn": "useSessionDelivery",
@@ -1538,8 +1510,7 @@
 			"what": "sessions.v2.continue with queue or send; the notice follows the server's answer; confirms the matching collection.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/writes.rs:send_from"
 		},
 		"diff-feedback-delivery": {
 			"fn": "executeDiffFeedbackDelivery",

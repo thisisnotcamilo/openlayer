@@ -12,6 +12,8 @@ name = "openlayer-tui"
 path = "src/main.rs"
 
 [dependencies]
+# OSC 52 carries the copied comments base64-encoded; the core already builds this version.
+base64 = "0.23"
 # The core's facade only; its internals are private modules and the parity feature stays off.
 openlayer-client.workspace = true
 openlayer-tui-app.workspace = true

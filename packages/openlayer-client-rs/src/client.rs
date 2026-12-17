@@ -502,7 +502,8 @@ impl Client {
     ) -> Result<WriteId, CommentRefused> {
         let access = self.review_access(&selection.artifact);
         let review = self.store.artifacts.review(&selection.artifact);
-        let (target, write) = crate::artifacts::comment(review, selection, text, kind, access)?;
+        let (target, write) =
+            crate::artifacts::comment_write(review, selection, text, kind, access)?;
         Ok(self.open_artifact_write(target, write))
     }
 
@@ -515,7 +516,7 @@ impl Client {
     ) -> Result<WriteId, ResolveRefused> {
         let access = self.review_access(artifact);
         let review = self.store.artifacts.review(artifact);
-        let (target, write) = crate::artifacts::resolve(review, roots, access)?;
+        let (target, write) = crate::artifacts::resolve_write(review, roots, access)?;
         Ok(self.open_artifact_write(target, write))
     }
 
@@ -701,7 +702,7 @@ impl Client {
                 comment: false,
                 resolve: false,
             },
-            |(_, row)| crate::artifacts::access(row, self.me_id()),
+            |(_, row)| crate::artifacts::owner_access(row, self.me_id()),
         )
     }
 

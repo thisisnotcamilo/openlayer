@@ -16,6 +16,8 @@ use openlayer_client::{
 use super::*;
 use crate::keys::{KeyCode, Layer};
 
+mod artifact;
+
 /// Every row the tests use, minted in one fixed order so each call returns the same ids:
 /// tasks alpha (1), beta (2), gamma (3); task 1's sessions 1 (working, five messages),
 /// 2 (one message, then a call waiting on approval 2), and 3 (a call waiting on approval 3).
@@ -195,6 +197,7 @@ fn named(name: &str) -> Key {
         "BS" => plain(KeyCode::Backspace, false),
         "Down" => plain(KeyCode::Down, false),
         "Up" => plain(KeyCode::Up, false),
+        "Tab" => plain(KeyCode::Tab, false),
         ctrl => {
             let c = ctrl.strip_prefix("C-").and_then(|c| c.chars().next());
             plain(KeyCode::Char(c.expect("a <C-x> key")), true)

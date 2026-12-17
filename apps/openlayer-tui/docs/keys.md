@@ -98,6 +98,8 @@ The filter matches a task's name or slug, ignoring case.
 | `Y` | Approve every tool call waiting now in this session |
 | `gh` | Home |
 | `?` | Show these keys |
+| `Tab` | The keys to the artifact pane |
+| `a` | Show the task's artifacts |
 
 A task opens on its sessions, most recently active first, archived last (ADR-58). `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.
 
@@ -126,7 +128,7 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `q` | Back to the session list |
 | `gh` | Home |
 | `?` | Show these keys |
-| `tab` | The keys to the artifact pane |
+| `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
 | `ga` | Open the artifact the tool call wrote |
 
@@ -186,7 +188,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `G` | Last artifact |
 | `Enter` | Open the artifact |
 | `q` | Close the artifact pane |
-| `tab` | Back to the conversation; the list stays |
+| `Tab` | Back to the conversation; the list stays |
 | `?` | Show these keys |
 
 ## Artifact viewer
@@ -212,7 +214,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `Enter` | Open the embedded artifact |
 | `q` | Back to the artifact this one was opened from, else the list |
 | `S` | Send the open comments to the agent and resolve them; copies them on a task |
-| `tab` | Back to the conversation; the artifact stays |
+| `Tab` | Back to the conversation; the artifact stays |
 | `?` | Show these keys |
 
 ## Block selection
@@ -240,6 +242,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `k` | Previous comment |
 | `Enter` | Go to the comment's block |
 | `r` | Resolve the thread |
+| `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
 
 ## Commands

@@ -522,7 +522,7 @@ fn pending_row(request: &CreateCommentRequest, me: Option<&Me>) -> Comment {
 
 /// Builds the comment write for `selection` against the review on screen. Mints the comment id
 /// (`UUIDv7`) here, once: every repost carries it and its row confirms the write.
-pub(crate) fn comment(
+pub(crate) fn comment_write(
     review: Option<&Review>,
     selection: &Selection,
     text: String,
@@ -577,7 +577,7 @@ pub(crate) fn comment(
 }
 
 /// The resolve of `roots` that are open in the review, for `r` and send-and-resolve.
-pub(crate) fn resolve(
+pub(crate) fn resolve_write(
     review: Option<&Review>,
     roots: &[CommentId],
     access: ReviewAccess,
@@ -607,7 +607,7 @@ pub(crate) fn resolve(
 }
 
 /// `task-permissions` and `comment-bulk-access`, owner half: the owner comments and resolves.
-pub(crate) fn access(artifact: &Artifact, me: Option<&str>) -> ReviewAccess {
+pub(crate) fn owner_access(artifact: &Artifact, me: Option<&str>) -> ReviewAccess {
     let owner = me == Some(artifact.resource_owner_user_id.as_str());
     ReviewAccess {
         comment: owner,

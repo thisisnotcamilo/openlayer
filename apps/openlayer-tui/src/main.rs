@@ -173,6 +173,7 @@ fn main() -> ExitCode {
     // After the first frame, so its rounds never delay it, and before the loop's EventStream,
     // because both read the same input.
     let probe = terminal::probe();
+    view.inside_tmux = probe.capabilities.inside_tmux;
 
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)

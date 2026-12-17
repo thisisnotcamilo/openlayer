@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use openlayer_client::view::{
-    Decision, ItemKey, QueuedMessage, SessionStatus, ToolOutcome, TranscriptItem, Turn,
+    Artifact, ArtifactId, Decision, ItemKey, QueuedMessage, SessionStatus, ToolCall, ToolOutcome,
+    TranscriptItem, Turn,
 };
 use openlayer_client::{ApprovalId, Delivery, SessionTarget};
 
@@ -255,9 +256,13 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
         TranscriptAction::Back => {
             let task = screen.target.task.clone();
             let session = screen.target.session.clone();
+            remember_pane(app);
             app.screen = Screen::Task(TaskScreen::with_cursor_on(task, session));
         }
-        TranscriptAction::GoHome => app.screen = Screen::Home,
+        TranscriptAction::GoHome => {
+            remember_pane(app);
+            app.screen = Screen::Home;
+        }
         TranscriptAction::Help => {
             app.overlay = Some(Overlay::Help {
                 layer: Layer::Transcript,
@@ -270,12 +275,64 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
             }
             screen.pane = PaneFocus::Artifact;
         }
-        TranscriptAction::Artifacts => todo!("show the list; the keys stay on the transcript"),
-        TranscriptAction::OpenWritten => {
-            todo!("open the artifact the focused tool card wrote, matched by path")
-        }
+        TranscriptAction::Artifacts => crate::artifact::show_list(app),
+        TranscriptAction::OpenWritten => open_written(app),
     }
     Flow::Continue
+}
+
+/// Keeps the artifact pane of the session being left, so opening the session again in this
+/// run shows the same artifact where the reader was (ADR 0019).
+fn remember_pane(app: &mut App) {
+    if let Screen::Session(screen) = &mut app.screen {
+        let pane = std::mem::take(&mut screen.artifacts);
+        app.panes.insert(screen.target.session.clone(), pane);
+    }
+}
+
+/// `ga`: opens the artifact the tool card under the cursor wrote, matched exactly by its path
+/// against the task's artifacts (ADR 0019).
+fn open_written(app: &mut App) {
+    let Screen::Session(screen) = &app.screen else {
+        return;
+    };
+    let turns = app.client.session_view(&screen.target).turns();
+    let call = screen
+        .cursor_key(turns)
+        .and_then(|key| item_at(turns, key))
+        .and_then(|item| match item {
+            TranscriptItem::Tool(call) => Some(call),
+            _ => None,
+        });
+    let slug = app
+        .client
+        .task_view(&screen.target.task)
+        .task
+        .and_then(|task| task.slug.clone());
+    let artifacts = app.client.task_artifacts(&screen.target.task);
+    let written = call
+        .zip(slug)
+        .and_then(|(call, slug)| written_artifact(call, &slug, &artifacts));
+    match written {
+        Some(artifact) => crate::artifact::open(app, artifact),
+        None => app.notify(Notice::Refused(Refused::NothingToOpen)),
+    }
+}
+
+/// The one live artifact of the task whose path the call wrote or edited:
+/// `.openlayer/tasks/<slug>/<file name>`, relative or under any directory.
+pub fn written_artifact(
+    call: &ToolCall,
+    slug: &str,
+    artifacts: &[&Artifact],
+) -> Option<ArtifactId> {
+    let path = call.written_path()?;
+    let mut matches = artifacts.iter().filter(|artifact| {
+        let suffix = format!(".openlayer/tasks/{slug}/{}", artifact.file_name);
+        path == suffix || path.ends_with(&format!("/{suffix}"))
+    });
+    let artifact = matches.next()?;
+    matches.next().is_none().then(|| artifact.id.clone())
 }
 
 /// `I`, as useSessionSendControls does it: only while the agent works, as the web offers it

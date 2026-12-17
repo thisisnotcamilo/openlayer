@@ -61,6 +61,8 @@ pub struct App {
     pub home: HomeState,
     pub overlay: Option<Overlay>,
     pub keys: KeySeq,
+    /// The artifact pane of each session left in this run, restored when it opens again.
+    pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
     /// The bottom line: what the last action did, or why it did nothing, until it expires.
     notice: Option<(Notice, Instant)>,
     pub now: Instant,
@@ -142,6 +144,9 @@ pub enum Refused {
     NoArtifact,
     Comment(openlayer_client::CommentRefused),
     Deliver(openlayer_client::DeliverRefused),
+    Resolve(openlayer_client::ResolveRefused),
+    /// `Enter` in the viewer on a block that embeds no task artifact.
+    NothingToOpen,
 }
 
 impl App {
@@ -153,6 +158,7 @@ impl App {
             home,
             overlay: None,
             keys: KeySeq::default(),
+            panes: std::collections::HashMap::new(),
             notice: None,
             now,
             size: (80, 24),
@@ -493,6 +499,9 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
             && &screen.target == target
         {
             screen.composer.restore_if_empty(text);
+        }
+        if let Settled::CommentRefused { write, .. } = &event {
+            artifact::comment_refused(app, *write);
         }
         // The web shows no toast when a message is sent or an approval answered; the
         // transcript shows it.

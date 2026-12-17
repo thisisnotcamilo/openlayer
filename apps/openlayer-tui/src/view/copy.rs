@@ -8,8 +8,8 @@ use openlayer_client::view::{
 };
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, CommentRefused, CopyReason, DeliverRefused, DiscoveryError,
-    LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal, SessionFileError, Settled,
-    SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
+    FetchFault, LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal, ResolveRefused,
+    SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode};
 use openlayer_tui_app::{Notice, Refused};
@@ -432,6 +432,10 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 Refused::NoArtifact => "This task has no artifacts yet.".to_owned(),
                 Refused::Comment(why) => comment_refused(why).to_owned(),
                 Refused::Deliver(why) => deliver_refused(*why).to_owned(),
+                Refused::Resolve(why) => resolve_refused(*why).to_owned(),
+                Refused::NothingToOpen => {
+                    "Nothing to open here. Enter opens an artifact this one embeds, and ga the one a tool call wrote.".to_owned()
+                }
             },
             Tone::Warn,
         ),
@@ -463,6 +467,16 @@ fn comment_refused(why: &CommentRefused) -> &'static str {
         }
         CommentRefused::InvalidAnchor { .. } => {
             "Could not comment. The selection could not be anchored. Select the blocks again."
+        }
+    }
+}
+
+fn resolve_refused(why: ResolveRefused) -> &'static str {
+    match why {
+        ResolveRefused::NotReviewable => "Only markdown artifacts have comments to resolve.",
+        ResolveRefused::NothingOpen => "No open comment on this block.",
+        ResolveRefused::NoAccess => {
+            "Could not resolve. Only the task's owner can resolve its comments."
         }
     }
 }
@@ -541,6 +555,43 @@ pub(super) fn key_name(key: Key) -> String {
         (true, _) => format!("ctrl-{name}"),
         (false, true) => format!("alt-{name}"),
         (false, false) => name,
+    }
+}
+
+/// Appended to the copied notice inside tmux, which passes a copy to the terminal's clipboard
+/// only with this option; the TUI cannot read it to know.
+pub(super) const TMUX_CLIPBOARD_HINT: &str =
+    " In tmux this needs `set -g set-clipboard on` in ~/.tmux.conf.";
+
+pub(super) fn open_comments(open: usize) -> String {
+    match open {
+        0 => "No open comments".to_owned(),
+        1 => "1 open comment".to_owned(),
+        n => format!("{n} open comments"),
+    }
+}
+
+pub(super) fn artifact_count(count: usize) -> String {
+    match count {
+        1 => "1 artifact".to_owned(),
+        n => format!("{n} artifacts"),
+    }
+}
+
+/// Why an artifact's body is not on screen; it is tried again while the pane shows it.
+pub(super) fn fetch_fault(fault: &FetchFault) -> String {
+    match fault {
+        FetchFault::Link(error) => format!("Could not load the artifact. {}", api_error(error)),
+        FetchFault::Storage { .. } | FetchFault::Unreachable => {
+            "Could not load the artifact. Retrying.".to_owned()
+        }
+        FetchFault::NotText => "Could not show the artifact. It is not text.".to_owned(),
+        FetchFault::TooLarge { .. } => {
+            "Could not show the artifact. It is too large for the terminal.".to_owned()
+        }
+        FetchFault::Changed => {
+            "The agent changed the artifact. Loading the new version.".to_owned()
+        }
     }
 }
 
