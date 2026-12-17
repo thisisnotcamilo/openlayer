@@ -290,7 +290,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | task-mutations-optimistic | `createTaskActions` | `apps/openlayer-ui/src/actions/tasks.ts` | Create, rename, auto-advance, archive (cascading to sessions), reassign, and drafts confirm on tasks, plus sessions when written. |  |  | deferred | Rename, archive, and auto-advance on tasks, after A+B. |
 | task-draft-launch-optimistic | `applyOptimisticTaskDraftLaunch` | `apps/openlayer-ui/src/actions/tasks.ts` | Launching a draft writes the task, first session, and first event optimistically. |  |  | deferred | Launch, after A+B. |
 | approval-resolve-optimistic | `createApprovalActions` | `apps/openlayer-ui/src/actions/approvals.ts` | Status, responded_at, and applied_suggestions set optimistically, confirmed on approvals. |  | `writes.rs:confirmation` | covered (A) |  |
-| comment-v2-optimistic | `createArtifactCommentV2Actions` | `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts` | Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments. |  |  | covered (B), planned |  |
+| comment-v2-optimistic | `createArtifactCommentV2Actions` | `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts` | Comment create is optimistic and confirms on artifactComments. |  | `writes.rs:pending_comments` | covered (B) | Create only. Edit and delete call comments.edit and comments.delete, which slice B's inventory defers, so their optimistic halves wait with them. |
 | comment-v2-persistence | `createV2CommentPersistence` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | Inserts the full row locally, persists it, then confirms the txid. |  | `artifacts/mod.rs:pending_row` | covered (B) |  |
 | comment-task-scope | `requireTaskScope` | `packages/ui/src/artifact-viewer-v2/comments/optimistic-create.ts` | A comment write must carry resourceOwnerUserId, taskId, and createdByUserId. |  | `writes.rs:ArtifactTarget` | covered (B) |  |
 | diff-comment-optimistic | `createDiffCommentActions` | `apps/openlayer-ui/src/actions/diff-comments.ts` | Diff comment writes are optimistic and confirmed by txid. |  |  | deferred | Diff review, after A+B. |
@@ -389,7 +389,7 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 12 planned
+### Slice B: 11 planned
 
 | Kind | Row | What remains |
 |---|---|---|
@@ -402,6 +402,5 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | procedure | `hosts.alias.list` | No api.rs call; host labels show the host name, else the first six characters of its id. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |
-| rule | `comment-v2-optimistic` | Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built. |
 | rule | `slash-command-merge` | commands::available exists but only commands::matching, itself unused, calls it. |
 | rule | `slash-command-match` | commands::matching exists but nothing calls it: the composer has no slash command menu. |

@@ -1226,11 +1226,11 @@
 		"comment-v2-optimistic": {
 			"fn": "createArtifactCommentV2Actions",
 			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts",
-			"what": "Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments.",
+			"what": "Comment create is optimistic and confirms on artifactComments.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Create is optimistic (Client::comment shows the pending thread at once); edit and delete are not built."
+			"reason": "Create only. Edit and delete call comments.edit and comments.delete, which slice B's inventory defers, so their optimistic halves wait with them.",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:pending_comments"
 		},
 		"comment-v2-persistence": {
 			"fn": "createV2CommentPersistence",
