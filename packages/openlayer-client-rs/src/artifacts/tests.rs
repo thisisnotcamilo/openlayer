@@ -381,3 +381,27 @@ fn feedback_waits_for_a_saving_comment_and_a_refused_send_settles_apart_from_the
         "no resolve follows a refused send"
     );
 }
+
+#[test]
+fn a_comment_carries_the_web_composers_document_and_a_verdict_none() {
+    // Given a comment of two lines around an empty one, then each line is a paragraph and the
+    // empty line an empty paragraph, serialized as the web's JSON.stringify writes it
+    assert_eq!(
+        comment_doc("Rename it.\n\nThen test \"it\"."),
+        r#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Rename it."}]},{"type":"paragraph"},{"type":"paragraph","content":[{"type":"text","text":"Then test \"it\"."}]}]}"#
+    );
+
+    // When the user approves a block, then the create carries the verdict text and no document
+    let Reviewing {
+        mut client,
+        target,
+        plan,
+        ..
+    } = reviewing(SessionStatus::ReadyForInput);
+    let selected = selection(&client, &target.task, &plan, (0, 0));
+    client
+        .comment(&selected, "Looks good".to_owned(), CommentKind::Approval)
+        .unwrap();
+    let pending = client.ledger().pending_comments(&plan).next().unwrap();
+    assert_eq!(pending.request.content_json, None);
+}

@@ -77,6 +77,9 @@ pub(crate) struct CreateCommentRequest {
     pub(crate) text: String,
     pub(crate) kind: CommentKind,
     pub(crate) anchor: Box<AnchorV2>,
+    /// The comment as the web's composer serializes it (`serializeCommentText`); `None` for a
+    /// verdict, which the web posts without one.
+    pub(crate) content_json: Option<String>,
 }
 
 /// One `comments.resolveBatch` call. Setting `is_resolved` on resolved rows changes nothing,
@@ -254,7 +257,7 @@ impl Api {
             anchor_json: Some(anchor),
             artifact_id: uuid(request.artifact.as_str())?,
             commented_upon_block_text: None,
-            content_json: None,
+            content_json: request.content_json.clone().map(serde_json::Value::String),
             content_text: request
                 .text
                 .as_str()
@@ -406,9 +409,17 @@ impl Api {
     /// `auth.session.me`: the signed-in user's id.
     pub(crate) async fn session_me(&self) -> Result<crate::client::Me, ApiError> {
         let user = call(self.client.auth_session_me().await)?.user;
+        // The web names comment authors from the member list the same way
+        // (useSyncedArtifactReview: first and last name, else the email).
+        let name = [user.first_name, user.last_name]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
         Ok(crate::client::Me {
             id: user.id,
-            display_name: user.display_name,
+            display_name: if name.is_empty() { user.email } else { name },
         })
     }
 

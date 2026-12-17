@@ -566,14 +566,55 @@ pub(crate) fn comment_write(
     if let Err(why) = anchor.validate() {
         return Err(CommentRefused::InvalidAnchor { text, why });
     }
+    let text = text.trim().to_owned();
     let request = CreateCommentRequest {
         id: CommentId::from(Uuid::now_v7()),
         artifact: selection.artifact.clone(),
-        text: text.trim().to_owned(),
+        content_json: (kind == CommentKind::Comment).then(|| comment_doc(&text)),
+        text,
         kind,
         anchor: Box::new(anchor),
     };
     Ok((review.target.clone(), ArtifactWrite::Comment { request }))
+}
+
+/// `serializeCommentText`: one paragraph per line of the comment, an empty line an empty
+/// paragraph, as the web's composer stores it beside the text.
+pub(crate) fn comment_doc(text: &str) -> String {
+    #[derive(serde::Serialize)]
+    struct Doc<'a> {
+        r#type: &'static str,
+        content: Vec<Paragraph<'a>>,
+    }
+    #[derive(serde::Serialize)]
+    struct Paragraph<'a> {
+        r#type: &'static str,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        content: Vec<Text<'a>>,
+    }
+    #[derive(serde::Serialize)]
+    struct Text<'a> {
+        r#type: &'static str,
+        text: &'a str,
+    }
+    let doc = Doc {
+        r#type: "doc",
+        content: text
+            .split('\n')
+            .map(|line| Paragraph {
+                r#type: "paragraph",
+                content: if line.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Text {
+                        r#type: "text",
+                        text: line,
+                    }]
+                },
+            })
+            .collect(),
+    };
+    serde_json::to_string(&doc).unwrap_or_default()
 }
 
 /// The resolve of `roots` that are open in the review, for `r` and send-and-resolve.
