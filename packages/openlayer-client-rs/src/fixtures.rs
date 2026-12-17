@@ -17,8 +17,9 @@ use crate::api::{ContinueIntent, ContinueOutcome};
 use crate::auth::{AuthInput, DeviceCode, SavedSession};
 use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, ConversationEvent, Decision, EventType, PermissionsMode,
-    QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task, TaskId, TxId,
+    Approval, ApprovalId, ApprovalStatus, ArtifactId, CommentId, ConversationEvent, Decision,
+    EventType, PermissionsMode, QueuedMessage, Role, Session, SessionHost, SessionId,
+    SessionStatus, Task, TaskId, TxId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SyncFault};
@@ -342,6 +343,8 @@ impl ClientFixture {
                     inputs.push(Input(InputKind::LiveState { sub, status }));
                     continue;
                 }
+                // TODO(slice B): a fixture body store, so view tests sync artifacts too.
+                Want::Body(_) => continue,
             };
             let delta = Delta {
                 kind: DeltaKind::UpToDate,
@@ -379,6 +382,9 @@ impl ClientFixture {
             Route::SessionApprovals(session) => {
                 Rows::Approvals(of(&self.approvals, |a| &a.session_id == session))
             }
+            // TODO(slice B): artifact and comment fixture rows.
+            Route::TaskArtifacts(_) => Rows::Artifacts(Vec::new()),
+            Route::TaskArtifactComments(_) => Rows::Comments(Vec::new()),
         }
     }
 
@@ -448,6 +454,17 @@ pub enum Call {
         write: WriteId,
         queued: String,
     },
+    Comment {
+        write: WriteId,
+        id: CommentId,
+        artifact: ArtifactId,
+        text: String,
+    },
+    ResolveComments {
+        write: WriteId,
+        artifact: ArtifactId,
+        roots: Vec<CommentId>,
+    },
     BeginSignIn,
     CancelSignIn,
     EndSession,
@@ -488,12 +505,24 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
                     write: post.write,
                     queued,
                 },
+                Request::CreateComment(request) => Call::Comment {
+                    write: post.write,
+                    id: request.id,
+                    artifact: request.artifact,
+                    text: request.text,
+                },
+                Request::ResolveComments(request) => Call::ResolveComments {
+                    write: post.write,
+                    artifact: request.artifact,
+                    roots: request.roots,
+                },
             }),
             CmdKind::Auth(crate::auth::AuthEffect::BeginDeviceLogin) => Some(Call::BeginSignIn),
             CmdKind::Auth(crate::auth::AuthEffect::CancelDeviceLogin) => Some(Call::CancelSignIn),
             CmdKind::Auth(crate::auth::AuthEffect::EndSession(_)) => Some(Call::EndSession),
             CmdKind::Auth(_)
             | CmdKind::Start { .. }
+            | CmdKind::Load { .. }
             | CmdKind::Stop { .. }
             | CmdKind::FetchMe { .. } => None,
         })
@@ -516,7 +545,9 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         | Call::Answer { write, .. }
         | Call::Interrupt { write, .. }
         | Call::RemoveQueued { write, .. }
-        | Call::SendQueuedNow { write, .. } => *write,
+        | Call::SendQueuedNow { write, .. }
+        | Call::Comment { write, .. }
+        | Call::ResolveComments { write, .. } => *write,
         Call::BeginSignIn | Call::CancelSignIn | Call::EndSession => return None,
     };
     let result = match (reply, call) {

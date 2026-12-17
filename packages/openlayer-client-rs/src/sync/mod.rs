@@ -18,7 +18,8 @@ pub(crate) use txids::TxWindow;
 use std::time::Instant;
 
 use crate::domain::{
-    Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task, TaskId, TxId,
+    Approval, Artifact, Comment, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId,
+    Task, TaskId, TxId,
 };
 use crate::error::{DecodeError, StopCause, SyncFault};
 
@@ -38,6 +39,12 @@ pub(crate) enum Route {
     SessionEvents(SessionId),
     SessionQueued(SessionId),
     SessionApprovals(SessionId),
+    /// A task's artifacts (ADR 0016). Rows only: a body loads through `Want::Body`, off the
+    /// loop thread.
+    TaskArtifacts(TaskId),
+    /// A task's artifact comments (ADR 0019's per-task route). Private to the artifacts
+    /// journey, which projects them one artifact at a time.
+    TaskArtifactComments(TaskId),
 }
 
 impl Route {
@@ -50,6 +57,8 @@ impl Route {
             Self::SessionEvents(session) => format!("v2/sessions/{session}/events"),
             Self::SessionQueued(session) => format!("v2/sessions/{session}/queued-messages"),
             Self::SessionApprovals(session) => format!("v2/sessions/{session}/approvals"),
+            Self::TaskArtifacts(task) => format!("v2/tasks/{task}/artifacts"),
+            Self::TaskArtifactComments(task) => format!("v2/tasks/{task}/artifact-comments"),
         }
     }
 
@@ -68,6 +77,8 @@ pub(crate) enum Rows {
     Queued(Vec<QueuedMessage>),
     Approvals(Vec<Approval>),
     SessionHosts(Vec<SessionHost>),
+    Artifacts(Vec<Artifact>),
+    Comments(Vec<Comment>),
 }
 
 /// How a delta relates to the shape's consistency point.

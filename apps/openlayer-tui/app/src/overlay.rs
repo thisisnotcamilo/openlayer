@@ -100,6 +100,8 @@ pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
                 Some(Command::Quit) => return request_quit(app),
                 Some(Command::ForceQuit) => return Flow::Quit,
                 Some(Command::Logout) => app.client.sign_out(),
+                Some(Command::SendComments) => return crate::artifact::send_comments(app),
+                Some(Command::Reload) => crate::artifact::reload(app),
                 None => app.notify(Notice::UnknownCommand(line.trim().to_owned())),
             }
         }

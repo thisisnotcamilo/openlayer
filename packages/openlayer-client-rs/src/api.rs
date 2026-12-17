@@ -24,7 +24,8 @@ use uuid::Uuid;
 use generated::types;
 
 use crate::auth::{Credential, SavedSession};
-use crate::domain::{ApprovalId, Decision, SessionId, TxId};
+use crate::document::AnchorV2;
+use crate::domain::{ApprovalId, ArtifactId, CommentId, CommentKind, Decision, SessionId, TxId};
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
 
@@ -63,6 +64,27 @@ pub(crate) struct ResolveRequest {
     pub(crate) decision: Decision,
     /// Deny feedback. The server prefixes it; the client sends the user's text as typed.
     pub(crate) comment: Option<String>,
+}
+
+/// One `comments.create` call, built once at compose time. `id` is the client-minted `UUIDv7`:
+/// a repost sends it again, the primary key refuses the second insert (a 5xx that wrote
+/// nothing), and the row with that id confirms the write. The anchor's neighbor texts are
+/// also sent as the legacy `previousBlockText`/`nextBlockText`, as the web's V2 create does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CreateCommentRequest {
+    pub(crate) id: CommentId,
+    pub(crate) artifact: ArtifactId,
+    pub(crate) text: String,
+    pub(crate) kind: CommentKind,
+    pub(crate) anchor: Box<AnchorV2>,
+}
+
+/// One `comments.resolveBatch` call. Setting `is_resolved` on resolved rows changes nothing,
+/// so a repost is safe; at most 500 roots per call, as the contract allows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ResolveCommentsRequest {
+    pub(crate) artifact: ArtifactId,
+    pub(crate) roots: Vec<CommentId>,
 }
 
 /// `auth.device.begin` with `client: 'tui'`.
@@ -215,6 +237,39 @@ impl Api {
         parse_txid(
             &call(self.client.sessions_queued_messages_send_now(&body).await)?.transaction_id,
         )
+    }
+
+    /// `comments.create`; the txid of its transaction.
+    pub(crate) async fn create_comment(
+        &self,
+        request: &CreateCommentRequest,
+    ) -> Result<TxId, ApiError> {
+        let _ = request;
+        todo!("comments.create with the client-minted id")
+    }
+
+    /// `comments.resolveBatch`; the txid of its transaction.
+    pub(crate) async fn resolve_comments(
+        &self,
+        request: &ResolveCommentsRequest,
+    ) -> Result<TxId, ApiError> {
+        let _ = request;
+        todo!("comments.resolveBatch")
+    }
+
+    /// `uploads.downloadUrl`, then a GET of the presigned URL with no credential, capped at
+    /// `limit` bytes. The caller checks the bytes against the row's hash.
+    #[expect(
+        dead_code,
+        reason = "scaffold: called by the driver's body load, a todo!()"
+    )]
+    pub(crate) async fn download(
+        &self,
+        artifact: &ArtifactId,
+        limit: u64,
+    ) -> Result<Vec<u8>, crate::error::FetchFault> {
+        let _ = (artifact, limit);
+        todo!("uploads.downloadUrl, then the GET")
     }
 
     /// `durableStreams.sessions.getOrHydrate`, retrying `ErrorCode::NotFound` up to ten times

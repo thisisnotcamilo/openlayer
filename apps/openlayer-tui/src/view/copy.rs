@@ -7,9 +7,9 @@ use openlayer_client::view::{
     SessionStatus, TaskStatus,
 };
 use openlayer_client::{
-    AnswerRefused, ApiError, AuthState, DiscoveryError, LiveFault, LoginFailure, OriginRefusal,
-    QueuedRefused, Refusal, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
-    SyncFault, WriteStatus,
+    AnswerRefused, ApiError, AuthState, CommentRefused, CopyReason, DeliverRefused, DiscoveryError,
+    LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal, SessionFileError, Settled,
+    SignedOutReason, StopCause, SubmitRefused, SyncFault, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode};
 use openlayer_tui_app::{Notice, Refused};
@@ -400,6 +400,14 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 "The message was queued instead of interrupting. It runs after the current turn.".to_owned(),
                 Tone::Warn,
             ),
+            Settled::CommentRefused { why, .. } => (
+                format!("Could not post the comment. {} Your text is back in the editor.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::ResolveRefused { why, .. } => (
+                format!("Could not resolve the comments. {} They are still open.", refusal(why)),
+                Tone::Error,
+            ),
         },
         Notice::Refused(refused) => (
             match refused {
@@ -417,9 +425,71 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                     "The agent isn't working, so there is nothing to interrupt. S sends the message."
                         .to_owned()
                 }
+                Refused::NoArtifact => "This task has no artifacts yet.".to_owned(),
+                Refused::Comment(why) => comment_refused(why).to_owned(),
+                Refused::Deliver(why) => deliver_refused(*why).to_owned(),
             },
             Tone::Warn,
         ),
+        Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
+        Notice::FeedbackSent { queued: false } => {
+            ("Comments sent to the agent.".to_owned(), Tone::Quiet)
+        }
+        Notice::FeedbackSent { queued: true } => (
+            "The agent is working, so your comments are queued.".to_owned(),
+            Tone::Quiet,
+        ),
+    }
+}
+
+fn comment_refused(why: &CommentRefused) -> &'static str {
+    match why {
+        CommentRefused::Empty => "Nothing to post. Type a comment first.",
+        CommentRefused::NotReviewable { .. } => {
+            "Could not comment. Only markdown artifacts take comments."
+        }
+        CommentRefused::Stale { .. } => {
+            "Could not comment. The agent changed this artifact since you selected the blocks. Submit again to comment on the new version."
+        }
+        CommentRefused::NoAccess { .. } => {
+            "Could not comment. You can read this artifact but not comment on it."
+        }
+        CommentRefused::NoAnchor { .. } => {
+            "Could not comment. The selection has no text to attach the comment to."
+        }
+        CommentRefused::InvalidAnchor { .. } => {
+            "Could not comment. The selection could not be anchored. Select the blocks again."
+        }
+    }
+}
+
+fn deliver_refused(why: DeliverRefused) -> &'static str {
+    match why {
+        DeliverRefused::NotReviewable => "Only markdown artifacts have comments to send.",
+        DeliverRefused::NoOpenThreads => "No open comments to send.",
+        DeliverRefused::CommentsSaving => {
+            "Could not send the comments yet. A comment is still saving."
+        }
+        DeliverRefused::AlreadySending => "These comments are already being sent.",
+        DeliverRefused::NotLoaded => {
+            "Could not send the comments yet. The session is still loading."
+        }
+    }
+}
+
+/// The notice after feedback was copied instead of sent (S9 D2).
+fn copied(reason: CopyReason) -> &'static str {
+    match reason {
+        CopyReason::NoSession => {
+            "Comments copied. Open a session of this task to send them to the agent."
+        }
+        CopyReason::OtherTask => "Comments copied. This session belongs to another task.",
+        CopyReason::NoPromptAccess => {
+            "Comments copied. You don't have access to message this session."
+        }
+        CopyReason::CannotDeliver => {
+            "Comments copied. The session can't take messages while it starts or stops."
+        }
     }
 }
 

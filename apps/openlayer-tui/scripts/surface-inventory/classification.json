@@ -92,9 +92,7 @@
 		"/v2/tasks/:taskId/artifacts": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "The task's artifact list and bodies. On main.",
-			"planned": true,
-			"remaining": "Route has no artifacts variant."
+			"reason": "The task's artifact list and bodies, followed on every task and session screen after the screen's own shapes (ADR 0016)."
 		},
 		"/v3/hosts": {
 			"status": "deferred",
@@ -134,11 +132,9 @@
 			"reason": "Durable-stream token text and thinking on top of the saved rows."
 		},
 		"/v2/tasks/:taskId/artifact-comments": {
-			"planned": true,
 			"status": "covered",
 			"slice": "B",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships.",
-			"remaining": "Not on main yet, and Route has no variant for it."
+			"reason": "A task's artifact comments, followed while the artifact pane shows and projected one artifact at a time (ADR 0016, ADR 0019)."
 		},
 		"/v2/tasks/:taskId/sessions": {
 			"status": "covered",
@@ -1086,8 +1082,9 @@
 			"what": "Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting.",
 			"status": "covered",
 			"slice": "B",
+			"reason": "The owner half only (ADR 0019). Grants from /v2/task-user-acls and /v2/task-organization-acls stay deferred; on a shared task the server's typed 403 shows its reason.",
 			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"remaining": "artifacts::access is a scaffold todo!(); the artifact views are not built."
 		},
 		"comment-bulk-access": {
 			"fn": "useCommentBulkActionAccess",

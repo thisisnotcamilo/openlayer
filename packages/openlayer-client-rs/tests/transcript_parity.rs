@@ -96,7 +96,7 @@ fn decode(fixture: &Value) -> Rows {
     let artifacts = rows(fixture, "artifacts")
         .iter()
         .map(|row| Artifact {
-            id: text(row, "id").expect("artifact id"),
+            id: text(row, "id").expect("artifact id").into(),
             task_id: None,
             file_name: text(row, "file_name").expect("file_name"),
             kind: ArtifactKind::Other,

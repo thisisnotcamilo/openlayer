@@ -3039,6 +3039,7 @@ dependencies = [
  "image",
  "insta",
  "openlayer-client",
+ "openlayer-render",
  "openlayer-tui-app",
  "ratatui",
  "ratatui-image",

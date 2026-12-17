@@ -306,9 +306,9 @@ fn comments_from_rows(fixture: &FeedbackFixture) -> Vec<Comment> {
                 None => row.anonymous_guest_name.clone(),
             };
             Comment {
-                id: row.id.clone(),
+                id: row.id.clone().into(),
                 artifact_id: "artifact".into(),
-                parent_id: row.reply_to_comment_id.clone(),
+                parent_id: row.reply_to_comment_id.clone().map(Into::into),
                 kind: CommentKind::Comment,
                 content_text: row.content_text.clone(),
                 author_key: row
@@ -337,7 +337,12 @@ fn feedback_export(mode: ExportMode) -> (String, Vec<String>) {
         &comments_from_rows(&fixture),
         mode,
     );
-    (exported.markdown, exported.root_comment_ids)
+    let roots = exported
+        .root_comment_ids
+        .iter()
+        .map(|id| id.as_str().to_owned())
+        .collect();
+    (exported.markdown, roots)
 }
 
 #[test]

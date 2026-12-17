@@ -11,6 +11,7 @@ use openlayer_client::{ApprovalId, Delivery, SessionTarget};
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
 };
+use crate::artifact::{ArtifactPane, PaneFocus, Shown};
 use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
 
 /// Normal or insert, the only two modes of this screen.
@@ -72,13 +73,17 @@ impl Composer {
 
 #[derive(Debug)]
 pub struct SessionScreen {
-    /// The only session identity in the app.
+    /// The only session identity in the app. The artifact pane's feedback goes here.
     pub target: SessionTarget,
     pub mode: SessionMode,
     pub cursor: TranscriptCursor,
     pub composer: Composer,
     /// Tool calls and thinking blocks shown expanded, by their stable key.
     pub expanded: BTreeSet<ItemKey>,
+    /// The task's artifacts beside the transcript (slice B). Remembered per session for the
+    /// run (S9 S1); a new screen starts hidden.
+    pub artifacts: ArtifactPane,
+    pub pane: PaneFocus,
 }
 
 impl SessionScreen {
@@ -89,13 +94,16 @@ impl SessionScreen {
             cursor: TranscriptCursor::Entering,
             composer: Composer::default(),
             expanded: BTreeSet::new(),
+            artifacts: ArtifactPane::default(),
+            pane: PaneFocus::Main,
         }
     }
 
     pub fn layer(&self) -> Layer {
-        match self.mode {
-            SessionMode::Normal => Layer::Transcript,
-            SessionMode::Insert => Layer::Composer,
+        match (self.pane, self.mode) {
+            (PaneFocus::Artifact, _) => self.artifacts.layer(),
+            (PaneFocus::Main, SessionMode::Normal) => Layer::Transcript,
+            (PaneFocus::Main, SessionMode::Insert) => Layer::Composer,
         }
     }
 
@@ -255,6 +263,16 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
                 layer: Layer::Transcript,
                 scroll: 0,
             });
+        }
+        TranscriptAction::Pane => {
+            if matches!(screen.artifacts.shown, Shown::Hidden) {
+                screen.artifacts.shown = Shown::List { cursor: None };
+            }
+            screen.pane = PaneFocus::Artifact;
+        }
+        TranscriptAction::Artifacts => todo!("show the list; the keys stay on the transcript"),
+        TranscriptAction::OpenWritten => {
+            todo!("open the artifact the focused tool card wrote, matched by path")
         }
     }
     Flow::Continue

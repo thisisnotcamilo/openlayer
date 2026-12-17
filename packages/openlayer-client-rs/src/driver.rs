@@ -27,7 +27,8 @@ use crate::auth::{
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
 use crate::discovery;
 use crate::domain::{
-    Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task,
+    Approval, Artifact, Comment, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId,
+    Task,
 };
 use crate::env::{EnvKind, Environment, Origins};
 use crate::error::{ApiError, DiscoveryError, ErrorCode, LiveFault, SessionFileError, StopCause};
@@ -135,7 +136,17 @@ impl Driver {
                             forever(follow::<SessionHost>(route, sub, ctx, Rows::SessionHosts)),
                             stopped,
                         ),
+                        Route::TaskArtifacts(_) => self.spawn(
+                            forever(follow::<Artifact>(route, sub, ctx, Rows::Artifacts)),
+                            stopped,
+                        ),
+                        Route::TaskArtifactComments(_) => self.spawn(
+                            forever(follow::<Comment>(route, sub, ctx, Rows::Comments)),
+                            stopped,
+                        ),
                     },
+                    // Bodies start through `CmdKind::Load`, which carries their source.
+                    Want::Body(_) => return,
                     // shortcut: LiveStatus has no terminal variant, so a panicked live reader
                     // reports the shapes' Stopped(Panicked) under its own sub; add
                     // LiveStatus::Stopped when the client draws live health apart.
@@ -147,6 +158,15 @@ impl Driver {
                 if let Some(previous) = self.readers.insert(sub, task) {
                     previous.abort();
                 }
+            }
+            CmdKind::Load { sub, key, source } => {
+                // TODO: spawn one task: Remote -> uploads.downloadUrl, GET with gzip, a size cap,
+                //       one retry on an expired link, backoff 0.5 s..8 s on transport faults,
+                //       reporting BodyState::Loading { attempt } as it goes; then parse by kind on
+                //       spawn_blocking (Markdown: Document::parse + SourceMarkup::parse) and send
+                //       one InputKind::Body { sub, state: Ready | Failed }. Aborted by Stop.
+                let _ = (sub, key, source);
+                todo!("load an artifact body")
             }
             CmdKind::Stop { sub } => {
                 if let Some(task) = self.readers.remove(&sub) {
@@ -327,6 +347,8 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
         Request::SendQueuedNow { session, queued } => {
             api.send_queued_now(session, queued).await.map(Posted::Txid)
         }
+        Request::CreateComment(request) => api.create_comment(request).await.map(Posted::Txid),
+        Request::ResolveComments(request) => api.resolve_comments(request).await.map(Posted::Txid),
     }
 }
 

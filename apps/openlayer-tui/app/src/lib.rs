@@ -7,6 +7,7 @@
 //! ([`focus_of`]), so the screen is the only place a session identity lives: the client's
 //! running readers are derived from it, and every write takes its target from it.
 
+pub mod artifact;
 mod home;
 pub mod keys;
 mod overlay;
@@ -22,6 +23,8 @@ use openlayer_client::{AuthState, DiscoveryError, Focus, Settled, TaskId};
 
 use openlayer_client::{Client, Input, Submitted};
 
+pub use artifact::pixels::{EmbedKey, EmbedSize, PixelDemand};
+pub use artifact::{ArtifactPane, PaneFocus};
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
 pub use overlay::{Interrupting, Overlay};
@@ -74,13 +77,22 @@ pub enum Msg {
     Core(Input),
     /// A deadline passed: a write timer, or the one-second tick while relative ages show.
     Tick,
+    /// The shell learned how tall an embed is (slice B): its raster's rows, or that it draws
+    /// as text. Layout data only; nothing about how the pixels reach the terminal.
+    EmbedSized {
+        key: EmbedKey,
+        size: EmbedSize,
+    },
 }
 
 /// What the loop does after an update.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Flow {
     Continue,
     Quit,
+    /// Put this text on the terminal's clipboard (OSC 52): feedback where no session can take
+    /// it (S9 D2).
+    CopyToClipboard(String),
 }
 
 /// How long a notice covers the key hints: sonner's default toast lifetime
@@ -102,6 +114,12 @@ pub enum Notice {
     UnknownCommand(String),
     /// A submit or an answer the client refused, with why.
     Refused(Refused),
+    /// Feedback was copied because no session can take it (S9 D2), with why.
+    Copied(openlayer_client::CopyReason),
+    /// Feedback was sent to the session on screen, or queued behind its turn.
+    FeedbackSent {
+        queued: bool,
+    },
 }
 
 /// Why an action did nothing, for the copy module.
@@ -119,6 +137,10 @@ pub enum Refused {
     NoQueuedMessage,
     /// `I` while the agent is not working.
     NothingToInterrupt,
+    /// `Enter` on an empty artifact list.
+    NoArtifact,
+    Comment(openlayer_client::CommentRefused),
+    Deliver(openlayer_client::DeliverRefused),
 }
 
 impl App {
@@ -158,7 +180,7 @@ impl App {
             (Some(overlay), _) => overlay.layer(),
             (None, Screen::Home) if self.home.filter_editing() => Layer::HomeFilter,
             (None, Screen::Home) => Layer::HomeList,
-            (None, Screen::Task(_)) => Layer::SessionList,
+            (None, Screen::Task(screen)) => screen.layer(),
             (None, Screen::Session(screen)) => screen.layer(),
         }
     }
@@ -215,8 +237,13 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
             app.dirty = true;
             Flow::Continue
         }
+        Msg::EmbedSized { key, size } => {
+            artifact::embed_sized(app, key, size);
+            Flow::Continue
+        }
     };
     follow_entry(app);
+    artifact::refresh(app);
     let focus = focus_of(app);
     app.client.focus(focus);
     flow
@@ -229,8 +256,20 @@ pub fn focus_of(app: &App) -> Focus {
         Screen::Task(screen) => Focus::Task {
             task: screen.task.clone(),
             approvals_of: screen.cursor_session_needing_approval(&app.client),
+            artifacts: screen.artifacts.focus(),
         },
-        Screen::Session(screen) => Focus::Session(screen.target.clone()),
+        Screen::Session(screen) => Focus::Session {
+            target: screen.target.clone(),
+            artifacts: screen.artifacts.focus(),
+        },
+    }
+}
+
+impl App {
+    /// What the screen needs as pixels; the loop hands it to the shell's `Pixels` after every
+    /// update, beside `client.focus`.
+    pub fn pixel_demand(&self) -> PixelDemand<'_> {
+        artifact::demand_of(self)
     }
 }
 
@@ -283,6 +322,15 @@ fn route_key(app: &mut App, key: Key) -> Flow {
         Layer::ConfirmInterrupt => dispatch!(keys::CONFIRM_INTERRUPT_KEYS, |a, _n| {
             session::confirm_interrupt(app, a)
         }),
+        Layer::ArtifactList => {
+            dispatch!(keys::ARTIFACT_LIST_KEYS, |a, n| artifact::list(app, a, n))
+        }
+        Layer::Document => dispatch!(keys::DOCUMENT_KEYS, |a, n| artifact::document(app, a, n)),
+        Layer::Selecting => dispatch!(keys::SELECTING_KEYS, |a, n| artifact::selecting(app, a, n)),
+        Layer::CommentEditor => {
+            dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
+        }
+        Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
     }
 }
 
@@ -301,11 +349,25 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Transcript
             | Layer::Help
             | Layer::ConfirmQuit
-            | Layer::ConfirmInterrupt,
+            | Layer::ConfirmInterrupt
+            | Layer::ArtifactList
+            | Layer::Document
+            | Layer::Threads,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
-        (Layer::HomeFilter | Layer::Composer | Layer::CommandLine, ModeKey::Command) => None,
-        (Layer::HomeList | Layer::SessionList | Layer::Transcript, ModeKey::Command) => {
+        (
+            Layer::HomeFilter | Layer::Composer | Layer::CommandLine | Layer::CommentEditor,
+            ModeKey::Command,
+        ) => None,
+        (
+            Layer::HomeList
+            | Layer::SessionList
+            | Layer::Transcript
+            | Layer::ArtifactList
+            | Layer::Document
+            | Layer::Threads,
+            ModeKey::Command,
+        ) => {
             app.overlay = Some(Overlay::command_line());
             done
         }
@@ -314,10 +376,25 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::SignIn
             | Layer::Help
             | Layer::ConfirmQuit
-            | Layer::ConfirmInterrupt,
+            | Layer::ConfirmInterrupt
+            | Layer::Selecting,
             ModeKey::Command,
         )
-        | (Layer::Disconnected | Layer::SessionList | Layer::Transcript, ModeKey::Escape) => done,
+        | (
+            Layer::Disconnected
+            | Layer::SessionList
+            | Layer::Transcript
+            | Layer::ArtifactList
+            | Layer::Document,
+            ModeKey::Escape,
+        ) => done,
+        // `Esc` cancels the selection, the draft (kept in the viewer's history of one), or the
+        // comments pane's keys; it never pops the back stack (ADR-59).
+        (Layer::Selecting | Layer::CommentEditor | Layer::Threads, ModeKey::Escape)
+        | (Layer::Selecting | Layer::CommentEditor, ModeKey::Interrupt) => {
+            artifact::cancel_mode(app);
+            done
+        }
         (Layer::SignIn, ModeKey::Escape) => {
             if matches!(app.client.auth(), AuthState::SigningIn(_)) {
                 app.client.cancel_sign_in();
@@ -363,6 +440,7 @@ fn paste(app: &mut App, text: &str) {
                 line.push_str(&one_line(text));
             }
         }
+        Layer::CommentEditor => artifact::paste(app, text),
         Layer::Disconnected
         | Layer::SignIn
         | Layer::HomeList
@@ -370,7 +448,11 @@ fn paste(app: &mut App, text: &str) {
         | Layer::Transcript
         | Layer::Help
         | Layer::ConfirmQuit
-        | Layer::ConfirmInterrupt => return,
+        | Layer::ConfirmInterrupt
+        | Layer::ArtifactList
+        | Layer::Document
+        | Layer::Selecting
+        | Layer::Threads => return,
     }
     app.dirty = true;
 }

@@ -287,3 +287,146 @@ impl Client {
         self.store().home.task_by_slug(slug)
     }
 }
+
+pub use crate::artifacts::{Body, BodyState, Markdown, ReviewAccess};
+pub use crate::document::{
+    AnchorPlacement, AnchorV2, Block, BlockIndex, Document, Edge, Embed, Markup, SourceMarkup,
+    Utf16Offset,
+};
+pub use crate::domain::{
+    Artifact, ArtifactBody, ArtifactId, ArtifactKind, Comment, CommentId, CommentKind,
+};
+pub use crate::feedback::{Projection, Thread, Visibility};
+
+/// A task's artifact list as the pane draws it: live artifacts newest first, deleted ones
+/// apart (S9 A2, A4).
+pub struct ArtifactListView<'a> {
+    pub rows: Vec<ArtifactRow<'a>>,
+    pub health: HealthLine,
+}
+
+pub struct ArtifactRow<'a> {
+    pub artifact: &'a Artifact,
+    /// Open V2 threads, for the list's count; `None` until the comments have loaded.
+    pub open_threads: Option<usize>,
+}
+
+/// One artifact as the viewer draws it. Borrowed: a frame copies nothing.
+pub struct ArtifactView<'a> {
+    client: &'a Client,
+    task: &'a TaskId,
+    artifact: &'a ArtifactId,
+}
+
+/// What an embed in a document resolves to, for the pixel demand and the view.
+pub enum EmbedBody<'a> {
+    /// A Mermaid fence: its own source, no load needed.
+    Mermaid(&'a str),
+    /// A task artifact named by a `task-artifact` fence or an image path, with its load.
+    Artifact {
+        artifact: &'a Artifact,
+        body: Option<&'a BodyState>,
+    },
+    /// An image path outside the task (a URL, or a name no artifact has): never loaded; the
+    /// view shows its alt text and links it.
+    Elsewhere { target: &'a str },
+}
+
+impl<'a> ArtifactView<'a> {
+    pub fn artifact(&self) -> Option<&'a Artifact> {
+        self.client
+            .store()
+            .artifacts
+            .artifacts
+            .get(self.task)?
+            .table
+            .get(self.artifact.as_str())
+    }
+
+    /// The body's load, `None` until the artifact row is known.
+    pub fn body(&self) -> Option<&'a BodyState> {
+        let artifact = self.artifact()?;
+        self.client
+            .store()
+            .artifacts
+            .bodies
+            .get(&crate::artifacts::BodyKey {
+                artifact: artifact.id.clone(),
+                content_hash: artifact.content_hash.clone(),
+            })
+    }
+
+    /// The parsed document of a markdown artifact whose body is ready.
+    pub fn markdown(&self) -> Option<&'a Markdown> {
+        match self.body()? {
+            BodyState::Ready(Body::Markdown(markdown)) => Some(markdown),
+            _ => None,
+        }
+    }
+
+    /// The artifact's threads in rail order, pending comments included. `None` until the
+    /// document and the comments have loaded, and always for content other than markdown,
+    /// which carries no threads.
+    pub fn review(&self) -> Option<&'a Projection> {
+        match &self.client.store().artifacts.review(self.artifact)?.content {
+            crate::artifacts::ReviewContent::Markdown { projection, .. } => Some(projection),
+            crate::artifacts::ReviewContent::Unthreaded => None,
+        }
+    }
+
+    /// A comment's pending write, for the pane's "sending" and "not sent" marks. `None` once
+    /// its row arrived: the saved row is then the only copy.
+    pub fn comment_status(&self, comment: &CommentId) -> Option<WriteStatus> {
+        let _ = comment;
+        todo!("the ledger's pending comment by client id")
+    }
+
+    pub fn access(&self) -> ReviewAccess {
+        todo!("artifacts::access for the signed-in user")
+    }
+
+    /// Where `S` sends from `route`, so the hint line says "send" or "copy" before the key is
+    /// pressed.
+    pub fn delivery(
+        &self,
+        route: &crate::artifacts::FeedbackRoute,
+    ) -> Result<crate::artifacts::DeliveryRoute, crate::artifacts::DeliverRefused> {
+        let _ = route;
+        todo!("artifacts::delivery_route")
+    }
+
+    pub fn embed(&self, embed: &'a Embed) -> EmbedBody<'a> {
+        let _ = embed;
+        todo!("resolve an embed to a task artifact by name")
+    }
+
+    /// The artifacts and comments shapes, worst first.
+    pub fn health(&self) -> HealthLine {
+        health_of(
+            self.client.store(),
+            &[
+                Route::TaskArtifacts(self.task.clone()),
+                Route::TaskArtifactComments(self.task.clone()),
+            ],
+        )
+    }
+}
+
+impl Client {
+    pub fn artifact_list(&self, task: &TaskId) -> ArtifactListView<'_> {
+        let _ = task;
+        todo!("the task's artifacts in the web's list order")
+    }
+
+    pub fn artifact_view<'a>(
+        &'a self,
+        task: &'a TaskId,
+        artifact: &'a ArtifactId,
+    ) -> ArtifactView<'a> {
+        ArtifactView {
+            client: self,
+            task,
+            artifact,
+        }
+    }
+}

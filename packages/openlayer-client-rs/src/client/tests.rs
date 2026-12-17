@@ -110,7 +110,7 @@ fn opened(status: SessionStatus, approval: bool) -> Opened {
         fixture.pending_bash_approval(&session, "rm -rf build");
     }
     let target = SessionTarget { task, session };
-    fixture.focus(Focus::Session(target.clone()));
+    fixture.focus(Focus::session(target.clone()));
     let client = fixture.build(fixtures::environment());
     Opened {
         client,
@@ -161,7 +161,7 @@ fn a_user_goes_from_home_to_a_session_answers_its_approval_and_sends_a_confirmed
         task: task.clone(),
         session: session.clone(),
     };
-    client.focus(Focus::Session(target.clone()));
+    client.focus(Focus::session(target.clone()));
     for input in fixture.inputs(&client) {
         client.apply(input, now);
     }
@@ -353,6 +353,7 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
     client.focus(Focus::Task {
         task: target.task.clone(),
         approvals_of: None,
+        artifacts: ArtifactsFocus::Hidden,
     });
     // Then exactly the session's four readers and the hosts shape stop, and its rows go
     let mut stopped: Vec<SubId> = client
@@ -370,7 +371,7 @@ fn leaving_a_session_stops_its_readers_and_drops_their_late_deltas() {
     assert!(client.store().sessions.followed(session).is_none());
 
     // When the user opens it again, a new generation runs, and the old one is still dropped
-    client.focus(Focus::Session(target.clone()));
+    client.focus(Focus::session(target.clone()));
     for input in fixture.inputs(&client) {
         client.apply(input, now);
     }
@@ -594,6 +595,7 @@ fn homes_shapes_join_after_the_focused_ones_load_and_stay_warm() {
     let focus = Focus::Task {
         task: task.clone(),
         approvals_of: None,
+        artifacts: ArtifactsFocus::Hidden,
     };
     let mut client = Client::new(fixtures::environment(), Ok(Some(saved("s"))), focus);
     let now = Instant::now();
@@ -608,13 +610,14 @@ fn homes_shapes_join_after_the_focused_ones_load_and_stay_warm() {
         shape(&client, Route::TaskSessions(task.clone()), sessions),
         now,
     );
-    // Then Home's shapes start behind it
+    // Then Home's shapes and the task's artifacts (ADR 0016) start behind it
     assert_eq!(
         running(&client),
         [
             Want::Shape(Route::Tasks),
             Want::Shape(Route::Sessions),
             Want::Shape(Route::TaskSessions(task.clone())),
+            Want::Shape(Route::TaskArtifacts(task.clone())),
         ]
     );
     // And they keep running on a session, which they did not delay
@@ -622,7 +625,7 @@ fn homes_shapes_join_after_the_focused_ones_load_and_stay_warm() {
         task: task.clone(),
         session: SessionId::from(uuid(2)),
     };
-    client.focus(Focus::Session(target));
+    client.focus(Focus::session(target));
     assert!(running(&client).contains(&Want::Shape(Route::Tasks)));
     assert!(running(&client).contains(&Want::Shape(Route::Sessions)));
 }
@@ -633,6 +636,7 @@ fn a_tasks_sessions_list_most_recent_minute_first_and_archived_last() {
     let focus = Focus::Task {
         task: task.clone(),
         approvals_of: None,
+        artifacts: ArtifactsFocus::Hidden,
     };
     let mut client = Client::new(fixtures::environment(), Ok(Some(saved("s"))), focus);
     let at = |n: u128, minute: i64, created: i64, archived: bool| Session {
@@ -670,6 +674,7 @@ fn a_session_list_cursor_reads_its_sessions_approvals() {
     let focus = Focus::Task {
         task: task.clone(),
         approvals_of: Some(session.clone()),
+        artifacts: ArtifactsFocus::Hidden,
     };
     let mut client = Client::new(fixtures::environment(), Ok(Some(saved("s"))), focus);
     assert!(
@@ -700,11 +705,12 @@ fn opening_the_session_under_the_list_cursor_keeps_its_pending_approval() {
     fixture.focus(Focus::Task {
         task: task.clone(),
         approvals_of: Some(session.clone()),
+        artifacts: ArtifactsFocus::Hidden,
     });
     let mut client = fixture.build(fixtures::environment());
     // When the user opens it, before its live approvals shape sends anything new
     let target = SessionTarget { task, session };
-    client.focus(Focus::Session(target.clone()));
+    client.focus(Focus::session(target.clone()));
     // Then the approval still waits, so y and the entry cursor find it
     assert_eq!(client.session_view(&target).pending_approvals().len(), 1);
 }
@@ -810,7 +816,7 @@ fn only_subagents_that_are_still_working_count_as_running() {
     fixture.subagent(&session, "Read the auth tests", false);
     fixture.subagent(&session, "Check the proxy", false);
     let target = SessionTarget { task, session };
-    fixture.focus(Focus::Session(target.clone()));
+    fixture.focus(Focus::session(target.clone()));
     let client = fixture.build(fixtures::environment());
     // Then an interrupt would stop two
     assert_eq!(client.session_view(&target).running_subagents(), 2);
@@ -823,7 +829,7 @@ fn open_with(
     session: SessionId,
 ) -> (Client, SessionTarget) {
     let target = SessionTarget { task, session };
-    fixture.focus(Focus::Session(target.clone()));
+    fixture.focus(Focus::session(target.clone()));
     (fixture.build(fixtures::environment()), target)
 }
 

@@ -37,7 +37,8 @@ Client-readable routes mounted in `apps/openlayer-electric-proxy/src/server.ts`.
 | `/v2/task-workspace-setup-for-host` | shape | task_workspace_setup_for_host | user | yes | yes |  | deferred | Workspace setup progress shown before a new session's first event. Needed with launch, after A+B. |
 | `/v2/provider-login-requests` | shape | provider_login_requests | user | yes | yes |  | web-only | Signing a host in to an agent provider is onboarding. |
 | `/v2/artifacts/metadata` | shape (column subset) | artifacts | user | yes | yes |  | excluded | Metadata of every visible artifact for the web sidebar and search. The TUI lists one task's artifacts through /v2/tasks/:taskId/artifacts. |
-| `/v2/tasks/:taskId/artifacts` | shape | artifacts | user | yes |  |  | covered (B), planned | The task's artifact list and bodies. On main. |
+| `/v2/tasks/:taskId/artifacts` | shape | artifacts | user | yes |  | yes | covered (B) | The task's artifact list and bodies, followed on every task and session screen after the screen's own shapes (ADR 0016). |
+| `/v2/tasks/:taskId/artifact-comments` | shape | artifact_comments | user | yes |  | yes | covered (B) | A task's artifact comments, followed while the artifact pane shows and projected one artifact at a time (ADR 0016, ADR 0019). |
 | `/v2/tasks/:taskId/sessions` | shape | sessions | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v2/sessions/:sessionId/events` | shape | conversation_events | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
 | `/v2/sessions/:sessionId/queued-messages` | shape | queued_messages | user | yes |  | yes | covered (A) | Scoped route on main (ADR 0004); the TUI follows it instead of the unscoped shape. |
@@ -50,7 +51,6 @@ Client-readable routes mounted in `apps/openlayer-electric-proxy/src/server.ts`.
 | `/v2/streams/tasks/:taskId/diff-patches` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
 | `/v2/streams/tasks/:taskId/diff-file-versions` | stream |  | user-or-daemon | yes | yes |  | deferred | Diff review, after A+B. |
 | `/streams/sessions/:sessionId` | stream |  | user-or-daemon | yes | yes | yes | covered (A) | Durable-stream token text and thinking on top of the saved rows. |
-| `/v2/tasks/:taskId/artifact-comments` | shape |  | user | planned, not built yet |  |  | covered (B), planned | Prototype-only, not on main: must land on main before the slice ships. |
 
 Daemon-only routes (`daemonCredentialsOnly`), listed for completeness and not classified: `/v1/daemon/approvals`, `/v2/daemon/workspace-repository-statuses`, `/v2/daemon/provider-login-requests`, `/v2/daemon/agent-command-discovery-requests`, `/v2/daemon/workspace-setup`.
 
@@ -270,7 +270,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 | transcript-synthetic-skill-detect | `isSyntheticSkillPromptMessage` | `apps/openlayer-ui/src/utils/sidebar-transforms.ts` | Detects synthetic skill prompts by content shape, because isSynthetic is not stored. |  | `sessions/transcript.rs:is_synthetic_skill_prompt` | covered (A) |  |
 | transcript-sender-names | `hasMultipleResolvedSenders` | `apps/openlayer-ui/src/lib/sender-presentation.ts` | Sender names show only when authors resolve to more than one org member. |  |  | deferred | Sender names in shared sessions, after A+B. |
 | session-permissions | `computeSessionPermissions` | `apps/openlayer-ui/src/hooks/useSessionPermissions.ts` | Prompt access allows sending and resolving approvals; owner access allows managing the session; includes the multiplayer window. |  | `sessions/access.rs:cannot_prompt` | covered (A) |  |
-| task-permissions | `useTaskPermissions` | `apps/openlayer-ui/src/hooks/useTaskPermissions.ts` | Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting. |  |  | covered (B), planned |  |
+| task-permissions | `useTaskPermissions` | `apps/openlayer-ui/src/hooks/useTaskPermissions.ts` | Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting. |  |  | covered (B), planned | The owner half only (ADR 0019). Grants from /v2/task-user-acls and /v2/task-organization-acls stay deferred; on a shared task the server's typed 403 shows its reason. |
 | comment-bulk-access | `useCommentBulkActionAccess` | `apps/openlayer-ui/src/hooks/useCommentBulkActionAccess.ts` | Bulk send needs prompt access to the session; resolve-all needs prompt access to the task. |  |  | covered (B), planned |  |
 | multiplayer-window | `isMultiplayerPromptingActive` | `apps/openlayer-ui/src/hooks/useMultiplayerPromptingNow.ts` | Multiplayer prompting is active only with a user, a start time passed, and no expiry or a future one. |  | `sessions/access.rs:invited` | covered (A) |  |
 | shared-response-eligible | `isSharedResponseEligible` | `apps/openlayer-ui/src/hooks/session-detail/use-response-editor-collaboration.ts` | The collaborative response editor needs a desktop session, active sharing, and the org flag. |  |  | web-only | Gates the Yjs collaborative response editor, which stays web-only. |
@@ -389,14 +389,12 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 
 ### Slice A: 0 planned
 
-### Slice B: 38 planned
+### Slice B: 36 planned
 
 | Kind | Row | What remains |
 |---|---|---|
 | shape | `/v2/artifact-comments` | Route has no artifact-comments variant. |
-| shape | `/v2/tasks/:taskId/artifacts` | Route has no artifacts variant. |
 | shape | `/v3/agent-slash-commands` | Route has no agent-slash-commands variant; the composer has no slash command list. |
-| shape | `/v2/tasks/:taskId/artifact-comments` | Not on main yet, and Route has no variant for it. |
 | procedure | `sessions.update` | No api.rs call: permission mode, rename, archive, and model changes. |
 | procedure | `sessions.queuedMessages.update` | No api.rs call: editing a queued message. |
 | procedure | `organization.members.list` | No api.rs call: owner names and the owner filter on Home. |
@@ -407,7 +405,7 @@ Covered rows marked `planned`: the slice promises them, the Rust client does not
 | procedure | `hosts.alias.list` | No api.rs call; host labels show the host name, else the first six characters of its id. |
 | rule | `comment-thread-order` | Ported in feedback.rs, whose export nothing calls: the artifact views are not wired. |
 | rule | `comment-visibility-filter` | No wired Rust: the artifact views are not built. |
-| rule | `task-permissions` | No wired Rust: the artifact views are not built. |
+| rule | `task-permissions` | artifacts::access is a scaffold todo!(); the artifact views are not built. |
 | rule | `comment-bulk-access` | No wired Rust: the artifact views are not built. |
 | rule | `task-scope-match` | The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty. |
 | rule | `session-mutations-optimistic` | Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice. |

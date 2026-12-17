@@ -4,24 +4,40 @@ use openlayer_client::view::{Decision, SessionStatus};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
 use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen};
-use crate::keys::SessionListAction;
+use crate::artifact::{ArtifactPane, PaneFocus};
+use crate::keys::{Layer, SessionListAction};
 
 #[derive(Debug)]
 pub struct TaskScreen {
     pub task: TaskId,
     /// The session under the cursor, by id, so a reorder keeps it; `None` puts it on the first.
     pub cursor: Option<SessionId>,
+    /// The task's artifacts beside the list (S9 section 4). No session: its `S` copies.
+    pub artifacts: ArtifactPane,
+    pub pane: PaneFocus,
 }
 
 impl TaskScreen {
     pub fn new(task: TaskId) -> Self {
-        Self { task, cursor: None }
+        Self {
+            task,
+            cursor: None,
+            artifacts: ArtifactPane::default(),
+            pane: PaneFocus::Main,
+        }
     }
 
     pub fn with_cursor_on(task: TaskId, session: SessionId) -> Self {
         Self {
-            task,
             cursor: Some(session),
+            ..Self::new(task)
+        }
+    }
+
+    pub fn layer(&self) -> Layer {
+        match self.pane {
+            PaneFocus::Main => Layer::SessionList,
+            PaneFocus::Artifact => self.artifacts.layer(),
         }
     }
 

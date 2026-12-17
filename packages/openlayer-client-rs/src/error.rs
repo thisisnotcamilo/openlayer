@@ -129,6 +129,26 @@ impl ApiError {
     }
 }
 
+/// An artifact body could not be loaded (slice B). Typed per cause, so the view says what is
+/// true and what to do; a `Loading` body retries the transient ones itself.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FetchFault {
+    /// `uploads.downloadUrl` failed; the API's own reason is kept.
+    #[error("the download link could not be made")]
+    Link(ApiError),
+    /// The presigned GET answered with an error status (an expired link is retried once).
+    #[error("object storage answered {status}")]
+    Storage { status: u16 },
+    #[error("object storage could not be reached")]
+    Unreachable,
+    /// A markdown, HTML, or text artifact whose bytes are not UTF-8.
+    #[error("the body is not text")]
+    NotText,
+    /// Past the per-body cap that keeps one artifact from taking the memory budget.
+    #[error("the body is larger than {limit} bytes")]
+    TooLarge { limit: u64 },
+}
+
 /// The TUI's own session file (`tui-session-<server or stack>.json`) could not be used.
 ///
 /// A missing file is not an error: it means signed out. An unreadable or corrupt file is one,

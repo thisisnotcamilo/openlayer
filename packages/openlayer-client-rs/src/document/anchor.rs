@@ -81,21 +81,34 @@ pub struct AnchorV2 {
 impl AnchorV2 {
     /// Mirrors `ArtifactCommentAnchorSchema` in `packages/db/src/zodschemas/artifact-comment-anchor.ts`,
     /// including the `.refine()` rules that never reach OpenAPI, with their messages.
-    pub fn validate(&self) -> Result<(), &'static str> {
+    pub fn validate(&self) -> Result<(), AnchorInvalid> {
         if self.v != 2 {
-            return Err("v must be 2");
+            return Err(AnchorInvalid::Version);
         }
         if self.start.block_type.is_empty() || self.end.block_type.is_empty() {
-            return Err("blockType must not be empty");
+            return Err(AnchorInvalid::EmptyBlockType);
         }
         if self.start.offset > Utf16Offset::len_of(&self.start.block_text) {
-            return Err("start.offset exceeds start.blockText length");
+            return Err(AnchorInvalid::StartPastText);
         }
         if self.end.offset > Utf16Offset::len_of(&self.end.block_text) {
-            return Err("end.offset exceeds end.blockText length");
+            return Err(AnchorInvalid::EndPastText);
         }
         Ok(())
     }
+}
+
+/// The rules of the server's `ArtifactCommentAnchorSchema` an anchor can break.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum AnchorInvalid {
+    #[error("v must be 2")]
+    Version,
+    #[error("blockType must not be empty")]
+    EmptyBlockType,
+    #[error("start.offset exceeds start.blockText length")]
+    StartPastText,
+    #[error("end.offset exceeds end.blockText length")]
+    EndPastText,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,11 +208,11 @@ mod tests {
         assert_eq!(anchor("🎉", 0, 2).validate(), Ok(()));
         assert_eq!(
             anchor("🎉", 0, 3).validate(),
-            Err("end.offset exceeds end.blockText length")
+            Err(AnchorInvalid::EndPastText)
         );
         assert_eq!(
             anchor("ab", 3, 1).validate(),
-            Err("start.offset exceeds start.blockText length")
+            Err(AnchorInvalid::StartPastText)
         );
     }
 

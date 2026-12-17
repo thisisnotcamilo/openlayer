@@ -319,7 +319,7 @@ mod tests {
             Msg::Key(key) => Seen::Key(key),
             Msg::Paste(text) => Seen::Paste(text),
             Msg::Resize(width, height) => Seen::Resize(width, height),
-            Msg::Core(_) | Msg::Tick => Seen::Other,
+            Msg::Core(_) | Msg::Tick | Msg::EmbedSized { .. } => Seen::Other,
         })
     }
 

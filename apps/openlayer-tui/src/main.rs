@@ -11,6 +11,11 @@ mod event_loop;
     expect(dead_code, reason = "slice B wires the artifact viewer to it")
 )]
 mod graphics;
+#[expect(
+    dead_code,
+    reason = "scaffold: the loop wires it once its todo!() bodies are filled in"
+)]
+mod pixels;
 mod terminal;
 mod timing;
 mod view;
@@ -120,6 +125,11 @@ fn task_slug_from_directory(directory: &Path) -> Option<String> {
 }
 
 fn main() -> ExitCode {
+    // The render worker is this binary too, started by `pixels::worker` after the first frame.
+    // It must branch before anything else: no terminal, no environment, no session file.
+    if std::env::args().nth(1).as_deref() == Some(pixels::RENDER_WORKER) {
+        return pixels::worker::run();
+    }
     let started = Instant::now();
     let cwd = std::env::current_dir().unwrap_or_default();
     let args = match parse_args(std::env::args().skip(1), &cwd) {

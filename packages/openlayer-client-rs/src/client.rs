@@ -17,11 +17,16 @@ mod tests;
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Instant, SystemTime};
 
+use crate::artifacts::{
+    ArtifactsFocus, BodyKey, BodySource, BodyState, CommentRefused, DeliverRefused, Delivered,
+    FeedbackRoute, ResolveRefused, Selection,
+};
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
-use crate::domain::{ApprovalId, Decision, SessionId, TaskId};
+use crate::domain::{ApprovalId, ArtifactId, CommentId, CommentKind, Decision, SessionId, TaskId};
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
+use crate::feedback::ExportMode;
 use crate::sessions::live::{LiveStatus, StreamValue};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
@@ -42,14 +47,28 @@ pub enum Focus {
     /// A task's session list. `approvals_of` is the session under the cursor when it needs
     /// approval, so `y`, `n`, and `Y` there answer from that session's approvals shape
     /// (ADR-59). Declared here, not subscribed by a side effect of moving the cursor. The
-    /// home journey.
+    /// home journey; `artifacts` is the artifacts journey's half (slice B).
     Task {
         task: TaskId,
         approvals_of: Option<SessionId>,
+        artifacts: ArtifactsFocus,
     },
     /// One open session. The task is required: a session's writes never infer it. The
-    /// sessions journey.
-    Session(SessionTarget),
+    /// sessions journey; `artifacts` is the artifact pane beside it (slice B).
+    Session {
+        target: SessionTarget,
+        artifacts: ArtifactsFocus,
+    },
+}
+
+impl Focus {
+    /// A session with its artifact pane hidden: slice A's focus.
+    pub fn session(target: SessionTarget) -> Self {
+        Self::Session {
+            target,
+            artifacts: ArtifactsFocus::Hidden,
+        }
+    }
 }
 
 /// One follower generation. Every input carries the generation that produced it; the client
@@ -63,6 +82,10 @@ pub(crate) struct SubId(pub(crate) u64);
 pub(crate) enum Want {
     Shape(Route),
     Live(SessionId),
+    /// One artifact body at one content hash (slice B): parsed off the loop thread, fetched
+    /// first when it lives in object storage. Runs once, retrying transient faults itself; its
+    /// result stays in the store while the want does.
+    Body(BodyKey),
 }
 
 /// An effect for the driver. Opaque to the shell: it can only pass it on. No `Debug`, since
@@ -73,6 +96,12 @@ pub(crate) enum CmdKind {
     Start {
         sub: SubId,
         want: Want,
+    },
+    /// Starts a `Want::Body`: the source tells the driver whether to fetch first.
+    Load {
+        sub: SubId,
+        key: BodyKey,
+        source: BodySource,
     },
     Stop {
         sub: SubId,
@@ -108,6 +137,15 @@ pub(crate) enum InputKind {
         sub: SubId,
         status: LiveStatus,
     },
+    /// A body load's progress or end.
+    #[expect(
+        dead_code,
+        reason = "scaffold: sent once the driver's body load is filled in"
+    )]
+    Body {
+        sub: SubId,
+        state: BodyState,
+    },
     /// The one reply to a post.
     Posted {
         write: WriteId,
@@ -133,6 +171,7 @@ impl Input {
             InputKind::Shape { delta, .. } => Some(delta.received_at),
             InputKind::Live { received_at, .. } => Some(*received_at),
             InputKind::ShapeState { .. }
+            | InputKind::Body { .. }
             | InputKind::LiveState { .. }
             | InputKind::Posted { .. }
             | InputKind::AuthRejected { .. }
@@ -215,11 +254,19 @@ impl Client {
                 let Some(Want::Shape(route)) = self.running_by_sub.get(&sub).cloned() else {
                     return Applied::default();
                 };
+                let review = matches!(
+                    route,
+                    Route::TaskArtifacts(_) | Route::TaskArtifactComments(_)
+                );
                 self.store.apply(&route, delta);
                 if route.is_home() {
                     self.rebuild_home_list();
                 }
+                if review {
+                    self.rebuild_review();
+                }
                 applied.settled = self.writes.observe(&route, &self.store, now);
+                self.post_due();
                 // A shape's first batch releases gated wants: the live reader after events,
                 // Home's shapes after the focused ones.
                 self.reconcile();
@@ -229,7 +276,8 @@ impl Client {
                 // shortcut: a panicked live reader reports the shapes' terminal state and is
                 // not restarted, so a reader that panics at once cannot spin; restart it with
                 // backoff once LiveStatus gets a terminal variant.
-                Some(Want::Live(_)) | None => return Applied::default(),
+                // A body load reports through `InputKind::Body`, never a shape state.
+                Some(Want::Live(_) | Want::Body(_)) | None => return Applied::default(),
             },
             InputKind::Live {
                 sub,
@@ -264,8 +312,17 @@ impl Client {
                     live.status = status;
                 }
             }
+            InputKind::Body { sub, state } => {
+                let Some(Want::Body(key)) = self.running_by_sub.get(&sub).cloned() else {
+                    return Applied::default();
+                };
+                self.store.artifacts.bodies.insert(key, state);
+                // A ready markdown body releases its embeds' loads and gets its review.
+                self.reconcile();
+            }
             InputKind::Posted { write, result } => {
                 applied.settled = self.writes.posted(write, result, &self.store, now);
+                self.post_due();
             }
             InputKind::AuthRejected { epoch } => {
                 let effects = self.auth.rejected(epoch);
@@ -409,6 +466,60 @@ impl Client {
         Ok(self.open(target, kind))
     }
 
+    /// Comments on the blocks of `selection`: a new thread whose anchor the core builds on the
+    /// version the user saw. The comment shows at once in the review, pending, and confirms
+    /// when its row arrives (`comment-v2-optimistic`). A refusal hands the text back.
+    pub fn comment(
+        &mut self,
+        selection: Selection,
+        text: String,
+        kind: CommentKind,
+    ) -> Result<WriteId, CommentRefused> {
+        // access = artifacts::access(row, me); (target, write) = artifacts::comment(review,
+        // &selection, text, kind, access)?; open_artifact, queue the post, rebuild the review.
+        let _ = (selection, text, kind);
+        todo!("open a comment write")
+    }
+
+    /// Resolves threads of the artifact under review (`r` on a thread, or again after a
+    /// refused resolve). They show resolved at once and reopen if the server refuses.
+    pub fn resolve(
+        &mut self,
+        artifact: &ArtifactId,
+        roots: Vec<CommentId>,
+    ) -> Result<WriteId, ResolveRefused> {
+        let _ = (artifact, roots);
+        todo!("open a resolve write")
+    }
+
+    /// Delivers the open threads of `artifact` (S9 D1, D2). The export comes from the core's
+    /// own review, so no caller can choose the comments, and `route` comes from the screen, so
+    /// the target is its one session identity. A send when the session is idle, a queue while
+    /// it works, never the deny of a pending approval. With `ExportMode::SendAndResolve` the
+    /// send carries the resolve of exactly the exported roots as its follow-up.
+    pub fn deliver_feedback(
+        &mut self,
+        route: FeedbackRoute,
+        artifact: &ArtifactId,
+        mode: ExportMode,
+    ) -> Result<Delivered, DeliverRefused> {
+        // review of `artifact`, Markdown, else NotReviewable; a pending comment of it ->
+        // CommentsSaving; no open thread -> NoOpenThreads; artifacts::delivery_route(..)?;
+        // Copy(why) -> Ok(Copy { text: export(Send), why }); writes.sending(session, text) ->
+        // AlreadySending; WriteKind::send(session, text, Send or Queue); SendAndResolve ->
+        // writes.open_then(target, kind, FollowUp { resolve of the exported roots }), else
+        // writes.open(target, kind).
+        let _ = (route, artifact, mode);
+        todo!("deliver an artifact's feedback")
+    }
+
+    /// Loads a failed body again (`:reload`): restarts its want with a fresh generation and
+    /// clears the artifact's render faults in the binary.
+    pub fn reload_body(&mut self, artifact: &ArtifactId) {
+        let _ = artifact;
+        todo!("restart a failed body load")
+    }
+
     pub fn sign_in(&mut self) {
         let effects = self.auth.begin_sign_in();
         self.push_auth(effects);
@@ -482,6 +593,24 @@ impl Client {
         }
     }
 
+    /// Opens the follow-ups that became due, such as the resolve of a send-and-resolve whose
+    /// send was just accepted, and queues their posts.
+    fn post_due(&mut self) {
+        let posts = self.writes.take_due();
+        self.outbox
+            .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
+    }
+
+    /// The review of the artifact on screen, right after anything it derives from changed:
+    /// its task's rows, its body, or one of its review writes.
+    fn rebuild_review(&mut self) {
+        let artifacts = match &self.focus {
+            Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts,
+            Focus::Home(_) => return,
+        };
+        self.store.artifacts.rebuild_review(artifacts, &self.writes);
+    }
+
     /// Stops the session's live reader and starts a fresh one, which hydrates the stream again
     /// and starts from empty live text.
     fn restart_live(&mut self, session: &SessionId) {
@@ -497,23 +626,44 @@ impl Client {
     /// The readers this focus needs, in priority order. Each focus variant's journey decides;
     /// Home's shapes join once everything focused has loaded, and stay warm after.
     fn wanted(&self) -> Vec<Want> {
-        let mut wants = match &self.focus {
-            Focus::Home(_) => crate::home::wanted_for_home(),
-            Focus::Task { task, approvals_of } => {
-                crate::home::wanted_for_task(task, approvals_of.as_ref())
-            }
-            Focus::Session(target) => crate::sessions::wanted(target, &self.store),
+        let (mut wants, artifacts) = match &self.focus {
+            Focus::Home(_) => (crate::home::wanted_for_home(), None),
+            Focus::Task {
+                task,
+                approvals_of,
+                artifacts,
+            } => (
+                crate::home::wanted_for_task(task, approvals_of.as_ref()),
+                Some((task, artifacts)),
+            ),
+            Focus::Session { target, artifacts } => (
+                crate::sessions::wanted(target, &self.store),
+                Some((&target.task, artifacts)),
+            ),
         };
-        let focused_loaded = wants.iter().all(|want| match want {
-            Want::Shape(route) => self.store.health(route).is_some_and(|h| h.loaded),
-            Want::Live(_) => true,
-        });
+        // The screen's own shapes gate both the artifacts and Home's, so neither delays it.
+        let focused_loaded = self.all_loaded(&wants);
+        if let Some((task, artifacts)) = artifacts {
+            wants.extend(crate::artifacts::wanted(
+                task,
+                artifacts,
+                focused_loaded,
+                &self.store.artifacts,
+            ));
+        }
         for home in crate::home::wanted_for_home() {
             if !wants.contains(&home) && (focused_loaded || self.running.contains_key(&home)) {
                 wants.push(home);
             }
         }
         wants
+    }
+
+    fn all_loaded(&self, wants: &[Want]) -> bool {
+        wants.iter().all(|want| match want {
+            Want::Shape(route) => self.store.health(route).is_some_and(|h| h.loaded),
+            Want::Live(_) | Want::Body(_) => true,
+        })
     }
 
     /// Diffs `wanted` against `running`: starts what is missing with a fresh `SubId`, stops
@@ -543,7 +693,14 @@ impl Client {
             self.store.open(&want);
             self.running.insert(want.clone(), sub);
             self.running_by_sub.insert(sub, want.clone());
-            self.outbox.push(Cmd(CmdKind::Start { sub, want }));
+            let cmd = match want {
+                Want::Body(key) => {
+                    let source = self.store.artifacts.body_source(&key);
+                    CmdKind::Load { sub, key, source }
+                }
+                want @ (Want::Shape(_) | Want::Live(_)) => CmdKind::Start { sub, want },
+            };
+            self.outbox.push(Cmd(cmd));
         }
     }
 }

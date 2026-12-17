@@ -16,7 +16,7 @@ use crate::domain::{
     QueuedMessage, QueuedMessageStatus, Role, Session, SessionErrorReason, SessionHost,
     SessionLabel, SessionStatus, Task, TaskUserSettings,
 };
-use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
+use crate::domain::{ApprovalId, ArtifactId, CommentId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
 
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
@@ -179,7 +179,7 @@ impl ShapeRow for Artifact {
             ArtifactBody::Inline(text(row, what, "content")?)
         };
         Ok(Self {
-            id: text(row, what, "id")?,
+            id: id(row, what, "id", ArtifactId::parse)?,
             task_id: optional_id(row, what, "task_id", TaskId::parse)?,
             kind: artifact_kind(&file_name),
             file_name,
@@ -206,15 +206,15 @@ impl ShapeRow for Comment {
             .get("anchor_json")
             .filter(|anchor| !anchor.is_null())
             .and_then(|anchor| serde_json::from_value(anchor.clone()).ok());
-        let id = text(row, what, "id")?;
+        let id = id(row, what, "id", CommentId::parse)?;
         // Mirrors the web's commentAuthorKey, which the feedback export keys display names by.
         let author_key = optional_text(row, "created_by_user_id")
             .or_else(|| optional_text(row, "anonymous_author_id"))
-            .unwrap_or_else(|| id.clone());
+            .unwrap_or_else(|| id.as_str().to_owned());
         Ok(Self {
             id,
-            artifact_id: text(row, what, "artifact_id")?,
-            parent_id: optional_text(row, "reply_to_comment_id"),
+            artifact_id: self::id(row, what, "artifact_id", ArtifactId::parse)?,
+            parent_id: optional_id(row, what, "reply_to_comment_id", CommentId::parse)?,
             kind,
             content_text: text(row, what, "content_text")?,
             author_key,
@@ -520,7 +520,7 @@ mod tests {
 
     fn comment_value(content_json: &Value, anchor_json: &Value) -> Map<String, Value> {
         let Value::Object(row) = json!({
-            "id": "c1", "artifact_id": "a1", "reply_to_comment_id": null, "kind": "approval",
+            "id": "01a27114-cad0-7903-89d0-0000000000c1", "artifact_id": "01a27114-cad0-7903-89d0-0000000000a1", "reply_to_comment_id": null, "kind": "approval",
             "content_text": "ok", "anonymous_guest_name": null, "is_resolved": "f", "is_deleted": "false",
             "created_at": "1796833496560", "created_by_agent": "true",
             "content_json": content_json, "anchor_json": anchor_json,
@@ -555,7 +555,7 @@ mod tests {
         assert_eq!(typed["created_by_agent"], json!(true));
         assert_eq!(typed["is_resolved"], json!(false));
         // uuid and text columns stay text even when they look numeric
-        assert_eq!(typed["id"], json!("c1"));
+        assert_eq!(typed["id"], json!("01a27114-cad0-7903-89d0-0000000000c1"));
         let comment = Comment::decode(&typed).unwrap();
         assert_eq!(
             (comment.kind, comment.created_at_ms, comment.resolved),
@@ -591,7 +591,7 @@ mod tests {
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
             .into();
         let row = |file_name: &str, storage_type: &str| {
-            let Value::Object(row) = json!({"id": "a", "task_id": null, "file_name": file_name, "content": "",
+            let Value::Object(row) = json!({"id": "01a27114-cad0-7903-89d0-0000000000a1", "task_id": null, "file_name": file_name, "content": "",
                 "content_hash": "h", "last_updated_at": "5", "is_deleted": "false", "storage_type": storage_type})
             else {
                 unreachable!()

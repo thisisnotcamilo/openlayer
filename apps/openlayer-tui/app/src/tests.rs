@@ -242,7 +242,8 @@ fn home_moves_with_counts_and_clamps_then_opens_the_task_under_the_cursor() {
         fixtures::focus(&app.client),
         &Focus::Task {
             task: task_id(2),
-            approvals_of: None
+            approvals_of: None,
+            artifacts: openlayer_client::ArtifactsFocus::Hidden,
         }
     );
 }
@@ -484,7 +485,8 @@ fn y_n_and_capital_y_on_the_session_list_act_on_the_cursors_session() {
         fixtures::focus(&app.client),
         &Focus::Task {
             task: task_id(1),
-            approvals_of: Some(session_id(3))
+            approvals_of: Some(session_id(3)),
+            artifacts: openlayer_client::ArtifactsFocus::Hidden,
         }
     );
     // And its approvals shape has loaded
@@ -581,22 +583,26 @@ fn focus_names_exactly_the_session_on_screen_after_every_screen_change() {
         [
             Focus::Task {
                 task: task_id(1),
-                approvals_of: None
+                approvals_of: None,
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
             Focus::Task {
                 task: task_id(1),
-                approvals_of: Some(session_id(3))
+                approvals_of: Some(session_id(3)),
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
-            Focus::Session(target(1, 3)),
+            Focus::session(target(1, 3)),
             Focus::Task {
                 task: task_id(1),
-                approvals_of: Some(session_id(3))
+                approvals_of: Some(session_id(3)),
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
             Focus::Task {
                 task: task_id(1),
-                approvals_of: Some(session_id(2))
+                approvals_of: Some(session_id(2)),
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
-            Focus::Session(target(1, 2)),
+            Focus::session(target(1, 2)),
             Focus::Home(app.home.scope.clone()),
         ]
     );

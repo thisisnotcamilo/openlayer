@@ -1,6 +1,6 @@
 # openlayer-tui keys
 
-Vim-style modal keys for slice A. The source of truth is the key tables in `app/src/keys.rs`. A test there fails when a section below differs from its table, so a key bound in code is listed here, and a key listed here is bound.
+Vim-style modal keys for slices A and B. The source of truth is the key tables in `app/src/keys.rs`. A test there fails when a section below differs from its table, so a key bound in code is listed here, and a key listed here is bound.
 
 Exactly one layer takes the keys at a time: the unreachable-server panel while the server cannot be reached, sign-in while signed out, else the open overlay (command line, key help, quit question, interrupt question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
 
@@ -37,6 +37,11 @@ From prototype ADR-59.
 | Key help | Close | Quit | Nothing |
 | Quit question | Stay | Quit | Nothing |
 | Interrupt question | Cancel | Quit | Nothing |
+| Artifact list | Nothing | Quit | Command line |
+| Artifact viewer | Nothing | Quit | Command line |
+| Block selection | Back to the viewer | As `Esc` | Nothing |
+| Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
+| Comments pane | Back to the viewer | Quit | Command line |
 
 ## Server unreachable
 
@@ -121,10 +126,9 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `q` | Back to the session list |
 | `gh` | Home |
 | `?` | Show these keys |
-
-A session opens on its oldest tool call waiting for approval, else on the last item. `Enter` expands or collapses a tool call or a thinking block. `q` returns to the session list with the cursor on this session.
-
-Queued messages are rows after the last item: `j` from the last item moves into the queue, and `G` goes to the newest queued message. On a queued message, `S` sends it now, interrupting the turn, as the web's send-now does; while subagents run it asks first. `dd` removes it at once. Either takes the message off the queue at once and puts it back if the server refuses. If the message was already delivered, the bottom line says so. Editing a queued message is not bound.
+| `tab` | The keys to the artifact pane |
+| `a` | Show the task's artifacts |
+| `ga` | Open the artifact the tool call wrote |
 
 ## Composer (insert mode)
 
@@ -172,6 +176,72 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 
 `I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed; `S` on a queued message asks it while subagents work. `y` sends the composer's text as it is then, or the queued message. An interrupt with `X` never asks, as on the web. `I` does nothing while the agent isn't working, as the web offers interrupt-and-send only then; `S` sends.
 
+## Artifact list
+
+| Keys | Action |
+|---|---|
+| `j` | Next artifact |
+| `k` | Previous artifact |
+| `gg` | First artifact |
+| `G` | Last artifact |
+| `Enter` | Open the artifact |
+| `q` | Close the artifact pane |
+| `tab` | Back to the conversation; the list stays |
+| `?` | Show these keys |
+
+## Artifact viewer
+
+| Keys | Action |
+|---|---|
+| `j` | Next block |
+| `k` | Previous block |
+| `gg` | First block |
+| `G` | Last block |
+| `ctrl-d` | Half a screen down |
+| `ctrl-u` | Half a screen up |
+| `ctrl-f` | A screen down |
+| `ctrl-b` | A screen up |
+| `]c` | Next block with a thread |
+| `[c` | Previous block with a thread |
+| `v` | Select whole blocks |
+| `c` | Comment on the cursor block |
+| `a` | Approve the cursor block |
+| `r` | Resolve the cursor block's thread |
+| `t` | Show or hide the comments |
+| `gc` | Move through every comment |
+| `Enter` | Open the embedded artifact |
+| `q` | Back to the artifact this one was opened from, else the list |
+| `S` | Send the open comments to the agent and resolve them; copies them on a task |
+| `tab` | Back to the conversation; the artifact stays |
+| `?` | Show these keys |
+
+## Block selection
+
+| Keys | Action |
+|---|---|
+| `j` | Select the next block too |
+| `k` | Select the previous block too |
+| `c` | Comment on the selected blocks |
+
+## Comment editor (insert mode)
+
+| Keys | Action |
+|---|---|
+| Any character | Type it |
+| `Enter` | Post the comment |
+| `ctrl-j` | New line |
+| `Backspace` | Delete the last character |
+
+## Comments pane
+
+| Keys | Action |
+|---|---|
+| `j` | Next comment |
+| `k` | Previous comment |
+| `Enter` | Go to the comment's block |
+| `r` | Resolve the thread |
+| `q` | Back to the document |
+
 ## Commands
 
 | Command | Action |
@@ -179,5 +249,7 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `:q`, `:quit` | Quit; asks once while a write waits to be confirmed |
 | `:q!`, `:quit!` | Quit without asking |
 | `:logout` | Sign out of openlayer-tui; the CLI stays signed in |
+| `:send-comments` | Send the open artifact's comments to the agent without resolving them |
+| `:reload` | Load the open artifact again, retrying what failed to render |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

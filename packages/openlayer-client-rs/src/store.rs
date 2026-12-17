@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::time::Instant;
 
+use crate::artifacts::{ArtifactTables, BodyState};
 use crate::client::Want;
 use crate::domain::{Approval, QueuedMessage, Session, SessionHost, SessionId, Task, TxId};
 use crate::home::HomeTables;
@@ -110,7 +111,7 @@ pub(crate) struct Synced<T> {
 }
 
 impl<T: Default> Synced<T> {
-    fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         Self {
             table: T::default(),
             health: ShapeHealth {
@@ -150,6 +151,7 @@ struct Bookkeeping<'a> {
 pub(crate) struct Store {
     pub(crate) home: HomeTables,
     pub(crate) sessions: SessionTables,
+    pub(crate) artifacts: ArtifactTables,
 }
 
 impl Store {
@@ -180,6 +182,14 @@ impl Store {
                     text: LiveTextState::default(),
                 });
             }
+            Want::Shape(route @ (Route::TaskArtifacts(_) | Route::TaskArtifactComments(_))) => {
+                self.artifacts.open(route);
+            }
+            Want::Body(key) => {
+                self.artifacts
+                    .bodies
+                    .insert(key.clone(), BodyState::Loading { attempt: 0 });
+            }
         }
     }
 
@@ -187,6 +197,13 @@ impl Store {
     pub(crate) fn close(&mut self, want: &Want) {
         let home = &mut self.home;
         let session = match want {
+            Want::Shape(route @ (Route::TaskArtifacts(_) | Route::TaskArtifactComments(_))) => {
+                return self.artifacts.close(route);
+            }
+            Want::Body(key) => {
+                self.artifacts.bodies.remove(key);
+                return;
+            }
             Want::Shape(Route::Tasks) => return home.tasks = None,
             Want::Shape(Route::Sessions) => return home.sessions = None,
             Want::Shape(Route::SessionHosts) => return self.sessions.hosts = None,
@@ -245,6 +262,9 @@ impl Store {
             | Route::SessionApprovals(_) => {
                 self.sessions.apply(route, delta);
             }
+            Route::TaskArtifacts(_) | Route::TaskArtifactComments(_) => {
+                self.artifacts.apply(route, delta);
+            }
         }
     }
 
@@ -290,6 +310,15 @@ impl Store {
             Route::SessionApprovals(session) => followed(session)
                 .and_then(|f| f.approvals.as_ref())
                 .is_some_and(|s| s.table.get(key).is_some()),
+            Route::TaskArtifacts(task) => self
+                .artifacts
+                .artifacts
+                .get(task)
+                .is_some_and(|s| s.table.get(key).is_some()),
+            Route::TaskArtifactComments(task) => self
+                .artifacts
+                .comments(task)
+                .is_some_and(|s| s.table.get(key).is_some()),
         }
     }
 
@@ -326,6 +355,14 @@ impl Store {
                 .approvals
                 .as_mut()
                 .map(Synced::bookkeeping),
+            Route::TaskArtifacts(task) => self
+                .artifacts
+                .artifacts
+                .get_mut(task)
+                .map(Synced::bookkeeping),
+            Route::TaskArtifactComments(task) => {
+                self.artifacts.comments_mut(task).map(Synced::bookkeeping)
+            }
         }
     }
 
@@ -340,7 +377,21 @@ impl Store {
             Route::SessionEvents(s) => followed(s)?.events.as_ref().map(Synced::status),
             Route::SessionQueued(s) => followed(s)?.queued.as_ref().map(Synced::status),
             Route::SessionApprovals(s) => followed(s)?.approvals.as_ref().map(Synced::status),
+            Route::TaskArtifacts(task) => self.artifacts.artifacts.get(task).map(Synced::status),
+            Route::TaskArtifactComments(task) => self.artifacts.comments(task).map(Synced::status),
         }
+    }
+}
+
+impl Keyed for crate::domain::Artifact {
+    fn key(&self) -> &str {
+        self.id.as_str()
+    }
+}
+
+impl Keyed for crate::domain::Comment {
+    fn key(&self) -> &str {
+        self.id.as_str()
     }
 }
 

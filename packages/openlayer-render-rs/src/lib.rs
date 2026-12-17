@@ -21,7 +21,9 @@
 )]
 
 mod cache;
+pub mod protocol;
 mod renderers;
+pub mod worker;
 
 pub use cache::RasterCacheStats;
 
@@ -84,6 +86,8 @@ pub struct RenderRequest {
     pub band: Option<u32>,
     /// One terminal row in CSS px. A band is `PageLayout::band_rows` of them, so band edges
     /// fall on row edges.
+    // TODO(slice B): replaced by `protocol::Slicing`, chosen by the caller in device px; with it
+    // go `BAND_ROWS`, `PageLayout::rows`, and the 297-row note, all terminal concepts.
     pub row_height_css: u32,
 }
 
@@ -198,6 +202,8 @@ struct State {
     // shortcut: failures and page layouts are kept for the whole session so a broken
     // artifact is not re-rendered on every frame; bound them if sessions start opening
     // thousands of artifacts.
+    // TODO(slice B): deleted. The TUI's `Pixels` owns failure memory and its retry policy;
+    // `Failed(String)` becomes `protocol::RenderFault`.
     failed: HashMap<JobKey, String>,
     /// The page each worker keeps laid out, so later bands skip parsing and layout.
     pages: [Option<RasterKey>; WORKERS],

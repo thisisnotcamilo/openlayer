@@ -84,8 +84,14 @@ uuid_id!(
     ApprovalId
 );
 
-pub type ArtifactId = String;
-pub type CommentId = String;
+uuid_id!(
+    /// `artifacts.id`. A write target (comments, delivery), so a UUID newtype (ADR 0016).
+    ArtifactId
+);
+uuid_id!(
+    /// `artifact_comments.id`. Client-minted for creates, so row presence confirms (ADR 0016).
+    CommentId
+);
 
 /// A Postgres transaction id (`xid8`), returned by writes and echoed in shape messages.
 /// Kept as `u64`: the web's `Number()` loses precision above 2^53.
@@ -109,13 +115,6 @@ pub enum ArtifactBody {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub struct Artifact {
     pub id: ArtifactId,
     pub task_id: Option<TaskId>,
@@ -137,13 +136,6 @@ pub enum CommentKind {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub struct Comment {
     pub id: CommentId,
     pub artifact_id: ArtifactId,

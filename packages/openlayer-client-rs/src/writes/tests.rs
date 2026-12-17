@@ -11,6 +11,8 @@ struct Shapes {
     approvals: HashMap<ApprovalId, ApprovalStatus>,
     /// `None` until the queued shape loaded; a missing id is a row that left it.
     queued_rows: Option<HashMap<String, QueuedMessageStatus>>,
+    /// `None` until the task's comments loaded; a missing root is one that left the shape.
+    comment_roots: Option<HashMap<CommentId, RootState>>,
 }
 
 impl Evidence for Shapes {
@@ -32,6 +34,11 @@ impl Evidence for Shapes {
 
     fn queued_pending(&self, _session: &SessionId, queued: &str) -> Option<bool> {
         Some(self.queued_rows.as_ref()?.get(queued) == Some(&QueuedMessageStatus::Pending))
+    }
+
+    fn root(&self, _task: &TaskId, root: &CommentId) -> Option<RootState> {
+        let roots = self.comment_roots.as_ref()?;
+        Some(roots.get(root).copied().unwrap_or(RootState::Gone))
     }
 }
 
@@ -776,4 +783,159 @@ fn a_remove_whose_outcome_is_unknown_is_not_reposted_and_gives_the_row_back() {
         ledger.observe(&queued(), &shapes, now),
         [Settled::Confirmed { write }]
     );
+}
+
+fn artifact_target() -> ArtifactTarget {
+    ArtifactTarget {
+        task: "t1".into(),
+        artifact: "a1".into(),
+    }
+}
+
+fn resolve_of(roots: &[&str]) -> ArtifactWrite {
+    ArtifactWrite::Resolve {
+        request: ResolveCommentsRequest {
+            artifact: "a1".into(),
+            roots: roots.iter().map(|&root| root.into()).collect(),
+        },
+    }
+}
+
+fn send_and_resolve(ledger: &mut Ledger, roots: &[&str]) -> WriteId {
+    let (write, _) = ledger.open_then(
+        target(),
+        WriteKind::send("s1".into(), "feedback".to_owned(), Delivery::Send),
+        FollowUp {
+            target: artifact_target(),
+            kind: resolve_of(roots),
+        },
+    );
+    write
+}
+
+fn resolves_in(posts: &[Post]) -> Vec<Vec<CommentId>> {
+    posts
+        .iter()
+        .filter_map(|post| match &post.request {
+            Request::ResolveComments(request) => Some(request.roots.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_send_and_resolve_opens_its_resolve_once_when_the_send_is_accepted() {
+    // Given a feedback send carrying the resolve of the two roots it exported
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let write = send_and_resolve(&mut ledger, &["c1", "c2"]);
+    assert!(
+        ledger.take_due().is_empty(),
+        "nothing is due before the server answers"
+    );
+
+    // When the server accepts the send
+    ledger.posted(
+        write,
+        Ok(accepted(ContinueOutcome::Continued(TxId(7)))),
+        &shapes,
+        now,
+    );
+
+    // Then the resolve of exactly those roots is posted, and never a second time
+    assert_eq!(
+        resolves_in(&ledger.take_due()),
+        vec![vec![CommentId::from("c1"), CommentId::from("c2")]]
+    );
+    assert!(ledger.take_due().is_empty());
+}
+
+#[test]
+fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_resolve() {
+    // Given a feedback send whose post failed with an unknown outcome
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let write = send_and_resolve(&mut ledger, &["c1"]);
+    ledger.posted(write, Err(server_error()), &shapes, now);
+    assert!(ledger.take_due().is_empty());
+
+    // When its message row arrives on the events shape
+    let Some(Entry {
+        write:
+            Write::Session {
+                kind: WriteKind::Send { request },
+                ..
+            },
+        ..
+    }) = ledger.entries.get(&write)
+    else {
+        panic!("the send is open");
+    };
+    let row = request.message_id.hyphenated().to_string();
+    shapes.rows.insert((events(), row));
+    ledger.observe(&events(), &shapes, now);
+
+    // Then the resolve is posted
+    assert_eq!(
+        resolves_in(&ledger.take_due()),
+        vec![vec![CommentId::from("c1")]]
+    );
+}
+
+#[test]
+fn a_refused_send_and_resolve_drops_its_resolve() {
+    // Given a feedback send carrying a resolve
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let write = send_and_resolve(&mut ledger, &["c1"]);
+
+    // When the server refuses the send
+    let refused = ApiError::Refused {
+        status: 403,
+        code: ErrorCode::Forbidden,
+        message: String::new(),
+    };
+    ledger.posted(write, Err(refused), &shapes, now);
+
+    // Then no resolve is ever posted, so the threads stay open
+    assert!(ledger.take_due().is_empty());
+}
+
+#[test]
+fn a_resolve_confirms_when_a_root_left_the_shape() {
+    // Given a resolve of two roots whose post answered with an unknown outcome
+    let mut ledger = Ledger::default();
+    let now = Instant::now();
+    let (write, _) = ledger.open_artifact(artifact_target(), resolve_of(&["c1", "c2"]));
+    let comments = Route::TaskArtifactComments("t1".into());
+    let mut shapes = Shapes::default();
+    ledger.posted(write, Err(server_error()), &shapes, now);
+
+    // When the loaded shape reads one root resolved and the other no longer there
+    shapes.comment_roots = Some(HashMap::from([("c1".into(), RootState::Resolved)]));
+    let settled = ledger.observe(&comments, &shapes, now);
+
+    // Then the resolve is confirmed rather than waiting on a txid that may never come
+    assert_eq!(settled, vec![Settled::Confirmed { write }]);
+}
+
+#[test]
+fn a_resolve_waits_while_a_root_is_open_or_the_shape_has_not_loaded() {
+    // Given a resolve whose post answered with an unknown outcome
+    let mut ledger = Ledger::default();
+    let now = Instant::now();
+    let (write, _) = ledger.open_artifact(artifact_target(), resolve_of(&["c1"]));
+    let comments = Route::TaskArtifactComments("t1".into());
+    let mut shapes = Shapes::default();
+    ledger.posted(write, Err(server_error()), &shapes, now);
+
+    // When the shape has not loaded, then nothing settles
+    assert!(ledger.observe(&comments, &shapes, now).is_empty());
+
+    // When the loaded shape still reads the root open, then nothing settles
+    shapes.comment_roots = Some(HashMap::from([("c1".into(), RootState::Open)]));
+    assert!(ledger.observe(&comments, &shapes, now).is_empty());
 }

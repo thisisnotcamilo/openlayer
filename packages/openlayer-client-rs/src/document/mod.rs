@@ -9,7 +9,9 @@ mod markdown;
 mod markup;
 mod resolve;
 
-pub use anchor::{AnchorPlacement, AnchorPoint, AnchorScope, AnchorV2, Edge, Utf16Offset};
+pub use anchor::{
+    AnchorInvalid, AnchorPlacement, AnchorPoint, AnchorScope, AnchorV2, Edge, Utf16Offset,
+};
 pub use markup::{Markup, SourceMarkup};
 
 use std::ops::Range;

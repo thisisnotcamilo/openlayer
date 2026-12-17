@@ -21,10 +21,14 @@ use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
-use crate::api::{ContinueIntent, ContinueOutcome, ContinueRequest, ResolveRequest};
+use crate::api::{
+    ContinueIntent, ContinueOutcome, ContinueRequest, CreateCommentRequest, ResolveCommentsRequest,
+    ResolveRequest,
+};
+use crate::artifacts::PendingComment;
 use crate::domain::{
-    ApprovalId, ApprovalStatus, Decision, QueuedMessageId, QueuedMessageStatus, SessionId, TaskId,
-    TxId,
+    ApprovalId, ApprovalStatus, ArtifactId, CommentId, Decision, QueuedMessageId,
+    QueuedMessageStatus, SessionId, TaskId, TxId,
 };
 use crate::error::{ApiError, ErrorCode};
 use crate::store::Store;
@@ -136,6 +140,8 @@ pub(crate) enum Request {
         session: SessionId,
         queued: QueuedMessageId,
     },
+    CreateComment(CreateCommentRequest),
+    ResolveComments(ResolveCommentsRequest),
 }
 
 /// What a successful post returned.
@@ -220,6 +226,7 @@ pub(crate) enum Confirmation {
     /// answered elsewhere (last writer wins on the server).
     ApprovalSettled {
         route: Route,
+        session: SessionId,
         approval: ApprovalId,
         decision: Decision,
     },
@@ -232,17 +239,52 @@ pub(crate) enum Confirmation {
     /// web's evidence for both kinds (sendQueuedMessageNowAndAwaitSync).
     QueuedSettled {
         route: Route,
+        session: SessionId,
         queued: QueuedMessageId,
+        txid: Option<TxId>,
+    },
+    /// A comment: the row with its client-minted id is in the task's comments shape, or its
+    /// txid reached that shape. Like a send, presence confirms an unresolved post too.
+    CommentRow {
+        route: Route,
+        comment: CommentId,
+        txid: Option<TxId>,
+    },
+    /// A resolve: every root reads resolved in the task's comments shape, or the txid reached
+    /// it. A root resolved by someone else first also satisfies it, which is what was wanted.
+    ThreadsResolved {
+        route: Route,
+        task: TaskId,
+        roots: Vec<CommentId>,
         txid: Option<TxId>,
     },
 }
 
 /// The one place that decides how a write confirms. Every write kind, every outcome.
-pub(crate) fn confirmation(
-    kind: &WriteKind,
-    target: &SessionTarget,
-    posted: Option<&Posted>,
-) -> Confirmation {
+pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmation {
+    let txid = match posted {
+        Some(Posted::Txid(txid)) => Some(*txid),
+        Some(Posted::Continue(_)) | None => None,
+    };
+    let (target, kind) = match write {
+        Write::Session { target, kind } => (target, kind),
+        Write::Artifact { target, kind } => {
+            let route = Route::TaskArtifactComments(target.task.clone());
+            return match kind {
+                ArtifactWrite::Comment { request, .. } => Confirmation::CommentRow {
+                    route,
+                    comment: request.id.clone(),
+                    txid,
+                },
+                ArtifactWrite::Resolve { request } => Confirmation::ThreadsResolved {
+                    route,
+                    task: target.task.clone(),
+                    roots: request.roots.clone(),
+                    txid,
+                },
+            };
+        }
+    };
     match kind {
         WriteKind::Send { request } => {
             let session = &request.session;
@@ -268,25 +310,21 @@ pub(crate) fn confirmation(
             approval, decision, ..
         } => Confirmation::ApprovalSettled {
             route: Route::SessionApprovals(target.session.clone()),
+            session: target.session.clone(),
             approval: approval.clone(),
             decision: *decision,
         },
         WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
             Confirmation::QueuedSettled {
                 route: Route::SessionQueued(target.session.clone()),
+                session: target.session.clone(),
                 queued: queued.clone(),
-                txid: match posted {
-                    Some(Posted::Txid(txid)) => Some(*txid),
-                    Some(Posted::Continue(_)) | None => None,
-                },
+                txid,
             }
         }
         WriteKind::Interrupt => Confirmation::Txid {
             route: Route::TaskSessions(target.task.clone()),
-            txid: match posted {
-                Some(Posted::Txid(txid)) => Some(*txid),
-                Some(Posted::Continue(_)) | None => None,
-            },
+            txid,
         },
     }
 }
@@ -300,11 +338,13 @@ impl Confirmation {
             }
             Self::ApprovalSettled { route: read, .. }
             | Self::Txid { route: read, .. }
-            | Self::QueuedSettled { route: read, .. } => read == route,
+            | Self::QueuedSettled { route: read, .. }
+            | Self::CommentRow { route: read, .. }
+            | Self::ThreadsResolved { route: read, .. } => read == route,
         }
     }
 
-    fn holds(&self, target: &SessionTarget, evidence: &impl Evidence) -> Option<Outcome> {
+    fn holds(&self, evidence: &impl Evidence) -> Option<Outcome> {
         match self {
             Self::Message { rows, txid } => {
                 let row = rows
@@ -316,8 +356,11 @@ impl Confirmation {
                 (row || tx).then_some(Outcome::Confirmed)
             }
             Self::ApprovalSettled {
-                approval, decision, ..
-            } => match evidence.approval_status(&target.session, approval)? {
+                session,
+                approval,
+                decision,
+                ..
+            } => match evidence.approval_status(session, approval)? {
                 ApprovalStatus::Pending => None,
                 ApprovalStatus::Approved if *decision == Decision::Approve => {
                     Some(Outcome::Confirmed)
@@ -332,13 +375,35 @@ impl Confirmation {
                 .then_some(Outcome::Confirmed),
             Self::QueuedSettled {
                 route,
+                session,
                 queued,
                 txid,
             } => {
                 if txid.is_some_and(|txid| evidence.has_txid(route, txid)) {
                     return Some(Outcome::Confirmed);
                 }
-                (!evidence.queued_pending(&target.session, queued)?).then_some(Outcome::Confirmed)
+                (!evidence.queued_pending(session, queued)?).then_some(Outcome::Confirmed)
+            }
+            Self::CommentRow {
+                route,
+                comment,
+                txid,
+            } => (evidence.has_row(route, comment.as_str())
+                || txid.is_some_and(|txid| evidence.has_txid(route, txid)))
+            .then_some(Outcome::Confirmed),
+            Self::ThreadsResolved {
+                route,
+                task,
+                roots,
+                txid,
+            } => {
+                if txid.is_some_and(|txid| evidence.has_txid(route, txid)) {
+                    return Some(Outcome::Confirmed);
+                }
+                let mut states = roots.iter().map(|root| evidence.root(task, root));
+                states
+                    .try_fold(true, |all, state| Some(all && state?.settles_resolve()))?
+                    .then_some(Outcome::Confirmed)
             }
         }
     }
@@ -354,6 +419,29 @@ pub(crate) trait Evidence {
     /// Whether the queued row is still pending; `false` once it is delivered or gone, `None`
     /// while the session's queued messages are not loaded.
     fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool>;
+    /// Where a thread root stands on the task's comments shape. `None` only while that shape
+    /// has not loaded: a root missing from a loaded shape is [`RootState::Gone`], never `None`,
+    /// so a resolve never waits on a root that cannot come back.
+    fn root(&self, task: &TaskId, root: &CommentId) -> Option<RootState>;
+}
+
+/// A thread root as a resolve's confirmation reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RootState {
+    Open,
+    Resolved,
+    /// Deleted, or left the shape: nothing is left to resolve.
+    Gone,
+}
+
+impl RootState {
+    /// Whether a resolve naming this root is done with it.
+    pub(crate) fn settles_resolve(self) -> bool {
+        match self {
+            Self::Resolved | Self::Gone => true,
+            Self::Open => false,
+        }
+    }
 }
 
 impl Evidence for Store {
@@ -372,6 +460,19 @@ impl Evidence for Store {
     ) -> Option<ApprovalStatus> {
         let approvals = self.sessions.followed(session)?.approvals.as_ref()?;
         approvals.table.get(approval.as_str()).map(|row| row.status)
+    }
+
+    fn root(&self, task: &TaskId, root: &CommentId) -> Option<RootState> {
+        let comments = self.artifacts.comments(task)?;
+        comments
+            .health
+            .loaded
+            .then(|| match comments.table.get(root.as_str()) {
+                None => RootState::Gone,
+                Some(row) if row.is_deleted => RootState::Gone,
+                Some(row) if row.resolved => RootState::Resolved,
+                Some(_) => RootState::Open,
+            })
     }
 
     fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool> {
@@ -470,62 +571,169 @@ pub enum Refusal {
     Api(ApiError),
 }
 
-#[derive(Debug)]
-struct Entry {
-    target: SessionTarget,
-    kind: WriteKind,
-    confirm: Confirmation,
-    state: State,
-    retries: u32,
+/// One write: what it targets and what it does, paired so a session write cannot name an
+/// artifact and a comment cannot name a session. Two closed enums, one per journey; each is
+/// matched exhaustively wherever a write is posted, confirmed, retried, or refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Write {
+    Session {
+        target: SessionTarget,
+        kind: WriteKind,
+    },
+    Artifact {
+        target: ArtifactTarget,
+        kind: ArtifactWrite,
+    },
 }
 
-impl Entry {
+/// The artifact a comment or resolve writes to, with the task whose comments shape confirms
+/// it. Comments need no session: the task screen comments too.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ArtifactTarget {
+    pub task: TaskId,
+    pub artifact: ArtifactId,
+}
+
+/// Every artifacts-journey write, closed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    dead_code,
+    reason = "scaffold: reached once artifacts::comment is filled in"
+)]
+pub(crate) enum ArtifactWrite {
+    /// `comments.create` with a client-minted id.
+    Comment { request: CreateCommentRequest },
+    /// `comments.resolveBatch` of one artifact's roots.
+    Resolve { request: ResolveCommentsRequest },
+}
+
+/// A write the ledger opens when another is known to have committed. Send-and-resolve is a
+/// send with this follow-up: the threads are resolved only after the server accepted the
+/// message (S9 D1), and exactly once, because `Entry::then` is taken, never cloned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FollowUp {
+    pub(crate) target: ArtifactTarget,
+    pub(crate) kind: ArtifactWrite,
+}
+
+impl Write {
     fn request(&self) -> Request {
-        match &self.kind {
-            WriteKind::Send { request } => Request::Continue(request.clone()),
-            WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
-            WriteKind::Interrupt => Request::Interrupt(self.target.session.clone()),
-            WriteKind::RemoveQueued { queued } => Request::RemoveQueued {
-                session: self.target.session.clone(),
-                queued: queued.clone(),
+        match self {
+            Self::Session { target, kind } => match kind {
+                WriteKind::Send { request } => Request::Continue(request.clone()),
+                WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
+                WriteKind::Interrupt => Request::Interrupt(target.session.clone()),
+                WriteKind::RemoveQueued { queued } => Request::RemoveQueued {
+                    session: target.session.clone(),
+                    queued: queued.clone(),
+                },
+                WriteKind::SendQueuedNow { queued } => Request::SendQueuedNow {
+                    session: target.session.clone(),
+                    queued: queued.clone(),
+                },
             },
-            WriteKind::SendQueuedNow { queued } => Request::SendQueuedNow {
-                session: self.target.session.clone(),
-                queued: queued.clone(),
+            Self::Artifact { kind, .. } => match kind {
+                ArtifactWrite::Comment { request, .. } => Request::CreateComment(request.clone()),
+                ArtifactWrite::Resolve { request } => Request::ResolveComments(request.clone()),
             },
         }
     }
 
+    /// A send's text, for its pending row under the transcript.
     fn text(&self) -> Option<&str> {
-        match &self.kind {
-            WriteKind::Send { request } => Some(&request.text),
-            WriteKind::Answer { .. }
-            | WriteKind::Interrupt
-            | WriteKind::RemoveQueued { .. }
-            | WriteKind::SendQueuedNow { .. } => None,
+        match self {
+            Self::Session {
+                kind: WriteKind::Send { request },
+                ..
+            } => Some(&request.text),
+            Self::Session {
+                kind:
+                    WriteKind::Answer { .. }
+                    | WriteKind::Interrupt
+                    | WriteKind::RemoveQueued { .. }
+                    | WriteKind::SendQueuedNow { .. },
+                ..
+            }
+            | Self::Artifact { .. } => None,
         }
     }
 
     /// The queued message this write takes off the queue, hidden from the queue while it is
     /// open, as the web removes it at once.
     fn queued(&self) -> Option<&str> {
-        match &self.kind {
-            WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
-                Some(queued)
+        match self {
+            Self::Session {
+                kind: WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued },
+                ..
+            } => Some(queued),
+            Self::Session {
+                kind: WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt,
+                ..
             }
-            WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt => None,
+            | Self::Artifact { .. } => None,
         }
     }
 
     fn retryable(&self) -> bool {
-        match &self.kind {
-            WriteKind::Send { .. } | WriteKind::Answer { .. } => true,
-            // A repeat of a delete or send-now that committed is refused as not found or
-            // already delivered, so the row is left to confirm it instead.
-            WriteKind::Interrupt
-            | WriteKind::RemoveQueued { .. }
-            | WriteKind::SendQueuedNow { .. } => false,
+        match self {
+            Self::Session { kind, .. } => match kind {
+                WriteKind::Send { .. } | WriteKind::Answer { .. } => true,
+                // A repeat of a delete or send-now that committed is refused as not found or
+                // already delivered, so the row is left to confirm it instead.
+                WriteKind::Interrupt
+                | WriteKind::RemoveQueued { .. }
+                | WriteKind::SendQueuedNow { .. } => false,
+            },
+            // A repeated create carries the same id, which the primary key refuses, and a
+            // repeated resolve finds the rows resolved: neither can double.
+            Self::Artifact { .. } => true,
         }
+    }
+
+    fn session(&self) -> Option<&SessionTarget> {
+        match self {
+            Self::Session { target, .. } => Some(target),
+            Self::Artifact { .. } => None,
+        }
+    }
+
+    fn answer(&self) -> Option<&ApprovalId> {
+        match self {
+            Self::Session {
+                kind: WriteKind::Answer { approval, .. },
+                ..
+            } => Some(approval),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Entry {
+    write: Write,
+    confirm: Confirmation,
+    state: State,
+    retries: u32,
+    /// Opened once this write is known committed: accepted by the server, or confirmed by its
+    /// rows after an unknown outcome. Dropped if it is refused.
+    then: Option<FollowUp>,
+}
+
+impl Entry {
+    fn request(&self) -> Request {
+        self.write.request()
+    }
+
+    fn text(&self) -> Option<&str> {
+        self.write.text()
+    }
+
+    fn queued(&self) -> Option<&str> {
+        self.write.queued()
+    }
+
+    fn retryable(&self) -> bool {
+        self.write.retryable()
     }
 
     /// Checks the confirmation and settles the write if it holds. Any open state may confirm:
@@ -534,14 +742,14 @@ impl Entry {
         if self.state.settled_at().is_some() {
             return None;
         }
-        match self.confirm.holds(&self.target, evidence)? {
+        match self.confirm.holds(evidence)? {
             Outcome::Confirmed => {
                 self.state = State::Confirmed { at: now };
                 Some(Settled::Confirmed { write })
             }
             Outcome::AnsweredElsewhere => {
                 self.state = State::AnsweredElsewhere { at: now };
-                let WriteKind::Answer { approval, .. } = &self.kind else {
+                let Some(approval) = self.write.answer() else {
                     return Some(Settled::Confirmed { write });
                 };
                 Some(Settled::AnsweredElsewhere {
@@ -557,17 +765,43 @@ impl Entry {
             at: now,
             why: why.clone(),
         };
-        match &self.kind {
-            WriteKind::Send { request } => Settled::SendRefused {
+        self.then = None;
+        match &self.write {
+            Write::Session {
+                target,
+                kind: WriteKind::Send { request },
+            } => Settled::SendRefused {
                 write,
-                target: self.target.clone(),
+                target: target.clone(),
                 text: request.text.clone(),
                 why,
             },
-            WriteKind::Answer { .. }
-            | WriteKind::Interrupt
-            | WriteKind::RemoveQueued { .. }
-            | WriteKind::SendQueuedNow { .. } => Settled::Refused { write, why },
+            Write::Artifact {
+                target,
+                kind: ArtifactWrite::Comment { request, .. },
+            } => Settled::CommentRefused {
+                write,
+                artifact: target.artifact.clone(),
+                text: request.text.clone(),
+                why,
+            },
+            Write::Artifact {
+                target,
+                kind: ArtifactWrite::Resolve { request },
+            } => Settled::ResolveRefused {
+                write,
+                artifact: target.artifact.clone(),
+                roots: request.roots.clone(),
+                why,
+            },
+            Write::Session {
+                kind:
+                    WriteKind::Answer { .. }
+                    | WriteKind::Interrupt
+                    | WriteKind::RemoveQueued { .. }
+                    | WriteKind::SendQueuedNow { .. },
+                ..
+            } => Settled::Refused { write, why },
         }
     }
 }
@@ -601,6 +835,22 @@ pub enum Settled {
     /// The server queued an interrupt-and-send (send-interrupt-controls says it must not).
     InterruptQueued {
         write: WriteId,
+    },
+    /// A comment refused before acceptance: its thread leaves the pane, and `text` goes back to
+    /// the comment editor of `artifact` if that editor is empty (comment-v2-optimistic).
+    CommentRefused {
+        write: WriteId,
+        artifact: ArtifactId,
+        text: String,
+        why: Refusal,
+    },
+    /// A resolve refused, after a send-and-resolve or `r`: the threads stay open and the pane
+    /// offers to resolve these roots again, as the web's delivery control does.
+    ResolveRefused {
+        write: WriteId,
+        artifact: ArtifactId,
+        roots: Vec<CommentId>,
+        why: Refusal,
     },
     /// A send-now found its queued message already delivered (`QUEUED_MESSAGE_SEND_FAILED`):
     /// what the user wanted happened, so it settles as done.
@@ -663,21 +913,137 @@ pub(crate) struct Post {
 impl Ledger {
     /// Opens a write built by its journey and returns the post to make.
     pub(crate) fn open(&mut self, target: SessionTarget, kind: WriteKind) -> (WriteId, Post) {
+        self.open_write(Write::Session { target, kind }, None)
+    }
+
+    /// Opens a comment or resolve write built by the artifacts journey.
+    pub(crate) fn open_artifact(
+        &mut self,
+        target: ArtifactTarget,
+        kind: ArtifactWrite,
+    ) -> (WriteId, Post) {
+        self.open_write(Write::Artifact { target, kind }, None)
+    }
+
+    /// A send whose follow-up the ledger opens once the send is known committed: feedback with
+    /// send-and-resolve. The send itself is the sessions journey's write, unchanged.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "scaffold: called by Client::deliver_feedback, a todo!()"
+        )
+    )]
+    pub(crate) fn open_then(
+        &mut self,
+        target: SessionTarget,
+        kind: WriteKind,
+        then: FollowUp,
+    ) -> (WriteId, Post) {
+        self.open_write(Write::Session { target, kind }, Some(then))
+    }
+
+    fn open_write(&mut self, write_of: Write, then: Option<FollowUp>) -> (WriteId, Post) {
         let write = WriteId(self.next);
         self.next += 1;
-        if let WriteKind::Answer { approval, .. } = &kind {
+        if let Some(approval) = write_of.answer() {
             self.answering.insert(approval.clone(), write);
         }
         let entry = Entry {
-            confirm: confirmation(&kind, &target, None),
-            target,
-            kind,
+            confirm: confirmation(&write_of, None),
+            write: write_of,
             state: State::Posting,
             retries: 0,
+            then,
         };
         let request = entry.request();
         self.entries.insert(write, entry);
         (write, Post { write, request })
+    }
+
+    /// Opens the follow-ups of writes now known committed (accepted, or confirmed by rows
+    /// after an unknown outcome) and returns their posts. The client drains it after every
+    /// `posted` and `observe`, so a due follow-up never waits for a later wake. Each follow-up
+    /// is taken from its entry, so it opens once; a refused write dropped its own.
+    pub(crate) fn take_due(&mut self) -> Vec<Post> {
+        let due: Vec<FollowUp> = self
+            .entries
+            .values_mut()
+            .filter(|entry| {
+                matches!(
+                    entry.state,
+                    State::Accepted { .. } | State::Unconfirmed | State::Confirmed { .. }
+                )
+            })
+            .filter_map(|entry| entry.then.take())
+            .collect();
+        due.into_iter()
+            .map(|FollowUp { target, kind }| self.open_artifact(target, kind).1)
+            .collect()
+    }
+
+    /// The comments this client is posting on `artifact`, merged into its projection.
+    #[expect(
+        dead_code,
+        reason = "scaffold: reached once rebuild_review is filled in"
+    )]
+    pub(crate) fn pending_comments<'a>(
+        &'a self,
+        artifact: &'a ArtifactId,
+    ) -> impl Iterator<Item = PendingComment<'a>> + 'a {
+        self.entries
+            .values()
+            .filter_map(move |entry| match &entry.write {
+                Write::Artifact {
+                    target,
+                    kind: ArtifactWrite::Comment { request },
+                } if &target.artifact == artifact => Some(PendingComment {
+                    request,
+                    status: entry.state.status()?,
+                }),
+                _ => None,
+            })
+    }
+
+    /// Roots of `artifact` an open resolve names, drawn resolved while it posts.
+    #[expect(
+        dead_code,
+        reason = "scaffold: reached once rebuild_review is filled in"
+    )]
+    pub(crate) fn resolving<'a>(
+        &'a self,
+        artifact: &'a ArtifactId,
+    ) -> impl Iterator<Item = &'a CommentId> + 'a {
+        self.entries
+            .values()
+            .filter(|entry| entry.state.status().is_some())
+            .filter_map(move |entry| match &entry.write {
+                Write::Artifact {
+                    target,
+                    kind: ArtifactWrite::Resolve { request },
+                } if &target.artifact == artifact => Some(request.roots.iter()),
+                _ => None,
+            })
+            .flatten()
+    }
+
+    /// Whether a send of exactly `text` to `session` is posting now, so a second `S` is refused
+    /// instead of sending the same threads twice. The export is a function of the artifact, its
+    /// open threads, and the mode, so equal text is the same delivery. Unresolved and settled
+    /// sends do not count, so a lost delivery never blocks the next one.
+    #[expect(
+        dead_code,
+        reason = "scaffold: reached once Client::deliver_feedback is filled in"
+    )]
+    pub(crate) fn sending(&self, session: &SessionId, text: &str) -> bool {
+        self.entries.values().any(|entry| {
+            entry.state == State::Posting
+                && matches!(
+                    &entry.write,
+                    Write::Session { target, kind: WriteKind::Send { request } }
+                        if &target.session == session && request.text == text
+                )
+        })
     }
 
     /// Whether an answer to `approval` is open, for `approval-resolve-once`.
@@ -707,23 +1073,30 @@ impl Ledger {
             }
             Ok(posted) => {
                 let interrupt_queued = matches!(
-                    (&entry.kind, &posted),
+                    (&entry.write, &posted),
                     (
-                        WriteKind::Send { request },
+                        Write::Session { kind: WriteKind::Send { request }, .. },
                         Posted::Continue(ContinueOutcome::Queued(_)),
                     ) if request.intent == ContinueIntent::InterruptAndSend
                 );
                 if interrupt_queued {
                     settled.push(Settled::InterruptQueued { write });
                 }
-                entry.confirm = confirmation(&entry.kind, &entry.target, Some(&posted));
+                entry.confirm = confirmation(&entry.write, Some(&posted));
                 entry.state = State::Accepted { since: now };
                 settled.extend(entry.check(write, evidence, now));
             }
             Err(ApiError::Refused {
                 code: ErrorCode::QueuedMessageSendFailed,
                 ..
-            }) if matches!(entry.kind, WriteKind::SendQueuedNow { .. }) => {
+            }) if matches!(
+                entry.write,
+                Write::Session {
+                    kind: WriteKind::SendQueuedNow { .. },
+                    ..
+                }
+            ) =>
+            {
                 entry.state = State::Confirmed { at: now };
                 settled.push(Settled::AlreadyDelivered { write });
             }
@@ -834,7 +1207,10 @@ impl Ledger {
         }
         let text = entry.text()?.to_owned();
         let entry = self.entries.remove(&write)?;
-        Some((entry.target, text))
+        let Write::Session { target, .. } = entry.write else {
+            return None;
+        };
+        Some((target, text))
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
@@ -867,7 +1243,12 @@ impl Ledger {
     ) -> impl Iterator<Item = (WriteId, &'a str, WriteStatus)> + 'a {
         self.entries
             .iter()
-            .filter(move |(_, entry)| entry.target.session == *session)
+            .filter(move |(_, entry)| {
+                entry
+                    .write
+                    .session()
+                    .is_some_and(|target| target.session == *session)
+            })
             // The queue shows these by leaving the row out, so they get no pending row.
             .filter(|(_, entry)| entry.queued().is_none())
             .filter_map(|(write, entry)| {
@@ -889,7 +1270,7 @@ impl Ledger {
                 | State::Accepted { .. }
                 | State::Unconfirmed
         );
-        if let (false, WriteKind::Answer { approval, .. }) = (open, &entry.kind)
+        if let (false, Some(approval)) = (open, entry.write.answer())
             && self.answering.get(approval) == Some(&write)
         {
             self.answering.remove(approval);

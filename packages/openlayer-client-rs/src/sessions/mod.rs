@@ -437,7 +437,11 @@ impl Followed {
                 self.refresh(change);
             }
             // The driver types rows by route, so no other rows reach a session's shapes.
-            Rows::Tasks(_) | Rows::Sessions(_) | Rows::SessionHosts(_) => {}
+            Rows::Tasks(_)
+            | Rows::Sessions(_)
+            | Rows::SessionHosts(_)
+            | Rows::Artifacts(_)
+            | Rows::Comments(_) => {}
         }
     }
 

@@ -224,6 +224,11 @@ fn hint(app: &App) -> &'static str {
             "y approve · n deny · Y approve all · ? keys · :q quits"
         }
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
+        Layer::ArtifactList => "Enter opens · Tab conversation · ? keys",
+        Layer::Document => "c comment · V select · S send comments · ? keys",
+        Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
+        Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc cancels",
+        Layer::Threads => "Enter goes to the block · r resolve · q back",
     }
 }
 

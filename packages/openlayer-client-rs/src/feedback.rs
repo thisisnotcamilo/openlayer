@@ -1,15 +1,18 @@
-//! Comment threads exported as the `<comments>` markdown the agent receives.
+//! Comment threads: the web's projection of one artifact's rows onto one document version,
+//! and the `<comments>` markdown the agent receives.
 //!
-//! Output must be byte-identical to the web exporter, checked by a golden dumped from it. It
-//! ports the web's whole path from rows to text: `projectArtifactComments` (thread grouping and
-//! rail order), `exportFeedbackMarkdown`, `formatAllThreadsForLlm`, and the resolved note that
-//! `executeBulkArtifactDelivery` appends for send-and-resolve.
+//! [`project`] ports `projectArtifactComments` (thread grouping, `partitionCommentRowsByRootFormat`,
+//! `findRootId`, placement, rail order). Its [`Projection`] is the one thread order: the
+//! comments pane, the gutter markers, `]c`, and [`Projection::export`] all read it, so the pane
+//! and the message cannot disagree (`comment-thread-order`). The export must be byte-identical
+//! to the web exporter (`exportFeedbackMarkdown`, `formatAllThreadsForLlm`, and the resolved
+//! note `executeBulkArtifactDelivery` appends), checked by a golden dumped from it.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::document::{AnchorPlacement, AnchorScope, Document};
-use crate::domain::{Comment, CommentId};
+use crate::domain::{ArtifactId, Comment, CommentId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportedFeedback {
@@ -27,7 +30,94 @@ pub enum ExportMode {
 /// `RESOLVED_COMMENTS_NOTE` in `packages/ui/src/lib/comment-utils.ts`.
 const RESOLVED_COMMENTS_NOTE: &str = "<note>these comments have already been marked as resolved. Once you are done addressing the feedback, you do not need to resolve or reply to them.</note>";
 
-struct Thread<'a> {
+/// Which threads the comments pane lists (`comment-visibility-filter`). A filter over the
+/// projection: it never reorders.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Visibility {
+    #[default]
+    Open,
+    Resolved,
+    All,
+}
+
+/// One artifact's V2 threads on one document version, in rail order (`compareThreads`).
+#[derive(Debug, Clone, Default)]
+pub struct Projection {
+    threads: Vec<Thread>,
+}
+
+/// One V2 thread: its root, its live replies oldest first, and where it sits now.
+#[derive(Debug, Clone)]
+pub struct Thread {
+    pub root: Comment,
+    pub replies: Vec<Comment>,
+    pub placement: AnchorPlacement,
+}
+
+impl Thread {
+    pub fn is_open(&self) -> bool {
+        !self.root.resolved
+    }
+}
+
+/// Root placements memoized for one document version. `Document::resolve` costs up to 36 ms
+/// on the 1.9 MB seed (`resolve.rs`), so a new comment resolves one anchor, not every thread.
+#[derive(Debug, Default)]
+pub struct Placements {
+    content_hash: Option<String>,
+    by_root: HashMap<CommentId, AnchorPlacement>,
+}
+
+impl Placements {
+    /// Forgets every placement when `content_hash` is not the version they were made on.
+    pub fn version(&mut self, content_hash: &str) {
+        if self.content_hash.as_deref() != Some(content_hash) {
+            self.content_hash = Some(content_hash.to_owned());
+            self.by_root.clear();
+        }
+    }
+}
+
+/// `projectArtifactComments` for `artifact`: rows of any other artifact are ignored, so a
+/// caller holding a whole task's comments still gets only this artifact's threads. Threads
+/// whose root has no V2 anchor (legacy rows) are left out, as the V2 viewer does.
+pub fn project(
+    artifact: &ArtifactId,
+    document: &Document,
+    comments: &[Comment],
+    placements: &mut Placements,
+) -> Projection {
+    // The body of `open_threads` below over rows with artifact_id == artifact, keeping
+    // resolved roots too (the pane's filter shows them), each placed through `placements`;
+    // one sort by compareThreads. `open_threads` then becomes `export`'s filter of this.
+    let _ = (artifact, document, comments, &mut placements.by_root);
+    todo!("projectArtifactComments")
+}
+
+impl Projection {
+    /// Every thread in rail order.
+    pub fn threads(&self) -> &[Thread] {
+        &self.threads
+    }
+
+    /// The threads the pane lists under `visibility`, in the same order.
+    pub fn visible(&self, visibility: Visibility) -> impl Iterator<Item = &Thread> {
+        self.threads.iter().filter(move |thread| match visibility {
+            Visibility::Open => thread.is_open(),
+            Visibility::Resolved => !thread.is_open(),
+            Visibility::All => true,
+        })
+    }
+
+    /// Exports the open threads in rail order, as the web's send does.
+    pub fn export(&self, artifact_file_name: &str, mode: ExportMode) -> ExportedFeedback {
+        // TODO: the body of `export` below, reading `self.visible(Visibility::Open)`.
+        let _ = (artifact_file_name, mode);
+        todo!("exportFeedbackMarkdown over the projection")
+    }
+}
+
+struct OpenThread<'a> {
     root: &'a Comment,
     replies: Vec<&'a Comment>,
     /// Rail order key for a located thread; `None` sorts after every located one.
@@ -38,6 +128,7 @@ struct Thread<'a> {
 ///
 /// `comments` holds every comment row of the artifact. Threads whose root has no V2 anchor
 /// (legacy rows) are left out, as the V2 viewer does.
+// TODO(slice B): folded into `project(..).export(..)`; the golden then calls that.
 pub fn export(
     artifact_file_name: &str,
     document: &Document,
@@ -92,7 +183,7 @@ fn display_name(comment: &Comment) -> &str {
     comment.author_display_name.as_deref().unwrap_or("Unknown")
 }
 
-fn format_thread(thread: &Thread<'_>, name: &impl Fn(&str) -> String) -> String {
+fn format_thread(thread: &OpenThread<'_>, name: &impl Fn(&str) -> String) -> String {
     let mut lines: Vec<String> = Vec::new();
     if let Some(anchor) = &thread.root.anchor {
         let mut push = |prefix: &str, text: Option<&str>| {
@@ -119,11 +210,12 @@ fn format_thread(thread: &Thread<'_>, name: &impl Fn(&str) -> String) -> String 
             reply.content_text
         ));
     }
-    let id_attr = if thread.root.id.is_empty() {
+    let id_attr = if thread.root.id.as_str().is_empty() {
         String::new()
     } else {
         // `getTruncatedCommentId`: the last dash-separated part.
-        let truncated = thread.root.id.rsplit('-').next().unwrap_or(&thread.root.id);
+        let id = thread.root.id.as_str();
+        let truncated = id.rsplit('-').next().unwrap_or(id);
         format!(" id=\"{truncated}\"")
     };
     format!("<comment{id_attr}>\n{}\n</comment>", lines.join("\n"))
@@ -131,7 +223,7 @@ fn format_thread(thread: &Thread<'_>, name: &impl Fn(&str) -> String) -> String 
 
 /// `projectArtifactComments` narrowed to what the export reads: open V2 threads with their
 /// live replies, in rail order.
-fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<Thread<'a>> {
+fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<OpenThread<'a>> {
     let by_id: HashMap<&str, &Comment> = comments.iter().map(|c| (c.id.as_str(), c)).collect();
     // `partitionCommentRowsByRootFormat`: a dangling chain classifies by its last reachable row.
     let format_root = |row: &'a Comment| -> &'a Comment {
@@ -140,7 +232,7 @@ fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<Thread<
         while let Some(parent_id) = &current.parent_id {
             match by_id.get(parent_id.as_str()) {
                 Some(parent) if !seen.contains(&parent.id.as_str()) => {
-                    seen.push(&parent.id);
+                    seen.push(parent.id.as_str());
                     current = parent;
                 }
                 _ => break,
@@ -164,7 +256,7 @@ fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<Thread<
         }
     }
 
-    let mut threads: Vec<Thread<'a>> = v2
+    let mut threads: Vec<OpenThread<'a>> = v2
         .iter()
         .filter(|root| root.parent_id.is_none() && !root.is_deleted && !root.resolved)
         .filter_map(|root| {
@@ -178,7 +270,7 @@ fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<Thread<
                 }
                 AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
             };
-            Some(Thread {
+            Some(OpenThread {
                 root,
                 replies,
                 position,
@@ -200,17 +292,17 @@ fn open_threads<'a>(document: &Document, comments: &'a [Comment]) -> Vec<Thread<
 /// `findRootId`: the top of a reply chain, or `None` for a dangling or cyclic chain.
 fn thread_root_id<'a>(row: &Comment, by_id: &HashMap<&str, &'a Comment>) -> Option<&'a str> {
     let mut seen = vec![row.id.as_str()];
-    let mut parent_id = row.parent_id.as_deref();
+    let mut parent_id = row.parent_id.as_ref().map(CommentId::as_str);
     while let Some(id) = parent_id {
         let parent = by_id.get(id)?;
         if seen.contains(&parent.id.as_str()) {
             return None;
         }
         if parent.parent_id.is_none() {
-            return Some(&parent.id);
+            return Some(parent.id.as_str());
         }
-        seen.push(&parent.id);
-        parent_id = parent.parent_id.as_deref();
+        seen.push(parent.id.as_str());
+        parent_id = parent.parent_id.as_ref().map(CommentId::as_str);
     }
     None
 }

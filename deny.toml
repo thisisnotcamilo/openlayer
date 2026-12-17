@@ -16,9 +16,11 @@ deny = [
     # on each directly; any other dependent fails.
     { crate = "ratatui", wrappers = ["openlayer-tui", "ratatui-image"], reason = "only the binary draws" },
     { crate = "crossterm", wrappers = ["openlayer-tui", "ratatui-crossterm"], reason = "only the binary reads the terminal" },
-    # The render stack is slice B's: only openlayer-render may link Blitz, vello, merman, or
-    # resvg. cargo-deny bans a workspace member outright, so "nothing in slice A depends on
-    # openlayer-render" is checked by packages/openlayer-client-rs/scripts/check-no-terminal-deps.sh.
+    # Only openlayer-render may link Blitz, vello, merman, or resvg. The binary links
+    # openlayer-render for its render-worker process (ADR 0015). cargo-deny bans a workspace
+    # member outright, so packages/openlayer-client-rs/scripts/check-no-terminal-deps.sh checks
+    # the rest: neither the core nor the app crate links it, and the TUI's sources name only
+    # its `protocol` and `worker::serve`.
     { crate = "blitz-dom", wrappers = ["openlayer-render", "blitz-html", "blitz-paint"], reason = "render stack, slice B" },
     { crate = "blitz-html", wrappers = ["openlayer-render"], reason = "render stack, slice B" },
     { crate = "blitz-paint", wrappers = ["openlayer-render"], reason = "render stack, slice B" },

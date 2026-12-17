@@ -58,10 +58,20 @@ pub enum Layer {
     ConfirmQuit,
     /// "Interrupt 2 running subagents?" before an interrupt that would stop them.
     ConfirmInterrupt,
+    /// The artifact pane's list, while the pane has the keys (slice B).
+    ArtifactList,
+    /// The viewer in normal mode.
+    Document,
+    /// `v` in the viewer: whole blocks from where it started to the cursor block.
+    Selecting,
+    /// Writing a comment or a reply.
+    CommentEditor,
+    /// `gc`: the comments pane has the keys.
+    Threads,
 }
 
 impl Layer {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 16] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -73,12 +83,17 @@ impl Layer {
         Self::Help,
         Self::ConfirmQuit,
         Self::ConfirmInterrupt,
+        Self::ArtifactList,
+        Self::Document,
+        Self::Selecting,
+        Self::CommentEditor,
+        Self::Threads,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
     pub fn is_editor(self) -> bool {
         match self {
-            Self::HomeFilter | Self::Composer | Self::CommandLine => true,
+            Self::HomeFilter | Self::Composer | Self::CommandLine | Self::CommentEditor => true,
             Self::Disconnected
             | Self::SignIn
             | Self::HomeList
@@ -86,7 +101,11 @@ impl Layer {
             | Self::Transcript
             | Self::Help
             | Self::ConfirmQuit
-            | Self::ConfirmInterrupt => false,
+            | Self::ConfirmInterrupt
+            | Self::ArtifactList
+            | Self::Document
+            | Self::Selecting
+            | Self::Threads => false,
         }
     }
 }
@@ -213,6 +232,79 @@ pub enum TranscriptAction {
     Back,
     GoHome,
     Help,
+    /// `Tab`: the keys to the artifact pane, showing its list first if it is hidden.
+    Pane,
+    /// `a`: show the artifact list (ADR 0019).
+    Artifacts,
+    /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
+    OpenWritten,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactListAction {
+    Move(Motion),
+    Open,
+    /// `q`: close the pane.
+    Close,
+    /// `Tab`: the keys back to the transcript or the session list; the list stays.
+    Leave,
+    Help,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentAction {
+    /// Blocks, scrolling through a block taller than the screen before leaving it.
+    Move(Motion),
+    /// `]c` and `[c`: the next or previous block where a thread starts.
+    NextThread,
+    PreviousThread,
+    Select,
+    /// `c`: a whole-block comment on the cursor block.
+    Comment,
+    /// `a`: an approval comment on the cursor block, with the web's verdict text.
+    Approve,
+    /// `r`: resolve the cursor block's thread; with several, the comments pane picks one.
+    Resolve,
+    /// `t`: show or hide the comments pane (ADR-47). Lowercase, because a capital that neither
+    /// moves nor talks to the agent breaks key rule 3.
+    ToggleThreads,
+    /// `gc`: the keys to the comments pane.
+    FocusThreads,
+    /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
+    OpenEmbed,
+    /// `q`: pop the back stack, then the list.
+    Back,
+    /// `S`: send the open threads to the agent and resolve them once it has them; copies on
+    /// a task screen.
+    SendFeedback,
+    /// `Tab`: the keys back to the transcript or the session list.
+    Leave,
+    Help,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectingAction {
+    Move(Motion),
+    /// `c`: a range comment over the selected blocks.
+    Comment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentEditorAction {
+    Type(char),
+    Newline,
+    Backspace,
+    Submit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadsAction {
+    Move(Motion),
+    /// `Enter`: the viewer's cursor to the thread's block, the keys back to the viewer.
+    Jump,
+    Resolve,
+    /// `q`: the keys back to the viewer.
+    Leave,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -455,6 +547,99 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('q')], action: TranscriptAction::Back, help: "Back to the session list" },
         Binding { keys: &[ch('g'), ch('h')], action: TranscriptAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: TranscriptAction::Help, help: "Show these keys" },
+        Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
+        Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
+        Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
+    layer: Layer::ArtifactList,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: ArtifactListAction::Move(Motion::Down), help: "Next artifact" },
+        Binding { keys: &[ch('k')], action: ArtifactListAction::Move(Motion::Up), help: "Previous artifact" },
+        Binding { keys: &[ch('g'), ch('g')], action: ArtifactListAction::Move(Motion::Top), help: "First artifact" },
+        Binding { keys: &[ch('G')], action: ArtifactListAction::Move(Motion::Bottom), help: "Last artifact" },
+        Binding { keys: &[code(KeyCode::Enter)], action: ArtifactListAction::Open, help: "Open the artifact" },
+        Binding { keys: &[ch('q')], action: ArtifactListAction::Close, help: "Close the artifact pane" },
+        Binding { keys: &[code(KeyCode::Tab)], action: ArtifactListAction::Leave, help: "Back to the conversation; the list stays" },
+        Binding { keys: &[ch('?')], action: ArtifactListAction::Help, help: "Show these keys" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
+    layer: Layer::Document,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: DocumentAction::Move(Motion::Down), help: "Next block" },
+        Binding { keys: &[ch('k')], action: DocumentAction::Move(Motion::Up), help: "Previous block" },
+        Binding { keys: &[ch('g'), ch('g')], action: DocumentAction::Move(Motion::Top), help: "First block" },
+        Binding { keys: &[ch('G')], action: DocumentAction::Move(Motion::Bottom), help: "Last block" },
+        Binding { keys: &[ctrl('d')], action: DocumentAction::Move(Motion::HalfDown), help: "Half a screen down" },
+        Binding { keys: &[ctrl('u')], action: DocumentAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: DocumentAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: DocumentAction::Move(Motion::PageUp), help: "A screen up" },
+        Binding { keys: &[ch(']'), ch('c')], action: DocumentAction::NextThread, help: "Next block with a thread" },
+        Binding { keys: &[ch('['), ch('c')], action: DocumentAction::PreviousThread, help: "Previous block with a thread" },
+        Binding { keys: &[ch('v')], action: DocumentAction::Select, help: "Select whole blocks" },
+        Binding { keys: &[ch('c')], action: DocumentAction::Comment, help: "Comment on the cursor block" },
+        Binding { keys: &[ch('a')], action: DocumentAction::Approve, help: "Approve the cursor block" },
+        Binding { keys: &[ch('r')], action: DocumentAction::Resolve, help: "Resolve the cursor block's thread" },
+        Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
+        Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
+        Binding { keys: &[code(KeyCode::Enter)], action: DocumentAction::OpenEmbed, help: "Open the embedded artifact" },
+        Binding { keys: &[ch('q')], action: DocumentAction::Back, help: "Back to the artifact this one was opened from, else the list" },
+        Binding { keys: &[ch('S')], action: DocumentAction::SendFeedback, help: "Send the open comments to the agent and resolve them; copies them on a task" },
+        Binding { keys: &[code(KeyCode::Tab)], action: DocumentAction::Leave, help: "Back to the conversation; the artifact stays" },
+        Binding { keys: &[ch('?')], action: DocumentAction::Help, help: "Show these keys" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
+    layer: Layer::Selecting,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: SelectingAction::Move(Motion::Down), help: "Select the next block too" },
+        Binding { keys: &[ch('k')], action: SelectingAction::Move(Motion::Up), help: "Select the previous block too" },
+        Binding { keys: &[ch('c')], action: SelectingAction::Comment, help: "Comment on the selected blocks" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static COMMENT_EDITOR_KEYS: KeyTable<CommentEditorAction> = KeyTable {
+    layer: Layer::CommentEditor,
+    counts: false,
+    text: Some(CommentEditorAction::Type),
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Enter)], action: CommentEditorAction::Submit, help: "Post the comment" },
+        Binding { keys: &[ctrl('j')], action: CommentEditorAction::Newline, help: "New line" },
+        Binding { keys: &[code(KeyCode::Backspace)], action: CommentEditorAction::Backspace, help: "Delete the last character" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
+    layer: Layer::Threads,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: ThreadsAction::Move(Motion::Down), help: "Next comment" },
+        Binding { keys: &[ch('k')], action: ThreadsAction::Move(Motion::Up), help: "Previous comment" },
+        Binding { keys: &[code(KeyCode::Enter)], action: ThreadsAction::Jump, help: "Go to the comment's block" },
+        Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
+        Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
     ],
 };
 
@@ -610,6 +795,10 @@ pub enum Command {
     ForceQuit,
     /// Ends the TUI's own session (ADR 0013).
     Logout,
+    /// Sends the open artifact's comments without resolving them (ADR 0019).
+    SendComments,
+    /// Loads the open artifact again and forgets its render faults (ADR 0015).
+    Reload,
 }
 
 /// One command with every name that runs it.
@@ -634,6 +823,16 @@ pub static COMMANDS: &[CommandBinding] = &[
         names: &["logout"],
         command: Command::Logout,
         help: "Sign out of openlayer-tui; the CLI stays signed in",
+    },
+    CommandBinding {
+        names: &["send-comments"],
+        command: Command::SendComments,
+        help: "Send the open artifact's comments to the agent without resolving them",
+    },
+    CommandBinding {
+        names: &["reload"],
+        command: Command::Reload,
+        help: "Load the open artifact again, retrying what failed to render",
     },
 ];
 
@@ -685,6 +884,65 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Help => rows(&HELP_KEYS),
         Layer::ConfirmQuit => rows(&CONFIRM_KEYS),
         Layer::ConfirmInterrupt => rows(&CONFIRM_INTERRUPT_KEYS),
+        Layer::ArtifactList => rows(&ARTIFACT_LIST_KEYS),
+        Layer::Document => rows(&DOCUMENT_KEYS),
+        Layer::Selecting => rows(&SELECTING_KEYS),
+        Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
+        Layer::Threads => rows(&THREADS_KEYS),
+    }
+}
+
+impl Action for ArtifactListAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Open | Self::Close | Self::Leave | Self::Help => Reach::Mode,
+        }
+    }
+}
+
+impl Action for DocumentAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) | Self::NextThread | Self::PreviousThread => Reach::Move,
+            Self::Select
+            | Self::FocusThreads
+            | Self::OpenEmbed
+            | Self::Back
+            | Self::Leave
+            | Self::Help => Reach::Mode,
+            Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
+            Self::ToggleThreads => Reach::View,
+            Self::SendFeedback => Reach::Session,
+        }
+    }
+}
+
+impl Action for SelectingAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Comment => Reach::Item,
+        }
+    }
+}
+
+impl Action for CommentEditorAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Type(_) | Self::Newline | Self::Backspace => Reach::Text,
+            Self::Submit => Reach::Mode,
+        }
+    }
+}
+
+impl Action for ThreadsAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Jump | Self::Leave => Reach::Mode,
+            Self::Resolve => Reach::Item,
+        }
     }
 }
 
@@ -692,7 +950,13 @@ impl Action for TranscriptAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Insert | Self::Back | Self::GoHome | Self::Help => Reach::Mode,
+            Self::Insert
+            | Self::Back
+            | Self::GoHome
+            | Self::Help
+            | Self::Pane
+            | Self::OpenWritten => Reach::Mode,
+            Self::Artifacts => Reach::View,
             Self::Toggle | Self::Approve | Self::Deny | Self::Remove => Reach::Item,
             Self::Send
             | Self::Queue
@@ -1016,6 +1280,11 @@ mod tests {
             Layer::Help => HELP_KEYS.text.is_some(),
             Layer::ConfirmQuit => CONFIRM_KEYS.text.is_some(),
             Layer::ConfirmInterrupt => CONFIRM_INTERRUPT_KEYS.text.is_some(),
+            Layer::ArtifactList => ARTIFACT_LIST_KEYS.text.is_some(),
+            Layer::Document => DOCUMENT_KEYS.text.is_some(),
+            Layer::Selecting => SELECTING_KEYS.text.is_some(),
+            Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
+            Layer::Threads => THREADS_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
@@ -1174,6 +1443,11 @@ mod tests {
             Layer::Help => "Key help",
             Layer::ConfirmQuit => "Quit question",
             Layer::ConfirmInterrupt => "Interrupt question",
+            Layer::ArtifactList => "Artifact list",
+            Layer::Document => "Artifact viewer",
+            Layer::Selecting => "Block selection",
+            Layer::CommentEditor => "Comment editor (insert mode)",
+            Layer::Threads => "Comments pane",
         }
     }
 
