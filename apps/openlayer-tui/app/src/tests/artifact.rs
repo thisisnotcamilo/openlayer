@@ -185,6 +185,32 @@ fn v_selects_blocks_and_c_comments_on_their_range() {
 }
 
 #[test]
+fn the_editor_never_covers_the_block_it_comments_on() {
+    // Given a plan longer than the screen, the cursor on the last block the screen shows
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    review
+        .fixture
+        .edit_artifact(&review.plan, &"A paragraph.\n\n".repeat(60));
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    press(app, "12j");
+    let top = |app: &App| {
+        let viewer = viewer(app);
+        viewer.layout().expect("a layout").row_of(viewer.top)
+    };
+    assert_eq!((viewer(app).cursor, top(app)), (12, 0));
+
+    // When the user comments on it, then the document scrolls it above the editor's four rows
+    press(app, "c");
+    assert_eq!(app.pane_geometry().doc_rows, 25);
+    assert_eq!(top(app), 24 - (25 - 4) + 1);
+    // And the first block, already in view, scrolls nothing
+    press(app, "<Esc>ggc");
+    assert_eq!(top(app), 0);
+}
+
+#[test]
 fn s_sends_and_resolves_and_a_refused_send_leaves_the_composer_alone() {
     let mut review = session_review(SessionStatus::ReadyForInput);
     press(&mut review.app, "a<Enter>");

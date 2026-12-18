@@ -44,6 +44,10 @@ pub const COMMENTS_COLUMNS: u16 = 37;
 /// With fewer, the pane fills the screen while the comments show (ADR 0021).
 pub const MIN_TEXT_COLUMNS: u16 = 60;
 
+/// Rows the comment editor takes from the bottom of the document: a blank one, its title, and
+/// two lines of text.
+pub const EDITOR_ROWS: u16 = 4;
+
 /// Where the pane draws inside a terminal of `size`, shared by the update, which pages by it,
 /// and the view, which draws by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -360,6 +364,22 @@ impl Viewer {
         self.top = layout.top_of(to);
     }
 
+    /// After the rows on screen changed under the reader: the cursor block back on a `page` of
+    /// them, unless the reader is inside a block taller than the screen.
+    fn keep_reading(&mut self, page: usize) {
+        let Some(layout) = &self.layout else {
+            return;
+        };
+        let top = layout.row_of(self.top);
+        let inside = layout
+            .block_rows
+            .get(self.cursor)
+            .is_some_and(|rows| rows.start < top && rows.end > top);
+        if !inside {
+            self.keep_cursor_visible(u32::try_from(page).unwrap_or(u32::MAX));
+        }
+    }
+
     /// The selection of the lines of `first..=last` on the version the layout shows, so a
     /// comment on a table row is about all of its cells.
     fn selection(&self, first: BlockIndex, last: BlockIndex) -> Option<Selection> {
@@ -372,14 +392,17 @@ impl Viewer {
         })
     }
 
-    /// Starts a draft on `selection`, with the text `Esc` left on the same blocks.
-    fn compose(&mut self, selection: Selection) {
+    /// Starts a draft on `selection`, with the text `Esc` left on the same blocks, and keeps the
+    /// cursor block on the rows the editor leaves of a `page`.
+    fn compose(&mut self, selection: Selection, page: usize) {
         let kept = self
             .kept
             .iter()
             .position(|kept| kept.selection == selection);
         let text = kept.map_or_else(String::new, |at| self.kept.swap_remove(at).text);
         self.mode = ViewerMode::Composing(CommentDraft { selection, text });
+        let page = page.saturating_sub(usize::from(EDITOR_ROWS)).max(1);
+        self.keep_reading(page);
     }
 
     /// The draft being written, leaving normal mode.
@@ -886,7 +909,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         }
         DocumentAction::Comment => {
             if let Some(selection) = viewer.selection(viewer.cursor, viewer.cursor) {
-                viewer.compose(selection);
+                viewer.compose(selection, doc_rows);
             }
         }
         DocumentAction::Approve => {
@@ -1099,7 +1122,7 @@ pub(super) fn selecting(app: &mut App, action: SelectingAction, count: u32) -> F
         SelectingAction::Move(motion) => viewer.scroll(motion, count, page),
         SelectingAction::Comment => {
             if let Some(selection) = viewer.selection(from, viewer.cursor) {
-                viewer.compose(selection);
+                viewer.compose(selection, page);
             }
         }
     }

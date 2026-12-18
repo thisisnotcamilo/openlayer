@@ -19,7 +19,8 @@ use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, EmbedStatus, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
+    ArtifactPane, EDITOR_ROWS, EmbedStatus, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer,
+    ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
@@ -28,9 +29,6 @@ use super::{cursor_style, text, tone_style};
 
 /// The cursor bar and the blank column left of every list row, and of the editor's text.
 const GUTTER: u16 = 2;
-/// Rows of the comment editor at the bottom of the viewer: its title and two lines of text.
-const EDITOR_ROWS: u16 = 3;
-
 /// The row above a page the static render could not finish (ADR 0019).
 pub(super) const STATIC_PREVIEW: &str = "Static preview, scripts did not run";
 
@@ -532,12 +530,10 @@ fn draw_editor(frame: &mut Frame<'_>, area: Rect, draft: &str, blocks: usize) {
     };
     let width = usize::from(area.width.saturating_sub(GUTTER)).max(1);
     let mut lines: Vec<String> = text::wrap(&format!("{draft}▏"), width);
-    let keep = usize::from(EDITOR_ROWS - 1);
+    let keep = usize::from(EDITOR_ROWS - 2);
     let lines = lines.split_off(lines.len().saturating_sub(keep));
-    let mut rows = vec![Line::styled(
-        title,
-        Style::new().add_modifier(Modifier::BOLD),
-    )];
+    let title = Line::styled(title, Style::new().add_modifier(Modifier::BOLD));
+    let mut rows = vec![Line::default(), title];
     rows.extend(lines.into_iter().map(|line| Line::raw(format!("  {line}"))));
     frame.render_widget(Paragraph::new(rows), area);
 }
