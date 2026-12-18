@@ -43,7 +43,8 @@ pub struct PaneGeometry {
     pub split: bool,
     /// The pane's columns, its gutter included.
     pub columns: u16,
-    /// Rows of the document under the pane's title row.
+    /// Rows of the document under the pane's title and the blank row below it, which keeps an
+    /// image scrolled to the top off the title.
     pub doc_rows: u16,
     /// Rows of the comments pane under the document, its title row included; 0 when hidden.
     pub thread_rows: u16,
@@ -53,8 +54,8 @@ impl PaneGeometry {
     pub fn of(size: (u16, u16), threads_shown: bool) -> Self {
         let split = size.0 >= SPLIT_COLUMNS;
         let columns = if split { size.0 - size.0 / 2 } else { size.0 };
-        // The header, the blank row under it, the status line, and the pane's title row.
-        let rows = size.1.saturating_sub(4);
+        // The header, the status line, the pane's title, and the blank row under each title.
+        let rows = size.1.saturating_sub(5);
         let thread_rows = if threads_shown { rows * 2 / 5 } else { 0 };
         Self {
             split,

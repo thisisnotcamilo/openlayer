@@ -274,7 +274,7 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
         .map(|p| (p.area, p.row_offset))
         .collect();
     let rect = ratatui::layout::Rect::new;
-    assert_eq!(areas, [(rect(2, 11, 78, 4), 0), (rect(2, 16, 78, 3), 0)]);
+    assert_eq!(areas, [(rect(2, 12, 78, 4), 0), (rect(2, 17, 78, 3), 0)]);
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         .draw(|frame| crate::event_loop::draw(frame, &mut view, &pane.app, &mut pixels))
         .expect("a frame");
     let buffer = terminal.backend().buffer();
-    let opening = buffer[(2, 3)].symbol();
+    let opening = buffer[(2, 4)].symbol();
     let mockup = match &pane.app.screen {
         Screen::Session(screen) => screen
             .artifacts
@@ -339,7 +339,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         crate::view::artifact::STATIC_PREVIEW,
     ))
     .expect("a short row");
-    assert_eq!(buffer[(1 + width, 3)].symbol(), "n\x1b]8;;\x1b\\");
+    assert_eq!(buffer[(1 + width, 4)].symbol(), "n\x1b]8;;\x1b\\");
 }
 
 #[test]

@@ -28,7 +28,8 @@ pub struct EmbedKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbedSize {
     /// Drawn as pixels in this many rows. A page whose scripts or external resources the
-    /// static render could not run also takes one row above, saying so (ADR 0019).
+    /// static render could not run also takes two rows above: one saying so (ADR 0019) and a
+    /// blank one.
     Raster { rows: u32, static_preview: bool },
     /// Drawn as text: a Mermaid fence's own source, or a labelled box with a link. The
     /// terminal has no kitty graphics, or the render failed for good.

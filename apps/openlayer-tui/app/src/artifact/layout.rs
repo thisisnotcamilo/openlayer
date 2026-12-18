@@ -214,14 +214,11 @@ impl DocLayout {
     }
 
     /// An HTML page or an image opened on its own: one embed, scrolled like text, or a
-    /// labelled box until it is sized as a raster. The box sits a blank row below the title,
-    /// as a box in markdown sits below the block before it.
+    /// labelled box until it is sized as a raster.
     pub fn single(key: LayoutKey, embed: &EmbedKey, size: Option<EmbedSize>) -> Self {
         let rows: Vec<Row> = match size {
             Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
-            Some(EmbedSize::Text) | None => std::iter::once(Row::Blank)
-                .chain(embed_rows(None, embed, BOX_ROWS))
-                .collect(),
+            Some(EmbedSize::Text) | None => embed_rows(None, embed, BOX_ROWS).collect(),
         };
         Self {
             key,
@@ -350,7 +347,7 @@ fn embed_rows(
     })
 }
 
-/// A raster's rows, under its static-preview row when it has one.
+/// A raster's rows, under its static-preview row and a blank one when it has one.
 fn sized_rows(
     block: Option<BlockIndex>,
     key: &EmbedKey,
@@ -363,12 +360,19 @@ fn sized_rows(
         } => (rows.max(1), static_preview),
         EmbedSize::Text => (BOX_ROWS, false),
     };
-    preview
-        .then(|| Row::StaticPreview {
+    let note = || {
+        let key = key.clone();
+        let blank = Row::Text {
             block,
-            key: key.clone(),
-        })
+            pieces: Vec::new(),
+            scrolls: false,
+        };
+        [Row::StaticPreview { block, key }, blank]
+    };
+    preview
+        .then(note)
         .into_iter()
+        .flatten()
         .chain(embed_rows(block, key, height))
 }
 
@@ -850,7 +854,8 @@ mod tests {
         assert_eq!(layout.block_rows, [0..1, 2..7, 8..9]);
         assert_eq!(layout.embeds_in(4..9), [(key.clone(), 2..5)]);
 
-        // When the shell says the page needs a browser, then one row above its raster says so
+        // When the shell says the page needs a browser, then a row above its raster says so,
+        // a blank row apart
         sizes.set(
             key.clone(),
             EmbedSize::Raster {
@@ -865,6 +870,7 @@ mod tests {
                 "Intro.",
                 "",
                 "[embed-1 static preview]",
+                "",
                 "[embed-1 0]",
                 "[embed-1 1]",
                 "",

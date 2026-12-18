@@ -192,7 +192,8 @@ fn draw_viewer(
 ) {
     let view = client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
-    let [title, doc, editor_area, threads] = Layout::vertical([
+    let [title, _, doc, editor_area, threads] = Layout::vertical([
+        Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
         Constraint::Length(if editor { EDITOR_ROWS } else { 0 }),
