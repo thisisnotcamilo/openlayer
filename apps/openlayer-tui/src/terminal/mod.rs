@@ -50,7 +50,7 @@ impl Capabilities {
         self.kitty_graphics && self.unicode_placeholders
     }
 
-    /// One cell in CSS px, as the terminal reports it.
+    /// One cell in pixels, as the terminal reports it.
     pub fn cell_size(&self) -> (u16, u16) {
         self.cell_size_px.unwrap_or(FALLBACK_CELL_SIZE_PX)
     }

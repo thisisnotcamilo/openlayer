@@ -58,12 +58,11 @@ use self::worker::{Launch, WorkerEvent, WorkerLink};
 /// Terminal rows per slice. A slice at least as tall as a large screen means at most two are
 /// on screen, three with the one ahead; 64 sits well inside kitty's 297-row placeholder limit.
 const SLICE_ROWS: u32 = 64;
-/// Raster pixels per CSS px. Cells are taken as CSS px, so rasters are drawn at twice that for a
-/// sharp picture on a Retina screen whose terminal reports 8x16.
-// shortcut: Rex reports 17x33 device px once its app shows the pane on a Retina screen, so a page
-// there is laid out twice as wide and drawn with four times the pixels the screen has; divide the
-// cell by the screen's ratio if mockups read too small or use too much memory.
-const SCALE: f32 = 2.0;
+/// The fewest raster pixels per CSS px: a terminal that reports 8x16 cells on a Retina screen
+/// still gets a sharp picture.
+const MIN_SCALE: f32 = 2.0;
+/// A cell is near this many CSS px tall, so an image's text reads at the terminal's size.
+const CELL_HEIGHT_CSS: f32 = 16.0;
 /// Compressed bytes kept for slices not on screen, least recently shown first out.
 const CACHE_BYTES: usize = 48 * 1024 * 1024;
 /// Pixels the terminal keeps for slices not on screen, as RGBA bytes, least recently shown first
@@ -195,7 +194,7 @@ impl Embed {
 
 pub struct Pixels {
     graphics: bool,
-    /// One cell in CSS px.
+    /// One cell in the terminal's pixels.
     cell: (u16, u16),
     embeds: HashMap<EmbedKey, Embed>,
     jobs: HashMap<JobId, Pending>,
@@ -266,12 +265,32 @@ impl Pixels {
         }
     }
 
+    /// The terminal's pixels per CSS px. Rex reports 17x33 cells once its app shows the pane on
+    /// a Retina screen, which are 8.5x16.5 CSS px, and 8x16 before that or on another screen.
+    fn density(&self) -> f32 {
+        (f32::from(self.cell.1) / CELL_HEIGHT_CSS).round().max(1.0)
+    }
+
+    /// Raster pixels per CSS px. A cell is a whole number of them, so a raster can fill it.
+    fn scale(&self) -> f32 {
+        self.density().max(MIN_SCALE)
+    }
+
+    /// `columns` cells in CSS px, and `rows`.
+    fn width_css(&self, columns: u16) -> u32 {
+        (f32::from(columns) * f32::from(self.cell.0) / self.density()) as u32
+    }
+
+    fn height_css(&self, rows: f32) -> f32 {
+        rows * f32::from(self.cell.1) / self.density()
+    }
+
     fn row_px(&self) -> f32 {
-        f32::from(self.cell.1) * SCALE
+        f32::from(self.cell.1) * self.scale() / self.density()
     }
 
     fn col_px(&self) -> f32 {
-        f32::from(self.cell.0) * SCALE
+        f32::from(self.cell.0) * self.scale() / self.density()
     }
 
     fn slicing(&self) -> Slicing {
@@ -284,15 +303,15 @@ impl Pixels {
 
     /// The job that sizes an embed: a whole picture, or a page's measure.
     fn sizing_job(&self, key: &EmbedKey, source: &EmbedSource<'_>) -> Job {
-        let width_css = u32::from(key.cols) * u32::from(self.cell.0);
+        let width_css = self.width_css(key.cols);
         let picture = |source| Job::Picture {
             source,
             fit: Fit {
                 width_css,
                 max_height_css: key
                     .max_rows
-                    .map(|rows| u32::from(rows) * u32::from(self.cell.1)),
-                scale: Scale::new(SCALE),
+                    .map(|rows| self.height_css(f32::from(rows)) as u32),
+                scale: Scale::new(self.scale()),
                 theme: THEME,
             },
             slicing: self.slicing(),
@@ -310,8 +329,8 @@ impl Pixels {
     fn page(&self, key: &EmbedKey, html: &str) -> Page {
         Page {
             html: html.into(),
-            width_css: u32::from(key.cols) * u32::from(self.cell.0),
-            scale: Scale::new(SCALE),
+            width_css: self.width_css(key.cols),
+            scale: Scale::new(self.scale()),
             theme: THEME,
         }
     }
@@ -722,6 +741,7 @@ impl Pixels {
 
     fn reply(&mut self, reply: Reply, now: Instant, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
         let (row_px, col_px) = (self.row_px(), self.col_px());
+        let row_css = self.height_css(1.0).max(1.0);
         let cells = |px: u32, per: f32| (px as f32 / per.max(1.0)).ceil().max(1.0) as u32;
         let id = match &reply {
             Reply::Hello { protocol } => return self.hello(*protocol, sizes),
@@ -776,9 +796,7 @@ impl Pixels {
             Reply::Measured {
                 height_css, notes, ..
             } => {
-                let rows = (height_css / f32::from(self.cell.1).max(1.0))
-                    .ceil()
-                    .max(1.0) as u32;
+                let rows = (height_css / row_css).ceil().max(1.0) as u32;
                 embed.state = State::Sized {
                     page: true,
                     columns: key.cols,

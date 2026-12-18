@@ -345,8 +345,8 @@ fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
     // and the diagram is asked again, for slices padded to the new cells
     pixels.set_cell((17, 33));
     let slicing = pixels.slicing();
-    assert_eq!((slicing.cell_px.0.get(), slicing.cell_px.1.get()), (34, 66));
-    assert_eq!(slicing.slice_height_px.get(), 64 * 66);
+    assert_eq!((slicing.cell_px.0.get(), slicing.cell_px.1.get()), (17, 33));
+    assert_eq!(slicing.slice_height_px.get(), 64 * 33);
     pixels.want(&demand(vec![diagram(Some(0..10))]), now);
     let jobs = sent(&pixels);
     assert_eq!(jobs.len(), 1);
@@ -356,8 +356,31 @@ fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
     // And its new rows are reported
     assert_eq!(
         reply(&mut pixels, picture(jobs[0])),
-        [(key("mermaid:1"), raster(5))]
+        [(key("mermaid:1"), raster(10))]
     );
+}
+
+#[test]
+fn an_image_reads_at_the_same_size_whatever_pixels_the_terminal_counts_in() {
+    // Given a page 40 columns wide on cells counted at 1x, at 2x as Rex does on a Retina
+    // screen, and at 3x
+    for (cell, width_css, scale, row_px) in [
+        ((8, 16), 320, 2.0, 32.0),
+        ((17, 33), 340, 2.0, 33.0),
+        ((24, 48), 320, 3.0, 48.0),
+    ] {
+        let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+        pixels.set_cell(cell);
+        // Then it is laid out near 8 CSS px a column, at the pixels the screen has or twice
+        // its CSS size, whichever is more, and a row is a whole number of raster pixels
+        let page = pixels.page(&key("page"), "<p>hi</p>");
+        assert_eq!(
+            (page.width_css, page.scale),
+            (width_css, Scale::new(scale)),
+            "{cell:?}"
+        );
+        assert!((pixels.row_px() - row_px).abs() < f32::EPSILON, "{cell:?}");
+    }
 }
 
 #[test]
