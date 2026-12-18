@@ -1,6 +1,6 @@
 # openlayer-tui CI (ADR 0006): the Rust workspace's build, lints, tests, and cargo-deny, the
 # contract drift and no-terminal-dependency checks, the parity and surface inventory checks, and
-# the slice budgets (ADR 0005), on Linux x86_64 and macOS arm64.
+# the slice budgets (ADR 0005, measured per ADR 0018), on Linux x86_64 and macOS arm64.
 name: openlayer-tui
 
 on:
@@ -75,10 +75,10 @@ jobs:
         with:
           tool: cargo-deny
 
-      # fontconfig: openlayer-render's font loading links it on Linux. time: the memory budget.
-      - name: Install Linux build and budget dependencies
+      # fontconfig: openlayer-render's font loading links it on Linux.
+      - name: Install Linux build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev time
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
 
       - run: bun install --frozen-lockfile
 

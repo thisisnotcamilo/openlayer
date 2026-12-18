@@ -1,0 +1,18 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login                                                                                                    "
+"                                                                                                                                            "
+"▌ Idle  Session 1                           Claude Code · 59 min ago  plan.md · 1 open comment                                              "
+"                                                                      ▌ # Login fix plan                                                    "
+"                                                                                                                                            "
+"                                                                       ●The session cookie expires before the refresh token, so users are   "
+"                                                                        signed out mid-task.                                                "
+"                                                                                                                                            "
+"                                                                        - Extend the cookie to match the token                              "
+"                                                                        - Refresh on focus                                                  "
+"                                                                                                                                            "
+"                                                                        ```mermaid                                                          "
+"                                                                        graph TD                                                            "
+"c comment · v select · t comments · S copies comments · ? keys                                                                              "

@@ -5,6 +5,7 @@
 //! turn's `Arc` pointer, the width, and whether it is expanded.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use ratatui::Frame;
@@ -15,11 +16,13 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 use serde_json::Value;
 
 use openlayer_client::view::{
-    Approval, ApprovalStatus, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
-    QueuedMessage, SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
-    WriteRow,
+    Approval, ApprovalStatus, Artifact, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
+    QueuedMessage, SessionStatus, SessionView, SlashCommand, ToolCall, ToolOutcome, TranscriptItem,
+    Turn, WriteRow,
 };
-use openlayer_tui_app::{SessionMode, SessionScreen, TranscriptCursor};
+use openlayer_tui_app::{
+    PaneFocus, SessionMode, SessionScreen, TranscriptCursor, written_artifact,
+};
 
 use super::copy::{self, Tone};
 use super::{markdown, text, tone_style};
@@ -33,6 +36,8 @@ const GUTTER: usize = 2;
 const NOTE_LINES: usize = 3;
 /// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
 const QUEUED_ROWS: usize = 3;
+/// Slash commands the menu shows before it scrolls to the chosen one.
+const MENU_ROWS: usize = 6;
 
 /// What a call with no result says. The web decides it for an agent group from the session
 /// status and the current turn (`AgentGroupEventRow`); its plain tool rows pulse until a result
@@ -72,8 +77,37 @@ pub(super) struct TurnCache {
     used: HashSet<TurnKey>,
 }
 
-/// A turn's `Arc` pointer, the width, and the current turn: whatever changes all its items.
-type TurnKey = (usize, usize, CurrentTurn);
+/// A turn's `Arc` pointer, the width, the current turn, and the written-artifact marks:
+/// whatever changes all its items.
+type TurnKey = (usize, usize, CurrentTurn, u64);
+
+/// What `ga` opens from a tool card: the task's slug and its live artifacts, matched by path
+/// when the card is drawn (ADR 0019). The fold knows no artifacts, so the view marks cards.
+pub(super) struct Written<'a> {
+    pub(super) slug: Option<&'a str>,
+    pub(super) artifacts: &'a [&'a Artifact],
+}
+
+impl Written<'_> {
+    /// The file name `ga` opens from `call`, if any.
+    fn of(&self, call: &ToolCall) -> Option<&str> {
+        let id = written_artifact(call, self.slug?, self.artifacts)?;
+        self.artifacts
+            .iter()
+            .find(|artifact| artifact.id == id)
+            .map(|artifact| artifact.file_name.as_str())
+    }
+
+    /// Changes whenever a mark could, so a cached turn never shows a stale one.
+    fn generation(&self) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.slug.hash(&mut hasher);
+        for artifact in self.artifacts {
+            (&artifact.id, &artifact.file_name).hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+}
 
 struct CachedTurn {
     _turn: Arc<Turn>,
@@ -89,8 +123,14 @@ impl TurnCache {
         width: usize,
         expanded: &BTreeSet<ItemKey>,
         current: CurrentTurn,
+        written: &Written<'_>,
     ) -> Vec<Line<'static>> {
-        let key = (Arc::as_ptr(turn).addr(), width, current);
+        let key = (
+            Arc::as_ptr(turn).addr(),
+            width,
+            current,
+            written.generation(),
+        );
         self.used.insert(key);
         let entry = self.entries.entry(key).or_insert_with(|| CachedTurn {
             _turn: Arc::clone(turn),
@@ -106,7 +146,7 @@ impl TurnCache {
             Some((start, unfinished)) if index >= start => unfinished,
             _ => Unfinished::Quiet,
         };
-        let lines = item_lines(&turn.items[index], width, open, unfinished);
+        let lines = item_lines(&turn.items[index], width, open, unfinished, written);
         entry.items[index] = Some((open, lines.clone()));
         lines
     }
@@ -141,6 +181,7 @@ pub(super) fn draw(
     screen: &SessionScreen,
     view: &SessionView<'_>,
     cache: &mut TurnCache,
+    written: &Written<'_>,
     now_ms: i64,
 ) {
     let approvals = view.pending_approvals();
@@ -148,7 +189,7 @@ pub(super) fn draw(
     // Why it failed, then whether its host can take a message: what a send now would meet.
     let notes: Vec<(String, Tone)> = view
         .session()
-        .and_then(|session| copy::session_error(session, view.host(now_ms)))
+        .and_then(|session| copy::session_error(&session, view.host(now_ms)))
         .into_iter()
         .chain(view.host(now_ms).and_then(copy::host_note))
         .collect();
@@ -169,14 +210,20 @@ pub(super) fn draw(
     } else {
         1 + queued.len().min(QUEUED_ROWS)
     };
-    let [transcript, notes_area, bar, queue, composer] = Layout::vertical([
+    let commands = match screen.mode {
+        SessionMode::Insert => view.slash_commands(screen.composer.text()),
+        SessionMode::Normal => Vec::new(),
+    };
+    let [transcript, notes_area, bar, queue, menu, composer] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(u16::try_from(note_lines.len()).unwrap_or(0)),
         Constraint::Length(u16::from(!approvals.is_empty())),
         Constraint::Length(u16::try_from(queued_height).unwrap_or(0)),
+        Constraint::Length(u16::try_from(commands.len().min(MENU_ROWS)).unwrap_or(0)),
         Constraint::Length(composer_height),
     ])
     .areas(area);
+    draw_menu(frame, menu, &commands, screen.composer.command());
     frame.render_widget(Paragraph::new(note_lines), notes_area);
     if !approvals.is_empty() {
         draw_approval_bar(frame, bar, approvals);
@@ -223,6 +270,7 @@ pub(super) fn draw(
         cache,
         width,
         expanded: &screen.expanded,
+        written,
         current: turns
             .last()
             .and_then(|turn| turn.current_turn_start())
@@ -233,7 +281,9 @@ pub(super) fn draw(
                 )
             }),
     };
-    let lines = walker.window(&screen.cursor, usize::from(transcript.height));
+    // The bar shows where keys act, so it goes while the artifact pane has them.
+    let marked = screen.pane == PaneFocus::Main;
+    let lines = walker.window(&screen.cursor, usize::from(transcript.height), marked);
     walker.cache.end_frame();
     frame.render_widget(Paragraph::new(lines), transcript);
 }
@@ -255,6 +305,7 @@ struct Walker<'a> {
     cache: &'a mut TurnCache,
     width: usize,
     expanded: &'a BTreeSet<ItemKey>,
+    written: &'a Written<'a>,
     /// The current turn within the last turn.
     current: CurrentTurn,
 }
@@ -327,8 +378,14 @@ impl Walker<'_> {
             ],
             Pos::Item(t, i) => {
                 let current = self.current.filter(|_| t + 1 == self.turns.len());
-                self.cache
-                    .item(&self.turns[t], i, self.width, self.expanded, current)
+                self.cache.item(
+                    &self.turns[t],
+                    i,
+                    self.width,
+                    self.expanded,
+                    current,
+                    self.written,
+                )
             }
             Pos::Tail(k) => self.tail[k].clone(),
         }
@@ -357,8 +414,14 @@ impl Walker<'_> {
     }
 
     /// The `height` lines to show. On the tail they end at the bottom; on an item, the item
-    /// sits a third of the way down, or lower when there is too little below it.
-    fn window(&mut self, cursor: &TranscriptCursor, height: usize) -> Vec<Line<'static>> {
+    /// sits a third of the way down, or lower when there is too little below it. `marked`
+    /// draws the cursor's bar.
+    fn window(
+        &mut self,
+        cursor: &TranscriptCursor,
+        height: usize,
+        marked: bool,
+    ) -> Vec<Line<'static>> {
         let (anchor, highlight) = match cursor {
             TranscriptCursor::Entering | TranscriptCursor::Queued(_) => (None, None),
             TranscriptCursor::Tail => (None, self.last()),
@@ -370,7 +433,7 @@ impl Walker<'_> {
         let gutter = |blocks: Vec<(Pos, Vec<Line<'static>>)>| -> Vec<Line<'static>> {
             blocks
                 .into_iter()
-                .flat_map(|(pos, block)| with_gutter(block, Some(pos) == highlight))
+                .flat_map(|(pos, block)| with_gutter(block, marked && Some(pos) == highlight))
                 .collect()
         };
         let Some(anchor) = anchor else {
@@ -381,7 +444,7 @@ impl Walker<'_> {
             let skip = lines.len().saturating_sub(height);
             return lines.into_iter().skip(skip).collect();
         };
-        let current = with_gutter(self.lines(anchor), true);
+        let current = with_gutter(self.lines(anchor), marked);
         let above_from = self.prev(anchor);
         let mut above = self.collect(above_from, Self::prev, height);
         above.reverse();
@@ -429,6 +492,7 @@ fn item_lines(
     width: usize,
     expanded: bool,
     unfinished: Unfinished,
+    written: &Written<'_>,
 ) -> Vec<Line<'static>> {
     let quiet = tone_style(Tone::Quiet);
     let mut lines: Vec<Line<'static>> = match item {
@@ -449,7 +513,9 @@ fn item_lines(
             lines
         }
         TranscriptItem::Thinking { text, .. } => thinking_lines(text, width, expanded),
-        TranscriptItem::Tool(call) => tool_lines(call, width, expanded, unfinished),
+        TranscriptItem::Tool(call) => {
+            tool_lines(call, width, expanded, unfinished, written.of(call))
+        }
         TranscriptItem::System { text, .. } => plain(text, width, quiet).collect(),
     };
     lines.push(Line::raw(""));
@@ -492,11 +558,13 @@ fn input_summary(input: &Value) -> String {
     )
 }
 
+/// A call's one-line card. `opens` is the artifact `ga` opens from it, drawn as a marker.
 fn tool_head(
     call: &ToolCall,
     width: usize,
     expanded: bool,
     unfinished: Unfinished,
+    opens: Option<&str>,
 ) -> Line<'static> {
     let (status, tone) = match (&call.outcome, call.denied) {
         (_, true)
@@ -541,13 +609,15 @@ fn tool_head(
     } else {
         format!(" · {}", facts.join(" · "))
     };
+    let mark = opens.map(|file| format!(" ↗ {file}")).unwrap_or_default();
     let name = format!("● {} ", call.name);
-    let room = width.saturating_sub(text::width(&name) + text::width(&facts));
+    let room = width.saturating_sub(text::width(&name) + text::width(&facts) + text::width(&mark));
     let summary = text::truncate(&input_summary(&call.input), room);
     Line::from(vec![
         Span::styled(name, Style::new().add_modifier(Modifier::BOLD)),
         Span::raw(summary),
         Span::styled(facts, tone_style(tone).remove_modifier(Modifier::BOLD)),
+        Span::styled(mark, Style::new().fg(Color::Cyan)),
     ])
 }
 
@@ -556,8 +626,9 @@ fn tool_lines(
     width: usize,
     expanded: bool,
     unfinished: Unfinished,
+    opens: Option<&str>,
 ) -> Vec<Line<'static>> {
-    let mut lines = vec![tool_head(call, width, expanded, unfinished)];
+    let mut lines = vec![tool_head(call, width, expanded, unfinished, opens)];
     if !expanded {
         return lines;
     }
@@ -584,7 +655,7 @@ fn tool_lines(
         lines.extend(indented(result, Style::new()));
     }
     for child in &call.children {
-        let mut head = tool_head(child, indent, false, unfinished);
+        let mut head = tool_head(child, indent, false, unfinished, None);
         head.spans.insert(0, Span::raw("  "));
         lines.push(head);
     }
@@ -650,14 +721,14 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
 pub(super) fn draw_queued(
     frame: &mut Frame<'_>,
     area: Rect,
-    queued: &[&QueuedMessage],
+    queued: &[std::borrow::Cow<'_, QueuedMessage>],
     selected: Option<usize>,
 ) {
     let quiet = tone_style(Tone::Quiet);
     let width = usize::from(area.width);
     let tag = " · queued";
     let keys = if selected.is_some() {
-        " · S send now · dd remove"
+        " · S send now · dd remove · e edit"
     } else {
         ""
     };
@@ -690,6 +761,42 @@ pub(super) fn draw_queued(
             ])
         },
     ));
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// The slash commands the typed `/` word matches, docked on the composer as the web's menu
+/// opens over it, with the chosen one marked.
+fn draw_menu(frame: &mut Frame<'_>, area: Rect, commands: &[SlashCommand], chosen: usize) {
+    if commands.is_empty() {
+        return;
+    }
+    let width = usize::from(area.width);
+    let first = (chosen + 1).saturating_sub(MENU_ROWS);
+    let names = commands
+        .iter()
+        .map(|command| text::width(&command.name))
+        .max()
+        .unwrap_or(0)
+        .min(width / 2);
+    let lines: Vec<Line> = commands
+        .iter()
+        .enumerate()
+        .skip(first)
+        .take(MENU_ROWS)
+        .map(|(index, command)| {
+            let (marker, style) = super::cursor_style(index == chosen);
+            let name = text::truncate(&command.name, names);
+            let pad = " ".repeat(names.saturating_sub(text::width(&name)) + 2);
+            let room = width.saturating_sub(GUTTER + names + 2);
+            let description = text::truncate(command.description.as_deref().unwrap_or(""), room);
+            Line::from(vec![
+                marker,
+                Span::styled(name, style),
+                Span::raw(pad),
+                Span::styled(description, tone_style(Tone::Quiet)),
+            ])
+        })
+        .collect();
     frame.render_widget(Paragraph::new(lines), area);
 }
 
@@ -730,7 +837,11 @@ pub(super) fn draw_composer(frame: &mut Frame<'_>, area: Rect, screen: &SessionS
     let block = Block::new()
         .borders(Borders::TOP)
         .border_style(quiet)
-        .title(" Message ");
+        .title(if screen.composer.editing().is_some() {
+            " Edit queued message "
+        } else {
+            " Message "
+        });
     let inner = block.inner(area);
     let lines = composer_lines(draft, area.width);
     let shown = usize::from(inner.height);

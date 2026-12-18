@@ -32,6 +32,7 @@ const OPERATIONS = new Set([
 	'tasks.archive',
 	'tasks.update',
 	'organization.members.list',
+	'hosts.alias.list',
 	// The TUI's own sign-in (ADR 0013).
 	'auth.device.begin',
 	'auth.device.poll',

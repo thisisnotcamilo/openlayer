@@ -57,6 +57,8 @@ pub struct Reported {
 /// host-level row has an empty `workspace_path`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportedCommands {
+    /// The row's primary key: user, host, agent, and workspace joined by `/`.
+    pub key: String,
     pub host_id: String,
     pub agent: String,
     pub workspace_path: String,

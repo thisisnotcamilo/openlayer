@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
@@ -13,12 +14,14 @@ use peniko::{BlendMode, Color, Fill, FontData, StyleRef};
 use regex::Regex;
 use resvg::{tiny_skia, usvg};
 
-use super::cache::RasterKey;
-use super::{PageLayout, Raster, RenderSource, Theme};
+use super::{
+    PageKey, PageMeasure, PageNotes, PageSlice, Raster, RenderFault, RenderRequest, RenderSource,
+    Theme,
+};
 
 /// Whole rasters are cut off below this many CSS px, so the device cap grows with the scale
 /// and an image shows the same content at 1x and 2x. HTML pages shown at full height are
-/// painted in bands (`render_band`) and have no cap.
+/// painted in slices (`Page::slice`) and have no cap.
 pub(super) const MAX_RASTER_HEIGHT_CSS: u32 = 8192;
 
 /// The box a raster must fit, in device pixels.
@@ -29,17 +32,18 @@ struct Target {
 }
 
 impl Target {
-    fn checked(key: &RasterKey) -> Result<Self, String> {
+    /// A scale that is not a positive number has no device size at all.
+    fn checked(request: &RenderRequest) -> Result<Self, RenderFault> {
         let target = Self {
-            width_css: key.width_css.max(1) as f32,
-            max_height_css: key.max_height_css.map(|h| h.max(1) as f32),
-            scale: key.scale(),
+            width_css: request.width_css.max(1) as f32,
+            max_height_css: request.max_height_css.map(|h| h.max(1) as f32),
+            scale: request.scale,
         };
         if !(target.scale.is_finite() && target.scale > 0.0) {
-            return Err(format!(
-                "the scale {} is not a positive number",
-                target.scale
-            ));
+            return Err(RenderFault::TooLarge {
+                width_px: 0,
+                height_px: 0,
+            });
         }
         Ok(target)
     }
@@ -65,15 +69,32 @@ impl Target {
 }
 
 /// Loads every system font once, for resvg text. Shared by all workers.
-static SVG_FONTS: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
-    usvg::FontdbResolver::new(|| {
-        let mut db = usvg::fontdb::Database::new();
-        db.load_system_fonts();
-        // Chrome maps ui-sans-serif and -apple-system to the system UI font on macOS.
-        db.set_sans_serif_family("Helvetica Neue");
-        db
-    })
-});
+static SVG_FONTS: LazyLock<usvg::FontdbResolver> =
+    LazyLock::new(|| usvg::FontdbResolver::new(svg_font_db));
+
+fn svg_font_db() -> usvg::fontdb::Database {
+    let mut db = usvg::fontdb::Database::new();
+    db.load_system_fonts();
+    // Chrome maps ui-sans-serif and -apple-system to the system UI font on macOS. Linux has
+    // none of those, and fontdb's default sans-serif, Arial, is rarely installed there.
+    let installed = SANS_SERIF.into_iter().find(|family| {
+        db.faces()
+            .any(|face| face.families.iter().any(|(name, _)| name == family))
+    });
+    if let Some(family) = installed {
+        db.set_sans_serif_family(family);
+    }
+    db
+}
+
+/// The generic sans-serif for diagram text, the first one installed: macOS's, then the
+/// defaults of common Linux desktops.
+const SANS_SERIF: [&str; 4] = [
+    "Helvetica Neue",
+    "DejaVu Sans",
+    "Noto Sans",
+    "Liberation Sans",
+];
 
 /// Blitz's font collection. Clones share the scanned system fonts.
 static HTML_FONTS: LazyLock<Mutex<blitz_dom::FontContext>> =
@@ -112,9 +133,9 @@ fn svg_resolvers() -> usvg::Resolvers<'static> {
 pub(super) struct Renderers {
     mermaid_light: merman::Renderer,
     mermaid_dark: merman::Renderer,
-    /// The last page laid out, keyed by `RasterKey::page`, so its next bands skip parsing and
-    /// layout. One per worker, so the pool keeps two live documents.
-    page: Option<(RasterKey, Page)>,
+    /// The last page laid out, so its next slices skip parsing and layout. One per thread, so
+    /// the pool keeps two live documents.
+    page: Option<(PageKey, Page)>,
 }
 
 impl Renderers {
@@ -126,44 +147,36 @@ impl Renderers {
         }
     }
 
-    pub fn measure(
-        &mut self,
-        source: &RenderSource,
-        key: &RasterKey,
-    ) -> Result<PageLayout, String> {
-        let target = Target::checked(key)?;
-        let page = self.page(source, key, &target)?;
-        Ok(PageLayout::new(page.css_height, key.row_height_css))
+    /// Lays an HTML page out. Any other source is no page: `NoSuchSlice { index: 0 }`.
+    pub fn measure(&mut self, request: &RenderRequest) -> Result<PageMeasure, RenderFault> {
+        let target = Target::checked(request)?;
+        let page = self.page(request, &target)?;
+        Ok(PageMeasure {
+            css_height: page.css_height,
+            notes: page.notes,
+        })
     }
 
-    /// The laid-out page for `key`, reusing the one this worker holds.
-    fn page(
-        &mut self,
-        source: &RenderSource,
-        key: &RasterKey,
-        target: &Target,
-    ) -> Result<&mut Page, String> {
-        let RenderSource::Html { text } = source else {
-            return Err("only HTML pages are laid out".into());
+    /// The laid-out page for `request`, reusing the one this thread holds.
+    fn page(&mut self, request: &RenderRequest, target: &Target) -> Result<&mut Page, RenderFault> {
+        let (RenderSource::Html { text }, Some(key)) = (&request.source, request.page()) else {
+            return Err(RenderFault::NoSuchSlice { index: 0 });
         };
-        let page_key = key.page();
-        if self.page.as_ref().is_none_or(|(held, _)| *held != page_key) {
-            // Drop the old document before building the next, so a worker never holds two.
+        if self.page.as_ref().is_none_or(|(held, _)| *held != key) {
+            // Drop the old document before building the next, so a thread never holds two.
             self.page = None;
-            self.page = Some((page_key, Page::lay_out(text, target, key.theme)));
+            self.page = Some((key, Page::lay_out(text, target, request.theme)));
         }
         Ok(&mut self.page.as_mut().expect("just laid out").1)
     }
 
-    pub fn render(&mut self, source: &RenderSource, key: &RasterKey) -> Result<Raster, String> {
-        let target = Target::checked(key)?;
-        if let Some(band) = key.band {
-            let row_height_css = key.row_height_css;
-            let page = self.page(source, key, &target)?;
-            return page.band(&target, row_height_css, band);
+    pub fn render(&mut self, request: &RenderRequest) -> Result<Raster, RenderFault> {
+        let target = Target::checked(request)?;
+        if let Some(slice) = request.slice {
+            return self.page(request, &target)?.slice(slice);
         }
-        let theme = key.theme;
-        match source {
+        let theme = request.theme;
+        match &request.source {
             RenderSource::Image { bytes } => render_image(bytes, &target),
             RenderSource::Svg { text } => render_svg(text, &target, None),
             RenderSource::Mermaid { source } => {
@@ -171,8 +184,9 @@ impl Renderers {
                     Theme::Light => &self.mermaid_light,
                     Theme::Dark => &self.mermaid_dark,
                 };
-                mermaid_to_svg(engine, source)
-                    .and_then(|svg| render_svg(&svg, &target, Some(palette(theme).bg)))
+                let svg = mermaid_to_svg(engine, source)?;
+                render_svg(&svg, &target, Some(palette(theme).bg))
+                    .map_err(|_| RenderFault::InvalidMermaid)
             }
             RenderSource::Html { text } => render_html(text, &target, theme),
         }
@@ -229,22 +243,29 @@ impl Drop for DecodeProbe {
     }
 }
 
-fn render_image(bytes: &[u8], target: &Target) -> Result<Raster, String> {
+fn render_image(bytes: &[u8], target: &Target) -> Result<Raster, RenderFault> {
     let _decoding = IMAGE_DECODE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     #[cfg(test)]
     let _probe = DecodeProbe::enter();
+    let unreadable = |_| RenderFault::UnreadableImage;
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
-        .map_err(|e| e.to_string())?;
+        .map_err(unreadable)?;
     // Artifacts are untrusted: refuse decompression bombs before allocating.
     let mut limits = Limits::default();
     limits.max_image_width = Some(16_384);
     limits.max_image_height = Some(16_384);
     limits.max_alloc = Some(256 * 1024 * 1024);
     reader.limits(limits);
-    let image = reader.decode().map_err(|e| e.to_string())?;
+    let image = reader.decode().map_err(|error| match error {
+        image::ImageError::Limits(_) => RenderFault::TooLarge {
+            width_px: 0,
+            height_px: 0,
+        },
+        _ => RenderFault::UnreadableImage,
+    })?;
     let max_height = target.max_height_px();
     // Native pixels are device pixels: downscale only, because upscaling a screenshot adds
     // nothing.
@@ -265,7 +286,7 @@ fn render_image(bytes: &[u8], target: &Target) -> Result<Raster, String> {
     let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
     Resizer::new()
         .resize(&image, &mut smaller, &options)
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| RenderFault::UnreadableImage)?;
     drop(image);
     Ok(rgba_rows(&smaller, height.min(max_height)))
 }
@@ -301,7 +322,11 @@ fn lanczos3(
     source: &impl fast_image_resize::IntoImageView,
     width: u32,
     height: u32,
-) -> Result<Raster, String> {
+) -> Result<Raster, RenderFault> {
+    let too_large = |_| RenderFault::TooLarge {
+        width_px: width,
+        height_px: height,
+    };
     let mut raster = blank(width, height);
     let mut smaller = fast_image_resize::images::Image::from_slice_u8(
         width,
@@ -309,25 +334,28 @@ fn lanczos3(
         raster.pixels_mut(),
         PixelType::U8x4,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(too_large)?;
     let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
     Resizer::new()
         .resize(source, &mut smaller, &options)
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| RenderFault::TooLarge {
+            width_px: width,
+            height_px: height,
+        })?;
     Ok(raster)
 }
 
 /// Draws at natural CSS size times the scale, shrunk to fit the box like the web's
 /// `max-width: 100%`.
-fn render_svg(text: &str, target: &Target, background: Option<Rgb>) -> Result<Raster, String> {
+fn render_svg(text: &str, target: &Target, background: Option<Rgb>) -> Result<Raster, RenderFault> {
     let resolvers = svg_resolvers();
     let tree = usvg::Tree::from_str(text, &usvg::Options::default(), &resolvers)
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| RenderFault::InvalidSvg)?;
     let size = tree.size();
     let scale = target.fit(size.width(), size.height());
     let width = ((size.width() * scale).ceil().max(1.0) as u32).min(target.max_width_px());
     let height = ((size.height() * scale).ceil().max(1.0) as u32).min(target.max_height_px());
-    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or("the SVG has no area")?;
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or(RenderFault::InvalidSvg)?;
     if let Some(Rgb(r, g, b)) = background {
         pixmap.fill(tiny_skia::Color::from_rgba8(r, g, b, 255));
     }
@@ -426,7 +454,7 @@ fn mermaid_renderer(theme: Theme) -> merman::Renderer {
         .with_presentation_engine(merman::MermaidEngine::new().with_site_config(config))
 }
 
-fn mermaid_to_svg(engine: &merman::Renderer, source: &str) -> Result<String, String> {
+fn mermaid_to_svg(engine: &merman::Renderer, source: &str) -> Result<String, RenderFault> {
     let request =
         merman::SvgRequest::default().with_pipeline(merman::svg::SvgPipeline::resvg_safe());
     let output = engine
@@ -435,10 +463,10 @@ fn mermaid_to_svg(engine: &merman::Renderer, source: &str) -> Result<String, Str
             merman::OperationControl::new(),
             request,
         ))
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| RenderFault::InvalidMermaid)?;
     match output {
         merman::RenderOutput::Svg(Some(svg)) => Ok(svg.svg().to_string()),
-        _ => Err("no Mermaid diagram detected".into()),
+        _ => Err(RenderFault::UnsupportedDiagram),
     }
 }
 
@@ -447,9 +475,14 @@ fn mermaid_to_svg(engine: &merman::Renderer, source: &str) -> Result<String, Str
 struct Page {
     doc: blitz_html::HtmlDocument,
     css_height: f32,
+    notes: PageNotes,
     scale: f32,
     width: u32,
 }
+
+/// A `<script>` element in any case: blitz-html runs none, so the page may look unfinished.
+static SCRIPT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)<script\b").expect("valid regex"));
 
 impl Page {
     fn lay_out(text: &str, target: &Target, theme: Theme) -> Self {
@@ -462,10 +495,16 @@ impl Page {
         let scale = target.scale;
         let width = target.max_width_px();
         let html = inline_svg_sprites(text);
+        let refused = Arc::new(AtomicBool::new(false));
         let config = blitz_dom::DocumentConfig {
             viewport: Some(Viewport::new(width, 800, scale, scheme)),
             font_ctx: Some(html_font_context()),
-            net_provider: Some(Arc::new(DataUrlOnly)),
+            net_provider: Some(Arc::new(DataUrlOnly {
+                refused: Arc::clone(&refused),
+            })),
+            // A base that never loads, so a relative `src` resolves and is refused like any
+            // other fetch, and the page is noted as needing a browser.
+            base_url: Some("https://artifact.invalid/".to_owned()),
             ..Default::default()
         };
         // blitz-html builds no script engine, so `<script>` never runs.
@@ -485,9 +524,14 @@ impl Page {
             scheme,
         ));
         doc.resolve_at_frame_time();
+        let notes = PageNotes {
+            scripts: SCRIPT.is_match(text),
+            external_resources: refused.load(Ordering::Relaxed),
+        };
         Self {
             doc,
             css_height,
+            notes,
             scale,
             width,
         }
@@ -498,15 +542,15 @@ impl Page {
     }
 
     /// Paints device rows `top..top + height` of the page, composited over white.
-    fn paint(&mut self, top: u32, height: u32) -> Result<Raster, String> {
+    fn paint(&mut self, top: u32, height: u32) -> Result<Raster, RenderFault> {
         use anyrender::ImageRenderer;
         // vello_cpu sizes its pixmap in u16; only the painted rows count, not the page.
         let limit = u32::from(u16::MAX);
         if self.width > limit || height > limit {
-            return Err(format!(
-                "a {}x{height} px paint is larger than the renderer's {limit} px limit",
-                self.width
-            ));
+            return Err(RenderFault::TooLarge {
+                width_px: self.width,
+                height_px: height,
+            });
         }
         let mut renderer = anyrender_vello_cpu::VelloCpuImageRenderer::new(self.width, height);
         let mut raster = blank(self.width, height);
@@ -514,7 +558,7 @@ impl Page {
         let (scale, width, doc) = (f64::from(self.scale), self.width, &mut self.doc);
         renderer.render(
             |scene| {
-                // Blitz offsets only move content down, so the band's top is shifted up here,
+                // Blitz offsets only move content down, so the slice's top is shifted up here,
                 // in whole device pixels. Blitz culls what lies below `top + height`.
                 let mut scene = Shifted {
                     inner: scene,
@@ -536,37 +580,29 @@ impl Page {
         Ok(raster)
     }
 
-    /// Paints band `band`: `BAND_ROWS` terminal rows of `row_height_css`, the last band
-    /// only as tall as what is left of the page.
-    fn band(&mut self, target: &Target, row_height_css: u32, band: u32) -> Result<Raster, String> {
-        let layout = PageLayout::new(self.css_height, row_height_css);
-        if band >= layout.bands {
-            return Err(format!(
-                "band {band} is past the page's {} bands",
-                layout.bands
-            ));
+    /// Paints one slice: device rows from `index * height_px`, the last slice only as tall
+    /// as what is left of the page.
+    fn slice(&mut self, slice: PageSlice) -> Result<Raster, RenderFault> {
+        let height_px = slice.height_px.max(1);
+        let top = u64::from(slice.index) * u64::from(height_px);
+        let past = RenderFault::NoSuchSlice { index: slice.index };
+        let top = u32::try_from(top).map_err(|_| past)?;
+        if top >= self.height_px() {
+            return Err(past);
         }
-        let band_height =
-            (f32::from(layout.band_rows) * row_height_css.max(1) as f32 * target.scale).round()
-                as u32;
-        let top = band * band_height;
-        let height = self
-            .height_px()
-            .saturating_sub(top)
-            .clamp(1, band_height.max(1));
-        self.paint(top, height)
+        self.paint(top, (self.height_px() - top).min(height_px))
     }
 }
 
 /// A whole page in one raster, cut off at the full-height cap, or shrunk whole to fit a box.
-fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, String> {
+fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, RenderFault> {
     let mut page = Page::lay_out(text, target, theme);
     let full_cap = (MAX_RASTER_HEIGHT_CSS as f32 * target.scale).max(1.0) as u32;
     let height = page.height_px().min(full_cap);
     // Paint at the layout's scale only: text is shaped at that scale, so painting smaller
     // moves glyph runs without shrinking them and labels overlap their values (ADR-28).
     // shortcut: a fitted page is cut at the full-height cap before it is shrunk, so a page
-    // taller than MAX_RASTER_HEIGHT_CSS loses its bottom when fitted; shrink band by band if
+    // taller than MAX_RASTER_HEIGHT_CSS loses its bottom when fitted; shrink slice by slice if
     // fitted mockups that tall appear.
     let raster = page.paint(0, height)?;
     // A page that must fit a shorter box shrinks whole, like an image.
@@ -577,7 +613,10 @@ fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, Stri
     let (width, height) = (raster.width, raster.height);
     let source =
         fast_image_resize::images::ImageRef::new(width, height, &raster.rgba, PixelType::U8x4)
-            .map_err(|e| e.to_string())?;
+            .map_err(|_| RenderFault::TooLarge {
+                width_px: width,
+                height_px: height,
+            })?;
     lanczos3(
         &source,
         ((width as f32 * shrink).round().max(1.0) as u32).min(width),
@@ -585,7 +624,7 @@ fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, Stri
     )
 }
 
-/// A scene that moves everything painted into it by `shift`, so a band of a page can be
+/// A scene that moves everything painted into it by `shift`, so a slice of a page can be
 /// painted into a buffer whose top is a row in the middle of the page.
 struct Shifted<'a, S> {
     inner: &'a mut S,
@@ -747,8 +786,11 @@ impl<S: anyrender::PaintScene> anyrender::PaintScene for Shifted<'_, S> {
 }
 
 /// Mockups are self-contained, so the only fetches are `data:` URLs (CSS background SVGs,
-/// S5 H8). Anything else is refused: rendering never touches the network or the filesystem.
-struct DataUrlOnly;
+/// S5 H8). Anything else is refused: rendering never touches the network or the filesystem,
+/// and the page is noted as needing a browser.
+struct DataUrlOnly {
+    refused: Arc<AtomicBool>,
+}
 
 impl blitz_traits::net::NetProvider for DataUrlOnly {
     fn fetch(
@@ -758,12 +800,14 @@ impl blitz_traits::net::NetProvider for DataUrlOnly {
         handler: Box<dyn blitz_traits::net::NetHandler>,
     ) {
         let url = request.url.to_string();
-        match data_url::DataUrl::process(&url)
+        if let Some((bytes, _)) = data_url::DataUrl::process(&url)
             .ok()
             .and_then(|d| d.decode_to_vec().ok())
         {
-            Some((bytes, _)) => handler.bytes(url, bytes.into()),
-            None => handler.error(url, "only data: URLs are allowed".into()),
+            handler.bytes(url, bytes.into());
+        } else {
+            self.refused.store(true, Ordering::Relaxed);
+            handler.error(url, "only data: URLs are allowed".into());
         }
     }
 }
@@ -806,6 +850,23 @@ fn inline_svg_sprites(html: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagram_text_finds_an_installed_sans_serif_face() {
+        // Given the fonts this machine has, when a diagram's text falls through its named
+        // families to the generic sans-serif, then an installed face answers it, so resvg
+        // does not fall back to whatever face has the glyphs, a serif one on Linux
+        let db = svg_font_db();
+        let query = usvg::fontdb::Query {
+            families: &[usvg::fontdb::Family::SansSerif],
+            ..usvg::fontdb::Query::default()
+        };
+        assert!(
+            db.query(&query).is_some(),
+            "no face for sans-serif ({})",
+            db.family_name(&usvg::fontdb::Family::SansSerif)
+        );
+    }
 
     #[test]
     fn copies_the_referenced_symbol_into_the_using_svg() {
@@ -966,7 +1027,7 @@ mod tests {
     }
 
     /// A page of bordered text boxes, `height` CSS px tall, so text and 1 px borders cross
-    /// every band edge.
+    /// every slice edge.
     fn boxes_page(height: u32) -> String {
         let boxes: String = (0..80)
             .map(|i| format!("<div class=b>Row {i}: label <b>value {i}</b> and more text</div>"))
@@ -976,29 +1037,35 @@ mod tests {
         )
     }
 
-    /// Paints `html` whole and in bands of 64 rows of `row_height_css`, and returns the
-    /// whole raster with the stitched one.
-    fn whole_and_stitched(html: &str, row_height_css: u32) -> (Raster, Vec<u8>, PageLayout) {
-        let target = target(600, None, 2.0);
-        let mut page = Page::lay_out(html, &target, Theme::Light);
-        let layout = PageLayout::new(page.css_height, row_height_css);
-        let whole = page.paint(0, page.height_px()).unwrap();
-        let mut stitched = Vec::new();
-        for band in 0..layout.bands {
-            let raster = page.band(&target, row_height_css, band).unwrap();
-            assert_eq!(raster.width, whole.width);
-            stitched.extend_from_slice(&raster.rgba);
+    /// Slice edges in device rows: 256 CSS px at 2x.
+    const SLICE_PX: usize = 512;
+
+    fn slice(index: u32) -> PageSlice {
+        PageSlice {
+            height_px: SLICE_PX as u32,
+            index,
         }
-        (whole, stitched, layout)
     }
 
-    /// Band edges in device rows at 2x with 4 CSS px rows: 64 rows of 8 px.
-    const BAND_PX: usize = 512;
+    /// Paints `html` whole and in slices of `SLICE_PX`, and returns the whole raster, the
+    /// stitched one, and the slice count.
+    fn whole_and_stitched(html: &str) -> (Raster, Vec<u8>, u32) {
+        let target = target(600, None, 2.0);
+        let mut page = Page::lay_out(html, &target, Theme::Light);
+        let whole = page.paint(0, page.height_px()).unwrap();
+        let mut stitched = Vec::new();
+        let mut slices = 0;
+        while let Ok(raster) = page.slice(slice(slices)) {
+            assert_eq!(raster.width, whole.width);
+            stitched.extend_from_slice(&raster.rgba);
+            slices += 1;
+        }
+        (whole, stitched, slices)
+    }
 
-    fn assert_seamless(html: &str) -> PageLayout {
-        // 4 CSS px rows make a band 256 CSS px, 512 device px at 2x.
-        let (whole, stitched, layout) = whole_and_stitched(html, 4);
-        assert!(layout.bands >= 3, "{layout:?}");
+    fn assert_seamless(html: &str) -> u32 {
+        let (whole, stitched, slices) = whole_and_stitched(html);
+        assert!(slices >= 3, "{slices} slices");
         assert_eq!(stitched.len(), whole.rgba.len());
         let stride = whole.width as usize * 4;
         let differing: Vec<(usize, u8)> = whole
@@ -1013,66 +1080,69 @@ mod tests {
         let near_seam = differing
             .iter()
             .filter(|(row, _)| {
-                let into = row % BAND_PX;
-                !(2..BAND_PX - 2).contains(&into)
+                let into = row % SLICE_PX;
+                !(2..SLICE_PX - 2).contains(&into)
             })
             .count();
         eprintln!(
-            "bands {} differing bytes {} of {} max difference {max} near a seam {near_seam}",
-            layout.bands,
+            "slices {slices} differing bytes {} of {} max difference {max} near a seam {near_seam}",
             differing.len(),
             whole.rgba.len()
         );
         // vello_cpu rasterizes in f32, so the same glyph or border at y 1500 and at y 476 of
-        // its band can round one coverage step apart: measured at most 1 of 255 on about
-        // 0.003% of bytes, scattered along the boxes and never on the rows at a band edge.
+        // its slice can round one coverage step apart: measured at most 1 of 255 on about
+        // 0.003% of bytes, scattered along the boxes and never on the rows at a slice edge.
         assert!(max <= 1, "max difference {max}");
-        assert_eq!(near_seam, 0, "differences within 2 rows of a band edge");
-        layout
+        assert_eq!(near_seam, 0, "differences within 2 rows of a slice edge");
+        slices
     }
 
     #[test]
-    fn bands_stitch_into_the_whole_page_with_no_seam() {
-        // Given a page of text and 1 px borders exactly 4 bands tall
-        // When it is painted whole and as bands, and the bands are stacked
+    fn slices_stitch_into_the_whole_page_with_no_seam() {
+        // Given a page of text and 1 px borders exactly 4 slices tall
+        // When it is painted whole and as slices, and the slices are stacked
         // Then the two match, with no difference at any seam
-        let layout = assert_seamless(&boxes_page(1024));
-        assert_eq!((layout.rows, layout.bands), (256, 4));
+        assert_eq!(assert_seamless(&boxes_page(1024)), 4);
     }
 
     #[test]
-    fn a_page_that_ends_mid_band_stitches_too_and_its_last_band_is_short() {
-        // Given a page 1001 CSS px tall, which ends partway into its fourth 256 px band
-        let layout = assert_seamless(&boxes_page(1001));
-        assert_eq!((layout.rows, layout.bands), (251, 4));
-        // Then the last band holds only the rows left: 1001 - 768 = 233 CSS px at 2x
+    fn a_page_that_ends_mid_slice_stitches_too_and_its_last_slice_is_short() {
+        // Given a page 1001 CSS px tall, which ends partway into its fourth 256 px slice
+        assert_eq!(assert_seamless(&boxes_page(1001)), 4);
+        // Then the last slice holds only the rows left: 1001 - 768 = 233 CSS px at 2x
         let mut page = Page::lay_out(&boxes_page(1001), &target(600, None, 2.0), Theme::Light);
-        let last = page.band(&target(600, None, 2.0), 4, 3).unwrap();
+        let last = page.slice(slice(3)).unwrap();
         assert_eq!(last.height, 2002 - 3 * 512);
-        assert!(page.band(&target(600, None, 2.0), 4, 4).is_err());
+        assert_eq!(
+            page.slice(slice(4)).err(),
+            Some(RenderFault::NoSuchSlice { index: 4 })
+        );
     }
 
     #[test]
-    fn pages_taller_than_the_whole_raster_cap_paint_to_their_last_band() {
+    fn pages_taller_than_the_whole_raster_cap_paint_to_their_last_slice() {
         // Given a page 40000 CSS px tall, 80000 device px at 2x: past the whole-raster cap and
         // past vello_cpu's 65535 px pixmap
         let html = r#"<body style="margin:0"><div style="height:39990px"></div><div style="height:10px;background:#000"></div></body>"#;
         let mut renderers = Renderers::new();
-        let key = |band| RasterKey {
-            content_key: "tall".into(),
+        let request = |slice| RenderRequest {
+            source: RenderSource::Html { text: html.into() },
             width_css: 100,
             max_height_css: None,
-            scale_bits: 2f32.to_bits(),
+            scale: 2.0,
             theme: Theme::Light,
-            band,
-            row_height_css: 16,
+            slice,
         };
-        let source = RenderSource::Html { text: html.into() };
-        let layout = renderers.measure(&source, &key(None)).unwrap();
-        assert_eq!((layout.rows, layout.bands), (2500, 40));
-        // When its last band is painted
-        let last = renderers.render(&source, &key(Some(39))).unwrap();
-        // Then the band holds the page's last 4 rows of 32 device px, and ends with the box
+        let measure = renderers.measure(&request(None)).unwrap();
+        assert_eq!(measure.css_height.round() as u32, 40000);
+        // When its last 2048 px slice is painted
+        let last = renderers
+            .render(&request(Some(PageSlice {
+                height_px: 2048,
+                index: 39,
+            })))
+            .unwrap();
+        // Then the slice holds the page's last 128 device rows, and ends with the box
         assert_eq!((last.width, last.height), (200, 128));
         assert_eq!(pixel(&last, 10, 127), [0, 0, 0, 255]);
         assert_eq!(pixel(&last, 10, 108), [0, 0, 0, 255]);
@@ -1223,16 +1293,15 @@ mod tests {
             (Theme::Light, [0xfd, 0xf6, 0xe3, 255]),
             (Theme::Dark, [0x00, 0x2b, 0x36, 255]),
         ] {
-            let key = RasterKey {
-                content_key: "m".into(),
+            let request = RenderRequest {
+                source: source.clone(),
                 width_css: 800,
                 max_height_css: None,
-                scale_bits: 1f32.to_bits(),
+                scale: 1.0,
                 theme,
-                band: None,
-                row_height_css: 16,
+                slice: None,
             };
-            let raster = renderers.render(&source, &key).unwrap();
+            let raster = renderers.render(&request).unwrap();
             assert_eq!(&raster.rgba[..4], &bg, "{theme:?}");
         }
     }

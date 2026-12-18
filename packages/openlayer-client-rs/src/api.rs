@@ -16,6 +16,7 @@ mod generated;
 #[cfg(test)]
 pub(crate) mod scripted;
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
@@ -24,9 +25,14 @@ use uuid::Uuid;
 use generated::types;
 
 use crate::auth::{Credential, SavedSession};
-use crate::domain::{ApprovalId, Decision, SessionId, TxId};
+use crate::document::AnchorV2;
+use crate::domain::{
+    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, Member, PermissionsMode, SessionId,
+    TxId,
+};
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
+use crate::sessions::SessionPatch;
 
 /// `sessions.v2.continue` intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +71,30 @@ pub(crate) struct ResolveRequest {
     pub(crate) comment: Option<String>,
 }
 
+/// One `comments.create` call, built once at compose time. `id` is the client-minted `UUIDv7`:
+/// a repost sends it again, the primary key refuses the second insert (a 5xx that wrote
+/// nothing), and the row with that id confirms the write. Like the web's V2 create it sends no
+/// legacy block texts: the anchor carries them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CreateCommentRequest {
+    pub(crate) id: CommentId,
+    pub(crate) artifact: ArtifactId,
+    pub(crate) text: String,
+    pub(crate) kind: CommentKind,
+    pub(crate) anchor: Box<AnchorV2>,
+    /// The comment as the web's composer serializes it (`serializeCommentText`); `None` for a
+    /// verdict, which the web posts without one.
+    pub(crate) content_json: Option<String>,
+}
+
+/// One `comments.resolveBatch` call. Setting `is_resolved` on resolved rows changes nothing,
+/// so a repost is safe; at most 500 roots per call, as the contract allows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ResolveCommentsRequest {
+    pub(crate) artifact: ArtifactId,
+    pub(crate) roots: Vec<CommentId>,
+}
+
 /// `auth.device.begin` with `client: 'tui'`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DeviceGrant {
@@ -92,6 +122,8 @@ pub(crate) struct Api {
 
 /// A procedure call answers in seconds; a hung connection must not hold a write's outcome.
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
+/// A body is megabytes at most; a stalled object store must not hold the load forever.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl Api {
     /// `{api_origin}/rpc/api/v1` with the credential as a sensitive Bearer header, or no header
@@ -217,6 +249,144 @@ impl Api {
         )
     }
 
+    /// `sessions.queuedMessages.update`: replaces a pending message's text. A delivered one is
+    /// `QUEUED_MESSAGE_UPDATE_FAILED`.
+    pub(crate) async fn update_queued(
+        &self,
+        session: &SessionId,
+        queued: &str,
+        text: &str,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsQueuedMessagesUpdateBody {
+            queued_message_id: uuid(queued)?,
+            session_id: uuid(session.as_str())?,
+            text: text
+                .try_into()
+                .map_err(|_| invalid("the message is empty"))?,
+        };
+        parse_txid(&call(self.client.sessions_queued_messages_update(&body).await)?.transaction_id)
+    }
+
+    /// `sessions.update` with only the fields the patch sets, as each web action sends one.
+    pub(crate) async fn update_session(
+        &self,
+        session: &SessionId,
+        patch: &SessionPatch,
+    ) -> Result<TxId, ApiError> {
+        let body = types::SessionsUpdateBody {
+            archived: patch.archived,
+            coding_agent: None,
+            effort: None,
+            fast_mode: None,
+            host_id: None,
+            model: None,
+            permissions_mode: patch.permissions_mode.map(|mode| match mode {
+                PermissionsMode::Default => types::SessionsUpdateBodyPermissionsMode::Default,
+                PermissionsMode::AcceptEdits => {
+                    types::SessionsUpdateBodyPermissionsMode::AcceptEdits
+                }
+                PermissionsMode::Auto => types::SessionsUpdateBodyPermissionsMode::Auto,
+                PermissionsMode::Bypass => types::SessionsUpdateBodyPermissionsMode::Bypass,
+            }),
+            prompt: None,
+            provider: None,
+            session_id: uuid(session.as_str())?,
+            task_id: None,
+            title: patch.title.clone(),
+            working_directory: None,
+        };
+        parse_txid(&call(self.client.sessions_update(&body).await)?.transaction_id)
+    }
+
+    /// `comments.create` with the fields the web's V2 create sends (`createV2CommentPersistence`);
+    /// the txid of its transaction.
+    pub(crate) async fn create_comment(
+        &self,
+        request: &CreateCommentRequest,
+    ) -> Result<TxId, ApiError> {
+        let anchor = serde_json::to_value(&*request.anchor)
+            .and_then(serde_json::from_value)
+            .map_err(|_| invalid("the anchor does not match the contract"))?;
+        let body = types::CommentsCreateBody {
+            anchor_json: Some(anchor),
+            artifact_id: uuid(request.artifact.as_str())?,
+            commented_upon_block_text: None,
+            content_json: request.content_json.clone().map(serde_json::Value::String),
+            content_text: request
+                .text
+                .as_str()
+                .try_into()
+                .map_err(|_| invalid("the comment is empty"))?,
+            id: Some(uuid(request.id.as_str())?),
+            kind: Some(match request.kind {
+                CommentKind::Comment => types::CommentsCreateBodyKind::Comment,
+                CommentKind::Approval => types::CommentsCreateBodyKind::Approval,
+                CommentKind::Deletion => types::CommentsCreateBodyKind::Deletion,
+            }),
+            next_block_text: None,
+            previous_block_text: None,
+            reply_to_comment_id: None,
+        };
+        parse_txid(&call(self.client.comments_create(&body).await)?.transaction_id)
+    }
+
+    /// `comments.resolveBatch`; the txid of its transaction.
+    pub(crate) async fn resolve_comments(
+        &self,
+        request: &ResolveCommentsRequest,
+    ) -> Result<TxId, ApiError> {
+        let body = types::CommentsResolveBatchBody {
+            artifact_id: uuid(request.artifact.as_str())?,
+            root_comment_ids: request
+                .roots
+                .iter()
+                .map(|root| uuid(root.as_str()))
+                .collect::<Result<_, _>>()?,
+        };
+        parse_txid(&call(self.client.comments_resolve_batch(&body).await)?.transaction_id)
+    }
+
+    /// `uploads.downloadUrl`, then a GET of the presigned URL with no credential, capped at
+    /// `limit` bytes. The caller checks the bytes against the row's hash.
+    pub(crate) async fn download(
+        &self,
+        artifact: &ArtifactId,
+        limit: u64,
+    ) -> Result<Vec<u8>, crate::error::FetchFault> {
+        use crate::error::FetchFault;
+        let body = types::UploadsDownloadUrlBody {
+            artifact_id: uuid(artifact.as_str()).map_err(FetchFault::Link)?,
+        };
+        let link = call(self.client.uploads_download_url(&body).await)
+            .map_err(FetchFault::Link)?
+            .download_url;
+        // The presigned URL carries its own authorization; the API credential must not leak to
+        // object storage.
+        let mut response = reqwest::Client::new()
+            .get(link)
+            .timeout(DOWNLOAD_TIMEOUT)
+            .send()
+            .await
+            .map_err(|_| FetchFault::Unreachable)?;
+        if !response.status().is_success() {
+            return Err(FetchFault::Storage {
+                status: response.status().as_u16(),
+            });
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| FetchFault::Unreachable)?
+        {
+            bytes.extend_from_slice(&chunk);
+            if bytes.len() as u64 > limit {
+                return Err(FetchFault::TooLarge { limit });
+            }
+        }
+        Ok(bytes)
+    }
+
     /// `durableStreams.sessions.getOrHydrate`, retrying `ErrorCode::NotFound` up to ten times
     /// at 150 ms doubling to 500 ms (useStreamDB). Branches on the typed code, not on text.
     pub(crate) async fn hydrate_stream(&self, session: &SessionId) -> Result<(), ApiError> {
@@ -291,8 +461,53 @@ impl Api {
     }
 
     /// `auth.session.me`: the signed-in user's id.
-    pub(crate) async fn session_me(&self) -> Result<String, ApiError> {
-        Ok(call(self.client.auth_session_me().await)?.user.id)
+    pub(crate) async fn session_me(&self) -> Result<crate::client::Me, ApiError> {
+        let user = call(self.client.auth_session_me().await)?.user;
+        Ok(crate::client::Me {
+            display_name: member_name(user.first_name, user.last_name, user.email),
+            id: user.id,
+        })
+    }
+
+    /// `agentCommands.discoverWorkspace` for Claude Code, the one agent the web asks for.
+    pub(crate) async fn discover_commands(
+        &self,
+        host: &str,
+        workspace: &str,
+    ) -> Result<(), ApiError> {
+        let body = types::AgentCommandsDiscoverWorkspaceBody {
+            agent: "claude".to_owned(),
+            host_id: host
+                .try_into()
+                .map_err(|_| invalid("the host id is empty"))?,
+            workspace_path: workspace
+                .try_into()
+                .map_err(|_| invalid("the workspace path is empty"))?,
+        };
+        call(self.client.agent_commands_discover_workspace(&body).await).map(drop)
+    }
+
+    /// `organization.members.list`: every member of the user's organization.
+    pub(crate) async fn members(&self) -> Result<Vec<Member>, ApiError> {
+        let body = serde_json::Map::new();
+        let members = call(self.client.organization_members_list(&body).await)?.members;
+        Ok(members
+            .into_iter()
+            .map(|member| Member {
+                name: member_name(member.first_name, member.last_name, member.email),
+                id: member.id,
+            })
+            .collect())
+    }
+
+    /// `hosts.alias.list`: the user's nickname for each host that has one.
+    pub(crate) async fn host_aliases(&self) -> Result<HashMap<String, String>, ApiError> {
+        let body = serde_json::Map::new();
+        let aliases = call(self.client.hosts_alias_list(&body).await)?.aliases;
+        Ok(aliases
+            .into_iter()
+            .map(|alias| (alias.host_id, alias.display_name))
+            .collect())
     }
 
     /// `auth.session.end`. `UNAUTHORIZED` means already signed out and returns `Ok`.
@@ -311,6 +526,18 @@ fn call<T>(
     result
         .map(generated::ResponseValue::into_inner)
         .map_err(api_error)
+}
+
+/// The web names a member by first and last name, else the email (useSyncedArtifactReview,
+/// the owner picker).
+fn member_name(first: Option<String>, last: Option<String>, email: String) -> String {
+    let name = [first, last]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if name.is_empty() { email } else { name }
 }
 
 /// Ids in the client are validated UUID strings; one that is not cannot be sent.

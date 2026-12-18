@@ -91,10 +91,13 @@ fn a_submit_sends_with_one_fresh_uuid_v7_per_message() {
     let second = submitted(&idle, &[], &ledger, "two", Delivery::InterruptAndSend);
 
     // Then each is a send to the target with its own v7 id, minted at compose
-    let Ok(WriteKind::Send { request: first }) = first else {
+    let Ok(WriteKind::Send { request: first, .. }) = first else {
         panic!("not a send: {first:?}");
     };
-    let Ok(WriteKind::Send { request: second }) = second else {
+    let Ok(WriteKind::Send {
+        request: second, ..
+    }) = second
+    else {
         panic!("not a send: {second:?}");
     };
     assert_eq!(first.session, target().session);
@@ -169,7 +172,7 @@ fn a_submit_queues_or_sends_by_the_status_as_the_web_does() {
     ];
     let posted = |status, delivery| match submitted(&session(status), &[], &ledger, "hi", delivery)
     {
-        Ok(WriteKind::Send { request }) => Some(request.intent),
+        Ok(WriteKind::Send { request, .. }) => Some(request.intent),
         Err(SubmitRefused::CannotDeliver { text }) if text == "hi" => None,
         other => panic!("{status:?} {delivery:?}: {other:?}"),
     };
@@ -258,6 +261,7 @@ fn a_session_focus_wants_the_live_reader_only_once_its_events_are_live() {
         Want::Shape(Route::SessionQueued("s1".into())),
         Want::Shape(Route::SessionApprovals("s1".into())),
         Want::Shape(Route::SessionHosts),
+        Want::Shape(Route::AgentSlashCommands),
     ];
     // Given a session whose events shape has not loaded
     let mut store = Store::default();

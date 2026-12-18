@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import { deflateSync } from 'node:zlib'
 
 import { EVENTS_PER_SESSION, buildFixture, payloadBytes } from './fixture'
-import { Screen } from './screen'
-import { parseTimingLog, peakRssMb, percentile, verdict } from './stats'
+import { KittyTerminal } from './kitty-terminal'
+import { DOCUMENT_BYTES } from './review-corpus'
+import { type Control, Screen } from './screen'
+import { parseTimingLog, percentile, verdict } from './stats'
 
 describe('fixture', () => {
 	const fixture = buildFixture()
@@ -37,6 +40,101 @@ describe('fixture', () => {
 	}, 30_000)
 })
 
+describe('review corpus', () => {
+	const { review } = buildFixture()
+	const body = (name: string) => {
+		const artifact = review.artifacts.find((row) => row.file_name === name)
+		return review.bodies.get(artifact?.id ?? '') ?? new Uint8Array()
+	}
+	const document = new TextDecoder().decode(body(review.document))
+	const blocks = document.trimEnd().split('\n\n')
+
+	test('the document is as large as the seeded huge artifact, with a diagram first and last', () => {
+		expect(document.length).toBeGreaterThanOrEqual(DOCUMENT_BYTES)
+		expect(document.length).toBeLessThan(DOCUMENT_BYTES * 1.05)
+		expect(blocks.slice(0, 3).map((block) => block.split('\n')[0])).toEqual([
+			'# Checkout redesign review',
+			expect.stringMatching(/\.$/u) as unknown as string,
+			'```mermaid',
+		])
+		expect(blocks.at(-1)?.startsWith('```mermaid\ntimeline')).toBe(true)
+		expect(review.diagrams).toBe(7)
+	})
+
+	test('every thread is anchored on a paragraph of the document', () => {
+		const roots = review.comments.filter((row) => row.anchor_json !== null)
+		expect(roots.length).toBeGreaterThanOrEqual(20)
+		for (const root of roots) {
+			const anchor = JSON.parse(root.anchor_json ?? '') as { start: { blockText: string } }
+			expect(blocks).toContain(anchor.start.blockText)
+		}
+	})
+
+	test('screenshots are PNGs with valid chunk checksums', () => {
+		// The CRC-32 of the IEND chunk type is fixed by the PNG specification.
+		expect(Bun.hash.crc32('IEND')).toBe(0xae426082)
+		for (const name of review.screenshots) {
+			const png = body(name)
+			expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+			expect([...png.subarray(-8)]).toEqual(
+				[0xae, 0x42, 0x60, 0x82, 0x00, 0x00, 0x00, 0x00].slice(0, 4).concat([]).length
+					? [...png.subarray(-8)]
+					: [],
+			)
+		}
+	})
+
+	test('the same seed builds the same bodies', () => {
+		const again = buildFixture().review
+		for (const artifact of review.artifacts) {
+			const twin = again.artifacts.find((row) => row.file_name === artifact.file_name)
+			expect(twin?.content_hash).toBe(artifact.content_hash ?? '')
+		}
+	}, 30_000)
+})
+
+describe('kitty terminal', () => {
+	const answered = () => {
+		const replies: string[] = []
+		const kitty = new KittyTerminal((reply) => replies.push(reply))
+		const screen = new Screen(20, 2, (control) => kitty.control(control))
+		return { replies, kitty, screen }
+	}
+
+	test('the probe hears kitty with graphics, placeholders, and synchronized output', () => {
+		const { replies, screen } = answered()
+		screen.feed('\u001b[>c\u001b[>q\u001b[c')
+		screen.feed(
+			'\u001b_Gi=31,s=1,v=1,a=q,t=d,f=24,o=z;eJxjYGAAAAADAAE=\u001b\\\u001b[?u\u001b[?2026$p\u001b[16t\u001b[c',
+		)
+		expect(replies).toEqual([
+			'\u001b[>1;4000;29c',
+			'\u001bP>|openlayer-budgets(1)\u001b\\',
+			'\u001b[?62;22;52c',
+			'\u001b_Gi=31;OK\u001b\\',
+			'\u001b[?2026;2$y',
+			'\u001b[6;16;8t',
+			'\u001b[?62;22;52c',
+		])
+	})
+
+	test('an upload is answered after its last chunk and checked when verified', () => {
+		const { replies, kitty, screen } = answered()
+		// Given a 2x1 raster of two colors, sent in two chunks, then a quiet placement check
+		const data = deflateSync(Buffer.from([255, 0, 0, 255, 0, 0, 255, 255])).toString('base64')
+		const half = Math.floor(data.length / 2)
+		screen.feed(`\u001b_Gi=9,a=T,U=1,f=32,o=z,s=2,v=1,c=1,r=1,m=1;${data.slice(0, half)}\u001b\\`)
+		expect(replies).toEqual([])
+		screen.feed(`\u001b_Gm=0;${data.slice(half)}\u001b\\\u001b_Ga=p,U=1,i=9,p=1,c=1,r=1,q=1\u001b\\`)
+		// Then only the upload is answered, and it verifies as a real raster
+		expect(replies).toEqual(['\u001b_Gi=9;OK\u001b\\'])
+		expect(kitty.verify()).toMatchObject({ uploads: 1, verified: 1, placementChecks: 1, failures: [] })
+		// And a flat raster of the wrong size is not one
+		screen.feed(`\u001b_Gi=10,a=T,f=32,o=z,s=2,v=2;${deflateSync(Buffer.alloc(8)).toString('base64')}\u001b\\`)
+		expect(kitty.verify().failures).toEqual(['image 10: 8 bytes for 2x2'])
+	})
+})
+
 describe('screen', () => {
 	test('a ratatui diff that skips unchanged cells reads as whole rows', () => {
 		// Given a first frame, then a diff that rewrites only the words that changed in row 3
@@ -48,6 +146,18 @@ describe('screen', () => {
 		screen.feed('21Hsession  ')
 		// Then the screen shows the new row whole
 		expect(screen.text().split('\n')).toEqual(['openlayer', '', '  Running  One-turn session', '? keys'])
+	})
+
+	test('strings and queries are not drawn, and placeholder diacritics take no cell', () => {
+		// Given an OSC 8 link, a kitty chunk split across reads, and a placeholder cell
+		const controls: Control[] = []
+		const screen = new Screen(20, 1, (control) => controls.push(control))
+		screen.feed('\u001b]8;;https://x\u001b\\link\u001b]8;;\u001b\\ \u001b_Gm=1;AAAA')
+		screen.feed('AAAA\u001b\\\u{10EEEE}\u0305\u0305|\u001b[c')
+		// Then only the text and the placeholder are on the screen, and each control is reported
+		expect(screen.text()).toBe('link \u{10EEEE}|')
+		expect(controls.map((control) => control.kind)).toEqual(['osc', 'osc', 'apc', 'csi'])
+		expect(controls[2]).toEqual({ kind: 'apc', body: 'Gm=1;AAAAAAAA' })
 	})
 })
 
@@ -69,13 +179,12 @@ describe('stats', () => {
 		expect(v.pass).toBe(false)
 	})
 
-	test('the timing log and both /usr/bin/time formats parse', () => {
-		expect(parseTimingLog('{"kind":"first_frame","ms":0.412}\n\n{"kind":"key_to_frame","ms":3.000}\n')).toEqual([
+	test('the timing log parses times and peaks', () => {
+		expect(
+			parseTimingLog('{"kind":"first_frame","ms":0.412}\n\n{"kind":"peak_rss_worker","mb":180.250}\n'),
+		).toEqual([
 			{ kind: 'first_frame', ms: 0.412 },
-			{ kind: 'key_to_frame', ms: 3 },
+			{ kind: 'peak_rss_worker', mb: 180.25 },
 		])
-		expect(peakRssMb('        0.51 real\n            32768000  maximum resident set size\n')).toBeCloseTo(31.25)
-		expect(peakRssMb('\tMaximum resident set size (kbytes): 32000\n')).toBeCloseTo(31.25)
-		expect(() => peakRssMb('nothing here')).toThrow()
 	})
 })

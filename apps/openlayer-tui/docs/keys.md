@@ -1,6 +1,6 @@
 # openlayer-tui keys
 
-Vim-style modal keys for slice A. The source of truth is the key tables in `app/src/keys.rs`. A test there fails when a section below differs from its table, so a key bound in code is listed here, and a key listed here is bound.
+Vim-style modal keys for slices A and B. The source of truth is the key tables in `app/src/keys.rs`. A test there fails when a section below differs from its table, so a key bound in code is listed here, and a key listed here is bound.
 
 Exactly one layer takes the keys at a time: the unreachable-server panel while the server cannot be reached, sign-in while signed out, else the open overlay (command line, key help, quit question, interrupt question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
 
@@ -32,11 +32,17 @@ From prototype ADR-59.
 | Home filter | Clear the filter and leave it | As `Esc` | Type it |
 | Session list | Nothing | Quit | Command line |
 | Session transcript | Nothing | Quit | Command line |
-| Composer (insert mode) | Back to normal mode, keeping the draft | As `Esc` | Type it |
+| Composer (insert mode) | Back to normal mode, keeping the draft; an edit of a queued message is dropped | As `Esc` | Type it |
 | Command line | Cancel | As `Esc` | Type it |
 | Key help | Close | Quit | Nothing |
 | Quit question | Stay | Quit | Nothing |
 | Interrupt question | Cancel | Quit | Nothing |
+| Artifact list | Nothing | Quit | Command line |
+| Artifact viewer | Nothing | Quit | Command line |
+| Block selection | Back to the viewer | As `Esc` | Nothing |
+| Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
+| Comments pane | Back to the viewer | Quit | Command line |
+| Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
 
@@ -93,6 +99,8 @@ The filter matches a task's name or slug, ignoring case.
 | `Y` | Approve every tool call waiting now in this session |
 | `gh` | Home |
 | `?` | Show these keys |
+| `Tab` | The keys to the artifact pane |
+| `a` | Show the task's artifacts |
 
 A task opens on its sessions, most recently active first, archived last (ADR-58). `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.
 
@@ -121,10 +129,11 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `q` | Back to the session list |
 | `gh` | Home |
 | `?` | Show these keys |
-
-A session opens on its oldest tool call waiting for approval, else on the last item. `Enter` expands or collapses a tool call or a thinking block. `q` returns to the session list with the cursor on this session.
-
-Queued messages are rows after the last item: `j` from the last item moves into the queue, and `G` goes to the newest queued message. On a queued message, `S` sends it now, interrupting the turn, as the web's send-now does; while subagents run it asks first. `dd` removes it at once. Either takes the message off the queue at once and puts it back if the server refuses. If the message was already delivered, the bottom line says so. Editing a queued message is not bound.
+| `Tab` | The keys to the artifact pane |
+| `a` | Show the task's artifacts |
+| `ga` | Open the artifact the tool call wrote |
+| `e` | Edit the queued message under the cursor |
+| `A` | Turn auto-accept edits on or off |
 
 ## Composer (insert mode)
 
@@ -135,8 +144,13 @@ Queued messages are rows after the last item: `j` from the last item moves into 
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 | `ctrl-u` | Delete back to the start of the line |
+| `ctrl-n` | Next slash command in the menu |
+| `ctrl-p` | Previous slash command in the menu |
+| `ctrl-y` | Complete the slash command chosen in the menu |
 
 After `Enter` the composer is empty and the keys are in normal mode, so `y` and `n` answer approvals. With an approval waiting, the text denies it as feedback instead of sending. As on the web, `Enter` and `S` queue the text while the agent works (running or waiting for its usage limit) and send it otherwise; `Q` also queues while the agent waits for an approval decision.
+
+Typing a `/` word opens the slash command menu over the composer: the commands and skills the session's host reported for its working directory, else for the host, else the web's default list. `ctrl-n` and `ctrl-p` choose and `ctrl-y` completes the word; `Enter` still sends the text as typed.
 
 ## Command line
 
@@ -172,6 +186,86 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 
 `I` asks this when the composer has text and subagents are still working, because an interrupted subagent cannot be resumed; `S` on a queued message asks it while subagents work. `y` sends the composer's text as it is then, or the queued message. An interrupt with `X` never asks, as on the web. `I` does nothing while the agent isn't working, as the web offers interrupt-and-send only then; `S` sends.
 
+## Artifact list
+
+| Keys | Action |
+|---|---|
+| `j` | Next artifact |
+| `k` | Previous artifact |
+| `gg` | First artifact |
+| `G` | Last artifact |
+| `Enter` | Open the artifact |
+| `q` | Close the artifact pane |
+| `Tab` | Back to the conversation; the list stays |
+| `?` | Show these keys |
+
+## Artifact viewer
+
+| Keys | Action |
+|---|---|
+| `j` | Next block |
+| `k` | Previous block |
+| `gg` | First block |
+| `G` | Last block |
+| `ctrl-d` | Half a screen down |
+| `ctrl-u` | Half a screen up |
+| `ctrl-f` | A screen down |
+| `ctrl-b` | A screen up |
+| `]c` | Next block with a thread |
+| `[c` | Previous block with a thread |
+| `v` | Select whole blocks |
+| `c` | Comment on the cursor block |
+| `a` | Approve the cursor block |
+| `r` | Resolve the cursor block's thread |
+| `t` | Show or hide the comments |
+| `gc` | Move through every comment |
+| `Enter` | Open the embedded artifact |
+| `q` | Back to the artifact this one was opened from, else the list |
+| `S` | Send the open comments to the agent and resolve them; copies them on a task |
+| `Tab` | Back to the conversation; the artifact stays |
+| `?` | Show these keys |
+
+## Block selection
+
+| Keys | Action |
+|---|---|
+| `j` | Select the next block too |
+| `k` | Select the previous block too |
+| `c` | Comment on the selected blocks |
+
+## Comment editor (insert mode)
+
+| Keys | Action |
+|---|---|
+| Any character | Type it |
+| `Enter` | Post the comment |
+| `ctrl-j` | New line |
+| `Backspace` | Delete the last character |
+
+## Comments pane
+
+| Keys | Action |
+|---|---|
+| `j` | Next comment |
+| `k` | Previous comment |
+| `Enter` | Go to the comment's block |
+| `r` | Resolve the thread |
+| `f` | Show open, resolved, or all comments |
+| `q` | Back to the document |
+
+## Owner picker
+
+| Keys | Action |
+|---|---|
+| `j`, `Down` | Next person |
+| `k`, `Up` | Previous person |
+| `gg` | First person |
+| `G` | Last person |
+| `Space` | Select or clear the person under the cursor |
+| `Enter` | List the selected people's tasks on Home; with no one selected, everyone's |
+
+`:owners` opens it from any screen. `Enter` shows Home in everyone's scope, narrowed to the people selected; `o` on Home still switches to your tasks and back.
+
 ## Commands
 
 | Command | Action |
@@ -179,5 +273,12 @@ After `Enter` the composer is empty and the keys are in normal mode, so `y` and 
 | `:q`, `:quit` | Quit; asks once while a write waits to be confirmed |
 | `:q!`, `:quit!` | Quit without asking |
 | `:logout` | Sign out of openlayer-tui; the CLI stays signed in |
+| `:send-comments` | Send the open artifact's comments to the agent without resolving them |
+| `:reload` | Load the open artifact again, retrying what failed to render |
+| `:bypass` | Turn bypass permissions on or off for the open session; the agent then runs every tool without asking |
+| `:archive` | Archive the open session |
+| `:unarchive` | Unarchive the open session |
+| `:owners` | Pick whose tasks Home lists in everyone's scope |
+| `:rename` | Rename the open session: `:rename <title>` |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

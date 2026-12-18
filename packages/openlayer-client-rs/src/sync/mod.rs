@@ -17,8 +17,10 @@ pub(crate) use txids::TxWindow;
 
 use std::time::Instant;
 
+use crate::commands::ReportedCommands;
 use crate::domain::{
-    Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task, TaskId, TxId,
+    Approval, Artifact, Comment, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId,
+    Task, TaskId, TxId,
 };
 use crate::error::{DecodeError, StopCause, SyncFault};
 
@@ -38,6 +40,14 @@ pub(crate) enum Route {
     SessionEvents(SessionId),
     SessionQueued(SessionId),
     SessionApprovals(SessionId),
+    /// A task's artifacts (ADR 0016). Rows only: a body loads through `Want::Body`, off the
+    /// loop thread.
+    TaskArtifacts(TaskId),
+    /// A task's artifact comments (ADR 0019's per-task route). Private to the artifacts
+    /// journey, which projects them one artifact at a time.
+    TaskArtifactComments(TaskId),
+    /// The skills and commands the user's hosts reported, for the composer's slash menu.
+    AgentSlashCommands,
 }
 
 impl Route {
@@ -50,6 +60,9 @@ impl Route {
             Self::SessionEvents(session) => format!("v2/sessions/{session}/events"),
             Self::SessionQueued(session) => format!("v2/sessions/{session}/queued-messages"),
             Self::SessionApprovals(session) => format!("v2/sessions/{session}/approvals"),
+            Self::TaskArtifacts(task) => format!("v2/tasks/{task}/artifacts"),
+            Self::TaskArtifactComments(task) => format!("v2/tasks/{task}/artifact-comments"),
+            Self::AgentSlashCommands => "v3/agent-slash-commands".to_owned(),
         }
     }
 
@@ -68,6 +81,9 @@ pub(crate) enum Rows {
     Queued(Vec<QueuedMessage>),
     Approvals(Vec<Approval>),
     SessionHosts(Vec<SessionHost>),
+    Artifacts(Vec<Artifact>),
+    Comments(Vec<Comment>),
+    SlashCommands(Vec<ReportedCommands>),
 }
 
 /// How a delta relates to the shape's consistency point.
@@ -139,14 +155,33 @@ pub(crate) const PARTIAL_FLUSH_ROWS: usize = 400;
 pub(crate) const PARTIAL_FLUSH_AFTER: std::time::Duration = std::time::Duration::from_millis(40);
 
 /// The primary key inside an Electric key such as `"public"."sessions"/"0193..."`. A
-/// composite key (`online_hosts`: host, then user) joins its parts with `/`.
+/// composite key (`online_hosts`: host, then user) joins its parts with `/`. A part is quoted
+/// with `""` for a quote inside it, so a part may hold a `/` (a workspace path).
 pub(crate) fn primary_key(shape_key: &str) -> Option<String> {
-    let (_, quoted) = shape_key.split_once('/')?;
-    let parts: Option<Vec<&str>> = quoted
-        .split('/')
-        .map(|part| part.strip_prefix('"')?.strip_suffix('"'))
-        .collect();
-    parts.map(|parts| parts.join("/"))
+    let (_, mut rest) = shape_key.split_once('/')?;
+    let mut parts = Vec::new();
+    loop {
+        rest = rest.strip_prefix('"')?;
+        let mut part = String::new();
+        loop {
+            let end = rest.find('"')?;
+            part.push_str(&rest[..end]);
+            rest = &rest[end + 1..];
+            match rest.strip_prefix('"') {
+                Some(after) => {
+                    part.push('"');
+                    rest = after;
+                }
+                None => break,
+            }
+        }
+        parts.push(part);
+        match rest.strip_prefix('/') {
+            Some(next) => rest = next,
+            None if rest.is_empty() => return Some(parts.join("/")),
+            None => return None,
+        }
+    }
 }
 
 /// `ohash` of a string, matching `artifacts.content_hash` for Postgres-stored content.
@@ -201,6 +236,10 @@ mod tests {
         assert_eq!(
             primary_key(r#""public"."online_hosts"/"h1"/"u1""#),
             Some("h1/u1".to_owned())
+        );
+        assert_eq!(
+            primary_key(r#""public"."agent_slash_commands"/"u1"/"h1"/"claude"/"/work/my ""app""""#),
+            Some(r#"u1/h1/claude//work/my "app""#.to_owned())
         );
         assert_eq!(primary_key("no-table-part"), None);
         assert_eq!(primary_key(r#""public"."sessions"/unquoted"#), None);

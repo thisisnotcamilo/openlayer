@@ -2,47 +2,24 @@
 
 use ratatui::style::Style;
 use ratatui::text::Span;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
 pub(super) fn width(text: &str) -> usize {
-    text.width()
+    openlayer_tui_app::text::width(text)
 }
 
-/// Wraps each line of `text` at word boundaries to `width` columns; a word wider than a line
-/// is split. An empty line stays one empty line, so paragraphs keep their spacing.
+/// Wraps each line of `text` at word boundaries to `width` columns through the app crate's
+/// one wrapper; a word wider than a line is split. An empty line stays one empty line, so
+/// paragraphs keep their spacing.
 pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
-    let width = width.max(1);
-    let mut out = Vec::new();
-    for paragraph in text.lines() {
-        let mut line = String::new();
-        let mut used = 0;
-        for word in paragraph.split(' ') {
-            let word_width = word.width();
-            let gap = usize::from(used > 0);
-            if used + gap + word_width <= width {
-                if gap == 1 {
-                    line.push(' ');
-                }
-                line.push_str(word);
-                used += gap + word_width;
-                continue;
-            }
-            if used > 0 {
-                out.push(std::mem::take(&mut line));
-                used = 0;
-            }
-            for c in word.chars() {
-                let w = c.width().unwrap_or(0);
-                if used + w > width && used > 0 {
-                    out.push(std::mem::take(&mut line));
-                    used = 0;
-                }
-                line.push(c);
-                used += w;
-            }
-        }
-        out.push(line);
-    }
+    let mut out: Vec<String> = text
+        .lines()
+        .flat_map(|line| {
+            openlayer_tui_app::text::wrap_line(line, width)
+                .into_iter()
+                .map(|row| line[row].to_owned())
+        })
+        .collect();
     if out.is_empty() {
         out.push(String::new());
     }
@@ -53,89 +30,32 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
 /// `\n` in a run ends the line, and a word wider than a line is split. A word may span runs
 /// (`**bold**,`), so it is measured whole.
 pub(super) fn wrap_styled(runs: &[(&str, Style)], width: usize) -> Vec<Vec<Span<'static>>> {
-    let mut wrapper = Wrapper {
-        width: width.max(1),
-        ..Wrapper::default()
-    };
-    for &(text, style) in runs {
-        for c in text.chars() {
-            match c {
-                '\n' => {
-                    wrapper.end_word();
-                    wrapper.end_line();
+    let mut text = String::new();
+    let mut styles: Vec<(usize, Style)> = Vec::new();
+    for &(run, style) in runs {
+        styles.push((text.len(), style));
+        text.push_str(run);
+    }
+    openlayer_tui_app::text::wrap(&text, width)
+        .into_iter()
+        .map(|row| {
+            let mut spans: Vec<Span<'static>> = Vec::new();
+            for (index, &(start, style)) in styles.iter().enumerate() {
+                let end = styles.get(index + 1).map_or(text.len(), |&(next, _)| next);
+                let (from, to) = (start.max(row.start), end.min(row.end));
+                if from >= to {
+                    continue;
                 }
-                ' ' => {
-                    wrapper.end_word();
-                    wrapper.gap.push((c, style));
+                match spans.last_mut() {
+                    Some(span) if span.style == style => {
+                        span.content.to_mut().push_str(&text[from..to]);
+                    }
+                    _ => spans.push(Span::styled(text[from..to].to_owned(), style)),
                 }
-                c => match wrapper.word.last_mut() {
-                    Some((text, last)) if *last == style => text.push(c),
-                    _ => wrapper.word.push((c.to_string(), style)),
-                },
             }
-        }
-    }
-    wrapper.end_word();
-    wrapper.end_line();
-    wrapper.lines
-}
-
-#[derive(Default)]
-struct Wrapper {
-    width: usize,
-    lines: Vec<Vec<Span<'static>>>,
-    line: Vec<Span<'static>>,
-    used: usize,
-    /// Spaces since the last word; dropped when the next word starts a new line.
-    gap: Vec<(char, Style)>,
-    word: Vec<(String, Style)>,
-}
-
-impl Wrapper {
-    fn end_word(&mut self) {
-        if self.word.is_empty() {
-            return;
-        }
-        let word = std::mem::take(&mut self.word);
-        let gap = std::mem::take(&mut self.gap);
-        let word_width: usize = word.iter().map(|(text, _)| text.width()).sum();
-        if self.used > 0 && self.used + gap.len() + word_width <= self.width {
-            for (c, style) in gap {
-                self.put(&c.to_string(), style, 1);
-            }
-        } else if self.used > 0 {
-            self.end_line();
-        }
-        if self.used + word_width <= self.width {
-            for (text, style) in &word {
-                self.put(text, *style, text.width());
-            }
-            return;
-        }
-        for (text, style) in &word {
-            for c in text.chars() {
-                let w = c.width().unwrap_or(0);
-                if self.used + w > self.width && self.used > 0 {
-                    self.end_line();
-                }
-                self.put(&c.to_string(), *style, w);
-            }
-        }
-    }
-
-    fn put(&mut self, text: &str, style: Style, width: usize) {
-        match self.line.last_mut() {
-            Some(span) if span.style == style => span.content.to_mut().push_str(text),
-            _ => self.line.push(Span::styled(text.to_owned(), style)),
-        }
-        self.used += width;
-    }
-
-    fn end_line(&mut self) {
-        self.gap.clear();
-        self.lines.push(std::mem::take(&mut self.line));
-        self.used = 0;
-    }
+            spans
+        })
+        .collect()
 }
 
 /// Each row's cells joined by `separator`, every cell padded to its column's widest, so each
@@ -174,21 +94,10 @@ pub(super) fn columns(rows: &[Vec<String>], separator: &str) -> Vec<String> {
 
 /// Splits `line` into rows of `width` columns at any character, keeping its spaces: code.
 pub(super) fn wrap_chars(line: &str, width: usize) -> Vec<String> {
-    let width = width.max(1);
-    let mut rows = vec![String::new()];
-    let mut used = 0;
-    for c in line.chars() {
-        let w = c.width().unwrap_or(0);
-        if used + w > width && used > 0 {
-            rows.push(String::new());
-            used = 0;
-        }
-        if let Some(row) = rows.last_mut() {
-            row.push(c);
-        }
-        used += w;
-    }
-    rows
+    openlayer_tui_app::text::wrap_chars(line, width)
+        .into_iter()
+        .map(|row| line[row].to_owned())
+        .collect()
 }
 
 /// `text` on one line: each control character, a line break or a tab, becomes a space, as the

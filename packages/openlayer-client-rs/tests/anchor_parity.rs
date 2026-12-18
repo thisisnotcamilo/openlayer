@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use openlayer_client::parity::document::{AnchorPlacement, AnchorV2, Document, Edge, Utf16Offset};
 use openlayer_client::parity::domain::{Comment, CommentKind};
-use openlayer_client::parity::feedback::{ExportMode, export};
+use openlayer_client::parity::feedback::{ExportMode, Placements, project};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -86,11 +86,11 @@ fn type_counts(blocks: &[GoldenBlock]) -> BTreeMap<&str, usize> {
 
 fn compare(name: &str, markdown: &str, golden: &[GoldenBlock], show_text: bool) -> FileResult {
     let actual: Vec<GoldenBlock> = Document::parse(markdown)
-        .blocks
-        .into_iter()
+        .blocks()
+        .iter()
         .map(|b| GoldenBlock {
-            block_type: b.block_type,
-            block_text: b.text,
+            block_type: b.block_type.clone(),
+            block_text: b.text.clone(),
         })
         .collect();
     let matched = longest_common_subsequence(golden, &actual);
@@ -306,9 +306,9 @@ fn comments_from_rows(fixture: &FeedbackFixture) -> Vec<Comment> {
                 None => row.anonymous_guest_name.clone(),
             };
             Comment {
-                id: row.id.clone(),
+                id: row.id.clone().into(),
                 artifact_id: "artifact".into(),
-                parent_id: row.reply_to_comment_id.clone(),
+                parent_id: row.reply_to_comment_id.clone().map(Into::into),
                 kind: CommentKind::Comment,
                 content_text: row.content_text.clone(),
                 author_key: row
@@ -331,13 +331,16 @@ fn feedback_export(mode: ExportMode) -> (String, Vec<String>) {
     let dir = parity_dir().join("fixtures/feedback");
     let fixture: FeedbackFixture = read_json(&dir.join("feedback.json"));
     let document = Document::parse(&fs::read_to_string(dir.join(&fixture.document)).unwrap());
-    let exported = export(
-        &fixture.file_name,
-        &document,
-        &comments_from_rows(&fixture),
-        mode,
-    );
-    (exported.markdown, exported.root_comment_ids)
+    let comments = comments_from_rows(&fixture);
+    let artifact = comments[0].artifact_id.clone();
+    let exported = project(&artifact, &document, &comments, &mut Placements::default())
+        .export(&fixture.file_name, mode);
+    let roots = exported
+        .root_comment_ids
+        .iter()
+        .map(|id| id.as_str().to_owned())
+        .collect();
+    (exported.markdown, roots)
 }
 
 #[test]

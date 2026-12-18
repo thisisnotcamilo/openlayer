@@ -4,24 +4,40 @@ use openlayer_client::view::{Decision, SessionStatus};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
 use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen};
-use crate::keys::SessionListAction;
+use crate::artifact::{ArtifactPane, PaneFocus, Shown};
+use crate::keys::{Layer, SessionListAction};
 
 #[derive(Debug)]
 pub struct TaskScreen {
     pub task: TaskId,
     /// The session under the cursor, by id, so a reorder keeps it; `None` puts it on the first.
     pub cursor: Option<SessionId>,
+    /// The task's artifacts beside the list (S9 section 4). No session: its `S` copies.
+    pub artifacts: ArtifactPane,
+    pub pane: PaneFocus,
 }
 
 impl TaskScreen {
     pub fn new(task: TaskId) -> Self {
-        Self { task, cursor: None }
+        Self {
+            task,
+            cursor: None,
+            artifacts: ArtifactPane::default(),
+            pane: PaneFocus::Main,
+        }
     }
 
     pub fn with_cursor_on(task: TaskId, session: SessionId) -> Self {
         Self {
-            task,
             cursor: Some(session),
+            ..Self::new(task)
+        }
+    }
+
+    pub fn layer(&self) -> Layer {
+        match self.pane {
+            PaneFocus::Main => Layer::SessionList,
+            PaneFocus::Artifact => self.artifacts.layer(),
         }
     }
 
@@ -55,11 +71,14 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
     match action {
         SessionListAction::Open => {
             if let Some(session) = screen.cursor_session(&app.client) {
-                let target = SessionTarget {
+                let mut opened = SessionScreen::open(SessionTarget {
                     task: screen.task.clone(),
-                    session,
-                };
-                app.screen = Screen::Session(SessionScreen::open(target));
+                    session: session.clone(),
+                });
+                if let Some(pane) = app.panes.remove(&session) {
+                    opened.artifacts = pane;
+                }
+                app.screen = Screen::Session(opened);
             }
         }
         SessionListAction::Approve | SessionListAction::Deny => {
@@ -119,6 +138,13 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
             };
             super::session::approve_all(app, target);
         }
+        SessionListAction::Pane => {
+            if matches!(screen.artifacts.shown, Shown::Hidden) {
+                screen.artifacts.shown = Shown::List { cursor: None };
+            }
+            screen.pane = PaneFocus::Artifact;
+        }
+        SessionListAction::Artifacts => crate::artifact::show_list(app),
         SessionListAction::Help => {
             app.overlay = Some(super::Overlay::Help {
                 layer: crate::keys::Layer::SessionList,

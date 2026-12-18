@@ -20,17 +20,22 @@ use tokio::task::AbortHandle;
 use url::Url;
 
 use crate::api::{Api, DevicePoll};
+use crate::artifacts::{BodyKey, BodySource, BodyState};
 use crate::auth::{
     AuthEffect, AuthInput, Credential, DeviceCode, Epoch, LoginFailure, SessionFile,
     next_poll_interval,
 };
 use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
+use crate::commands::ReportedCommands;
 use crate::discovery;
 use crate::domain::{
-    Approval, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId, Task,
+    Approval, Artifact, ArtifactKind, Comment, ConversationEvent, QueuedMessage, Session,
+    SessionHost, SessionId, Task,
 };
 use crate::env::{EnvKind, Environment, Origins};
-use crate::error::{ApiError, DiscoveryError, ErrorCode, LiveFault, SessionFileError, StopCause};
+use crate::error::{
+    ApiError, DiscoveryError, ErrorCode, FetchFault, LiveFault, SessionFileError, StopCause,
+};
 use crate::sessions::live::{LiveStatus, StreamValue, stream_path};
 use crate::sync::follower::{FollowerCtx, follow};
 use crate::sync::{Route, Rows, SyncState};
@@ -77,6 +82,12 @@ impl Driver {
             EnvKind::Server(server) => discovery::discover(server).await?,
         };
         Ok(Self::new(environment, origins))
+    }
+
+    /// The web app's origin: from discovery for a server, the stack's `app` route for a
+    /// devstack. The TUI links to artifacts there.
+    pub fn app_origin(&self) -> &url::Url {
+        &self.origins.app
     }
 
     fn new(environment: &Environment, origins: Origins) -> (Self, Inbox) {
@@ -135,7 +146,26 @@ impl Driver {
                             forever(follow::<SessionHost>(route, sub, ctx, Rows::SessionHosts)),
                             stopped,
                         ),
+                        Route::AgentSlashCommands => self.spawn(
+                            forever(follow::<ReportedCommands>(
+                                route,
+                                sub,
+                                ctx,
+                                Rows::SlashCommands,
+                            )),
+                            stopped,
+                        ),
+                        Route::TaskArtifacts(_) => self.spawn(
+                            forever(follow::<Artifact>(route, sub, ctx, Rows::Artifacts)),
+                            stopped,
+                        ),
+                        Route::TaskArtifactComments(_) => self.spawn(
+                            forever(follow::<Comment>(route, sub, ctx, Rows::Comments)),
+                            stopped,
+                        ),
                     },
+                    // Bodies start through `CmdKind::Load`, which carries their source.
+                    Want::Body(_) => return,
                     // shortcut: LiveStatus has no terminal variant, so a panicked live reader
                     // reports the shapes' Stopped(Panicked) under its own sub; add
                     // LiveStatus::Stopped when the client draws live health apart.
@@ -148,46 +178,119 @@ impl Driver {
                     previous.abort();
                 }
             }
+            CmdKind::Load {
+                sub,
+                key,
+                kind,
+                source,
+            } => self.load(sub, key, kind, source),
             CmdKind::Stop { sub } => {
                 if let Some(task) = self.readers.remove(&sub) {
                     task.abort();
                 }
             }
-            CmdKind::Post(Post { write, request }) => {
-                let api = self.api.borrow().clone();
-                let out = self.out.clone();
-                self.spawn(
-                    async move {
-                        let result = match &api {
-                            Some(api) => post(api, &request).await,
-                            None => Err(ApiError::Unauthorized),
-                        };
-                        let refused = api.as_ref().and_then(Api::credential).map(|c| c.epoch);
-                        if let (Err(ApiError::Unauthorized), Some(epoch)) = (&result, refused) {
-                            send(&out, InputKind::AuthRejected { epoch }).await;
-                        }
-                        send(&out, InputKind::Posted { write, result }).await;
-                    },
-                    // The request may have reached the server before the panic.
-                    move || {
-                        Input(InputKind::Posted {
-                            write,
-                            result: Err(ApiError::Unreachable),
-                        })
-                    },
-                );
-            }
+            CmdKind::Post(post) => self.post(post),
             CmdKind::Auth(effect) => self.run_auth(effect),
-            CmdKind::FetchMe { epoch } => {
-                let api = self.api.subscribe();
-                let out = self.out.clone();
-                self.spawn(fetch_me(api, epoch, out), move || {
-                    Input(InputKind::Me {
-                        epoch,
-                        user_id: Err(ApiError::Unreachable),
-                    })
-                });
+            CmdKind::FetchMe { epoch } => self.fetch_user(epoch),
+            CmdKind::FetchMembers { epoch } => self.fetch_members(epoch),
+            CmdKind::FetchHostAliases { epoch } => self.fetch_host_aliases(epoch),
+            CmdKind::DiscoverCommands { host, workspace } => {
+                self.discover_commands(host, workspace);
             }
+        }
+    }
+
+    /// Posts one write and answers it with exactly one `Posted`, a panic included.
+    fn post(&self, Post { write, request }: Post) {
+        let api = self.api.borrow().clone();
+        let out = self.out.clone();
+        self.spawn(
+            async move {
+                let result = match &api {
+                    Some(api) => post(api, &request).await,
+                    None => Err(ApiError::Unauthorized),
+                };
+                let refused = api.as_ref().and_then(Api::credential).map(|c| c.epoch);
+                if let (Err(ApiError::Unauthorized), Some(epoch)) = (&result, refused) {
+                    send(&out, InputKind::AuthRejected { epoch }).await;
+                }
+                send(&out, InputKind::Posted { write, result }).await;
+            },
+            // The request may have reached the server before the panic.
+            move || {
+                Input(InputKind::Posted {
+                    write,
+                    result: Err(ApiError::Unreachable),
+                })
+            },
+        );
+    }
+
+    /// Silent and not retried, as the web asks (`context: { silent: true }`, `retry: false`):
+    /// the menu keeps the host's list or the fallback either way.
+    fn discover_commands(&self, host: String, workspace: String) {
+        if let Some(api) = self.api.borrow().clone() {
+            tokio::spawn(async move {
+                let _ = api.discover_commands(&host, &workspace).await;
+            });
+        }
+    }
+
+    fn fetch_user(&mut self, epoch: Epoch) {
+        let api = self.api.subscribe();
+        let out = self.out.clone();
+        self.spawn(fetch_me(api, epoch, out), move || {
+            Input(InputKind::Me {
+                epoch,
+                user: Err(ApiError::Unreachable),
+            })
+        });
+    }
+
+    // Names and nicknames are labels: a failed lookup leaves ids and host names.
+    fn fetch_members(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.members().await,
+            move |members| InputKind::Members { epoch, members },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::Members {
+                epoch,
+                members: Vec::new(),
+            })
+        });
+    }
+
+    fn fetch_host_aliases(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.host_aliases().await,
+            move |aliases| InputKind::HostAliases { epoch, aliases },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::HostAliases {
+                epoch,
+                aliases: std::collections::HashMap::new(),
+            })
+        });
+    }
+
+    fn load(&mut self, sub: SubId, key: BodyKey, kind: ArtifactKind, source: BodySource) {
+        let api = self.api.subscribe();
+        let out = self.out.clone();
+        let task = self.spawn(load_body(sub, key, kind, source, api, out), move || {
+            Input(InputKind::Body {
+                sub,
+                state: BodyState::Failed(FetchFault::Unreachable),
+            })
+        });
+        if let Some(previous) = self.readers.insert(sub, task) {
+            previous.abort();
         }
     }
 
@@ -327,7 +430,85 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
         Request::SendQueuedNow { session, queued } => {
             api.send_queued_now(session, queued).await.map(Posted::Txid)
         }
+        Request::EditQueued {
+            session,
+            queued,
+            text,
+        } => api
+            .update_queued(session, queued, text)
+            .await
+            .map(Posted::Txid),
+        Request::UpdateSession { session, patch } => {
+            api.update_session(session, patch).await.map(Posted::Txid)
+        }
+        Request::CreateComment(request) => api.create_comment(request).await.map(Posted::Txid),
+        Request::ResolveComments(request) => api.resolve_comments(request).await.map(Posted::Txid),
     }
+}
+
+/// One body: its bytes, fetched first when they live in object storage, then parsed by kind on
+/// a blocking task. Reports `Loading { attempt }` before each retry and ends with one `Ready` or
+/// `Failed`. Aborted by `Stop` when the want goes.
+async fn load_body(
+    sub: SubId,
+    key: BodyKey,
+    kind: ArtifactKind,
+    source: BodySource,
+    mut api: watch::Receiver<Option<Api>>,
+    out: mpsc::Sender<Input>,
+) {
+    let bytes = match source {
+        BodySource::Inline(text) => Ok(text.as_bytes().to_vec()),
+        BodySource::Remote => {
+            let mut attempt = 0;
+            loop {
+                let current = wait_for_api(&mut api, None).await;
+                match current.download(&key.artifact, BODY_LIMIT).await {
+                    Ok(bytes) if sha256_hex(&bytes) == key.content_hash => break Ok(bytes),
+                    // The object was replaced after the row was read; the next row brings its hash.
+                    Ok(_) => break Err(FetchFault::Changed),
+                    Err(FetchFault::Unreachable | FetchFault::Storage { .. })
+                        if attempt < BODY_RETRIES =>
+                    {
+                        tokio::time::sleep(backoff(attempt)).await;
+                        attempt += 1;
+                        let state = BodyState::Loading { attempt };
+                        send(&out, InputKind::Body { sub, state }).await;
+                    }
+                    Err(fault) => break Err(fault),
+                }
+            }
+        }
+    };
+    let state = match bytes {
+        Ok(bytes) => {
+            match tokio::task::spawn_blocking(move || crate::artifacts::parse_body(kind, bytes))
+                .await
+            {
+                Ok(Ok(body)) => BodyState::Ready(body),
+                Ok(Err(fault)) => BodyState::Failed(fault),
+                Err(_) => BodyState::Failed(FetchFault::Unreachable),
+            }
+        }
+        Err(fault) => BodyState::Failed(fault),
+    };
+    send(&out, InputKind::Body { sub, state }).await;
+}
+
+/// A body past this is refused, so one artifact cannot take the memory budget (ADR 0018).
+const BODY_LIMIT: u64 = 32 * 1024 * 1024;
+/// Transport faults on a remote body are retried this many times with backoff, then drawn.
+const BODY_RETRIES: u32 = 4;
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 async fn clear_if(
@@ -351,13 +532,45 @@ async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Se
             return;
         };
         match current.session_me().await {
-            Ok(user_id) => {
-                let user_id = Ok(user_id);
-                return send(&out, InputKind::Me { epoch, user_id }).await;
+            Ok(user) => {
+                let user = Ok(user);
+                return send(&out, InputKind::Me { epoch, user }).await;
             }
             Err(ApiError::Unauthorized) => {
                 return send(&out, InputKind::AuthRejected { epoch }).await;
             }
+            Err(_) => {
+                tokio::time::sleep(backoff(attempt)).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
+/// A label lookup for the credential of `epoch`, retried with backoff while its outcome is
+/// unknown. A refusal (an older server without the procedure) gives up quietly, a 401 reports
+/// the credential, and a newer credential runs its own lookup.
+async fn fetch_label<T>(
+    api: watch::Receiver<Option<Api>>,
+    epoch: Epoch,
+    out: mpsc::Sender<Input>,
+    lookup: impl AsyncFn(Api) -> Result<T, ApiError>,
+    found: impl Fn(T) -> InputKind,
+) {
+    let mut attempt = 0;
+    loop {
+        let current = api.borrow().clone();
+        let Some(current) =
+            current.filter(|api| api.credential().is_some_and(|c| c.epoch == epoch))
+        else {
+            return;
+        };
+        match lookup(current).await {
+            Ok(value) => return send(&out, found(value)).await,
+            Err(ApiError::Unauthorized) => {
+                return send(&out, InputKind::AuthRejected { epoch }).await;
+            }
+            Err(ApiError::Refused { .. }) => return,
             Err(_) => {
                 tokio::time::sleep(backoff(attempt)).await;
                 attempt += 1;
@@ -417,7 +630,7 @@ async fn read_live(
             },
         )
         .await;
-        return std::future::pending().await;
+        match std::future::pending::<Infallible>().await {}
     };
     let mut refused: Option<Epoch> = None;
     let mut hydrated = false;
@@ -562,14 +775,17 @@ fn usable(api: &watch::Receiver<Option<Api>>, refused: Option<Epoch>) -> Option<
         .cloned()
 }
 
+/// The usable client: the current one, else the next that arrives. The current value is read
+/// first, because `changed` waits for a value newer than the one this receiver last saw, and a
+/// receiver subscribed after sign-in has already seen it.
 async fn wait_for_api(api: &mut watch::Receiver<Option<Api>>, refused: Option<Epoch>) -> Api {
     loop {
+        if let Some(current) = usable(api, refused) {
+            return current;
+        }
         if api.changed().await.is_err() {
             // The driver is gone, so no credential will ever come.
             return std::future::pending().await;
-        }
-        if let Some(current) = usable(api, refused) {
-            return current;
         }
     }
 }
@@ -850,6 +1066,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stored_body_loads_when_the_credential_came_before_the_load() {
+        // Given object storage holding a document, and an API signed in before the load starts
+        let document = "# Review\n\nBody text.\n";
+        let (storage, _) = serve(vec![Reply::text(200, document.into())]).await;
+        let link = json!({"downloadUrl": format!("{storage}object")});
+        let (origin, log) = serve(vec![Reply::json(200, &link)]).await;
+        let (_api, api_rx) = watch::channel(Some(api_at(&origin, Some(&credential("one", 1)))));
+        let (out, mut inbox) = mpsc::channel(8);
+        let key = BodyKey {
+            artifact: crate::domain::ArtifactId::parse("019b1c2d-0000-7000-8000-0000000000a1")
+                .expect("a uuid"),
+            content_hash: sha256_hex(document.as_bytes()),
+        };
+        // When the body loads from storage
+        tokio::spawn(load_body(
+            SUB,
+            key,
+            ArtifactKind::Markdown,
+            BodySource::Remote,
+            api_rx,
+            out,
+        ));
+        // Then it asks for the link once and arrives parsed, with no new credential needed
+        let input = tokio::time::timeout(Duration::from_secs(5), inbox.recv())
+            .await
+            .expect("the body within 5 s")
+            .expect("the inbox is open");
+        assert!(
+            matches!(
+                input.0,
+                InputKind::Body {
+                    state: BodyState::Ready(_),
+                    ..
+                }
+            ),
+            "the body is ready"
+        );
+        assert_eq!(reads(&log), ["POST /rpc/api/v1/uploads/downloadUrl"]);
+    }
+
+    #[tokio::test]
     async fn a_stream_that_expires_is_hydrated_again_and_read_from_the_start() {
         // Given a stream that answers once, then 404s, then exists again after hydrating
         let (log, mut inbox, _api, _, task) = live(vec![
@@ -1052,6 +1309,7 @@ mod tests {
         let Ok((mut driver, mut inbox)) = Driver::connect(&environment).await else {
             panic!("discovery passes");
         };
+        assert_eq!(driver.app_origin().as_str(), format!("{api}/"));
         driver.run(Cmd(CmdKind::Auth(AuthEffect::BeginDeviceLogin)));
         // Then discovery was read from the base URL and the grant went to the discovered API
         let code = tokio::time::timeout(Duration::from_secs(5), inbox.recv())

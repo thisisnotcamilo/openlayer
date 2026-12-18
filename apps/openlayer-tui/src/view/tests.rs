@@ -246,10 +246,10 @@ fn home_before_the_tasks_load_and_when_there_are_none() {
     };
     let home = mine();
     let a = render(60, 3, |frame| {
-        home::draw(frame, frame.area(), &home, &loading, NOW_MS);
+        home::draw(frame, frame.area(), &home, &loading, &[], NOW_MS);
     });
     let b = render(60, 3, |frame| {
-        home::draw(frame, frame.area(), &home, &empty, NOW_MS);
+        home::draw(frame, frame.area(), &home, &empty, &[], NOW_MS);
     });
     insta::assert_snapshot!(format!("{}\n{}", a.backend(), b.backend()));
 }
@@ -280,7 +280,7 @@ fn home_lists_tasks_with_the_cursor_on_the_second() {
     let mut home = mine();
     home.cursor = 1;
     let terminal = render(72, 5, |frame| {
-        home::draw(frame, frame.area(), &home, &view, NOW_MS);
+        home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
     insta::assert_snapshot!(terminal.backend());
 }
@@ -301,11 +301,11 @@ fn home_filter_shows_only_matching_tasks_and_keeps_the_cursor_in_them() {
     // Given a cursor left past the end of the filtered rows, then it stands on the last one
     home.cursor = 5;
     let matching = render(60, 4, |frame| {
-        home::draw(frame, frame.area(), &home, &view, NOW_MS);
+        home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
     home.filter = "nothing".to_owned();
     let none = render(60, 3, |frame| {
-        home::draw(frame, frame.area(), &home, &view, NOW_MS);
+        home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
     insta::assert_snapshot!(format!("{}\n{}", matching.backend(), none.backend()));
 }
@@ -338,7 +338,7 @@ fn session_list_shows_the_approval_waiting_on_the_session_under_the_cursor() {
     ];
     let view = TaskView {
         task: Some(&row.task),
-        sessions: sessions.iter().collect(),
+        sessions: sessions.iter().map(std::borrow::Cow::Borrowed).collect(),
         health: live(),
     };
     let screen = TaskScreen::new(row.task.id.clone());
@@ -506,7 +506,8 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
         created_at_ms: NOW_MS,
     })
     .collect();
-    let queued: Vec<&QueuedMessage> = queued.iter().collect();
+    let queued: Vec<std::borrow::Cow<QueuedMessage>> =
+        queued.iter().map(std::borrow::Cow::Borrowed).collect();
     // When the cursor is off the queue, then the oldest three show without keys
     let off = render(50, 4, |frame| {
         session::draw_queued(frame, frame.area(), &queued, None);
@@ -519,6 +520,7 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
     insta::assert_snapshot!(format!("{}\n{}", off.backend(), on.backend()));
 }
 
+mod artifact_pane;
 mod composed;
 
 #[test]
@@ -551,7 +553,7 @@ fn home_rows_keep_the_whole_status_and_facts_and_cut_the_title() {
     let facts = "Needs approval  125 sessions · 400 days ago";
     for width in [60_u16, 80, 120, 200] {
         let terminal = render(width, 3, |frame| {
-            home::draw(frame, frame.area(), &mine(), &view, NOW_MS);
+            home::draw(frame, frame.area(), &mine(), &view, &[], NOW_MS);
         });
         let buffer = terminal.backend().buffer();
         for y in 0..3 {

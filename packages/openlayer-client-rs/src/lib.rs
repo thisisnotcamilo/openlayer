@@ -21,6 +21,7 @@
 //! the bans in the root `deny.toml` fail the build if one appears.
 
 mod api;
+mod artifacts;
 mod auth;
 // The carried pure modules. The parity goldens reach them through the `parity` feature; the
 // journeys reach them as they are filled in.
@@ -50,26 +51,11 @@ mod client;
 )]
 mod commands;
 mod discovery;
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "carried document model for slice B's artifact views"
-    )
-)]
 mod document;
 mod domain;
 mod driver;
 mod env;
 mod error;
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "carried feedback export for slice B's artifact views"
-    )
-)]
 mod feedback;
 #[cfg(feature = "fixtures")]
 pub mod fixtures;
@@ -85,18 +71,24 @@ mod sync;
 pub mod view;
 mod writes;
 
+pub use artifacts::{
+    ArtifactsFocus, Body, BodyState, CommentRefused, CopyReason, DeliverRefused, Delivered,
+    DeliveryRoute, FeedbackRoute, Markdown, ResolveRefused, ReviewAccess, Selection,
+};
 pub use auth::{AuthState, DeviceCode, LoginFailure, SavedSession, SessionFile, SignedOutReason};
 pub use client::{Applied, Client, Cmd, Focus, Input};
-pub use domain::{ApprovalId, IdError, SessionId, TaskId};
+pub use domain::{ApprovalId, ArtifactId, CommentId, CommentKind, IdError, SessionId, TaskId};
 pub use driver::{Driver, Inbox};
 pub use env::{EnvChoice, EnvKind, Environment, Server, StackId};
 pub use error::{
-    ApiError, DiscoveryError, EnvError, ErrorCode, LiveFault, OriginRefusal, SessionFileError,
-    StopCause, SyncFault,
+    ApiError, DiscoveryError, EnvError, ErrorCode, FetchFault, LiveFault, OriginRefusal,
+    SessionFileError, StopCause, SyncFault,
 };
+pub use feedback::{ExportMode, ExportedFeedback, Projection, Thread, Visibility};
+pub use sessions::SessionPatch;
 pub use writes::{
-    AnswerRefused, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused, SessionTarget,
-    Settled, SubmitRefused, Submitted, WriteId, WriteStatus,
+    AnswerRefused, ArtifactTarget, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused,
+    SessionTarget, Settled, SubmitRefused, Submitted, WriteId, WriteStatus,
 };
 
 /// The pure modules the parity goldens check from outside the crate. Off by default; the

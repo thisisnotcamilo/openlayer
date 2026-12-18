@@ -91,6 +91,16 @@ pub struct ToolCall {
 }
 
 impl ToolCall {
+    /// The path this call wrote or edited first, for `ga` (ADR 0019); `None` for a read or
+    /// any other tool.
+    pub fn written_path(&self) -> Option<&str> {
+        let path = match normalize_tool_name(&self.name).as_str() {
+            "write" | "edit" | "multiedit" => self.input.get("file_path")?.as_str()?,
+            _ => return None,
+        };
+        Some(path.strip_prefix("./").unwrap_or(path)).filter(|path| !path.is_empty())
+    }
+
     /// A subagent the agent started that has made calls and not finished: the web's running
     /// agent group (`groupAgentEvents`, `!parentAgent.isCompleted`).
     pub fn is_running_subagent(&self) -> bool {

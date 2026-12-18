@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use crate::board::{ListRow, ScopeMode, TaskScope, activity_minute};
 use crate::client::Want;
-use crate::domain::{Session, SessionId, Task, TaskId};
+use crate::domain::{Member, Session, SessionId, Task, TaskId};
 use crate::store::{Synced, Table};
 use crate::sync::{Delta, Route, Rows};
 
@@ -17,6 +17,11 @@ pub(crate) struct HomeTables {
     pub(crate) tasks: Option<Synced<Table<Task>>>,
     pub(crate) sessions: Option<Synced<Table<Session>>>,
     pub(crate) task_sessions: HashMap<TaskId, Synced<Table<Session>>>,
+    /// The organization's members, for owner names and the owner filter; `None` until
+    /// `organization.members.list` answers for this credential.
+    pub(crate) members: Option<Vec<Member>>,
+    /// The user's nicknames for hosts, by host id (`hosts.alias.list`).
+    pub(crate) host_aliases: HashMap<String, String>,
     /// Home's list for the scope last asked for, rebuilt when tasks or sessions change.
     list: Option<(TaskScope, Vec<ListRow>)>,
 }

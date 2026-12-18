@@ -16,7 +16,7 @@ use crate::domain::{
     QueuedMessage, QueuedMessageStatus, Role, Session, SessionErrorReason, SessionHost,
     SessionLabel, SessionStatus, Task, TaskUserSettings,
 };
-use crate::domain::{ApprovalId, IdError, SessionId, TaskId};
+use crate::domain::{ApprovalId, ArtifactId, CommentId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
 
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
@@ -179,7 +179,7 @@ impl ShapeRow for Artifact {
             ArtifactBody::Inline(text(row, what, "content")?)
         };
         Ok(Self {
-            id: text(row, what, "id")?,
+            id: id(row, what, "id", ArtifactId::parse)?,
             task_id: optional_id(row, what, "task_id", TaskId::parse)?,
             kind: artifact_kind(&file_name),
             file_name,
@@ -187,6 +187,7 @@ impl ShapeRow for Artifact {
             content_hash: text(row, what, "content_hash")?,
             last_updated_at_ms: int8(row, what, "last_updated_at")?,
             is_deleted: bool_column(row, what, "is_deleted")?,
+            resource_owner_user_id: text(row, what, "resource_owner_user_id")?,
         })
     }
 }
@@ -205,22 +206,25 @@ impl ShapeRow for Comment {
         let anchor = row
             .get("anchor_json")
             .filter(|anchor| !anchor.is_null())
-            .and_then(|anchor| serde_json::from_value(anchor.clone()).ok());
-        let id = text(row, what, "id")?;
+            .and_then(crate::document::parse_anchor_v2);
+        let id = id(row, what, "id", CommentId::parse)?;
         // Mirrors the web's commentAuthorKey, which the feedback export keys display names by.
         let author_key = optional_text(row, "created_by_user_id")
             .or_else(|| optional_text(row, "anonymous_author_id"))
-            .unwrap_or_else(|| id.clone());
+            .unwrap_or_else(|| id.as_str().to_owned());
         Ok(Self {
             id,
-            artifact_id: text(row, what, "artifact_id")?,
-            parent_id: optional_text(row, "reply_to_comment_id"),
+            artifact_id: self::id(row, what, "artifact_id", ArtifactId::parse)?,
+            parent_id: optional_id(row, what, "reply_to_comment_id", CommentId::parse)?,
             kind,
             content_text: text(row, what, "content_text")?,
             author_key,
-            // shortcut: only guests carry a name on the row; a signed-in author's name needs a user
-            // lookup the shapes do not provide, upgrade when the shell shows author names.
-            author_display_name: optional_text(row, "anonymous_guest_name"),
+            // shortcut: only guests and agents carry a name on the row; another member's name needs
+            // organization.members.list, upgrade when the TUI reads member names.
+            author_display_name: optional_text(row, "anonymous_guest_name").or_else(|| {
+                (row.get("created_by_agent") == Some(&Value::Bool(true)))
+                    .then(|| "Agent".to_owned())
+            }),
             anchor,
             resolved: bool_column(row, what, "is_resolved")?,
             is_deleted: bool_column(row, what, "is_deleted")?,
@@ -491,10 +495,20 @@ impl ShapeRow for ReportedCommands {
                 },
             )
         };
+        let host_id = text(row, what, "host_id")?;
+        let agent = text(row, what, "agent")?;
+        let workspace_path = text(row, what, "workspace_path")?;
         Ok(Self {
-            host_id: text(row, what, "host_id")?,
-            agent: text(row, what, "agent")?,
-            workspace_path: text(row, what, "workspace_path")?,
+            key: [
+                text(row, what, "user_id")?.as_str(),
+                &host_id,
+                &agent,
+                &workspace_path,
+            ]
+            .join("/"),
+            host_id,
+            agent,
+            workspace_path,
             commands: list("commands")?,
             skills: list("skills")?,
         })
@@ -520,7 +534,7 @@ mod tests {
 
     fn comment_value(content_json: &Value, anchor_json: &Value) -> Map<String, Value> {
         let Value::Object(row) = json!({
-            "id": "c1", "artifact_id": "a1", "reply_to_comment_id": null, "kind": "approval",
+            "id": "01a27114-cad0-7903-89d0-0000000000c1", "artifact_id": "01a27114-cad0-7903-89d0-0000000000a1", "reply_to_comment_id": null, "kind": "approval",
             "content_text": "ok", "anonymous_guest_name": null, "is_resolved": "f", "is_deleted": "false",
             "created_at": "1796833496560", "created_by_agent": "true",
             "content_json": content_json, "anchor_json": anchor_json,
@@ -555,7 +569,7 @@ mod tests {
         assert_eq!(typed["created_by_agent"], json!(true));
         assert_eq!(typed["is_resolved"], json!(false));
         // uuid and text columns stay text even when they look numeric
-        assert_eq!(typed["id"], json!("c1"));
+        assert_eq!(typed["id"], json!("01a27114-cad0-7903-89d0-0000000000c1"));
         let comment = Comment::decode(&typed).unwrap();
         assert_eq!(
             (comment.kind, comment.created_at_ms, comment.resolved),
@@ -586,13 +600,30 @@ mod tests {
     }
 
     #[test]
+    fn an_anchor_of_another_version_reads_as_a_legacy_thread() {
+        // Given a stored anchor of the V2 shape whose v is not 2, as parseAnchorV2 refuses it
+        let schema = parse_schema(COMMENTS_SCHEMA).unwrap();
+        let point = json!({"blockType": "paragraph", "blockText": "x", "previousBlockText": null, "nextBlockText": null, "offset": 0});
+        let anchor =
+            json!({"v": 3, "scope": "block", "selectedText": "x", "start": point, "end": point});
+        // When the row decodes, then the comment has no V2 anchor
+        let comment = Comment::decode(&typed_row(
+            &schema,
+            &comment_value(&Value::Null, &Value::String(anchor.to_string())),
+        ))
+        .unwrap();
+        assert!(comment.anchor.is_none());
+    }
+
+    #[test]
     fn s3_artifacts_are_remote_and_kinds_follow_the_web_extensions() {
         let schema: Schema = [("last_updated_at", "int8"), ("is_deleted", "bool")]
             .map(|(k, v)| (k.to_owned(), v.to_owned()))
             .into();
         let row = |file_name: &str, storage_type: &str| {
-            let Value::Object(row) = json!({"id": "a", "task_id": null, "file_name": file_name, "content": "",
-                "content_hash": "h", "last_updated_at": "5", "is_deleted": "false", "storage_type": storage_type})
+            let Value::Object(row) = json!({"id": "01a27114-cad0-7903-89d0-0000000000a1", "task_id": null, "file_name": file_name, "content": "",
+                "content_hash": "h", "last_updated_at": "5", "is_deleted": "false", "storage_type": storage_type,
+                "resource_owner_user_id": "u1"})
             else {
                 unreachable!()
             };

@@ -34,6 +34,12 @@ bun apps/openlayer-tui/e2e/session-journey.ts --keep     # leave tmux-journey up
 
 It needs the stack's dev servers running with the test user's daemon credential (`devstack daemon-credential --email "$DEVSTACK_LOCAL_USER_EMAIL"`), and the test user in the root `.env`. Each run starts two short Haiku sessions on that daemon.
 
+`apps/openlayer-tui/e2e/review-journey.ts` replays slice B the same way. On a session screen the TUI opens plan.md, comments on a block and on a range of two blocks (each seen pending, then confirmed), and sends them with `S` while the agent is idle. Then it starts a 30-second command, comments once more, and sends with `S` while the agent runs, so the comments are queued. The web does the same on a second task, and the script compares the comments, the messages that carried them, and the queued rows column by column, with ids and times masked. It saves the comparison and the last TUI screen and web page to `/tmp/tui-review-journey/`. Each run starts two short Haiku sessions. To debug it without starting sessions, pass `--reuse TUI_TASK,WEB_TASK`: two tasks that already have plan.md and one session each.
+
+```sh
+bun apps/openlayer-tui/e2e/review-journey.ts
+```
+
 ## Gotchas
 
 - Under tmux the TUI says images are off because a detached tmux has no outer terminal. Use Rex to see images.

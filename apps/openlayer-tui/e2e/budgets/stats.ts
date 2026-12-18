@@ -1,11 +1,25 @@
-export type TimingKind = 'first_frame' | 'key_to_frame' | 'live_to_frame' | 'session_readable'
+export type TimingKind =
+	| 'first_frame'
+	| 'key_to_frame'
+	| 'live_to_frame'
+	| 'session_readable'
+	| 'open_artifact'
+	| 'scroll_frame'
+	| 'first_mermaid_raster'
+	| 'first_mockup_raster'
+	| 'cached_raster'
+	| 'peak_rss_tui'
+	| 'peak_rss_worker'
 
-/** The binary's timing log (`apps/openlayer-tui/src/timing.rs`): one `{"kind","ms"}` per line. */
-export function parseTimingLog(text: string): { kind: TimingKind; ms: number }[] {
+/**
+ * The binary's timing log (`apps/openlayer-tui/src/timing.rs`): one `{"kind","ms"}` per line,
+ * and one `{"kind","mb"}` per process for its peak memory.
+ */
+export function parseTimingLog(text: string): { kind: TimingKind; ms?: number; mb?: number }[] {
 	return text
 		.split('\n')
 		.filter((line) => line.trim() !== '')
-		.map((line) => JSON.parse(line) as { kind: TimingKind; ms: number })
+		.map((line) => JSON.parse(line) as { kind: TimingKind; ms?: number; mb?: number })
 }
 
 /** Nearest rank: the smallest sample with at least `p` percent of the samples at or below it. */
@@ -14,18 +28,6 @@ export function percentile(samples: number[], p: number): number {
 	const sorted = [...samples].sort((a, b) => a - b)
 	const rank = Math.max(1, Math.ceil((p / 100) * sorted.length))
 	return sorted[rank - 1] as number
-}
-
-/**
- * Peak resident set size in MB from `/usr/bin/time`: macOS `-l` prints bytes, GNU `-v` prints
- * kilobytes, and their labels differ.
- */
-export function peakRssMb(timeOutput: string): number {
-	const mac = /^\s*(\d+)\s+maximum resident set size/mu.exec(timeOutput)
-	if (mac?.[1]) return Number(mac[1]) / 1024 / 1024
-	const gnu = /Maximum resident set size \(kbytes\):\s*(\d+)/u.exec(timeOutput)
-	if (gnu?.[1]) return Number(gnu[1]) / 1024
-	throw new Error(`no peak RSS in /usr/bin/time output:\n${timeOutput}`)
 }
 
 export type Gate = { label: string; value: number; budget: number }

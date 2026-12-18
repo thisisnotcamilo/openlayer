@@ -20,3 +20,9 @@ Changing a budget number requires a new ADR.
 | [0012](0012-app-loop-and-keys.md) | The app loop: a pure update, derived focus, one key table per layer | carries over ADR-59; revises ADR-24, ADR-50, ADR-54, ADR-58 |
 | [0013](0013-auth-and-environment.md) | Auth and environment: a pure auth machine with credential epochs | builds on 0001 |
 | [0014](0014-servers-by-discovery.md) | Servers by discovery: `--server <url>` and one session file per server | revises 0013; builds on 0001, which replaces ADR-04 |
+| [0015](0015-render-worker-and-pixel-demand.md) | The render stack runs in a worker process, driven by a derived pixel demand | replaces ADR-09, ADR-30, ADR-31; revises 0009, 0012 |
+| [0016](0016-artifact-review-model.md) | One review per artifact in the core, and review writes in the one ledger | revises 0010, 0011 |
+| [0017](0017-moved-slice-a-rows.md) | Where the rows moved from slice A land | builds on 0010 to 0012 |
+| [0018](0018-slice-b-budgets.md) | How the slice B budgets are measured, and memory across two processes | builds on 0005 |
+| [0019](0019-review-journey-product-rules.md) | The review journey's product rules | revises ADR-10, ADR-17 |
+| [0020](0020-re-sent-page-slices.md) | A page slice sent again has its own budget, 150 ms | revises 0018 |

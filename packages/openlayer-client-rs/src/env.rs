@@ -191,6 +191,8 @@ pub struct Environment {
 pub(crate) struct Origins {
     pub(crate) api: Url,
     pub(crate) sync: Url,
+    /// The web app, which the TUI only links to.
+    pub(crate) app: Url,
 }
 
 impl Origins {
@@ -203,6 +205,7 @@ impl Origins {
         Self {
             api: origin("api"),
             sync: origin("sync"),
+            app: origin("app"),
         }
     }
 }
@@ -614,6 +617,7 @@ mod tests {
         let origins = Origins::of_devstack(stack);
         assert_eq!(origins.api.as_str(), "https://api.feature-one.localhost/");
         assert_eq!(origins.sync.as_str(), "https://sync.feature-one.localhost/");
+        assert_eq!(origins.app.as_str(), "https://app.feature-one.localhost/");
         assert_eq!(env.label(), "devstack-feature-one");
     }
 

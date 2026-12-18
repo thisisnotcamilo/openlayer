@@ -6,6 +6,7 @@
 //! the runtime, discovery, the driver, and every shape start after that frame.
 
 mod event_loop;
+mod pixels;
 mod terminal;
 mod timing;
 mod view;
@@ -115,6 +116,11 @@ fn task_slug_from_directory(directory: &Path) -> Option<String> {
 }
 
 fn main() -> ExitCode {
+    // The render worker is this binary too, started by `pixels::worker` after the first frame.
+    // It must branch before anything else: no terminal, no environment, no session file.
+    if std::env::args().nth(1).as_deref() == Some(pixels::RENDER_WORKER) {
+        return pixels::worker::run();
+    }
     let started = Instant::now();
     let cwd = std::env::current_dir().unwrap_or_default();
     let args = match parse_args(std::env::args().skip(1), &cwd) {
@@ -158,6 +164,8 @@ fn main() -> ExitCode {
     // After the first frame, so its rounds never delay it, and before the loop's EventStream,
     // because both read the same input.
     let probe = terminal::probe();
+    view.inside_tmux = probe.capabilities.inside_tmux;
+    view.hyperlinks = probe.capabilities.hyperlinks;
 
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -174,12 +182,12 @@ fn main() -> ExitCode {
         remember,
         timing,
         typed_input: probe.typed_input,
-        synchronized: probe.capabilities.synchronized_output,
+        capabilities: probe.capabilities,
     };
     let result = runtime.block_on(event_loop::run(start));
     drop(guard);
     // Printed on the restored screen, where it stays readable after the TUI is gone.
-    for notice in probe.notices {
+    if let Some(notice) = probe.notice {
         eprintln!("{notice}");
     }
     match result {

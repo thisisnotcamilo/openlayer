@@ -6,10 +6,10 @@ A terminal client for openlayer, beside the web app and the native app. It lists
 
 You need Rust 1.98 or later from [rustup](https://rustup.rs) and a checkout of this repository. The build reads the API contract hash from the checkout, so run it from the repository root.
 
-On Linux, also install a C compiler and `pkg-config`. On Debian or Ubuntu:
+On Linux, also install a C compiler, `pkg-config`, and the fontconfig headers, which the renderer for diagrams and mockups links against. On Debian or Ubuntu:
 
 ```sh
-sudo apt-get install build-essential pkg-config
+sudo apt-get install build-essential pkg-config libfontconfig1-dev
 ```
 
 Build and install the binary into `~/.cargo/bin`:
@@ -70,10 +70,13 @@ The CLI's `session-<env>.json` files sit in the same directory. The TUI never re
 
 ## Show images inside tmux
 
-Inside tmux, the TUI shows images only when tmux passes them through to your terminal. If passthrough is off, the TUI prints the line to add after it exits. Add this line to `~/.tmux.conf`, then reload it with `tmux source-file ~/.tmux.conf`:
+Inside tmux, the TUI shows images only when tmux passes them through to your terminal and keeps 24-bit color, which carries each image's id. If either is missing, the TUI shows text instead and prints the lines to add after it exits. They go in `~/.tmux.conf`:
 
 ```
 set -g allow-passthrough on
+set -as terminal-features ',xterm-256color:RGB'
 ```
+
+Replace `xterm-256color` with the `TERM` of your terminal outside tmux. Reload the file with `tmux source-file ~/.tmux.conf`, then detach and attach again, because tmux reads a terminal's features only as it attaches.
 
 The TUI never changes your tmux settings.

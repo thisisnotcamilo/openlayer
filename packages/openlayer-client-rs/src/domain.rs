@@ -84,8 +84,14 @@ uuid_id!(
     ApprovalId
 );
 
-pub type ArtifactId = String;
-pub type CommentId = String;
+uuid_id!(
+    /// `artifacts.id`. A write target (comments, delivery), so a UUID newtype (ADR 0016).
+    ArtifactId
+);
+uuid_id!(
+    /// `artifact_comments.id`. Client-minted for creates, so row presence confirms (ADR 0016).
+    CommentId
+);
 
 /// A Postgres transaction id (`xid8`), returned by writes and echoed in shape messages.
 /// Kept as `u64`: the web's `Number()` loses precision above 2^53.
@@ -109,13 +115,6 @@ pub enum ArtifactBody {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub struct Artifact {
     pub id: ArtifactId,
     pub task_id: Option<TaskId>,
@@ -126,6 +125,8 @@ pub struct Artifact {
     pub content_hash: String,
     pub last_updated_at_ms: i64,
     pub is_deleted: bool,
+    /// The task owner, who may comment and resolve (`task-permissions`, owner half).
+    pub resource_owner_user_id: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,13 +138,6 @@ pub enum CommentKind {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
 pub struct Comment {
     pub id: CommentId,
     pub artifact_id: ArtifactId,
@@ -153,8 +147,9 @@ pub struct Comment {
     /// The web's `commentAuthorKey`: `created_by_user_id`, else `anonymous_author_id`, else the
     /// comment's own id. The feedback export keys display names by it.
     pub author_key: String,
-    /// The member's display name, the guest name, or `Agent` for an agent row without a member
-    /// identity, as the web projects it. `None` exports as `Unknown`.
+    /// The guest name, or `Agent` for an agent row, as decoded. A review names the signed-in
+    /// user's own rows with their display name, as the web's member lookup does; other members
+    /// export as `Unknown` until the TUI reads member names.
     pub author_display_name: Option<String>,
     /// `None` for legacy (V1) threads, which the TUI shows but never creates.
     pub anchor: Option<crate::document::AnchorV2>,
@@ -502,6 +497,14 @@ impl SessionHost {
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| self.host_id.get(..6).unwrap_or(&self.host_id))
     }
+}
+
+/// A member of the user's organization, from `organization.members.list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    pub id: String,
+    /// First and last name, else the email, as the web names a member everywhere.
+    pub name: String,
 }
 
 /// One `online_hosts` row the user can see.

@@ -7,9 +7,17 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# Makes the in-process pool public for render_bench and render_fidelity. The TUI never turns
+# it on, so its process can only reach the worker's wire (ADR 0015).
+bench = []
+
 [dependencies]
 thiserror.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+# Each slice is deflated on its render thread into the zlib stream kitty's `o=z` takes.
+flate2 = "1"
 # versions follow the S5 spike (apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 resvg = "0.51"
@@ -29,8 +37,8 @@ data-url = "0.3"
 regex = "1"
 
 [dev-dependencies]
-# render_bench lays documents out with the core's parser; the parity feature exposes it.
-openlayer-client = { workspace = true, features = ["parity"] }
+# The crate's own benches and fidelity test drive the pool, which only `bench` makes public.
+openlayer-render = { path = ".", features = ["bench"] }
 image-compare = "0.5"
 
 [lints]

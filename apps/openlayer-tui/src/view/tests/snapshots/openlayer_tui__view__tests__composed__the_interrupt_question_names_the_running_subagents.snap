@@ -1,16 +1,19 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
-assertion_line: 372
-expression: "draw(&mut View::default(), &app, 64, 14)"
+expression: "draw(&mut View::default(), &app, 64, 18)"
 ---
 "openlayer · devstack-fixture · Fix login › Session 1 · Running  "
 "                                                                "
 "  You                                                           "
 "  Message 1                                                     "
-"                                                                "
-"  ● ┌ Interrupt 2 running subagents? ──────────────────────┐    "
-"    │Interrupting stops them. Running subagents cannot be  │    "
-"▌ ● │resumed once interrupted.                             │    "
+"    ┌ Interrupt 2 running subagents? ──────────────────────┐    "
+"  ● │Interrupting stops these subagents. Running subagents │    "
+"    │cannot be resumed once interrupted.                   │    "
+"▌ ● │                                                      │    "
+"    │• Explore · 1 tool call                               │    "
+"    │  Read the auth tests                                 │    "
+"    │• Explore · 1 tool call                               │    "
+"    │  Check the proxy                                     │    "
 "    │                                                      │    "
 "    │y interrupt and send · n cancel                       │    "
 "    └──────────────────────────────────────────────────────┘    "

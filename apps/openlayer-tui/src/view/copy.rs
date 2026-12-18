@@ -3,12 +3,13 @@
 //! `to_string()` on an error to show it.
 
 use openlayer_client::view::{
-    Health, HealthLine, HostState, HostView, LiveStatus, Session, SessionErrorReason,
-    SessionStatus, TaskStatus,
+    Health, HealthLine, HostState, HostView, LiveStatus, PermissionsMode, Session,
+    SessionErrorReason, SessionStatus, TaskStatus,
 };
 use openlayer_client::{
-    AnswerRefused, ApiError, AuthState, DiscoveryError, LiveFault, LoginFailure, OriginRefusal,
-    QueuedRefused, Refusal, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
+    AnswerRefused, ApiError, AuthState, CommentRefused, CopyReason, DeliverRefused, DiscoveryError,
+    ErrorCode, FetchFault, LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal,
+    ResolveRefused, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
     SyncFault, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode};
@@ -151,6 +152,16 @@ pub(super) fn session_label(status: SessionStatus, host: Option<HostView<'_>>) -
     }
 }
 
+/// A permission mode other than the default, as the session header names it.
+pub(super) fn permissions_mode(mode: PermissionsMode) -> Option<&'static str> {
+    match mode {
+        PermissionsMode::Default => None,
+        PermissionsMode::AcceptEdits => Some("auto-accept edits"),
+        PermissionsMode::Auto => Some("auto mode"),
+        PermissionsMode::Bypass => Some("bypass permissions"),
+    }
+}
+
 /// What the session's host means for a message sent now (HostOfflineBadge,
 /// HostReturningBadge); `None` while it is online.
 pub(super) fn host_note(host: HostView<'_>) -> Option<(String, Tone)> {
@@ -247,7 +258,7 @@ pub(super) fn interrupt_question(subagents: usize) -> (String, &'static str) {
     let running = plural(subagents, "running subagent", "running subagents");
     (
         format!("Interrupt {running}?"),
-        "Interrupting stops them. Running subagents cannot be resumed once interrupted.",
+        "Interrupting stops these subagents. Running subagents cannot be resumed once interrupted.",
     )
 }
 
@@ -400,26 +411,145 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 "The message was queued instead of interrupting. It runs after the current turn.".to_owned(),
                 Tone::Warn,
             ),
+            Settled::FeedbackRefused { why, .. } => (
+                format!("Could not send comments to the agent. {} They are still open; press S to send them again.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::CommentRefused { why, .. } => (
+                format!("Could not post the comment. {} Your text is back in the editor.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::UpdateRefused { why, .. } => (
+                format!("Could not change the session. {} The change was undone.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::EditRefused {
+                why: Refusal::Api(ApiError::Refused { code: ErrorCode::QueuedMessageUpdateFailed, .. }),
+                ..
+            } => (
+                "That message was already sent and can no longer be edited.".to_owned(),
+                Tone::Warn,
+            ),
+            Settled::EditRefused { why, .. } => (
+                format!("Could not update the queued message. {} It reads as it was.", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::FeedbackAccepted { queued: false, .. } => {
+                ("Comments sent to the agent.".to_owned(), Tone::Quiet)
+            }
+            Settled::FeedbackAccepted { queued: true, .. } => (
+                "The agent is working, so your comments are queued.".to_owned(),
+                Tone::Quiet,
+            ),
+            Settled::ResolveRefused { why, .. } => (
+                format!("Could not resolve the comments. {} They are still open.", refusal(why)),
+                Tone::Error,
+            ),
         },
-        Notice::Refused(refused) => (
-            match refused {
-                Refused::Submit(why) => submit_refused(why).to_owned(),
-                Refused::Answer(why) => answer_refused(*why).to_owned(),
-                Refused::NothingWaits => "No approval is waiting.".to_owned(),
-                Refused::OpenTheSession => {
-                    "Approvals are still loading. Open the session to answer.".to_owned()
-                }
-                Refused::Queued(QueuedRefused::NotPending) => {
-                    "That message is no longer queued.".to_owned()
-                }
-                Refused::NoQueuedMessage => "Move to a queued message to remove it.".to_owned(),
-                Refused::NothingToInterrupt => {
-                    "The agent isn't working, so there is nothing to interrupt. S sends the message."
-                        .to_owned()
-                }
-            },
-            Tone::Warn,
-        ),
+        Notice::Refused(why) => (refused(why), Tone::Warn),
+        Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
+    }
+}
+
+/// Why an action did nothing.
+fn refused(refused: &Refused) -> String {
+    match refused {
+        Refused::Submit(why) => submit_refused(why).to_owned(),
+        Refused::Answer(why) => answer_refused(*why).to_owned(),
+        Refused::NothingWaits => "No approval is waiting.".to_owned(),
+        Refused::OpenTheSession => {
+            "Approvals are still loading. Open the session to answer.".to_owned()
+        }
+        Refused::Queued(QueuedRefused::NotPending) => {
+            "That message is no longer queued.".to_owned()
+        }
+        Refused::Queued(QueuedRefused::Empty) => {
+            "Nothing to save. dd removes a queued message.".to_owned()
+        }
+        Refused::NoQueuedMessage => "Move to a queued message to remove it.".to_owned(),
+        Refused::NothingToInterrupt => {
+            "The agent isn't working, so there is nothing to interrupt. S sends the message."
+                .to_owned()
+        }
+        Refused::NoArtifact => "This task has no artifacts yet.".to_owned(),
+        Refused::Comment(why) => comment_refused(why).to_owned(),
+        Refused::Deliver(why) => deliver_refused(*why).to_owned(),
+        Refused::Resolve(why) => resolve_refused(*why).to_owned(),
+        Refused::NoSessionOpen => "Open a session to change it.".to_owned(),
+        Refused::SessionLoading => {
+            "The session is still loading. Try again in a moment.".to_owned()
+        }
+        Refused::NoTitle => "Type a title after :rename.".to_owned(),
+        Refused::NoQueuedMessageToEdit => {
+            "Move to a queued message to edit it.".to_owned()
+        }
+        Refused::CommentsLoading => {
+            "Comments are loading. Try again in a moment.".to_owned()
+        }
+        Refused::NothingToOpen => {
+            "Nothing to open here. Enter opens an artifact this one embeds, and ga the one a tool call wrote.".to_owned()
+        }
+    }
+}
+
+fn comment_refused(why: &CommentRefused) -> &'static str {
+    match why {
+        CommentRefused::Empty => "Nothing to post. Type a comment first.",
+        CommentRefused::NotReviewable { .. } => {
+            "Could not comment. Only markdown artifacts take comments."
+        }
+        CommentRefused::Stale { .. } => {
+            "Could not comment. The agent changed this artifact since you selected the blocks. Submit again to comment on the new version."
+        }
+        CommentRefused::NoAccess { .. } => {
+            "Could not comment. You can read this artifact but not comment on it."
+        }
+        CommentRefused::NoAnchor { .. } => {
+            "Could not comment. The selection has no text to attach the comment to."
+        }
+        CommentRefused::InvalidAnchor { .. } => {
+            "Could not comment. The selection could not be anchored. Select the blocks again."
+        }
+    }
+}
+
+fn resolve_refused(why: ResolveRefused) -> &'static str {
+    match why {
+        ResolveRefused::NotReviewable => "Only markdown artifacts have comments to resolve.",
+        ResolveRefused::NothingOpen => "No open comment on this block.",
+        ResolveRefused::NoAccess => {
+            "Could not resolve. Only the task's owner can resolve its comments."
+        }
+    }
+}
+
+fn deliver_refused(why: DeliverRefused) -> &'static str {
+    match why {
+        DeliverRefused::NotReviewable => "Only markdown artifacts have comments to send.",
+        DeliverRefused::NoOpenThreads => "No open comments to send.",
+        DeliverRefused::CommentsSaving => {
+            "Could not send the comments yet. A comment is still saving."
+        }
+        DeliverRefused::AlreadySending => "These comments are already being sent.",
+        DeliverRefused::NotLoaded => {
+            "Could not send the comments yet. The session is still loading."
+        }
+    }
+}
+
+/// The notice after feedback was copied instead of sent (S9 D2).
+fn copied(reason: CopyReason) -> &'static str {
+    match reason {
+        CopyReason::NoSession => {
+            "Comments copied. Open a session of this task to send them to the agent."
+        }
+        CopyReason::OtherTask => "Comments copied. This session belongs to another task.",
+        CopyReason::NoPromptAccess => {
+            "Comments copied. You don't have access to message this session."
+        }
+        CopyReason::CannotDeliver => {
+            "Comments copied. The session can't take messages while it starts or stops."
+        }
     }
 }
 
@@ -467,6 +597,43 @@ pub(super) fn key_name(key: Key) -> String {
         (true, _) => format!("ctrl-{name}"),
         (false, true) => format!("alt-{name}"),
         (false, false) => name,
+    }
+}
+
+/// Appended to the copied notice inside tmux, which passes a copy to the terminal's clipboard
+/// only with this option; the TUI cannot read it to know.
+pub(super) const TMUX_CLIPBOARD_HINT: &str =
+    " In tmux this needs `set -g set-clipboard on` in ~/.tmux.conf.";
+
+pub(super) fn open_comments(open: usize) -> String {
+    match open {
+        0 => "No open comments".to_owned(),
+        1 => "1 open comment".to_owned(),
+        n => format!("{n} open comments"),
+    }
+}
+
+pub(super) fn artifact_count(count: usize) -> String {
+    match count {
+        1 => "1 artifact".to_owned(),
+        n => format!("{n} artifacts"),
+    }
+}
+
+/// Why an artifact's body is not on screen; it is tried again while the pane shows it.
+pub(super) fn fetch_fault(fault: &FetchFault) -> String {
+    match fault {
+        FetchFault::Link(error) => format!("Could not load the artifact. {}", api_error(error)),
+        FetchFault::Storage { .. } | FetchFault::Unreachable => {
+            "Could not load the artifact. Retrying.".to_owned()
+        }
+        FetchFault::NotText => "Could not show the artifact. It is not text.".to_owned(),
+        FetchFault::TooLarge { .. } => {
+            "Could not show the artifact. It is too large for the terminal.".to_owned()
+        }
+        FetchFault::Changed => {
+            "The agent changed the artifact. Loading the new version.".to_owned()
+        }
     }
 }
 

@@ -68,7 +68,6 @@ impl Drop for TerminalGuard {
 }
 
 /// Queues bytes for the restore, for example deletes for the kitty images this process uploaded.
-#[expect(dead_code, reason = "slice B's image uploads queue their deletes here")]
 pub(crate) fn on_restore_write(sequence: &str) {
     ON_RESTORE
         .lock()

@@ -1,7 +1,11 @@
 //! Layers drawn over a screen: the command line, help, and the quit question.
 
-use super::{App, Flow, Notice};
-use crate::keys::{Command, CommandLineAction, ConfirmAction, HelpAction, Layer, table_rows};
+use openlayer_client::view::{Member, ScopeMode};
+
+use super::{App, Flow, Notice, Screen};
+use crate::keys::{
+    Command, CommandLineAction, ConfirmAction, HelpAction, Layer, OwnerPickerAction, table_rows,
+};
 
 #[derive(Debug)]
 pub enum Overlay {
@@ -12,11 +16,16 @@ pub enum Overlay {
         scroll: usize,
     },
     ConfirmQuit,
-    /// An interrupt that would stop `subagents` running subagents, held until the user says
-    /// yes. The draft stays in the composer meanwhile.
+    /// An interrupt that would stop these running subagents, held until the user says yes.
+    /// The draft stays in the composer meanwhile.
     ConfirmInterrupt {
-        subagents: usize,
+        subagents: Vec<openlayer_client::view::RunningSubagent>,
         then: Interrupting,
+    },
+    /// `:owners`: the people selected so far and the cursor over [`owner_rows`].
+    OwnerPicker {
+        cursor: usize,
+        selected: Vec<String>,
     },
 }
 
@@ -40,8 +49,52 @@ impl Overlay {
             Self::Help { .. } => Layer::Help,
             Self::ConfirmQuit => Layer::ConfirmQuit,
             Self::ConfirmInterrupt { .. } => Layer::ConfirmInterrupt,
+            Self::OwnerPicker { .. } => Layer::OwnerPicker,
         }
     }
+}
+
+/// The people the owner picker lists: the signed-in user first, then everyone else by name,
+/// as the web's owner filter orders them. Empty until the members load.
+pub fn owner_rows(app: &App) -> Vec<&Member> {
+    let me = app.client.user_id();
+    let mut rows: Vec<&Member> = app.client.members().unwrap_or_default().iter().collect();
+    rows.sort_by(|a, b| {
+        (Some(b.id.as_str()) == me)
+            .cmp(&(Some(a.id.as_str()) == me))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    rows
+}
+
+/// The owner picker. `Enter` shows Home in everyone's scope narrowed to the selected people,
+/// which `board::matches_scope` reads (`task-scope-match`).
+pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: u32) -> Flow {
+    let page = app.page();
+    let rows: Vec<String> = owner_rows(app).iter().map(|m| m.id.clone()).collect();
+    let Some(Overlay::OwnerPicker { cursor, selected }) = &mut app.overlay else {
+        return Flow::Continue;
+    };
+    match action {
+        OwnerPickerAction::Move(motion) => *cursor = motion.apply(*cursor, rows.len(), count, page),
+        OwnerPickerAction::Toggle => {
+            if let Some(id) = rows.get(*cursor) {
+                if let Some(at) = selected.iter().position(|s| s == id) {
+                    selected.remove(at);
+                } else {
+                    selected.push(id.clone());
+                }
+            }
+        }
+        OwnerPickerAction::Apply => {
+            app.home.scope.mode = ScopeMode::Everything;
+            app.home.scope.selected_user_ids = std::mem::take(selected);
+            app.home.cursor = 0;
+            app.overlay = None;
+            app.screen = Screen::Home;
+        }
+    }
+    Flow::Continue
 }
 
 /// `ctrl-c` and `:q`. Asks once while a write's outcome is unknown (ADR-41); any kind of
@@ -97,9 +150,21 @@ pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
                 return Flow::Continue;
             }
             match Command::parse(&line) {
-                Some(Command::Quit) => return request_quit(app),
-                Some(Command::ForceQuit) => return Flow::Quit,
-                Some(Command::Logout) => app.client.sign_out(),
+                Some((Command::Quit, _)) => return request_quit(app),
+                Some((Command::ForceQuit, _)) => return Flow::Quit,
+                Some((Command::Logout, _)) => app.client.sign_out(),
+                Some((Command::SendComments, _)) => return crate::artifact::send_comments(app),
+                Some((Command::Reload, _)) => crate::artifact::reload(app),
+                Some((Command::Bypass, _)) => crate::session::toggle_bypass(app),
+                Some((Command::Archive, _)) => crate::session::set_archived(app, true),
+                Some((Command::Unarchive, _)) => crate::session::set_archived(app, false),
+                Some((Command::Rename, title)) => crate::session::rename(app, title),
+                Some((Command::Owners, _)) => {
+                    app.overlay = Some(Overlay::OwnerPicker {
+                        cursor: 0,
+                        selected: app.home.scope.selected_user_ids.clone(),
+                    });
+                }
                 None => app.notify(Notice::UnknownCommand(line.trim().to_owned())),
             }
         }

@@ -159,6 +159,7 @@ pub(crate) fn api_at(origin: &Url, credential: Option<&Credential>) -> Api {
     let origins = Origins {
         api: origin.clone(),
         sync: origin.clone(),
+        app: origin.clone(),
     };
     Api::new(&origins, credential).unwrap()
 }

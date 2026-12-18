@@ -7,21 +7,27 @@
 //! delivers the rows again to whatever a client runs later, as `Input`s the shell's update
 //! takes. [`calls`] reads what the client asked the driver to do, and [`reply`] answers a post.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::api::{ContinueIntent, ContinueOutcome};
+use crate::artifacts::{BodyState, parse_body};
 use crate::auth::{AuthInput, DeviceCode, SavedSession};
 use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
+use crate::commands::{Reported, ReportedCommands};
+use crate::document::Document;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, ConversationEvent, Decision, EventType, PermissionsMode,
-    QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task, TaskId, TxId,
+    Approval, ApprovalId, ApprovalStatus, Artifact, ArtifactBody, ArtifactId, ArtifactKind,
+    Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, Member,
+    PermissionsMode, QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task,
+    TaskId, TxId,
 };
 use crate::env::Environment;
-use crate::error::{ApiError, SyncFault};
+use crate::error::{ApiError, FetchFault, SyncFault};
+use crate::sessions::SessionPatch;
 use crate::sessions::live::{LiveBlockKind, LiveStatus};
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
@@ -41,6 +47,11 @@ pub struct ClientFixture {
     approvals: Vec<Approval>,
     queued: Vec<QueuedMessage>,
     hosts: Vec<SessionHost>,
+    artifacts: Vec<Artifact>,
+    comments: Vec<Comment>,
+    members: Vec<Member>,
+    host_aliases: HashMap<String, String>,
+    slash_commands: Vec<ReportedCommands>,
     next: u64,
 }
 
@@ -59,7 +70,67 @@ impl ClientFixture {
             approvals: Vec::new(),
             queued: Vec::new(),
             hosts: Vec::new(),
+            artifacts: Vec::new(),
+            comments: Vec::new(),
+            members: Vec::new(),
+            host_aliases: HashMap::new(),
+            slash_commands: Vec::new(),
             next: 0,
+        }
+    }
+
+    /// A member of the user's organization, as `organization.members.list` returns it.
+    pub fn member(&mut self, id: &str, name: &str) {
+        self.members.push(Member {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        });
+    }
+
+    /// What the host of `session` reported for Claude Code: for the session's working
+    /// directory when `workspace`, else for the host as a whole. Each entry is a name and a
+    /// description.
+    pub fn reported_commands(
+        &mut self,
+        session: &SessionId,
+        workspace: bool,
+        commands: &[(&str, &str)],
+    ) {
+        let Some(row) = self.sessions.iter().find(|row| &row.id == session) else {
+            return;
+        };
+        let host_id = row.host_id.clone().unwrap_or_default();
+        let workspace_path = if workspace {
+            row.working_directory.clone().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        self.slash_commands.push(ReportedCommands {
+            key: format!("{USER}/{host_id}/claude/{workspace_path}"),
+            host_id,
+            agent: "claude".to_owned(),
+            workspace_path,
+            commands: commands
+                .iter()
+                .map(|(name, description)| Reported {
+                    name: (*name).to_owned(),
+                    description: Some((*description).to_owned()),
+                    scope: Some("project".to_owned()),
+                })
+                .collect(),
+            skills: Vec::new(),
+        });
+    }
+
+    /// The user's nickname for the host of `session`, as `hosts.alias.list` returns it.
+    pub fn host_alias(&mut self, session: &SessionId, nickname: &str) {
+        if let Some(host) = self
+            .sessions
+            .iter()
+            .find(|row| &row.id == session)
+            .and_then(|row| row.host_id.clone())
+        {
+            self.host_aliases.insert(host, nickname.to_owned());
         }
     }
 
@@ -272,6 +343,20 @@ impl ClientFixture {
         });
     }
 
+    /// A Write call in `session` that wrote `file_path`, with no result yet.
+    pub fn write_call(&mut self, session: &SessionId, file_path: &str) {
+        let event = self.event(session, EventType::ToolCall, Role::Assistant);
+        self.events.push(ConversationEvent {
+            tool_call_id: Some(format!("toolu_{}", event.id)),
+            tool_name: Some("Write".to_owned()),
+            tool_input_json: Some(Value::Object(Map::from_iter([(
+                "file_path".to_owned(),
+                Value::String(file_path.to_owned()),
+            )]))),
+            ..event
+        });
+    }
+
     /// A pending queued message in `session`, as `continue` with `intent: queue` leaves it.
     pub fn queued_message(&mut self, session: &SessionId, text: &str) {
         let (id, at) = self.mint();
@@ -283,6 +368,77 @@ impl ClientFixture {
             author_display_name: None,
             created_at_ms: at,
         });
+    }
+
+    /// An artifact of `task` stored inline, owned by the fixture user; its kind follows the
+    /// file name's extension, as the row decoder's does.
+    pub fn artifact(&mut self, task: &TaskId, file_name: &str, content: &str) -> ArtifactId {
+        let (id, at) = self.mint();
+        let id = ArtifactId::from(id);
+        let extension = file_name.rsplit_once('.').map_or("", |(_, e)| e);
+        self.artifacts.push(Artifact {
+            id: id.clone(),
+            task_id: Some(task.clone()),
+            file_name: file_name.to_owned(),
+            kind: match extension {
+                "md" => ArtifactKind::Markdown,
+                "html" => ArtifactKind::Html,
+                "png" | "svg" => ArtifactKind::Image,
+                _ => ArtifactKind::Other,
+            },
+            body: ArtifactBody::Inline(content.to_owned()),
+            content_hash: format!("hash-{}", self.next),
+            last_updated_at_ms: at,
+            is_deleted: false,
+            resource_owner_user_id: USER.to_owned(),
+        });
+        id
+    }
+
+    /// A new version of `artifact`: its content and hash change, as when the agent edits it.
+    pub fn edit_artifact(&mut self, artifact: &ArtifactId, content: &str) {
+        let (_, at) = self.mint();
+        let next = self.next;
+        if let Some(row) = self.artifacts.iter_mut().find(|a| &a.id == artifact) {
+            row.body = ArtifactBody::Inline(content.to_owned());
+            row.content_hash = format!("hash-{next}");
+            row.last_updated_at_ms = at;
+        }
+    }
+
+    /// A whole-block thread by the fixture user on block `block` of `artifact`'s document.
+    pub fn comment(&mut self, artifact: &ArtifactId, block: usize, text: &str) -> CommentId {
+        let (id, at) = self.mint();
+        let id = CommentId::from(id);
+        let anchor = self
+            .artifacts
+            .iter()
+            .find(|a| &a.id == artifact)
+            .and_then(|a| match &a.body {
+                ArtifactBody::Inline(content) => Document::parse(content).anchor_block(block),
+                ArtifactBody::Remote => None,
+            });
+        self.comments.push(Comment {
+            id: id.clone(),
+            artifact_id: artifact.clone(),
+            parent_id: None,
+            kind: CommentKind::Comment,
+            content_text: text.to_owned(),
+            author_key: USER.to_owned(),
+            author_display_name: None,
+            anchor,
+            resolved: false,
+            is_deleted: false,
+            created_at_ms: at,
+        });
+        id
+    }
+
+    /// Marks a thread root resolved, as a resolve confirmed on the server would.
+    pub fn resolve_comment(&mut self, comment: &CommentId) {
+        if let Some(row) = self.comments.iter_mut().find(|c| &c.id == comment) {
+            row.resolved = true;
+        }
     }
 
     /// A signed-in client, told who its user is, with every shape its focus wants synced and
@@ -316,8 +472,18 @@ impl ClientFixture {
         };
         let mut client = Client::new(environment, Ok(Some(saved)), self.focus.clone());
         if let Some(epoch) = client.auth.current.as_ref().map(|c| c.epoch) {
-            let user_id = Ok(USER.to_owned());
-            client.apply(Input(InputKind::Me { epoch, user_id }), Instant::now());
+            let user = Ok(crate::client::Me::fixture(USER));
+            client.apply(Input(InputKind::Me { epoch, user }), Instant::now());
+            // A fixture with no members stands for a list that has not loaded.
+            if !self.members.is_empty() {
+                let members = self.members.clone();
+                client.apply(Input(InputKind::Members { epoch, members }), Instant::now());
+            }
+            let aliases = self.host_aliases.clone();
+            client.apply(
+                Input(InputKind::HostAliases { epoch, aliases }),
+                Instant::now(),
+            );
         }
         client.drain_cmds().for_each(drop);
         client
@@ -340,6 +506,25 @@ impl ClientFixture {
                 Want::Live(_) => {
                     let status = LiveStatus::Live;
                     inputs.push(Input(InputKind::LiveState { sub, status }));
+                    continue;
+                }
+                Want::Body(key) => {
+                    let state = self
+                        .artifacts
+                        .iter()
+                        .find(|a| a.id == key.artifact && a.content_hash == key.content_hash)
+                        .and_then(|a| match &a.body {
+                            ArtifactBody::Inline(text) => Some((a.kind, text.clone())),
+                            ArtifactBody::Remote => None,
+                        })
+                        .map_or(
+                            BodyState::Failed(FetchFault::Unreachable),
+                            |(kind, text)| {
+                                parse_body(kind, text.into_bytes())
+                                    .map_or_else(BodyState::Failed, BodyState::Ready)
+                            },
+                        );
+                    inputs.push(Input(InputKind::Body { sub, state }));
                     continue;
                 }
             };
@@ -367,6 +552,7 @@ impl ClientFixture {
             Route::Tasks => Rows::Tasks(self.tasks.clone()),
             Route::Sessions => Rows::Sessions(self.sessions.clone()),
             Route::SessionHosts => Rows::SessionHosts(self.hosts.clone()),
+            Route::AgentSlashCommands => Rows::SlashCommands(self.slash_commands.clone()),
             Route::TaskSessions(task) => {
                 Rows::Sessions(of(&self.sessions, |s| s.task_id.as_ref() == Some(task)))
             }
@@ -379,6 +565,14 @@ impl ClientFixture {
             Route::SessionApprovals(session) => {
                 Rows::Approvals(of(&self.approvals, |a| &a.session_id == session))
             }
+            Route::TaskArtifacts(task) => {
+                Rows::Artifacts(of(&self.artifacts, |a| a.task_id.as_ref() == Some(task)))
+            }
+            Route::TaskArtifactComments(task) => Rows::Comments(of(&self.comments, |c| {
+                self.artifacts
+                    .iter()
+                    .any(|a| a.id == c.artifact_id && a.task_id.as_ref() == Some(task))
+            })),
         }
     }
 
@@ -448,6 +642,32 @@ pub enum Call {
         write: WriteId,
         queued: String,
     },
+    EditQueued {
+        write: WriteId,
+        queued: String,
+        text: String,
+    },
+    UpdateSession {
+        write: WriteId,
+        session: SessionId,
+        patch: SessionPatch,
+    },
+    Comment {
+        write: WriteId,
+        id: CommentId,
+        artifact: ArtifactId,
+        text: String,
+    },
+    ResolveComments {
+        write: WriteId,
+        artifact: ArtifactId,
+        roots: Vec<CommentId>,
+    },
+    /// `agentCommands.discoverWorkspace`, which has no reply to answer.
+    DiscoverCommands {
+        host: String,
+        workspace: String,
+    },
     BeginSignIn,
     CancelSignIn,
     EndSession,
@@ -488,14 +708,41 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
                     write: post.write,
                     queued,
                 },
+                Request::EditQueued { queued, text, .. } => Call::EditQueued {
+                    write: post.write,
+                    queued,
+                    text,
+                },
+                Request::UpdateSession { session, patch } => Call::UpdateSession {
+                    write: post.write,
+                    session,
+                    patch,
+                },
+                Request::CreateComment(request) => Call::Comment {
+                    write: post.write,
+                    id: request.id,
+                    artifact: request.artifact,
+                    text: request.text,
+                },
+                Request::ResolveComments(request) => Call::ResolveComments {
+                    write: post.write,
+                    artifact: request.artifact,
+                    roots: request.roots,
+                },
             }),
             CmdKind::Auth(crate::auth::AuthEffect::BeginDeviceLogin) => Some(Call::BeginSignIn),
             CmdKind::Auth(crate::auth::AuthEffect::CancelDeviceLogin) => Some(Call::CancelSignIn),
             CmdKind::Auth(crate::auth::AuthEffect::EndSession(_)) => Some(Call::EndSession),
             CmdKind::Auth(_)
             | CmdKind::Start { .. }
+            | CmdKind::Load { .. }
             | CmdKind::Stop { .. }
-            | CmdKind::FetchMe { .. } => None,
+            | CmdKind::FetchMe { .. }
+            | CmdKind::FetchMembers { .. }
+            | CmdKind::FetchHostAliases { .. } => None,
+            CmdKind::DiscoverCommands { host, workspace } => {
+                Some(Call::DiscoverCommands { host, workspace })
+            }
         })
         .collect()
 }
@@ -516,8 +763,15 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         | Call::Answer { write, .. }
         | Call::Interrupt { write, .. }
         | Call::RemoveQueued { write, .. }
-        | Call::SendQueuedNow { write, .. } => *write,
-        Call::BeginSignIn | Call::CancelSignIn | Call::EndSession => return None,
+        | Call::SendQueuedNow { write, .. }
+        | Call::EditQueued { write, .. }
+        | Call::UpdateSession { write, .. }
+        | Call::Comment { write, .. }
+        | Call::ResolveComments { write, .. } => *write,
+        Call::BeginSignIn
+        | Call::CancelSignIn
+        | Call::EndSession
+        | Call::DiscoverCommands { .. } => return None,
     };
     let result = match (reply, call) {
         (Reply::Accepted(txid), Call::Send { .. }) => {
@@ -526,6 +780,20 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         (Reply::Accepted(txid), _) => Ok(Posted::Txid(TxId(txid))),
         (Reply::Unreachable, _) => Err(ApiError::Unreachable),
     };
+    Some(Input(InputKind::Posted { write, result }))
+}
+
+/// The server refuses a posted call with a 403: nothing committed. `None` for a call that is
+/// not a post.
+pub fn refuse(call: &Call) -> Option<Input> {
+    let Some(Input(InputKind::Posted { write, .. })) = reply(call, Reply::Unreachable) else {
+        return None;
+    };
+    let result = Err(ApiError::Refused {
+        status: 403,
+        code: crate::error::ErrorCode::Forbidden,
+        message: "Forbidden".to_owned(),
+    });
     Some(Input(InputKind::Posted { write, result }))
 }
 

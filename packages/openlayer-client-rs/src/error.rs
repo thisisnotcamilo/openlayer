@@ -70,6 +70,8 @@ pub enum ErrorCode {
     InputValidationFailed,
     /// `sessions.queuedMessages.sendNow`: the message was already delivered.
     QueuedMessageSendFailed,
+    /// `sessions.queuedMessages.update`: the message was already delivered.
+    QueuedMessageUpdateFailed,
     LoginRejected,
     IdentityProviderUnavailable,
     ServiceUnavailable,
@@ -85,6 +87,7 @@ impl ErrorCode {
             "FORBIDDEN" => Self::Forbidden,
             "INPUT_VALIDATION_FAILED" => Self::InputValidationFailed,
             "QUEUED_MESSAGE_SEND_FAILED" => Self::QueuedMessageSendFailed,
+            "QUEUED_MESSAGE_UPDATE_FAILED" => Self::QueuedMessageUpdateFailed,
             "LOGIN_REJECTED" => Self::LoginRejected,
             "IDENTITY_PROVIDER_UNAVAILABLE" => Self::IdentityProviderUnavailable,
             "SERVICE_UNAVAILABLE" => Self::ServiceUnavailable,
@@ -127,6 +130,29 @@ impl ApiError {
             Self::Unreachable | Self::Server { .. } | Self::Contract
         )
     }
+}
+
+/// An artifact body could not be loaded (slice B). Typed per cause, so the view says what is
+/// true and what to do; a `Loading` body retries the transient ones itself.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FetchFault {
+    /// `uploads.downloadUrl` failed; the API's own reason is kept.
+    #[error("the download link could not be made")]
+    Link(ApiError),
+    /// The presigned GET answered with an error status (an expired link is retried once).
+    #[error("object storage answered {status}")]
+    Storage { status: u16 },
+    #[error("object storage could not be reached")]
+    Unreachable,
+    /// A markdown, HTML, or text artifact whose bytes are not UTF-8.
+    #[error("the body is not text")]
+    NotText,
+    /// Past the per-body cap that keeps one artifact from taking the memory budget.
+    #[error("the body is larger than {limit} bytes")]
+    TooLarge { limit: u64 },
+    /// The stored bytes do not match the row's hash: a newer version replaced them meanwhile.
+    #[error("the body changed while it loaded")]
+    Changed,
 }
 
 /// The TUI's own session file (`tui-session-<server or stack>.json`) could not be used.

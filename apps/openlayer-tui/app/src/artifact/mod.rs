@@ -1,0 +1,1151 @@
+//! The artifact pane: a task's artifact list and the viewer, beside the transcript on a
+//! session screen and beside the session list on a task screen (S9: the web's right pane).
+//!
+//! The pane has no session identity of its own. Feedback goes to the `FeedbackRoute` of the
+//! screen it sits in, read by the handler at the moment of the key: `Session(target)` from
+//! `SessionScreen.target`, `Task` on a task screen, which copies (S9 D2). No delivery target
+//! can be stale or inferred.
+
+pub mod layout;
+pub mod pixels;
+
+use openlayer_client::view::{
+    AnchorPlacement, ArtifactId, ArtifactKind, Body, BodyState, CommentId, CommentKind, EmbedBody,
+    Thread,
+};
+use openlayer_client::view::{BlockIndex, Visibility};
+use openlayer_client::{
+    ArtifactsFocus, CommentRefused, DeliverRefused, Delivered, ExportMode, FeedbackRoute,
+    ResolveRefused, Selection, WriteId,
+};
+
+use self::layout::{DocLayout, LayoutKey, Top};
+use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
+use super::{App, Flow, Notice, Overlay, Refused, Screen};
+use crate::keys::{
+    ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SelectingAction,
+    ThreadsAction,
+};
+
+/// From this many columns the pane sits beside the transcript; below, it replaces it and
+/// `Tab` swaps the two (ADR 0019). The threshold is a guess gate 3's recording checks.
+pub const SPLIT_COLUMNS: u16 = 120;
+/// The cursor marker left of every document row.
+pub const GUTTER: u16 = 2;
+/// The web's approve verdict (`APPROVE_ACTION` in `review-actions.ts`).
+const APPROVE_TEXT: &str = "Looks good";
+
+/// Where the pane draws inside a terminal of `size`, shared by the update, which pages by it,
+/// and the view, which draws by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaneGeometry {
+    /// The pane sits beside the transcript or the session list.
+    pub split: bool,
+    /// The pane's columns, its gutter included.
+    pub columns: u16,
+    /// Rows of the document under the pane's title row.
+    pub doc_rows: u16,
+    /// Rows of the comments pane under the document, its title row included; 0 when hidden.
+    pub thread_rows: u16,
+}
+
+impl PaneGeometry {
+    pub fn of(size: (u16, u16), threads_shown: bool) -> Self {
+        let split = size.0 >= SPLIT_COLUMNS;
+        let columns = if split { size.0 - size.0 / 2 } else { size.0 };
+        // The header, the blank row under it, the status line, and the pane's title row.
+        let rows = size.1.saturating_sub(4);
+        let thread_rows = if threads_shown { rows * 2 / 5 } else { 0 };
+        Self {
+            split,
+            columns,
+            doc_rows: rows.saturating_sub(thread_rows).max(1),
+            thread_rows,
+        }
+    }
+
+    /// The columns a document wraps at.
+    pub fn text_columns(self) -> u16 {
+        self.columns.saturating_sub(GUTTER).max(1)
+    }
+}
+
+/// Which side of a screen has the keys. The transcript (or the session list) and the pane
+/// each keep their own cursor; `Tab` moves the keys between them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PaneFocus {
+    #[default]
+    Main,
+    Artifact,
+}
+
+/// The pane's state on one screen.
+#[derive(Debug, Default)]
+pub struct ArtifactPane {
+    pub shown: Shown,
+    /// ADR-29: `Enter` on an embed pushes the viewer on screen; `q` pops it back with its
+    /// cursor and scroll exactly as they were, skipping artifacts deleted since.
+    back: Vec<Viewer>,
+}
+
+#[derive(Debug, Default)]
+pub enum Shown {
+    #[default]
+    Hidden,
+    /// The list, its cursor by artifact id so a reorder keeps it.
+    List {
+        cursor: Option<openlayer_client::view::ArtifactId>,
+    },
+    Viewer(Box<Viewer>),
+}
+
+/// One artifact on screen.
+#[derive(Debug)]
+pub struct Viewer {
+    pub artifact: openlayer_client::view::ArtifactId,
+    /// The cursor block: what `c`, `r`, `]c`, and the comments pane act on.
+    pub cursor: BlockIndex,
+    /// The first row on screen, anchored to a block so an embed that grows above, or an
+    /// update that inserts text above, does not move what the user reads.
+    pub top: Top,
+    pub mode: ViewerMode,
+    /// `t`: the comments pane, hidden at start at every width (ADR-47).
+    pub threads_shown: bool,
+    pub visibility: Visibility,
+    /// Derived from the document, the width, and the app's embed sizes; see `refresh`.
+    layout: Option<DocLayout>,
+    /// The draft `Esc` left, restored when `c` starts on the same blocks again.
+    kept: Option<CommentDraft>,
+    /// The last draft posted, put back in the editor if the server refuses it.
+    posted: Option<(WriteId, CommentDraft)>,
+}
+
+/// The viewer's modes, one at a time. Each maps to one layer.
+#[derive(Debug)]
+pub enum ViewerMode {
+    Normal,
+    /// `V`: whole blocks from `from` to the cursor block.
+    Selecting {
+        from: BlockIndex,
+    },
+    /// Writing a comment on the blocks selected when composing began.
+    Composing(CommentDraft),
+    /// `gc`: the keys move through the comments pane's threads.
+    Threads {
+        cursor: Option<CommentId>,
+    },
+}
+
+/// A comment being written. Owned by the viewer of the artifact it is about, so it can only
+/// be posted there. The selection keeps the content hash it was made on; the core builds the
+/// anchor and refuses it as stale if the artifact changed meanwhile, handing the text back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommentDraft {
+    pub selection: Selection,
+    pub text: String,
+}
+
+impl ArtifactPane {
+    /// The pane's half of the focus: what the client loads for it.
+    pub fn focus(&self) -> ArtifactsFocus {
+        match &self.shown {
+            Shown::Hidden => ArtifactsFocus::Hidden,
+            Shown::List { .. } => ArtifactsFocus::List,
+            Shown::Viewer(viewer) => ArtifactsFocus::Open(viewer.artifact.clone()),
+        }
+    }
+
+    /// The layer that receives keys while the pane has them.
+    pub fn layer(&self) -> Layer {
+        match &self.shown {
+            // A hidden pane never has the keys: `Tab` shows the list first.
+            Shown::Hidden | Shown::List { .. } => Layer::ArtifactList,
+            Shown::Viewer(viewer) => match viewer.mode {
+                ViewerMode::Normal => Layer::Document,
+                ViewerMode::Selecting { .. } => Layer::Selecting,
+                ViewerMode::Composing(_) => Layer::CommentEditor,
+                ViewerMode::Threads { .. } => Layer::Threads,
+            },
+        }
+    }
+
+    pub fn viewer(&self) -> Option<&Viewer> {
+        match &self.shown {
+            Shown::Viewer(viewer) => Some(viewer),
+            Shown::Hidden | Shown::List { .. } => None,
+        }
+    }
+
+    /// Opens `artifact` from the list: the back stack is cleared (ADR-29). One open action
+    /// for every entry point (S9 O1).
+    pub fn open(&mut self, artifact: ArtifactId) {
+        self.back.clear();
+        self.shown = Shown::Viewer(Box::new(Viewer::new(artifact)));
+    }
+
+    /// `Enter` on an embed: opens `artifact`, keeping the viewer on screen to come back to.
+    fn push(&mut self, artifact: ArtifactId) {
+        let opened = Shown::Viewer(Box::new(Viewer::new(artifact)));
+        if let Shown::Viewer(previous) = std::mem::replace(&mut self.shown, opened) {
+            self.back.push(*previous);
+        }
+    }
+
+    fn viewer_mut(&mut self) -> Option<&mut Viewer> {
+        match &mut self.shown {
+            Shown::Viewer(viewer) => Some(viewer),
+            Shown::Hidden | Shown::List { .. } => None,
+        }
+    }
+}
+
+impl Viewer {
+    fn new(artifact: ArtifactId) -> Self {
+        Self {
+            artifact,
+            cursor: 0,
+            top: Top::default(),
+            mode: ViewerMode::Normal,
+            threads_shown: false,
+            visibility: Visibility::Open,
+            layout: None,
+            kept: None,
+            posted: None,
+        }
+    }
+
+    pub fn layout(&self) -> Option<&DocLayout> {
+        self.layout.as_ref()
+    }
+
+    /// Moves the cursor block by `count` motions, scrolling through a block taller than the
+    /// screen before leaving it, and keeps the cursor on screen. Rows come from the layout.
+    pub fn scroll(&mut self, motion: Motion, count: u32, page: usize) {
+        let Some(layout) = &self.layout else {
+            return;
+        };
+        let page = u32::try_from(page.max(1)).unwrap_or(u32::MAX);
+        let count = count.max(1);
+        let rows = |by: u32| by.saturating_mul(count);
+        let top = layout.row_of(self.top);
+        match motion {
+            Motion::Down | Motion::Up => {
+                for _ in 0..count {
+                    self.step(motion == Motion::Down, page);
+                }
+                return;
+            }
+            Motion::Top => self.cursor = first_block(layout).unwrap_or(0),
+            Motion::Bottom => self.cursor = last_block(layout).unwrap_or(0),
+            Motion::HalfDown | Motion::PageDown | Motion::HalfUp | Motion::PageUp => {
+                let by = rows(if matches!(motion, Motion::HalfDown | Motion::HalfUp) {
+                    (page / 2).max(1)
+                } else {
+                    page
+                });
+                let down = matches!(motion, Motion::HalfDown | Motion::PageDown);
+                let to = if down {
+                    top.saturating_add(by)
+                } else {
+                    top.saturating_sub(by)
+                };
+                let to = to.min(layout.len().saturating_sub(page));
+                self.top = layout.top_of(to);
+                self.cursor = block_on_screen(layout, to, page).unwrap_or(self.cursor);
+                return;
+            }
+        }
+        self.keep_cursor_visible(page);
+    }
+
+    /// One `j` or `k`: through the rest of a block taller than the screen, else to the next
+    /// block with rows.
+    fn step(&mut self, down: bool, page: u32) {
+        let Some(layout) = &self.layout else {
+            return;
+        };
+        let top = layout.row_of(self.top);
+        let rows = layout.block_rows.get(self.cursor).cloned().unwrap_or(0..0);
+        if down && rows.end > top + page && rows.start < top + page {
+            let to = (top + (page / 2).max(1)).min(rows.end.saturating_sub(page));
+            self.top = layout.top_of(to.max(top + 1));
+            return;
+        }
+        if !down && rows.start < top && rows.end > top {
+            self.top = layout.top_of(top.saturating_sub((page / 2).max(1)).max(rows.start));
+            return;
+        }
+        let next = if down {
+            (self.cursor + 1..layout.block_rows.len()).find(|&b| !layout.block_rows[b].is_empty())
+        } else {
+            (0..self.cursor)
+                .rev()
+                .find(|&b| !layout.block_rows[b].is_empty())
+        };
+        if let Some(next) = next {
+            self.cursor = next;
+        }
+        self.keep_cursor_visible(page);
+    }
+
+    /// Puts the cursor on `block`, if any, and scrolls to show it.
+    fn jump(&mut self, block: Option<BlockIndex>, page: usize) {
+        if let Some(block) = block {
+            self.cursor = block;
+            self.keep_cursor_visible(u32::try_from(page).unwrap_or(u32::MAX));
+        }
+    }
+
+    /// Scrolls the least that shows the cursor block's first row, and as much of it as fits.
+    fn keep_cursor_visible(&mut self, page: u32) {
+        let Some(layout) = &self.layout else {
+            return;
+        };
+        let Some(rows) = layout.block_rows.get(self.cursor) else {
+            return;
+        };
+        let top = layout.row_of(self.top);
+        let to = if rows.start < top {
+            rows.start
+        } else if rows.end > top + page && rows.len() <= page as usize {
+            rows.end - page
+        } else if rows.end > top + page {
+            rows.start
+        } else {
+            top
+        };
+        self.top = layout.top_of(to);
+    }
+
+    /// The selection of `first..=last` on the version the layout shows.
+    fn selection(&self, first: BlockIndex, last: BlockIndex) -> Option<Selection> {
+        Some(Selection {
+            artifact: self.artifact.clone(),
+            content_hash: self.layout.as_ref()?.key.content_hash.clone(),
+            first: first.min(last),
+            last: first.max(last),
+        })
+    }
+
+    /// Starts a draft on `selection`, with the text `Esc` left on the same blocks.
+    fn compose(&mut self, selection: Selection) {
+        let text = self
+            .kept
+            .take()
+            .filter(|kept| kept.selection == selection)
+            .map(|kept| kept.text)
+            .unwrap_or_default();
+        self.mode = ViewerMode::Composing(CommentDraft { selection, text });
+    }
+
+    /// The draft being written, leaving normal mode.
+    pub fn take_draft(&mut self) -> Option<CommentDraft> {
+        match std::mem::replace(&mut self.mode, ViewerMode::Normal) {
+            ViewerMode::Composing(draft) => Some(draft),
+            mode => {
+                self.mode = mode;
+                None
+            }
+        }
+    }
+
+    /// A refused draft back into the editor, only if no newer draft was started.
+    pub fn restore(&mut self, draft: CommentDraft) {
+        if matches!(self.mode, ViewerMode::Normal | ViewerMode::Threads { .. }) {
+            self.mode = ViewerMode::Composing(draft);
+        }
+    }
+}
+
+fn first_block(layout: &DocLayout) -> Option<BlockIndex> {
+    layout.block_rows.iter().position(|rows| !rows.is_empty())
+}
+
+fn last_block(layout: &DocLayout) -> Option<BlockIndex> {
+    layout.block_rows.iter().rposition(|rows| !rows.is_empty())
+}
+
+/// The block at row `top`, else the first block starting on the screen below it.
+fn block_on_screen(layout: &DocLayout, top: u32, page: u32) -> Option<BlockIndex> {
+    layout
+        .block_at(top)
+        .filter(|&b| layout.block_rows[b].start >= top)
+        .or_else(|| {
+            layout
+                .block_rows
+                .iter()
+                .position(|rows| !rows.is_empty() && rows.start >= top && rows.start < top + page)
+                .or_else(|| layout.block_at(top))
+        })
+}
+
+/// The block a thread's marker sits on, for `]c` and the comments pane's jump.
+pub fn thread_block(thread: &Thread) -> Option<BlockIndex> {
+    match thread.placement {
+        AnchorPlacement::Exact { start, .. } => Some(start.0),
+        AnchorPlacement::Approximate { block, .. } => Some(block),
+        AnchorPlacement::Outdated => None,
+    }
+}
+
+/// The pane and the feedback route of the screen on view.
+fn pane_mut(app: &mut App) -> Option<(&mut ArtifactPane, FeedbackRoute)> {
+    match &mut app.screen {
+        Screen::Session(screen) => Some((
+            &mut screen.artifacts,
+            FeedbackRoute::Session(screen.target.clone()),
+        )),
+        Screen::Task(screen) => Some((&mut screen.artifacts, FeedbackRoute::Task)),
+        Screen::Home => None,
+    }
+}
+
+fn pane(app: &App) -> Option<&ArtifactPane> {
+    match &app.screen {
+        Screen::Session(screen) => Some(&screen.artifacts),
+        Screen::Task(screen) => Some(&screen.artifacts),
+        Screen::Home => None,
+    }
+}
+
+fn task_of(app: &App) -> Option<openlayer_client::TaskId> {
+    match &app.screen {
+        Screen::Session(screen) => Some(screen.target.task.clone()),
+        Screen::Task(screen) => Some(screen.task.clone()),
+        Screen::Home => None,
+    }
+}
+
+/// Gives the keys back to the transcript or the session list.
+fn leave(app: &mut App) {
+    match &mut app.screen {
+        Screen::Session(screen) => screen.pane = PaneFocus::Main,
+        Screen::Task(screen) => screen.pane = PaneFocus::Main,
+        Screen::Home => {}
+    }
+}
+
+/// Shows the list and gives it the keys: `a` on the transcript or the session list.
+pub(super) fn show_list(app: &mut App) {
+    match &mut app.screen {
+        Screen::Session(screen) => {
+            screen.artifacts.shown = Shown::List { cursor: None };
+            screen.pane = PaneFocus::Artifact;
+        }
+        Screen::Task(screen) => {
+            screen.artifacts.shown = Shown::List { cursor: None };
+            screen.pane = PaneFocus::Artifact;
+        }
+        Screen::Home => {}
+    }
+}
+
+/// Opens `artifact` in the pane of the screen on view and gives the pane the keys.
+pub(super) fn open(app: &mut App, artifact: ArtifactId) {
+    match &mut app.screen {
+        Screen::Session(screen) => {
+            screen.artifacts.open(artifact);
+            screen.pane = PaneFocus::Artifact;
+        }
+        Screen::Task(screen) => {
+            screen.artifacts.open(artifact);
+            screen.pane = PaneFocus::Artifact;
+        }
+        Screen::Home => {}
+    }
+}
+
+/// The open-thread view of the artifact on screen: threads in rail order under the viewer's
+/// filter.
+fn visible_threads<'a>(app: &'a App, viewer: &'a Viewer) -> Vec<&'a Thread> {
+    let Some(task) = task_ref(app) else {
+        return Vec::new();
+    };
+    app.client
+        .artifact_view(task, &viewer.artifact)
+        .review()
+        .map(|projection| projection.visible(viewer.visibility).collect())
+        .unwrap_or_default()
+}
+
+fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
+    match &app.screen {
+        Screen::Session(screen) => Some(&screen.target.task),
+        Screen::Task(screen) => Some(&screen.task),
+        Screen::Home => None,
+    }
+}
+
+/// After every message: rebuilds the layout of the viewer on screen when its key changed
+/// (a new body version, a new width, a new embed size), keeping the cursor block on screen
+/// at the same row (ADR-30). Pure; costs nothing when the key is unchanged.
+pub(super) fn refresh(app: &mut App) {
+    let size = app.size;
+    let App {
+        client,
+        screen,
+        embed_sizes,
+        ..
+    } = app;
+    let (pane, task) = match screen {
+        Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
+        Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
+        Screen::Home => return,
+    };
+    let Shown::Viewer(viewer) = &mut pane.shown else {
+        return;
+    };
+    let view = client.artifact_view(task, &viewer.artifact);
+    let Some(artifact) = view.artifact() else {
+        viewer.layout = None;
+        return;
+    };
+    let geometry = PaneGeometry::of(size, viewer.threads_shown);
+    let key = LayoutKey {
+        content_hash: artifact.content_hash.clone(),
+        width: geometry.text_columns(),
+        sizes: embed_sizes.version(),
+    };
+    if viewer
+        .layout
+        .as_ref()
+        .is_some_and(|layout| layout.key == key)
+    {
+        return;
+    }
+    let columns = key.width;
+    let fit = Some(geometry.doc_rows);
+    let layout = match view.body() {
+        Some(BodyState::Ready(Body::Markdown(markdown))) => {
+            let embed_key = |block: BlockIndex| {
+                embed_of(&view, markdown, block, columns, fit).map(|(key, _)| key)
+            };
+            DocLayout::markdown(key, markdown, embed_sizes, embed_key)
+        }
+        Some(BodyState::Ready(Body::Html(_) | Body::Image(_))) => {
+            let embed = EmbedKey {
+                content: artifact.content_hash.clone(),
+                cols: columns,
+                max_rows: None,
+            };
+            let size = embed_sizes.get(&embed);
+            DocLayout::single(key, &embed, size)
+        }
+        Some(BodyState::Ready(Body::Text(text))) => DocLayout::plain(key, text),
+        Some(BodyState::Loading { .. } | BodyState::Failed(_)) | None => {
+            viewer.layout = None;
+            return;
+        }
+    };
+    viewer.cursor = viewer.cursor.min(layout.block_rows.len().saturating_sub(1));
+    viewer.top.block = viewer
+        .top
+        .block
+        .min(layout.block_rows.len().saturating_sub(1));
+    viewer.layout = Some(layout);
+}
+
+/// The embed in `block` of a markdown document: its key at `columns`, fitted to `fit` rows,
+/// and its bytes once they are loaded.
+fn embed_of<'a>(
+    view: &openlayer_client::view::ArtifactView<'a>,
+    markdown: &'a openlayer_client::view::Markdown,
+    block: BlockIndex,
+    columns: u16,
+    fit: Option<u16>,
+) -> Option<(EmbedKey, Option<EmbedSource<'a>>)> {
+    let embed = markdown.document.blocks().get(block)?.embed.as_ref()?;
+    let (content, source) = match view.embed(embed) {
+        EmbedBody::Mermaid(source) => (
+            format!("mermaid:{}", stable_hash(source)),
+            Some(EmbedSource::Mermaid(source)),
+        ),
+        EmbedBody::Artifact { artifact, body } => (
+            artifact.content_hash.clone(),
+            match body {
+                Some(BodyState::Ready(body)) => source_of(body),
+                _ => None,
+            },
+        ),
+        EmbedBody::Elsewhere { target } => (format!("elsewhere:{target}"), None),
+    };
+    let key = EmbedKey {
+        content,
+        cols: columns,
+        max_rows: fit,
+    };
+    Some((key, source))
+}
+
+/// A body the shell can draw as pixels. An image body that is SVG text is drawn as SVG.
+fn source_of(body: &Body) -> Option<EmbedSource<'_>> {
+    match body {
+        Body::Html(text) => Some(EmbedSource::Html(text)),
+        Body::Image(bytes) => {
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]);
+            match std::str::from_utf8(bytes) {
+                Ok(text) if head.contains("<svg") => Some(EmbedSource::Svg(text)),
+                _ => Some(EmbedSource::Image(bytes)),
+            }
+        }
+        Body::Markdown(_) | Body::Text(_) => None,
+    }
+}
+
+/// FNV-1a: stable across runs, unlike the standard hasher, so an embed's key names its
+/// content.
+fn stable_hash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// `Msg::EmbedSized`: the shell learned how tall an embed is.
+pub(super) fn embed_sized(app: &mut App, key: EmbedKey, size: EmbedSize) {
+    app.dirty |= app.embed_sizes.set(key, size);
+}
+
+/// What the viewer on screen needs as pixels: the embeds in the rows on screen, those one
+/// screen ahead in the scroll direction, and those to keep one screen either side.
+///
+/// A task or a session on screen prewarms the worker, whose artifacts may soon need it. An
+/// embed with no size yet is wanted whole, so the shell can size it; a sized page is wanted by
+/// the rows of it in each window.
+pub fn demand_of(app: &App) -> PixelDemand<'_> {
+    let (pane, task) = match &app.screen {
+        Screen::Session(screen) => (&screen.artifacts, &screen.target.task),
+        Screen::Task(screen) => (&screen.artifacts, &screen.task),
+        Screen::Home => return PixelDemand::default(),
+    };
+    let mut demand = PixelDemand {
+        prewarm: true,
+        retry: app.render_retry,
+        ..PixelDemand::default()
+    };
+    let Some((viewer, layout)) = pane
+        .viewer()
+        .and_then(|viewer| Some((viewer, viewer.layout()?)))
+    else {
+        return demand;
+    };
+    let view = app.client.artifact_view(task, &viewer.artifact);
+    let Some(artifact) = view.artifact() else {
+        return demand;
+    };
+    let geometry = PaneGeometry::of(app.size, viewer.threads_shown);
+    let (columns, fit) = (geometry.text_columns(), Some(geometry.doc_rows));
+    let screen = u32::from(geometry.doc_rows);
+    let top = layout.row_of(viewer.top);
+    let windows = [
+        (top..top + screen, Urgency::Visible),
+        (top + screen..top + 2 * screen, Urgency::Ahead),
+        (top.saturating_sub(screen)..top, Urgency::Keep),
+        (top + 2 * screen..top + 3 * screen, Urgency::Keep),
+    ];
+    for (rows, urgency) in windows {
+        let mut blocks: Vec<Option<BlockIndex>> = Vec::new();
+        for row in layout
+            .rows
+            .iter()
+            .take(rows.end as usize)
+            .skip(rows.start as usize)
+        {
+            let block = match row {
+                layout::Row::Text { block, .. } => Some(*block),
+                layout::Row::Embed { block, .. } | layout::Row::StaticPreview { block, .. } => {
+                    *block
+                }
+                layout::Row::Blank => continue,
+            };
+            if blocks.last() != Some(&block) && !blocks.contains(&block) {
+                blocks.push(block);
+            }
+        }
+        let shown = layout.embeds_in(rows);
+        for block in blocks {
+            let embed = match (block, view.markdown(), view.body()) {
+                (Some(block), Some(markdown), _) => embed_of(&view, markdown, block, columns, fit),
+                (None, _, Some(BodyState::Ready(body))) => {
+                    let key = EmbedKey {
+                        content: artifact.content_hash.clone(),
+                        cols: columns,
+                        max_rows: None,
+                    };
+                    Some((key, source_of(body)))
+                }
+                _ => None,
+            };
+            let Some((key, Some(source))) = embed else {
+                continue;
+            };
+            let rows = match app.embed_sizes.get(&key) {
+                Some(EmbedSize::Text) => continue,
+                Some(EmbedSize::Raster { .. }) => match shown.iter().find(|(k, _)| *k == key) {
+                    Some((_, rows)) => Some(rows.clone()),
+                    None => continue,
+                },
+                None => None,
+            };
+            demand.items.push(Demand {
+                key,
+                source,
+                rows,
+                urgency,
+            });
+        }
+    }
+    demand
+}
+
+pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flow {
+    let page = app.page();
+    let Some(task) = task_of(app) else {
+        return Flow::Continue;
+    };
+    let ids: Vec<ArtifactId> = app
+        .client
+        .artifact_list(&task)
+        .rows
+        .iter()
+        .map(|row| row.artifact.id.clone())
+        .collect();
+    let Some((artifacts, _)) = pane_mut(app) else {
+        return Flow::Continue;
+    };
+    let Shown::List { cursor } = &mut artifacts.shown else {
+        return Flow::Continue;
+    };
+    let at = cursor
+        .as_ref()
+        .and_then(|id| ids.iter().position(|row| row == id))
+        .unwrap_or(0);
+    match action {
+        ArtifactListAction::Move(motion) => {
+            *cursor = ids.get(motion.apply(at, ids.len(), count, page)).cloned();
+        }
+        ArtifactListAction::Open => match ids.get(at) {
+            Some(id) => artifacts.open(id.clone()),
+            None => app.notify(Notice::Refused(Refused::NoArtifact)),
+        },
+        ArtifactListAction::Close => {
+            artifacts.shown = Shown::Hidden;
+            leave(app);
+        }
+        ArtifactListAction::Leave => leave(app),
+        ArtifactListAction::Help => {
+            app.overlay = Some(Overlay::Help {
+                layer: Layer::ArtifactList,
+                scroll: 0,
+            });
+        }
+    }
+    Flow::Continue
+}
+
+/// Normal mode in the viewer. `S` sends and resolves through `Client::deliver_feedback` with
+/// the screen's `FeedbackRoute`; `Delivered::Copy` becomes `Flow::CopyToClipboard`. `t`
+/// toggles the comments pane.
+pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flow {
+    let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
+        return Flow::Continue;
+    };
+    let threads: Vec<(Option<BlockIndex>, CommentId, bool)> = visible_threads(app, viewer)
+        .into_iter()
+        .map(|thread| {
+            (
+                thread_block(thread),
+                thread.root.id.clone(),
+                thread.is_open(),
+            )
+        })
+        .collect();
+    let artifact = viewer.artifact.clone();
+    if let Some(refused) = review_refusal(review_state(app, &artifact), action) {
+        app.notify(Notice::Refused(refused));
+        return Flow::Continue;
+    }
+    let embedded = embedded_artifact(app, viewer);
+    let doc_rows = usize::from(PaneGeometry::of(app.size, viewer.threads_shown).doc_rows);
+    let Some((pane, route)) = pane_mut(app) else {
+        return Flow::Continue;
+    };
+    let Some(viewer) = pane.viewer_mut() else {
+        return Flow::Continue;
+    };
+    match action {
+        DocumentAction::Move(motion) => viewer.scroll(motion, count, doc_rows),
+        DocumentAction::NextThread | DocumentAction::PreviousThread => {
+            let blocks = threads.iter().filter_map(|(block, _, _)| *block);
+            let to = if action == DocumentAction::NextThread {
+                blocks.filter(|&b| b > viewer.cursor).min()
+            } else {
+                blocks.filter(|&b| b < viewer.cursor).max()
+            };
+            viewer.jump(to, doc_rows);
+        }
+        DocumentAction::Select => {
+            viewer.mode = ViewerMode::Selecting {
+                from: viewer.cursor,
+            };
+        }
+        DocumentAction::Comment => {
+            if let Some(selection) = viewer.selection(viewer.cursor, viewer.cursor) {
+                viewer.compose(selection);
+            }
+        }
+        DocumentAction::Approve => {
+            let selection = viewer.selection(viewer.cursor, viewer.cursor);
+            approve(app, selection);
+        }
+        DocumentAction::Resolve => {
+            let here: Vec<CommentId> = threads
+                .iter()
+                .filter(|(block, _, open)| *open && *block == Some(viewer.cursor))
+                .map(|(_, root, _)| root.clone())
+                .collect();
+            if let [first, _, ..] = here.as_slice() {
+                viewer.threads_shown = true;
+                viewer.mode = ViewerMode::Threads {
+                    cursor: Some(first.clone()),
+                };
+            } else {
+                resolve(app, &artifact, here.first());
+            }
+        }
+        DocumentAction::ToggleThreads => viewer.threads_shown = !viewer.threads_shown,
+        DocumentAction::FocusThreads => {
+            viewer.threads_shown = true;
+            viewer.mode = ViewerMode::Threads {
+                cursor: threads.first().map(|(_, root, _)| root.clone()),
+            };
+        }
+        DocumentAction::OpenEmbed => match embedded {
+            Some(embedded) => pane.push(embedded),
+            None => app.notify(Notice::Refused(Refused::NothingToOpen)),
+        },
+        DocumentAction::Back => back(app),
+        DocumentAction::SendFeedback => {
+            return deliver(app, route, &artifact, ExportMode::SendAndResolve);
+        }
+        DocumentAction::Leave => leave(app),
+        DocumentAction::Help => {
+            app.overlay = Some(Overlay::Help {
+                layer: Layer::Document,
+                scroll: 0,
+            });
+        }
+    }
+    Flow::Continue
+}
+
+/// `a` in the viewer: the web's approve verdict on the cursor block, posted at once.
+fn approve(app: &mut App, selection: Option<Selection>) {
+    let Some(selection) = selection else {
+        return;
+    };
+    let posted = app
+        .client
+        .comment(&selection, APPROVE_TEXT.to_owned(), CommentKind::Approval);
+    if let Err(refused) = posted {
+        app.notify(Notice::Refused(Refused::Comment(refused)));
+    }
+}
+
+/// `r`: resolves one thread, or says nothing is open there.
+fn resolve(app: &mut App, artifact: &ArtifactId, root: Option<&CommentId>) {
+    let resolved = match root {
+        Some(root) => app
+            .client
+            .resolve(artifact, std::slice::from_ref(root))
+            .map(drop),
+        None => Err(ResolveRefused::NothingOpen),
+    };
+    if let Err(refused) = resolved {
+        app.notify(Notice::Refused(Refused::Resolve(refused)));
+    }
+}
+
+/// Whether the open artifact carries threads, so the review keys can do something on it.
+pub fn takes_comments(app: &App) -> bool {
+    pane(app)
+        .and_then(ArtifactPane::viewer)
+        .is_some_and(|viewer| review_state(app, &viewer.artifact) != ReviewState::Unthreaded)
+}
+
+/// Whether the open artifact takes comments now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReviewState {
+    Ready,
+    /// Markdown whose body or comments have not loaded yet.
+    Loading,
+    /// Content other than markdown, which carries no threads.
+    Unthreaded,
+}
+
+/// Why a review key does nothing on the open artifact now, if it does nothing.
+fn review_refusal(review: ReviewState, action: DocumentAction) -> Option<Refused> {
+    let reviews = matches!(
+        action,
+        DocumentAction::Select | DocumentAction::Comment | DocumentAction::Approve
+    );
+    let delivers = matches!(
+        action,
+        DocumentAction::Resolve | DocumentAction::SendFeedback
+    );
+    match review {
+        ReviewState::Loading if reviews || delivers => Some(Refused::CommentsLoading),
+        ReviewState::Unthreaded if reviews => {
+            Some(Refused::Comment(CommentRefused::NotReviewable {
+                text: String::new(),
+            }))
+        }
+        ReviewState::Ready | ReviewState::Loading | ReviewState::Unthreaded => None,
+    }
+}
+
+fn review_state(app: &App, artifact: &ArtifactId) -> ReviewState {
+    let Some(task) = task_ref(app) else {
+        return ReviewState::Unthreaded;
+    };
+    let view = app.client.artifact_view(task, artifact);
+    let markdown = view.markdown().is_some()
+        || view
+            .artifact()
+            .is_some_and(|row| row.kind == ArtifactKind::Markdown);
+    match (view.review().is_some(), markdown) {
+        (true, _) => ReviewState::Ready,
+        (false, true) => ReviewState::Loading,
+        (false, false) => ReviewState::Unthreaded,
+    }
+}
+
+/// The task artifact the cursor block embeds, for `Enter`.
+fn embedded_artifact(app: &App, viewer: &Viewer) -> Option<ArtifactId> {
+    let view = app.client.artifact_view(task_ref(app)?, &viewer.artifact);
+    let block = view.markdown()?.document.blocks().get(viewer.cursor)?;
+    match view.embed(block.embed.as_ref()?) {
+        EmbedBody::Artifact { artifact, .. } => Some(artifact.id.clone()),
+        EmbedBody::Mermaid(_) | EmbedBody::Elsewhere { .. } => None,
+    }
+}
+
+/// `q` in the viewer: the artifact it was opened from, with its cursor and scroll as they
+/// were, skipping artifacts deleted since; else the list.
+fn back(app: &mut App) {
+    let Some(task) = task_of(app) else {
+        return;
+    };
+    let live: Vec<ArtifactId> = app
+        .client
+        .task_artifacts(&task)
+        .iter()
+        .map(|artifact| artifact.id.clone())
+        .collect();
+    let Some((pane, _)) = pane_mut(app) else {
+        return;
+    };
+    let current = pane.viewer().map(|viewer| viewer.artifact.clone());
+    while let Some(previous) = pane.back.pop() {
+        if live.contains(&previous.artifact) {
+            pane.shown = Shown::Viewer(Box::new(previous));
+            return;
+        }
+    }
+    pane.shown = Shown::List { cursor: current };
+}
+
+/// Sends the open artifact's threads to the screen's route, or copies them where no session
+/// can take them.
+fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: ExportMode) -> Flow {
+    match app.client.deliver_feedback(route, artifact, mode) {
+        // The notice waits for the server's answer (`Settled::FeedbackAccepted`).
+        Ok(Delivered::Sending { .. }) => Flow::Continue,
+        Ok(Delivered::Copy { text, why }) => {
+            app.notify(Notice::Copied(why));
+            Flow::CopyToClipboard(text)
+        }
+        Err(refused) => {
+            app.notify(Notice::Refused(Refused::Deliver(refused)));
+            Flow::Continue
+        }
+    }
+}
+
+pub(super) fn selecting(app: &mut App, action: SelectingAction, count: u32) -> Flow {
+    let size = app.size;
+    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+        return Flow::Continue;
+    };
+    let page = usize::from(PaneGeometry::of(size, viewer.threads_shown).doc_rows);
+    let ViewerMode::Selecting { from } = viewer.mode else {
+        return Flow::Continue;
+    };
+    match action {
+        SelectingAction::Move(motion) => viewer.scroll(motion, count, page),
+        SelectingAction::Comment => {
+            if let Some(selection) = viewer.selection(from, viewer.cursor) {
+                viewer.compose(selection);
+            }
+        }
+    }
+    Flow::Continue
+}
+
+/// The comment editor. `Enter` posts through `Client::comment`; the comment shows at once,
+/// pending, and a refusal puts the text back here if the editor is still empty.
+pub(super) fn editor(app: &mut App, action: CommentEditorAction) -> Flow {
+    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+        return Flow::Continue;
+    };
+    let ViewerMode::Composing(draft) = &mut viewer.mode else {
+        return Flow::Continue;
+    };
+    match action {
+        CommentEditorAction::Type(c) => draft.text.push(c),
+        CommentEditorAction::Newline => draft.text.push('\n'),
+        CommentEditorAction::Backspace => {
+            draft.text.pop();
+        }
+        CommentEditorAction::Submit => {
+            let Some(draft) = viewer.take_draft() else {
+                return Flow::Continue;
+            };
+            let posted =
+                app.client
+                    .comment(&draft.selection, draft.text.clone(), CommentKind::Comment);
+            let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+                return Flow::Continue;
+            };
+            match posted {
+                Ok(write) => viewer.posted = Some((write, draft)),
+                Err(refused) => {
+                    if !matches!(refused, CommentRefused::Empty) {
+                        viewer.restore(draft);
+                    }
+                    app.notify(Notice::Refused(Refused::Comment(refused)));
+                }
+            }
+        }
+    }
+    Flow::Continue
+}
+
+pub(super) fn threads(app: &mut App, action: ThreadsAction, count: u32) -> Flow {
+    let page = app.page();
+    let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
+        return Flow::Continue;
+    };
+    let threads: Vec<(Option<BlockIndex>, CommentId)> = visible_threads(app, viewer)
+        .into_iter()
+        .map(|thread| (thread_block(thread), thread.root.id.clone()))
+        .collect();
+    let artifact = viewer.artifact.clone();
+    let doc_rows = PaneGeometry::of(app.size, true).doc_rows;
+    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+        return Flow::Continue;
+    };
+    let ViewerMode::Threads { cursor } = &mut viewer.mode else {
+        return Flow::Continue;
+    };
+    let at = cursor
+        .as_ref()
+        .and_then(|id| threads.iter().position(|(_, root)| root == id))
+        .unwrap_or(0);
+    match action {
+        ThreadsAction::Move(motion) => {
+            *cursor = threads
+                .get(motion.apply(at, threads.len(), count, page))
+                .map(|(_, root)| root.clone());
+        }
+        ThreadsAction::Jump => {
+            let block = threads.get(at).and_then(|(block, _)| *block);
+            viewer.mode = ViewerMode::Normal;
+            viewer.jump(block, usize::from(doc_rows));
+        }
+        ThreadsAction::Resolve => {
+            let root = threads.get(at).map(|(_, root)| root.clone());
+            resolve(app, &artifact, root.as_ref());
+        }
+        ThreadsAction::Filter => {
+            viewer.visibility = match viewer.visibility {
+                Visibility::Open => Visibility::Resolved,
+                Visibility::Resolved => Visibility::All,
+                Visibility::All => Visibility::Open,
+            };
+            *cursor = None;
+        }
+        ThreadsAction::Leave => viewer.mode = ViewerMode::Normal,
+    }
+    Flow::Continue
+}
+
+/// `:send-comments`: the open artifact's threads delivered with `ExportMode::Send`, which
+/// leaves them open.
+pub(super) fn send_comments(app: &mut App) -> Flow {
+    let Some((pane, route)) = pane_mut(app) else {
+        return Flow::Continue;
+    };
+    let Some(artifact) = pane.viewer().map(|viewer| viewer.artifact.clone()) else {
+        app.notify(Notice::Refused(Refused::Deliver(
+            DeliverRefused::NotReviewable,
+        )));
+        return Flow::Continue;
+    };
+    if review_state(app, &artifact) == ReviewState::Loading {
+        app.notify(Notice::Refused(Refused::CommentsLoading));
+        return Flow::Continue;
+    }
+    deliver(app, route, &artifact, ExportMode::Send)
+}
+
+/// `:reload`: `Client::reload_body` for the open artifact. Its render faults are kept by the
+/// binary per content key; `App::render_retry` bumps `PixelDemand::retry`, which clears them.
+pub(super) fn reload(app: &mut App) {
+    let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
+        return;
+    };
+    let artifact = viewer.artifact.clone();
+    app.render_retry += 1;
+    app.client.reload_body(&artifact);
+}
+
+/// `Esc` while selecting, in the comment editor, or the comments pane: back to normal mode.
+/// A draft is kept, and `c` on the same blocks brings it back.
+pub(super) fn cancel_mode(app: &mut App) {
+    if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
+        if let Some(draft) = viewer.take_draft() {
+            viewer.kept = Some(draft);
+        }
+        viewer.mode = ViewerMode::Normal;
+    }
+}
+
+/// A bracketed paste into the comment editor: text with its line breaks, never keys.
+pub(super) fn paste(app: &mut App, text: &str) {
+    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+        return;
+    };
+    if let ViewerMode::Composing(draft) = &mut viewer.mode {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        draft.text.extend(
+            text.chars()
+                .filter(|&c| c == '\n' || c == '\t' || !c.is_control()),
+        );
+    }
+}
+
+/// A comment the server refused goes back into the editor of the viewer that posted it, if
+/// that viewer is not writing a newer one (comment-v2-optimistic).
+pub(super) fn comment_refused(app: &mut App, write: WriteId) {
+    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+        return;
+    };
+    if viewer
+        .posted
+        .as_ref()
+        .is_some_and(|(posted, _)| *posted == write)
+        && let Some((_, draft)) = viewer.posted.take()
+    {
+        viewer.restore(draft);
+    }
+}

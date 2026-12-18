@@ -58,10 +58,22 @@ pub enum Layer {
     ConfirmQuit,
     /// "Interrupt 2 running subagents?" before an interrupt that would stop them.
     ConfirmInterrupt,
+    /// The artifact pane's list, while the pane has the keys (slice B).
+    ArtifactList,
+    /// The viewer in normal mode.
+    Document,
+    /// `v` in the viewer: whole blocks from where it started to the cursor block.
+    Selecting,
+    /// Writing a comment or a reply.
+    CommentEditor,
+    /// `gc`: the comments pane has the keys.
+    Threads,
+    /// `:owners`: whose tasks Home lists in everyone's scope.
+    OwnerPicker,
 }
 
 impl Layer {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 17] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -73,12 +85,18 @@ impl Layer {
         Self::Help,
         Self::ConfirmQuit,
         Self::ConfirmInterrupt,
+        Self::ArtifactList,
+        Self::Document,
+        Self::Selecting,
+        Self::CommentEditor,
+        Self::Threads,
+        Self::OwnerPicker,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
     pub fn is_editor(self) -> bool {
         match self {
-            Self::HomeFilter | Self::Composer | Self::CommandLine => true,
+            Self::HomeFilter | Self::Composer | Self::CommandLine | Self::CommentEditor => true,
             Self::Disconnected
             | Self::SignIn
             | Self::HomeList
@@ -86,7 +104,12 @@ impl Layer {
             | Self::Transcript
             | Self::Help
             | Self::ConfirmQuit
-            | Self::ConfirmInterrupt => false,
+            | Self::ConfirmInterrupt
+            | Self::ArtifactList
+            | Self::Document
+            | Self::Selecting
+            | Self::Threads
+            | Self::OwnerPicker => false,
         }
     }
 }
@@ -190,6 +213,10 @@ pub enum SessionListAction {
     ApproveAll,
     GoHome,
     Help,
+    /// `Tab`: the keys to the artifact pane, showing its list first if it is hidden.
+    Pane,
+    /// `a`: show the task's artifact list (ADR 0019).
+    Artifacts,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,6 +240,95 @@ pub enum TranscriptAction {
     Back,
     GoHome,
     Help,
+    /// `Tab`: the keys to the artifact pane, showing its list first if it is hidden.
+    Pane,
+    /// `a`: show the artifact list (ADR 0019).
+    Artifacts,
+    /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
+    OpenWritten,
+    /// `e` on a queued message: edit its text in the composer.
+    EditQueued,
+    /// `A`: turn auto-accept edits on or off (useSessionPermissionControls).
+    AutoAccept,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactListAction {
+    Move(Motion),
+    Open,
+    /// `q`: close the pane.
+    Close,
+    /// `Tab`: the keys back to the transcript or the session list; the list stays.
+    Leave,
+    Help,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentAction {
+    /// Blocks, scrolling through a block taller than the screen before leaving it.
+    Move(Motion),
+    /// `]c` and `[c`: the next or previous block where a thread starts.
+    NextThread,
+    PreviousThread,
+    Select,
+    /// `c`: a whole-block comment on the cursor block.
+    Comment,
+    /// `a`: an approval comment on the cursor block, with the web's verdict text.
+    Approve,
+    /// `r`: resolve the cursor block's thread; with several, the comments pane picks one.
+    Resolve,
+    /// `t`: show or hide the comments pane (ADR-47). Lowercase, because a capital that neither
+    /// moves nor talks to the agent breaks key rule 3.
+    ToggleThreads,
+    /// `gc`: the keys to the comments pane.
+    FocusThreads,
+    /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
+    OpenEmbed,
+    /// `q`: pop the back stack, then the list.
+    Back,
+    /// `S`: send the open threads to the agent and resolve them once it has them; copies on
+    /// a task screen.
+    SendFeedback,
+    /// `Tab`: the keys back to the transcript or the session list.
+    Leave,
+    Help,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectingAction {
+    Move(Motion),
+    /// `c`: a range comment over the selected blocks.
+    Comment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentEditorAction {
+    Type(char),
+    Newline,
+    Backspace,
+    Submit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadsAction {
+    Move(Motion),
+    /// `Enter`: the viewer's cursor to the thread's block, the keys back to the viewer.
+    Jump,
+    Resolve,
+    /// `f`: show open, resolved, or all threads, in the same order
+    /// (`comment-visibility-filter`).
+    Filter,
+    /// `q`: the keys back to the viewer.
+    Leave,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerPickerAction {
+    Move(Motion),
+    /// `Space`: select or clear the owner under the cursor.
+    Toggle,
+    /// `Enter`: Home lists the selected owners' tasks; none selected lists everyone's.
+    Apply,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -223,6 +339,11 @@ pub enum ComposerAction {
     KillLine,
     /// Enter: submit, then normal mode with the composer empty, so `y` and `n` answer.
     Submit,
+    /// `ctrl-n` and `ctrl-p`: the next or previous slash command in the menu.
+    NextCommand,
+    PreviousCommand,
+    /// `ctrl-y`: complete the typed `/` word with the slash command chosen in the menu.
+    PickCommand,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -455,6 +576,120 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('q')], action: TranscriptAction::Back, help: "Back to the session list" },
         Binding { keys: &[ch('g'), ch('h')], action: TranscriptAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: TranscriptAction::Help, help: "Show these keys" },
+        Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
+        Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
+        Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
+        Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
+        Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
+    layer: Layer::ArtifactList,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: ArtifactListAction::Move(Motion::Down), help: "Next artifact" },
+        Binding { keys: &[ch('k')], action: ArtifactListAction::Move(Motion::Up), help: "Previous artifact" },
+        Binding { keys: &[ch('g'), ch('g')], action: ArtifactListAction::Move(Motion::Top), help: "First artifact" },
+        Binding { keys: &[ch('G')], action: ArtifactListAction::Move(Motion::Bottom), help: "Last artifact" },
+        Binding { keys: &[code(KeyCode::Enter)], action: ArtifactListAction::Open, help: "Open the artifact" },
+        Binding { keys: &[ch('q')], action: ArtifactListAction::Close, help: "Close the artifact pane" },
+        Binding { keys: &[code(KeyCode::Tab)], action: ArtifactListAction::Leave, help: "Back to the conversation; the list stays" },
+        Binding { keys: &[ch('?')], action: ArtifactListAction::Help, help: "Show these keys" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
+    layer: Layer::Document,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: DocumentAction::Move(Motion::Down), help: "Next block" },
+        Binding { keys: &[ch('k')], action: DocumentAction::Move(Motion::Up), help: "Previous block" },
+        Binding { keys: &[ch('g'), ch('g')], action: DocumentAction::Move(Motion::Top), help: "First block" },
+        Binding { keys: &[ch('G')], action: DocumentAction::Move(Motion::Bottom), help: "Last block" },
+        Binding { keys: &[ctrl('d')], action: DocumentAction::Move(Motion::HalfDown), help: "Half a screen down" },
+        Binding { keys: &[ctrl('u')], action: DocumentAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: DocumentAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: DocumentAction::Move(Motion::PageUp), help: "A screen up" },
+        Binding { keys: &[ch(']'), ch('c')], action: DocumentAction::NextThread, help: "Next block with a thread" },
+        Binding { keys: &[ch('['), ch('c')], action: DocumentAction::PreviousThread, help: "Previous block with a thread" },
+        Binding { keys: &[ch('v')], action: DocumentAction::Select, help: "Select whole blocks" },
+        Binding { keys: &[ch('c')], action: DocumentAction::Comment, help: "Comment on the cursor block" },
+        Binding { keys: &[ch('a')], action: DocumentAction::Approve, help: "Approve the cursor block" },
+        Binding { keys: &[ch('r')], action: DocumentAction::Resolve, help: "Resolve the cursor block's thread" },
+        Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
+        Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
+        Binding { keys: &[code(KeyCode::Enter)], action: DocumentAction::OpenEmbed, help: "Open the embedded artifact" },
+        Binding { keys: &[ch('q')], action: DocumentAction::Back, help: "Back to the artifact this one was opened from, else the list" },
+        Binding { keys: &[ch('S')], action: DocumentAction::SendFeedback, help: "Send the open comments to the agent and resolve them; copies them on a task" },
+        Binding { keys: &[code(KeyCode::Tab)], action: DocumentAction::Leave, help: "Back to the conversation; the artifact stays" },
+        Binding { keys: &[ch('?')], action: DocumentAction::Help, help: "Show these keys" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
+    layer: Layer::Selecting,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: SelectingAction::Move(Motion::Down), help: "Select the next block too" },
+        Binding { keys: &[ch('k')], action: SelectingAction::Move(Motion::Up), help: "Select the previous block too" },
+        Binding { keys: &[ch('c')], action: SelectingAction::Comment, help: "Comment on the selected blocks" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static COMMENT_EDITOR_KEYS: KeyTable<CommentEditorAction> = KeyTable {
+    layer: Layer::CommentEditor,
+    counts: false,
+    text: Some(CommentEditorAction::Type),
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Enter)], action: CommentEditorAction::Submit, help: "Post the comment" },
+        Binding { keys: &[ctrl('j')], action: CommentEditorAction::Newline, help: "New line" },
+        Binding { keys: &[code(KeyCode::Backspace)], action: CommentEditorAction::Backspace, help: "Delete the last character" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
+    layer: Layer::Threads,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: ThreadsAction::Move(Motion::Down), help: "Next comment" },
+        Binding { keys: &[ch('k')], action: ThreadsAction::Move(Motion::Up), help: "Previous comment" },
+        Binding { keys: &[code(KeyCode::Enter)], action: ThreadsAction::Jump, help: "Go to the comment's block" },
+        Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
+        Binding { keys: &[ch('f')], action: ThreadsAction::Filter, help: "Show open, resolved, or all comments" },
+        Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
+    layer: Layer::OwnerPicker,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: OwnerPickerAction::Move(Motion::Down), help: "Next person" },
+        Binding { keys: &[code(KeyCode::Down)], action: OwnerPickerAction::Move(Motion::Down), help: "Next person" },
+        Binding { keys: &[ch('k')], action: OwnerPickerAction::Move(Motion::Up), help: "Previous person" },
+        Binding { keys: &[code(KeyCode::Up)], action: OwnerPickerAction::Move(Motion::Up), help: "Previous person" },
+        Binding { keys: &[ch('g'), ch('g')], action: OwnerPickerAction::Move(Motion::Top), help: "First person" },
+        Binding { keys: &[ch('G')], action: OwnerPickerAction::Move(Motion::Bottom), help: "Last person" },
+        Binding { keys: &[ch(' ')], action: OwnerPickerAction::Toggle, help: "Select or clear the person under the cursor" },
+        Binding { keys: &[code(KeyCode::Enter)], action: OwnerPickerAction::Apply, help: "List the selected people's tasks on Home; with no one selected, everyone's" },
     ],
 };
 
@@ -469,6 +704,9 @@ pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
         Binding { keys: &[ctrl('j')], action: ComposerAction::Newline, help: "New line" },
         Binding { keys: &[code(KeyCode::Backspace)], action: ComposerAction::Backspace, help: "Delete the last character" },
         Binding { keys: &[ctrl('u')], action: ComposerAction::KillLine, help: "Delete back to the start of the line" },
+        Binding { keys: &[ctrl('n')], action: ComposerAction::NextCommand, help: "Next slash command in the menu" },
+        Binding { keys: &[ctrl('p')], action: ComposerAction::PreviousCommand, help: "Previous slash command in the menu" },
+        Binding { keys: &[ctrl('y')], action: ComposerAction::PickCommand, help: "Complete the slash command chosen in the menu" },
     ],
 };
 
@@ -525,6 +763,8 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[ch('Y')], action: SessionListAction::ApproveAll, help: "Approve every tool call waiting now in this session" },
         Binding { keys: &[ch('g'), ch('h')], action: SessionListAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
+        Binding { keys: &[code(KeyCode::Tab)], action: SessionListAction::Pane, help: "The keys to the artifact pane" },
+        Binding { keys: &[ch('a')], action: SessionListAction::Artifacts, help: "Show the task's artifacts" },
     ],
 };
 
@@ -610,6 +850,20 @@ pub enum Command {
     ForceQuit,
     /// Ends the TUI's own session (ADR 0013).
     Logout,
+    /// Sends the open artifact's comments without resolving them (ADR 0019).
+    SendComments,
+    /// Loads the open artifact again and forgets its render faults (ADR 0015).
+    Reload,
+    /// Turns bypass permissions on or off for the open session; typing it is the web's
+    /// confirmation.
+    Bypass,
+    /// Archives or unarchives the open session.
+    Archive,
+    Unarchive,
+    /// Renames the open session to the rest of the line.
+    Rename,
+    /// Picks whose tasks Home lists (ADR 0017).
+    Owners,
 }
 
 /// One command with every name that runs it.
@@ -635,16 +889,58 @@ pub static COMMANDS: &[CommandBinding] = &[
         command: Command::Logout,
         help: "Sign out of openlayer-tui; the CLI stays signed in",
     },
+    CommandBinding {
+        names: &["send-comments"],
+        command: Command::SendComments,
+        help: "Send the open artifact's comments to the agent without resolving them",
+    },
+    CommandBinding {
+        names: &["reload"],
+        command: Command::Reload,
+        help: "Load the open artifact again, retrying what failed to render",
+    },
+    CommandBinding {
+        names: &["bypass"],
+        command: Command::Bypass,
+        help: "Turn bypass permissions on or off for the open session; the agent then runs every tool without asking",
+    },
+    CommandBinding {
+        names: &["archive"],
+        command: Command::Archive,
+        help: "Archive the open session",
+    },
+    CommandBinding {
+        names: &["unarchive"],
+        command: Command::Unarchive,
+        help: "Unarchive the open session",
+    },
+    CommandBinding {
+        names: &["owners"],
+        command: Command::Owners,
+        help: "Pick whose tasks Home lists in everyone's scope",
+    },
+    CommandBinding {
+        names: &["rename"],
+        command: Command::Rename,
+        help: "Rename the open session: `:rename <title>`",
+    },
 ];
 
 impl Command {
-    /// The command a `:` line names, ignoring case and surrounding spaces.
-    pub fn parse(line: &str) -> Option<Self> {
-        let name = line.trim().to_lowercase();
-        COMMANDS
+    /// The command a `:` line names, ignoring case and surrounding spaces, with the rest of
+    /// the line as its argument. Only `:rename` takes one; any other command with text after
+    /// its name is not a command.
+    pub fn parse(line: &str) -> Option<(Self, &str)> {
+        let line = line.trim();
+        let (name, argument) = line
+            .split_once(char::is_whitespace)
+            .map_or((line, ""), |(name, rest)| (name, rest.trim()));
+        let name = name.to_lowercase();
+        let command = COMMANDS
             .iter()
-            .find(|binding| binding.names.contains(&name.as_str()))
-            .map(|binding| binding.command)
+            .find(|binding| binding.names.contains(&name.as_str()))?
+            .command;
+        (command == Self::Rename || argument.is_empty()).then_some((command, argument))
     }
 }
 
@@ -685,6 +981,77 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Help => rows(&HELP_KEYS),
         Layer::ConfirmQuit => rows(&CONFIRM_KEYS),
         Layer::ConfirmInterrupt => rows(&CONFIRM_INTERRUPT_KEYS),
+        Layer::ArtifactList => rows(&ARTIFACT_LIST_KEYS),
+        Layer::Document => rows(&DOCUMENT_KEYS),
+        Layer::Selecting => rows(&SELECTING_KEYS),
+        Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
+        Layer::Threads => rows(&THREADS_KEYS),
+        Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
+    }
+}
+
+impl Action for OwnerPickerAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Toggle => Reach::Item,
+            Self::Apply => Reach::Mode,
+        }
+    }
+}
+
+impl Action for ArtifactListAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Open | Self::Close | Self::Leave | Self::Help => Reach::Mode,
+        }
+    }
+}
+
+impl Action for DocumentAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) | Self::NextThread | Self::PreviousThread => Reach::Move,
+            Self::Select
+            | Self::FocusThreads
+            | Self::OpenEmbed
+            | Self::Back
+            | Self::Leave
+            | Self::Help => Reach::Mode,
+            Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
+            Self::ToggleThreads => Reach::View,
+            Self::SendFeedback => Reach::Session,
+        }
+    }
+}
+
+impl Action for SelectingAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Comment => Reach::Item,
+        }
+    }
+}
+
+impl Action for CommentEditorAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Type(_) | Self::Newline | Self::Backspace => Reach::Text,
+            Self::Submit => Reach::Mode,
+        }
+    }
+}
+
+impl Action for ThreadsAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Jump | Self::Leave => Reach::Mode,
+            Self::Resolve => Reach::Item,
+            Self::Filter => Reach::View,
+        }
     }
 }
 
@@ -692,9 +1059,18 @@ impl Action for TranscriptAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Insert | Self::Back | Self::GoHome | Self::Help => Reach::Mode,
-            Self::Toggle | Self::Approve | Self::Deny | Self::Remove => Reach::Item,
+            Self::Insert
+            | Self::Back
+            | Self::GoHome
+            | Self::Help
+            | Self::Pane
+            | Self::OpenWritten => Reach::Mode,
+            Self::Artifacts => Reach::View,
+            Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
+                Reach::Item
+            }
             Self::Send
+            | Self::AutoAccept
             | Self::Queue
             | Self::Interrupt
             | Self::InterruptAndSend
@@ -726,9 +1102,10 @@ impl Action for SessionListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::GoHome | Self::Help => Reach::Mode,
+            Self::Open | Self::GoHome | Self::Help | Self::Pane => Reach::Mode,
             Self::Approve | Self::Deny => Reach::Item,
             Self::ApproveAll => Reach::Session,
+            Self::Artifacts => Reach::View,
         }
     }
 }
@@ -788,7 +1165,12 @@ impl Action for ConfirmInterruptAction {
 impl Action for ComposerAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Type(_) | Self::Newline | Self::Backspace | Self::KillLine => Reach::Text,
+            Self::Type(_)
+            | Self::Newline
+            | Self::Backspace
+            | Self::KillLine
+            | Self::PickCommand => Reach::Text,
+            Self::NextCommand | Self::PreviousCommand => Reach::Move,
             Self::Submit => Reach::Session,
         }
     }
@@ -1016,6 +1398,12 @@ mod tests {
             Layer::Help => HELP_KEYS.text.is_some(),
             Layer::ConfirmQuit => CONFIRM_KEYS.text.is_some(),
             Layer::ConfirmInterrupt => CONFIRM_INTERRUPT_KEYS.text.is_some(),
+            Layer::ArtifactList => ARTIFACT_LIST_KEYS.text.is_some(),
+            Layer::Document => DOCUMENT_KEYS.text.is_some(),
+            Layer::Selecting => SELECTING_KEYS.text.is_some(),
+            Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
+            Layer::Threads => THREADS_KEYS.text.is_some(),
+            Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
@@ -1127,12 +1515,23 @@ mod tests {
 
     #[test]
     fn commands_ignore_case_and_spaces_and_unknown_ones_parse_to_nothing() {
-        assert_eq!(Command::parse("q"), Some(Command::Quit));
-        assert_eq!(Command::parse(" Quit "), Some(Command::Quit));
-        assert_eq!(Command::parse("q!"), Some(Command::ForceQuit));
-        assert_eq!(Command::parse("LOGOUT"), Some(Command::Logout));
-        assert_eq!(Command::parse("archive"), None);
+        assert_eq!(Command::parse("q"), Some((Command::Quit, "")));
+        assert_eq!(Command::parse(" Quit "), Some((Command::Quit, "")));
+        assert_eq!(Command::parse("q!"), Some((Command::ForceQuit, "")));
+        assert_eq!(Command::parse("LOGOUT"), Some((Command::Logout, "")));
+        assert_eq!(Command::parse("archive"), Some((Command::Archive, "")));
+        assert_eq!(Command::parse("delete"), None);
         assert_eq!(Command::parse(""), None);
+    }
+
+    #[test]
+    fn only_rename_takes_the_rest_of_the_line() {
+        assert_eq!(
+            Command::parse("rename  Fix the  cookie "),
+            Some((Command::Rename, "Fix the  cookie"))
+        );
+        assert_eq!(Command::parse("rename"), Some((Command::Rename, "")));
+        assert_eq!(Command::parse("q now"), None);
     }
 
     /// A key as `docs/keys.md` writes it.
@@ -1140,11 +1539,12 @@ mod tests {
         keys.iter()
             .map(|key| {
                 let name = match key.code {
+                    KeyCode::Char(' ') => "Space".to_owned(),
                     KeyCode::Char(c) => c.to_string(),
                     KeyCode::Enter => "Enter".to_owned(),
                     KeyCode::Esc => "Esc".to_owned(),
                     KeyCode::Backspace => "Backspace".to_owned(),
-                    KeyCode::Tab => "tab".to_owned(),
+                    KeyCode::Tab => "Tab".to_owned(),
                     KeyCode::Up => "Up".to_owned(),
                     KeyCode::Down => "Down".to_owned(),
                     KeyCode::Left => "Left".to_owned(),
@@ -1174,6 +1574,12 @@ mod tests {
             Layer::Help => "Key help",
             Layer::ConfirmQuit => "Quit question",
             Layer::ConfirmInterrupt => "Interrupt question",
+            Layer::ArtifactList => "Artifact list",
+            Layer::Document => "Artifact viewer",
+            Layer::Selecting => "Block selection",
+            Layer::CommentEditor => "Comment editor (insert mode)",
+            Layer::Threads => "Comments pane",
+            Layer::OwnerPicker => "Owner picker",
         }
     }
 

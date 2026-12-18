@@ -2980,13 +2980,15 @@ dependencies = [
  "blitz-traits",
  "data-url",
  "fast_image_resize",
+ "flate2",
  "image",
  "image-compare",
  "merman",
- "openlayer-client",
+ "openlayer-render",
  "peniko",
  "regex",
  "resvg",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -2995,10 +2997,14 @@ dependencies = [
 name = "openlayer-tui"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "crossterm",
+ "flate2",
  "futures-util",
  "insta",
+ "nix 0.29.0",
  "openlayer-client",
+ "openlayer-render",
  "openlayer-tui-app",
  "ratatui",
  "rustix",
@@ -3014,6 +3020,7 @@ name = "openlayer-tui-app"
 version = "0.0.0"
 dependencies = [
  "openlayer-client",
+ "unicode-width",
 ]
 
 [[package]]

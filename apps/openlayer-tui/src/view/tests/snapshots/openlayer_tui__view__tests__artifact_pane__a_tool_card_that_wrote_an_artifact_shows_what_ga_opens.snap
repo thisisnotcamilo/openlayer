@@ -1,0 +1,16 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"                                                                                "
+"  You                                                                           "
+"  Message 1                                                                     "
+"                                                                                "
+"  Message 2                                                                     "
+"                                                                                "
+"  ● Write /repo/.openlayer/tasks/fix-login/plan.md ↗ plan.md                    "
+"                                                                                "
+"▌ ● Write /repo/src/plan.md                                                     "
+"                                                                                "
+"i write · q back · ? keys                                                       "

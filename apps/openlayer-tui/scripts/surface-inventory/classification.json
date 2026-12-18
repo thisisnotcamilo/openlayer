@@ -43,11 +43,8 @@
 			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every visible row, because subset filters are ignored on subquery shapes (follow-up ticket 1). Twin: /v2/sessions/:sessionId/approvals."
 		},
 		"/v2/artifact-comments": {
-			"status": "covered",
-			"slice": "B",
-			"reason": "Fallback only: the prototype reads it, filtered in the client, when the proxy answers 404 for /v2/tasks/:taskId/artifact-comments.",
-			"planned": true,
-			"remaining": "Route has no artifact-comments variant."
+			"status": "excluded",
+			"reason": "The TUI reads these rows through the scoped twin; the unscoped shape downloads every comment the user can see (ADR 0019). Twin: /v2/tasks/:taskId/artifact-comments."
 		},
 		"/v2/diff-comments": {
 			"status": "deferred",
@@ -92,9 +89,7 @@
 		"/v2/tasks/:taskId/artifacts": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "The task's artifact list and bodies. On main.",
-			"planned": true,
-			"remaining": "Route has no artifacts variant."
+			"reason": "The task's artifact list and bodies, followed on every task and session screen after the screen's own shapes (ADR 0016)."
 		},
 		"/v3/hosts": {
 			"status": "deferred",
@@ -108,9 +103,7 @@
 		"/v3/agent-slash-commands": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "Route has no agent-slash-commands variant; the composer has no slash command list."
+			"reason": "The composer's slash command list; the send rewrite must match the web (slash-command parity). Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"/v2/streams/github/repos/:repoFullName/branches/:branch/pr-status": {
 			"status": "deferred",
@@ -134,11 +127,9 @@
 			"reason": "Durable-stream token text and thinking on top of the saved rows."
 		},
 		"/v2/tasks/:taskId/artifact-comments": {
-			"planned": true,
 			"status": "covered",
 			"slice": "B",
-			"reason": "Prototype-only, not on main: must land on main before the slice ships.",
-			"remaining": "Not on main yet, and Route has no variant for it."
+			"reason": "A task's artifact comments, followed while the artifact pane shows and projected one artifact at a time (ADR 0016, ADR 0019)."
 		},
 		"/v2/tasks/:taskId/sessions": {
 			"status": "covered",
@@ -426,9 +417,7 @@
 		"sessions.update": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Permission mode on the followed session (an approval can switch it); the same call renames, archives, and sets the model, which ride along later. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: permission mode, rename, archive, and model changes."
+			"reason": "Permission mode, rename, and archive of the open session (A, :bypass, :rename, :archive). Model, effort, and fast mode ride along with the launch slice, which carries the model rules they need."
 		},
 		"sessions.continue": {
 			"status": "excluded",
@@ -453,9 +442,7 @@
 		"sessions.queuedMessages.update": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Queued messages under the followed session. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: editing a queued message."
+			"reason": "e edits a queued message under the followed session; a delivered one refuses it."
 		},
 		"sessions.queuedMessages.delete": {
 			"status": "covered",
@@ -562,9 +549,7 @@
 		"organization.members.list": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: owner names and the owner filter on Home."
+			"reason": "Owner names and the owner filter on Home; sender names in a shared transcript. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"organization.members.listActive": {
 			"status": "deferred",
@@ -594,8 +579,7 @@
 		"comments.create": {
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No api.rs call."
+			"reason": "Whole-block and multi-block comments with a client-minted id (ADR 0016)."
 		},
 		"comments.resolve": {
 			"status": "deferred",
@@ -608,9 +592,7 @@
 		"comments.resolveBatch": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Send-and-resolve: resolves the delivered roots after the feedback txid confirms.",
-			"planned": true,
-			"remaining": "No api.rs call."
+			"reason": "Send-and-resolve: resolves the exported roots once the send is accepted, and r on a thread."
 		},
 		"comments.delete": {
 			"status": "deferred",
@@ -703,9 +685,7 @@
 		"agentCommands.discoverWorkspace": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use.",
-			"planned": true,
-			"remaining": "No api.rs call: asking the host for a workspace slash command list."
+			"reason": "Asks the host to report a workspace's slash commands for the composer list. Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"ai.generateTitle": {
 			"status": "deferred",
@@ -794,9 +774,7 @@
 		"uploads.downloadUrl": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups).",
-			"planned": true,
-			"remaining": "No api.rs call."
+			"reason": "Presigned URL for S3-stored artifact bodies (images, HTML mockups), fetched with no credential and checked against the row's sha256."
 		},
 		"uploads.upsertText": {
 			"status": "deferred",
@@ -913,9 +891,7 @@
 		"hosts.alias.list": {
 			"status": "covered",
 			"slice": "B",
-			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status).",
-			"planned": true,
-			"remaining": "No api.rs call; host labels show the host name, else the first six characters of its id."
+			"reason": "Owner moved host nicknames to slice B at slice A gate 3. The web labels a session's host with the user's alias before the host name (useCodingAgentSetupHost, the session host status)."
 		}
 	},
 	"rules": {
@@ -990,9 +966,7 @@
 			"what": "Located threads by document position then creation time, then Outdated threads by creation time.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"comment-visibility-filter": {
 			"fn": "visibleThreads",
@@ -1000,8 +974,7 @@
 			"what": "The open, resolved, or all filter; all merges both and re-sorts with compareThreads.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "apps/openlayer-tui/app/src/artifact/mod.rs:visible_threads"
 		},
 		"comment-dismiss-in-place": {
 			"fn": "mergeDismissingThreads",
@@ -1086,8 +1059,8 @@
 			"what": "Task access from owner plus user and org grants: prompt allows edit, create session, resolve any thread; comment allows commenting.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"reason": "The owner half only (ADR 0019). Grants from /v2/task-user-acls and /v2/task-organization-acls stay deferred; on a shared task the server's typed 403 shows its reason.",
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:owner_access"
 		},
 		"comment-bulk-access": {
 			"fn": "useCommentBulkActionAccess",
@@ -1095,8 +1068,7 @@
 			"what": "Bulk send needs prompt access to the session; resolve-all needs prompt access to the task.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/client.rs:review_access"
 		},
 		"multiplayer-window": {
 			"fn": "isMultiplayerPromptingActive",
@@ -1134,9 +1106,8 @@
 			"what": "mine means owned by the user or holding one of their sessions; everything filters by selected owners.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "The mine half is built (board::matches_scope). The everything half has no owner picker: selected_user_ids is always empty.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"reason": "Both halves: o switches mine and everyone's, and :owners picks the people everyone's lists (ADR 0017).",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:matches_scope"
 		},
 		"draft-tasks-owner-only": {
 			"fn": "draftTasksQuery",
@@ -1210,9 +1181,8 @@
 			"what": "Title, archive, permissions, model, effort, interrupt, launch, fork, and handoff apply optimistically and confirm on sessions.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "Only interrupt is built. Title, archive, permissions, model, effort, launch, fork, and handoff need sessions.update and the launch slice.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"reason": "Title, archive, permissions, and interrupt. Model, effort, and fast mode wait on the carried model rules, and launch, fork, and handoff on the launch slice.",
+			"rust": "packages/openlayer-client-rs/src/view.rs:patched"
 		},
 		"task-mutations-optimistic": {
 			"fn": "createTaskActions",
@@ -1239,11 +1209,11 @@
 		"comment-v2-optimistic": {
 			"fn": "createArtifactCommentV2Actions",
 			"file": "apps/openlayer-ui/src/components/artifact-viewer-v2/comments/commentActions.ts",
-			"what": "Comment create, edit, and delete (marking every member deleted) are optimistic and confirm on artifactComments.",
+			"what": "Comment create is optimistic and confirms on artifactComments.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"reason": "Create only. Edit and delete call comments.edit and comments.delete, which slice B's inventory defers, so their optimistic halves wait with them.",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:pending_comments"
 		},
 		"comment-v2-persistence": {
 			"fn": "createV2CommentPersistence",
@@ -1251,8 +1221,7 @@
 			"what": "Inserts the full row locally, persists it, then confirms the txid.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:pending_row"
 		},
 		"comment-task-scope": {
 			"fn": "requireTaskScope",
@@ -1260,8 +1229,7 @@
 			"what": "A comment write must carry resourceOwnerUserId, taskId, and createdByUserId.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/writes.rs:ArtifactTarget"
 		},
 		"diff-comment-optimistic": {
 			"fn": "createDiffCommentActions",
@@ -1351,8 +1319,7 @@
 			"status": "covered",
 			"slice": "B",
 			"reason": "Owner moved naming each subagent to slice B at slice A gate 3.",
-			"planned": true,
-			"remaining": "The TUI's interrupt question counts the running subagents (copy.rs:interrupt_question) and names none."
+			"rust": "packages/openlayer-client-rs/src/view.rs:running_subagents"
 		},
 		"queue-vs-send-capability": {
 			"fn": "getSessionDeliveryCapability",
@@ -1391,8 +1358,6 @@
 			"status": "covered",
 			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:available",
-			"planned": true,
-			"remaining": "commands::available exists but only commands::matching, itself unused, calls it.",
 			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"slash-command-match": {
@@ -1402,8 +1367,6 @@
 			"status": "covered",
 			"slice": "B",
 			"rust": "packages/openlayer-client-rs/src/commands/mod.rs:matching",
-			"planned": true,
-			"remaining": "commands::matching exists but nothing calls it: the composer has no slash command menu.",
 			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
 		},
 		"anchor-create-range": {
@@ -1412,8 +1375,7 @@
 			"what": "A range anchor with quote and context for a selection.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:comment_write"
 		},
 		"anchor-create-block": {
 			"fn": "createWholeBlockAnchor",
@@ -1421,9 +1383,7 @@
 			"what": "A whole-block anchor for keyboard or block comments.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/document/mod.rs:anchor_block",
-			"planned": true,
-			"remaining": "Document::anchor_block exists but nothing calls it."
+			"rust": "packages/openlayer-client-rs/src/document/mod.rs:anchor_block"
 		},
 		"anchor-parse": {
 			"fn": "parseAnchorV2",
@@ -1431,8 +1391,7 @@
 			"what": "Validates stored anchor_json; any other shape is not v2.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/document/anchor.rs:parse_anchor_v2"
 		},
 		"anchor-resolve": {
 			"fn": "resolveAnchor",
@@ -1440,8 +1399,7 @@
 			"what": "Exact, then normalized, then Outdated; a range never widens to a block.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"anchor-approximate": {
 			"fn": "resolveApproximateAnchor",
@@ -1449,8 +1407,7 @@
 			"what": "A location hint for an Outdated anchor without decorating the document.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/document/resolve.rs:resolve_approximate"
 		},
 		"comment-format-partition": {
 			"fn": "partitionCommentRowsByRootFormat",
@@ -1458,9 +1415,7 @@
 			"what": "Splits rows into v1 and v2 by the root's anchor_json; orphaned replies follow their last reachable ancestor.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"comment-projection": {
 			"fn": "projectArtifactComments",
@@ -1468,9 +1423,7 @@
 			"what": "Replies under roots, deleted dropped; only open roots highlight.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:project"
 		},
 		"thread-resolution-by-root": {
 			"fn": "isThreadResolved",
@@ -1478,8 +1431,7 @@
 			"what": "Only the root's is_resolved decides a thread's state.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:is_open"
 		},
 		"feedback-export": {
 			"fn": "exportFeedbackMarkdown",
@@ -1487,9 +1439,7 @@
 			"what": "Feedback holds only open, non-deleted threads and returns their root ids for the resolve.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:export"
 		},
 		"feedback-export-thread": {
 			"fn": "exportThreadFeedbackMarkdown",
@@ -1504,9 +1454,7 @@
 			"what": "The comments-for-file and comment markup the agent receives; exportFeedbackMarkdown calls it.",
 			"status": "covered",
 			"slice": "B",
-			"rust": "packages/openlayer-client-rs/src/feedback.rs:export",
-			"planned": true,
-			"remaining": "Ported in feedback.rs, whose export nothing calls: the artifact views are not wired."
+			"rust": "packages/openlayer-client-rs/src/feedback.rs:format_thread"
 		},
 		"artifact-delivery-capability": {
 			"fn": "getArtifactDeliveryCapability",
@@ -1514,8 +1462,7 @@
 			"what": "Copy instead of send with no session, a session of another task, or no prompt access.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:delivery_route"
 		},
 		"send-capable": {
 			"fn": "isSendCapable",
@@ -1523,8 +1470,7 @@
 			"what": "Only send and queue capabilities dispatch.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/artifacts/mod.rs:delivery_route"
 		},
 		"bulk-delivery": {
 			"fn": "executeBulkArtifactDelivery",
@@ -1532,8 +1478,7 @@
 			"what": "Send-and-resolve adds the resolved note, dispatches, confirms the txid, then batch-resolves, reporting a resolve failure apart.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/client.rs:deliver_feedback"
 		},
 		"session-delivery-dispatch": {
 			"fn": "useSessionDelivery",
@@ -1541,8 +1486,7 @@
 			"what": "sessions.v2.continue with queue or send; the notice follows the server's answer; confirms the matching collection.",
 			"status": "covered",
 			"slice": "B",
-			"planned": true,
-			"remaining": "No wired Rust: the artifact views are not built."
+			"rust": "packages/openlayer-client-rs/src/writes.rs:send_from"
 		},
 		"diff-feedback-delivery": {
 			"fn": "executeDiffFeedbackDelivery",
@@ -1767,11 +1711,8 @@
 			"fn": "getHostStatus",
 			"file": "apps/openlayer-ui/src/lib/host-status.ts",
 			"what": "Offline if recorded offline, stale if last_seen is 30 s old or more, else online.",
-			"status": "covered",
-			"slice": "B",
-			"planned": true,
-			"remaining": "The web reads the 30 s stale state only on surfaces slice A lacks: the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen, the only TUI surface that shows a host, follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16), as SessionHost::state does. Build it with the launch slice or reclassify.",
-			"reason": " Moved to slice B at gate 3 of slice A by the owner: not on the follow-and-steer journey, ships before daily use."
+			"status": "deferred",
+			"reason": "Host state for launch, after A+B. The web reads the 30 s stale state only in the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16). Moved out of slice B at its gate 1 by the owner."
 		},
 		"host-state": {
 			"fn": "deriveHostState",

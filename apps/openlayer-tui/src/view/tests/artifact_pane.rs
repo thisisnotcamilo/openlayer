@@ -1,0 +1,375 @@
+//! The artifact pane through `View::draw(&App)`, beside the transcript from 120 columns and in
+//! its place below, over a client whose rows and bodies went through the real store.
+
+use std::time::Instant;
+
+use openlayer_client::fixtures::{self, ClientFixture};
+use openlayer_client::view::{ScopeMode, SessionStatus, TaskScope};
+use openlayer_client::{Client, Focus, SessionTarget};
+use openlayer_tui_app::keys::{Key, KeyCode};
+use openlayer_tui_app::{
+    App, Msg, Screen, SessionScreen, TaskScreen, first_screen, focus_of, update,
+};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+
+use crate::view::View;
+
+/// An hour after the fixture's rows were written, so ages read the same on every run.
+const FIXTURE_NOW_MS: i64 = 1_796_833_496_000 + 3_600_000;
+
+const PLAN: &str = "---\nstatus: draft\n---\n# Login fix plan\n\nThe session cookie expires before the refresh token, so users are signed out mid-task.\n\n- Extend the cookie to match the token\n- Refresh on focus\n\n```mermaid\ngraph TD\nA-->B\n```\n\n![Before](before.png)\n\nShip behind a flag.\n";
+
+struct Pane {
+    app: App,
+    fixture: ClientFixture,
+}
+
+fn mine() -> TaskScope {
+    TaskScope {
+        mode: ScopeMode::Mine,
+        selected_user_ids: Vec::new(),
+        current_user_id: None,
+    }
+}
+
+/// Task "Fix login" with an idle session and `plan.md`, which has one open thread on its
+/// paragraph and one resolved on its heading, at `size`.
+fn pane(size: (u16, u16), screen: impl FnOnce(SessionTarget) -> Screen) -> Pane {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 2);
+    fixture.artifact(&task, "before.png", "");
+    fixture.artifact(&task, "mockup.html", "<html></html>");
+    let plan = fixture.artifact(&task, "plan.md", PLAN);
+    fixture.comment(&plan, 1, "Why does the cookie expire first?");
+    let resolved = fixture.comment(&plan, 0, "Name the ticket.");
+    fixture.resolve_comment(&resolved);
+    let (_, home) = first_screen(None);
+    let blank = Client::new(fixtures::environment(), Ok(None), Focus::Home(mine()));
+    let mut app = App::new(
+        blank,
+        screen(SessionTarget { task, session }),
+        home,
+        Instant::now(),
+    );
+    app.size = size;
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    update(&mut app, Msg::Tick, Instant::now());
+    Pane { app, fixture }
+}
+
+fn session_pane(size: (u16, u16)) -> Pane {
+    pane(size, |target| Screen::Session(SessionScreen::open(target)))
+}
+
+/// Types `keys`, a `<Tab>` or `<Enter>` named, syncing what the client wants after each.
+fn keys(pane: &mut Pane, keys: &str) {
+    let mut rest = keys;
+    while let Some(c) = rest.chars().next() {
+        let (code, len) = if rest.starts_with("<Tab>") {
+            (KeyCode::Tab, 5)
+        } else if rest.starts_with("<Enter>") {
+            (KeyCode::Enter, 7)
+        } else {
+            (KeyCode::Char(c), c.len_utf8())
+        };
+        let key = Key {
+            code,
+            ctrl: false,
+            alt: false,
+        };
+        update(&mut pane.app, Msg::Key(key), Instant::now());
+        rest = &rest[len..];
+        for _ in 0..3 {
+            for input in pane.fixture.inputs(&pane.app.client) {
+                update(&mut pane.app, Msg::Core(input), Instant::now());
+            }
+        }
+    }
+}
+
+fn draw(app: &App) -> String {
+    let mut terminal =
+        Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
+    terminal
+        .draw(|frame| {
+            View {
+                fixed_now_ms: Some(FIXTURE_NOW_MS),
+                ..View::default()
+            }
+            .draw(frame, app);
+        })
+        .expect("a frame");
+    terminal.backend().to_string()
+}
+
+#[test]
+fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
+    // Given a 140-column terminal, when the user presses a, then the list sits beside the
+    // transcript, newest first, the plan with its one open comment, and only the list draws
+    // a cursor bar, because it has the keys
+    let mut pane = session_pane((140, 16));
+    keys(&mut pane, "a");
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
+fn the_plan_reads_as_polished_source_with_its_thread_and_boxes_at_both_widths() {
+    // Given the plan open on its paragraph with the comments pane shown, then from 120
+    // columns it sits beside the transcript, and below that it replaces it
+    let mut wide = session_pane((140, 30));
+    keys(&mut wide, "a<Enter>jt");
+    insta::assert_snapshot!("wide", draw(&wide.app));
+    let mut narrow = session_pane((80, 30));
+    keys(&mut narrow, "a<Enter>jt");
+    insta::assert_snapshot!("narrow", draw(&narrow.app));
+}
+
+#[test]
+fn a_selection_is_highlighted_and_the_editor_names_its_blocks() {
+    // Given two blocks selected, when the user starts a comment and types, then both blocks
+    // stay highlighted and the editor shows the draft
+    let mut pane = session_pane((80, 24));
+    keys(&mut pane, "a<Enter>jvjcMerge these two");
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
+fn the_comments_pane_filters_without_reordering() {
+    // Given the comments pane with the keys, when the user filters to all, then the resolved
+    // thread on the heading comes first, in document order
+    let mut pane = session_pane((80, 24));
+    keys(&mut pane, "a<Enter>gcff");
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
+fn a_task_screen_pane_says_s_copies() {
+    let mut pane = pane((140, 14), |target| {
+        Screen::Task(TaskScreen::new(target.task))
+    });
+    keys(&mut pane, "a<Enter>");
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+/// What the loop does between updates: the demand to `Pixels`, the sizes back to the app.
+fn settle(
+    app: &mut App,
+    pixels: &mut crate::pixels::Pixels,
+    mut sizes: Vec<(openlayer_tui_app::EmbedKey, openlayer_tui_app::EmbedSize)>,
+) {
+    loop {
+        sizes.extend(pixels.want(&app.pixel_demand(), Instant::now()));
+        if sizes.is_empty() {
+            return;
+        }
+        for (key, size) in sizes.drain(..) {
+            update(app, Msg::EmbedSized { key, size }, Instant::now());
+        }
+    }
+}
+
+fn draw_with(app: &App, view: &mut View, pixels: &mut crate::pixels::Pixels) -> String {
+    let mut terminal =
+        Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
+    terminal
+        .draw(|frame| crate::event_loop::draw(frame, view, app, pixels))
+        .expect("a frame");
+    terminal.backend().to_string()
+}
+
+fn kitty() -> crate::terminal::Capabilities {
+    crate::terminal::Capabilities {
+        kitty_graphics: true,
+        unicode_placeholders: true,
+        cell_size_px: Some((8, 16)),
+        ..crate::terminal::Capabilities::default()
+    }
+}
+
+fn compressed(width_px: u32, height_px: u32) -> openlayer_render::protocol::Compressed {
+    openlayer_render::protocol::Compressed {
+        width_px,
+        height_px,
+        zlib_rgba: std::sync::Arc::from(&[1u8, 2, 3][..]),
+    }
+}
+
+#[test]
+fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
+    use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, Reply};
+    // Given the plan open at 80 columns in a kitty terminal, its diagram asked of the worker
+    let mut pane = session_pane((80, 30));
+    keys(&mut pane, "a<Enter>");
+    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
+    settle(&mut pane.app, &mut pixels, Vec::new());
+    // When the worker answers with a picture 24 columns wide and 4 rows tall at 2x
+    crate::pixels::play(
+        &mut pixels,
+        Reply::Hello {
+            protocol: PROTOCOL_VERSION,
+        },
+    );
+    let sizes = crate::pixels::play(
+        &mut pixels,
+        Reply::Picture {
+            id: JobId(1),
+            slices: vec![compressed(384, 128)],
+        },
+    );
+    settle(&mut pane.app, &mut pixels, sizes);
+    let mut view = View {
+        fixed_now_ms: Some(FIXTURE_NOW_MS),
+        ..View::default()
+    };
+    // Then before the upload is out the diagram's rows hold its labelled box
+    insta::assert_snapshot!(
+        "before_upload",
+        draw_with(&pane.app, &mut view, &mut pixels)
+    );
+    // And once it is pumped, its four rows are kitty placeholder cells in place of the fence
+    while pixels
+        .pump(&mut std::io::sink(), usize::MAX)
+        .expect("written")
+    {}
+    insta::assert_snapshot!("placed", draw_with(&pane.app, &mut view, &mut pixels));
+    // The image below is an embed too, still a box: no picture of it was asked for here
+    let areas: Vec<_> = view
+        .placements
+        .iter()
+        .map(|p| (p.area, p.row_offset))
+        .collect();
+    let rect = ratatui::layout::Rect::new;
+    assert_eq!(areas, [(rect(2, 11, 78, 4), 0), (rect(2, 16, 78, 3), 0)]);
+}
+
+#[test]
+fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
+    use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, PageNotes, Reply};
+    // Given the mockup open on its own in a kitty terminal that draws links
+    let mut pane = session_pane((80, 12));
+    keys(&mut pane, "aj<Enter>");
+    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
+    settle(&mut pane.app, &mut pixels, Vec::new());
+    // When the worker measures it 48 CSS px tall, with a script
+    crate::pixels::play(
+        &mut pixels,
+        Reply::Hello {
+            protocol: PROTOCOL_VERSION,
+        },
+    );
+    let sizes = crate::pixels::play(
+        &mut pixels,
+        Reply::Measured {
+            id: JobId(1),
+            height_css: 48.0,
+            notes: PageNotes {
+                scripts: true,
+                external_resources: false,
+            },
+        },
+    );
+    settle(&mut pane.app, &mut pixels, sizes);
+    let mut view = View {
+        fixed_now_ms: Some(FIXTURE_NOW_MS),
+        app_origin: Some("https://app.fixture.localhost".to_owned()),
+        ..View::default()
+    };
+    // Then one row above its three rows says it is a static preview
+    insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
+    // And where the terminal draws links, that row is an OSC 8 link to the artifact on the web
+    view.hyperlinks = true;
+    let mut terminal = Terminal::new(TestBackend::new(80, 12)).expect("a test terminal");
+    terminal
+        .draw(|frame| crate::event_loop::draw(frame, &mut view, &pane.app, &mut pixels))
+        .expect("a frame");
+    let buffer = terminal.backend().buffer();
+    let opening = buffer[(2, 3)].symbol();
+    let mockup = match &pane.app.screen {
+        Screen::Session(screen) => screen
+            .artifacts
+            .viewer()
+            .expect("a viewer")
+            .artifact
+            .clone(),
+        _ => unreachable!("a session screen"),
+    };
+    assert_eq!(
+        opening,
+        format!(
+            "\x1b]8;;https://app.fixture.localhost/artifacts/{}\x1b\\S",
+            mockup.as_str()
+        )
+    );
+    let width = u16::try_from(crate::view::text::width(
+        crate::view::artifact::STATIC_PREVIEW,
+    ))
+    .expect("a short row");
+    assert_eq!(buffer[(1 + width, 3)].symbol(), "n\x1b]8;;\x1b\\");
+}
+
+#[test]
+fn a_page_without_kitty_graphics_is_a_box_one_row_below_its_title() {
+    // Given a terminal without kitty graphics, when the mockup opens on its own, then it is
+    // a labelled box with a blank row between it and the title, as a box in markdown has
+    let mut pane = session_pane((80, 10));
+    keys(&mut pane, "aj<Enter>");
+    let mut pixels = crate::pixels::Pixels::with_launch(
+        &crate::terminal::Capabilities::default(),
+        crate::pixels::tests::stand_in,
+    );
+    settle(&mut pane.app, &mut pixels, Vec::new());
+    let mut view = View {
+        fixed_now_ms: Some(FIXTURE_NOW_MS),
+        ..View::default()
+    };
+    insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
+}
+
+#[test]
+fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
+    // Given the plan and two Write cards, one on the task's plan.md and one on a file outside
+    // the task's folder, when the transcript is drawn, then only the first card carries the
+    // marker naming the artifact ga opens
+    let mut pane = pane((80, 12), |target| {
+        Screen::Session(SessionScreen::open(target))
+    });
+    let session = match &pane.app.screen {
+        Screen::Session(screen) => screen.target.session.clone(),
+        _ => unreachable!("the pane opens on the session"),
+    };
+    pane.fixture
+        .write_call(&session, "/repo/.openlayer/tasks/fix-login/plan.md");
+    pane.fixture.write_call(&session, "/repo/src/plan.md");
+    pane.app.client = pane.fixture.build(fixtures::environment());
+    update(&mut pane.app, Msg::Tick, Instant::now());
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
+fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
+    // Given the agent rewrote the paragraph the open thread was on, keeping the heading above
+    // it, when the plan is open with the comments pane, then the heading's last row carries
+    // the hollow marker of an approximate place, not the filled marker of an exact one, and
+    // the comments pane says the thread is outdated
+    let mut pane = session_pane((80, 24));
+    let plan = pane
+        .app
+        .client
+        .task_artifacts(match &pane.app.screen {
+            Screen::Session(screen) => &screen.target.task,
+            _ => unreachable!("the pane opens on the session"),
+        })
+        .iter()
+        .find(|artifact| artifact.file_name == "plan.md")
+        .map(|artifact| artifact.id.clone())
+        .expect("the plan");
+    pane.fixture.edit_artifact(
+        &plan,
+        &PLAN.replace("users are signed out mid-task", "nobody stays signed in"),
+    );
+    keys(&mut pane, "a<Enter>t");
+    insta::assert_snapshot!(draw(&pane.app));
+}

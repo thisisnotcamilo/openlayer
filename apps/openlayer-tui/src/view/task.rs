@@ -13,13 +13,16 @@ use super::{cursor_style, session, text, tone_style};
 
 /// The session under the cursor, by the app's rule: the remembered id while it is listed,
 /// else the first.
-pub(super) fn cursor_session<'a>(screen: &TaskScreen, view: &TaskView<'a>) -> Option<&'a Session> {
+pub(super) fn cursor_session<'b>(
+    screen: &TaskScreen,
+    view: &'b TaskView<'_>,
+) -> Option<&'b Session> {
     screen
         .cursor
         .as_ref()
         .and_then(|id| view.sessions.iter().find(|s| &s.id == id))
         .or_else(|| view.sessions.first())
-        .copied()
+        .map(|session| &**session)
 }
 
 /// `approvals` are the cursor session's, `None` until its approvals shape has loaded.

@@ -15,16 +15,15 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
 pub use guard::TerminalGuard;
+pub(crate) use guard::on_restore_write;
 pub use probe::Probe;
+pub(crate) use replies::KittyReply;
 
 /// How long a probe round waits for its DA1 sentinel. A terminal answers DA1 after every reply
 /// before it, so until the sentinel comes the input may still hold replies, and crossterm would
 /// read a late one as keystrokes (an XTVERSION reply types its letters). Over SSH a round takes
 /// a round trip. The first frame is already drawn, and keys typed meanwhile are replayed.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
-
-/// The `~/.tmux.conf` line that lets kitty graphics through tmux.
-pub const TMUX_PASSTHROUGH_LINE: &str = "set -g allow-passthrough on";
 
 pub type Tui = Terminal<CrosstermBackend<io::Stdout>>;
 
@@ -43,10 +42,6 @@ pub struct Capabilities {
 }
 
 /// Used when the terminal did not report its cell size, as Rex does for a background tab.
-#[expect(
-    dead_code,
-    reason = "scaffold: reached once a todo!() body that uses it is filled in"
-)]
 const FALLBACK_CELL_SIZE_PX: (u16, u16) = (8, 16);
 
 impl Capabilities {
@@ -57,10 +52,6 @@ impl Capabilities {
 
     /// One cell in CSS px. Terminals that answer with placeholder values (Rex says 8x16 at
     /// any pane size) give 1x pixels, so rasters are drawn at the image scale on top.
-    #[expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )]
     pub fn cell_size(&self) -> (u16, u16) {
         self.cell_size_px.unwrap_or(FALLBACK_CELL_SIZE_PX)
     }
@@ -83,8 +74,8 @@ pub fn enter() -> io::Result<(Tui, TerminalGuard)> {
 
 /// Asks the terminal what it supports. Run it after the first frame and before the loop's
 /// `EventStream` reads input. A terminal that cannot be asked keeps the conservative
-/// defaults; inside tmux without passthrough, `notices` holds the `~/.tmux.conf` line to add,
-/// and the TUI never sets it itself.
+/// defaults; inside a tmux that cannot show images, `notice` holds the `~/.tmux.conf` lines to
+/// add, and the TUI never sets them itself.
 pub fn probe() -> Probe {
     probe::probe().unwrap_or_default()
 }

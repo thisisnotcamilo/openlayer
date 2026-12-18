@@ -6,15 +6,18 @@ use std::time::{Duration, Instant};
 
 use openlayer_client::fixtures::{self, Call, ClientFixture, Reply};
 use openlayer_client::view::{
-    Decision, ItemKey, ScopeMode, SessionStatus, TaskScope, ToolOutcome, TranscriptItem,
+    Decision, ItemKey, PermissionsMode, ScopeMode, SessionStatus, TaskScope, ToolOutcome,
+    TranscriptItem,
 };
 use openlayer_client::{
     AnswerRefused, ApprovalId, AuthState, Client, Delivery, Focus, QuitRisk, SessionId,
-    SessionTarget, Settled, TaskId,
+    SessionPatch, SessionTarget, Settled, TaskId,
 };
 
 use super::*;
 use crate::keys::{KeyCode, Layer};
+
+mod artifact;
 
 /// Every row the tests use, minted in one fixed order so each call returns the same ids:
 /// tasks alpha (1), beta (2), gamma (3); task 1's sessions 1 (working, five messages),
@@ -195,6 +198,7 @@ fn named(name: &str) -> Key {
         "BS" => plain(KeyCode::Backspace, false),
         "Down" => plain(KeyCode::Down, false),
         "Up" => plain(KeyCode::Up, false),
+        "Tab" => plain(KeyCode::Tab, false),
         ctrl => {
             let c = ctrl.strip_prefix("C-").and_then(|c| c.chars().next());
             plain(KeyCode::Char(c.expect("a <C-x> key")), true)
@@ -242,7 +246,8 @@ fn home_moves_with_counts_and_clamps_then_opens_the_task_under_the_cursor() {
         fixtures::focus(&app.client),
         &Focus::Task {
             task: task_id(2),
-            approvals_of: None
+            approvals_of: None,
+            artifacts: openlayer_client::ArtifactsFocus::Hidden,
         }
     );
 }
@@ -406,10 +411,10 @@ fn logout_signs_out_and_an_unknown_command_says_so() {
     assert_eq!(app.layer(), Layer::SignIn);
 
     let mut app = home_app();
-    assert_eq!(press(&mut app, ":archive<Enter>"), Flow::Continue);
+    assert_eq!(press(&mut app, ":delete<Enter>"), Flow::Continue);
     assert_eq!(
         app.notice().cloned(),
-        Some(Notice::UnknownCommand("archive".to_owned()))
+        Some(Notice::UnknownCommand("delete".to_owned()))
     );
     // And Backspace on an empty line leaves it
     press(&mut app, ":x<BS><BS>");
@@ -484,7 +489,8 @@ fn y_n_and_capital_y_on_the_session_list_act_on_the_cursors_session() {
         fixtures::focus(&app.client),
         &Focus::Task {
             task: task_id(1),
-            approvals_of: Some(session_id(3))
+            approvals_of: Some(session_id(3)),
+            artifacts: openlayer_client::ArtifactsFocus::Hidden,
         }
     );
     // And its approvals shape has loaded
@@ -581,22 +587,26 @@ fn focus_names_exactly_the_session_on_screen_after_every_screen_change() {
         [
             Focus::Task {
                 task: task_id(1),
-                approvals_of: None
+                approvals_of: None,
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
             Focus::Task {
                 task: task_id(1),
-                approvals_of: Some(session_id(3))
+                approvals_of: Some(session_id(3)),
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
-            Focus::Session(target(1, 3)),
+            Focus::session(target(1, 3)),
             Focus::Task {
                 task: task_id(1),
-                approvals_of: Some(session_id(3))
+                approvals_of: Some(session_id(3)),
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
             Focus::Task {
                 task: task_id(1),
-                approvals_of: Some(session_id(2))
+                approvals_of: Some(session_id(2)),
+                artifacts: openlayer_client::ArtifactsFocus::Hidden,
             },
-            Focus::Session(target(1, 2)),
+            Focus::session(target(1, 2)),
             Focus::Home(app.home.scope.clone()),
         ]
     );
@@ -828,13 +838,11 @@ fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
     press(&mut app, "istop<Esc>");
     // When the user presses I, then the interrupt question names the subagent and nothing posts
     press(&mut app, "I");
-    assert!(matches!(
-        app.overlay,
-        Some(Overlay::ConfirmInterrupt {
-            subagents: 1,
-            then: Interrupting::SendDraft
-        })
-    ));
+    let Some(Overlay::ConfirmInterrupt { subagents, then }) = &app.overlay else {
+        panic!("the interrupt question is open");
+    };
+    assert_eq!(subagents.len(), 1);
+    assert_eq!(*then, Interrupting::SendDraft);
     assert_eq!(app.layer(), Layer::ConfirmInterrupt);
     assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
     // When the user answers n, then nothing posts and the draft stays
@@ -1115,4 +1123,247 @@ fn changing_scope_off_a_task_the_new_list_lacks_clamps_the_cursor() {
         (app.home.cursor, task_under_cursor(&app).as_str()),
         (1, "mine-a")
     );
+}
+
+#[test]
+fn e_edits_a_queued_message_in_the_composer_and_puts_the_draft_back() {
+    // Given a draft and the cursor on the oldest queued message
+    let mut app = queue_app(false, &["Then lint", "Then test"]);
+    let ids = queued_ids(&app);
+    press(&mut app, "ikeep this<Esc>j");
+
+    // When the user presses e, then the composer holds the message's text, not the draft
+    press(&mut app, "e");
+    assert_eq!(app.layer(), Layer::Composer);
+    assert_eq!(session_screen(&app).composer.text(), "Then lint");
+    assert_eq!(
+        session_screen(&app).composer.editing(),
+        Some(ids[0].as_str())
+    );
+
+    // When the user cancels with Esc, then nothing posts and the draft is back
+    press(&mut app, "<Esc>");
+    assert!(calls(&mut app).is_empty());
+    assert_eq!(session_screen(&app).composer.text(), "keep this");
+
+    // When the user edits it again and saves with Enter
+    press(&mut app, "e and test<Enter>");
+
+    // Then the edit of that message posts, the queue reads it at once, and the draft is back
+    assert!(matches!(
+        calls(&mut app).as_slice(),
+        [Call::EditQueued { queued, text, .. }] if *queued == ids[0] && text == "Then lint and test"
+    ));
+    let Screen::Session(screen) = &app.screen else {
+        unreachable!()
+    };
+    let texts: Vec<String> = app
+        .client
+        .session_view(&screen.target)
+        .queued()
+        .iter()
+        .map(|message| message.content.clone())
+        .collect();
+    assert_eq!(texts, ["Then lint and test", "Then test"]);
+    assert_eq!(session_screen(&app).composer.text(), "keep this");
+    assert_eq!(app.layer(), Layer::Transcript);
+}
+
+#[test]
+fn e_off_the_queue_edits_nothing_and_says_where_it_works() {
+    let mut app = queue_app(false, &["first"]);
+    press(&mut app, "e");
+    assert_eq!(app.layer(), Layer::Transcript);
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NoQueuedMessageToEdit))
+    );
+}
+
+fn updates(app: &mut App) -> Vec<SessionPatch> {
+    calls(app)
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::UpdateSession { patch, .. } => Some(patch),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn session_keys_and_commands_update_the_open_session_as_the_web_does() {
+    // Given an idle session in the default permission mode
+    let mut app = working_app(SessionStatus::ReadyForInput, false, &[]);
+    let mode = SessionPatch {
+        permissions_mode: Some(PermissionsMode::AcceptEdits),
+        ..SessionPatch::default()
+    };
+
+    // When the user presses A, then auto-accept edits turns on, and A again turns it off
+    // while the first is still open, since the session already reads it on
+    press(&mut app, "A");
+    assert_eq!(updates(&mut app), [mode]);
+    press(&mut app, "A");
+    assert_eq!(
+        updates(&mut app),
+        [SessionPatch {
+            permissions_mode: Some(PermissionsMode::Default),
+            ..SessionPatch::default()
+        }]
+    );
+
+    // When the user types :bypass, :rename with a title, and :archive
+    press(
+        &mut app,
+        ":bypass<Enter>:rename  Fix the cookie <Enter>:archive<Enter>",
+    );
+    assert_eq!(
+        updates(&mut app),
+        [
+            SessionPatch {
+                permissions_mode: Some(PermissionsMode::Bypass),
+                ..SessionPatch::default()
+            },
+            SessionPatch {
+                title: Some("Fix the cookie".to_owned()),
+                ..SessionPatch::default()
+            },
+            SessionPatch {
+                archived: Some(true),
+                ..SessionPatch::default()
+            },
+        ]
+    );
+
+    // When :rename has no title, then nothing posts and the notice says what to type
+    press(&mut app, ":rename<Enter>");
+    assert!(updates(&mut app).is_empty());
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NoTitle))
+    );
+}
+
+#[test]
+fn session_commands_off_a_session_say_to_open_one() {
+    let mut app = home_app();
+    press(&mut app, ":archive<Enter>");
+    assert!(calls(&mut app).is_empty());
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NoSessionOpen))
+    );
+}
+
+/// Home over three tasks: alpha and gamma the signed-in user's, beta Ana Diaz's, with both in
+/// the member list.
+fn owners_app() -> App {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    fixture.member(fixtures::USER, "Fixture User");
+    fixture.member("user-ana", "Ana Diaz");
+    fixture.task("alpha", "alpha-1");
+    let beta = fixture.task("beta", "beta-2");
+    fixture.edit_task(&beta, |task| {
+        task.resource_owner_user_id = "user-ana".to_owned();
+    });
+    fixture.task("gamma", "gamma-3");
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        Screen::Home,
+        home,
+        Instant::now(),
+    );
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    send(&mut app, Msg::Tick);
+    app
+}
+
+#[test]
+fn owners_narrows_everyones_tasks_to_the_people_picked() {
+    // Given Home on the user's own tasks
+    let mut app = owners_app();
+    assert_eq!(home_names(&app), ["gamma", "alpha"]);
+
+    // When the user opens the owner picker, then the user is listed first, then by name
+    press(&mut app, ":owners<Enter>");
+    assert_eq!(app.layer(), Layer::OwnerPicker);
+    let listed: Vec<String> = owner_rows(&app).iter().map(|m| m.name.clone()).collect();
+    assert_eq!(listed, ["Fixture User", "Ana Diaz"]);
+
+    // When Esc cancels a selection, then Home's scope is as it was
+    press(&mut app, "j <Esc>");
+    assert!(app.overlay.is_none());
+    assert_eq!(app.home.scope.mode, ScopeMode::Mine);
+
+    // When the user selects Ana and applies
+    press(&mut app, ":owners<Enter>j <Enter>");
+
+    // Then Home lists everyone's tasks owned by Ana only
+    assert_eq!(app.home.scope.mode, ScopeMode::Everything);
+    assert_eq!(app.home.scope.selected_user_ids, ["user-ana"]);
+    assert_eq!(home_names(&app), ["beta"]);
+
+    // When the picker opens again, then Ana is still selected, and clearing her lists everyone
+    press(&mut app, ":owners<Enter>");
+    assert!(matches!(
+        &app.overlay,
+        Some(Overlay::OwnerPicker { selected, .. }) if selected == &["user-ana".to_owned()]
+    ));
+    press(&mut app, "j <Enter>");
+    assert_eq!(home_names(&app), ["gamma", "beta", "alpha"]);
+}
+
+#[test]
+fn a_slash_word_opens_the_menu_and_ctrl_y_completes_the_chosen_command() {
+    // Given a Claude Code session whose host reported /deploy and /dev-server for its directory
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    let task = fixture.task("Fix login", "fix-login");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
+    fixture.host(&session, "studio", true, 0);
+    fixture.edit_session(&session, |row| {
+        row.coding_agent = "claude".to_owned();
+        row.working_directory = Some("/work/app".to_owned());
+    });
+    fixture.reported_commands(
+        &session,
+        true,
+        &[("deploy", "Ship it"), ("dev-server", "Run the app")],
+    );
+    let target = SessionTarget { task, session };
+    let screen = Screen::Session(SessionScreen::open(target.clone()));
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        screen,
+        home,
+        Instant::now(),
+    );
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    let menu = |app: &App| -> Vec<String> {
+        app.client
+            .session_view(&target)
+            .slash_commands(session_screen(app).composer.text())
+            .into_iter()
+            .map(|command| command.name)
+            .collect()
+    };
+
+    // When the user types "/de", then the menu offers both, the host's order first
+    press(&mut app, "ifix it then /de");
+    assert_eq!(&menu(&app)[..2], ["/deploy", "/dev-server"]);
+    assert_eq!(session_screen(&app).composer.command(), 0);
+
+    // When the user chooses the next one and completes it
+    press(&mut app, "<C-n><C-y>");
+
+    // Then the word is replaced by the command and a space, and the menu closes
+    assert_eq!(
+        session_screen(&app).composer.text(),
+        "fix it then /dev-server "
+    );
+    assert!(menu(&app).is_empty());
+    assert_eq!(app.layer(), Layer::Composer);
 }
