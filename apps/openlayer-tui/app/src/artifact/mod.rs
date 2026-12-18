@@ -135,8 +135,8 @@ pub struct Viewer {
     pub visibility: Visibility,
     /// Derived from the document, the width, and the app's embed sizes; see `refresh`.
     layout: Option<DocLayout>,
-    /// The draft `Esc` left, restored when `c` starts on the same blocks again.
-    kept: Option<CommentDraft>,
+    /// The drafts `Esc` left, each restored when `c` starts on its blocks again.
+    kept: Vec<CommentDraft>,
     /// The last draft posted, put back in the editor if the server refuses it.
     posted: Option<(WriteId, CommentDraft)>,
 }
@@ -230,7 +230,7 @@ impl Viewer {
             mode: ViewerMode::Normal,
             visibility: Visibility::Open,
             layout: None,
-            kept: None,
+            kept: Vec::new(),
             posted: None,
         }
     }
@@ -374,12 +374,11 @@ impl Viewer {
 
     /// Starts a draft on `selection`, with the text `Esc` left on the same blocks.
     fn compose(&mut self, selection: Selection) {
-        let text = self
+        let kept = self
             .kept
-            .take()
-            .filter(|kept| kept.selection == selection)
-            .map(|kept| kept.text)
-            .unwrap_or_default();
+            .iter()
+            .position(|kept| kept.selection == selection);
+        let text = kept.map_or_else(String::new, |at| self.kept.swap_remove(at).text);
         self.mode = ViewerMode::Composing(CommentDraft { selection, text });
     }
 
@@ -1229,9 +1228,10 @@ pub(super) fn reload(app: &mut App) {
 /// A draft is kept, and `c` on the same blocks brings it back.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
-        if let Some(draft) = viewer.take_draft() {
-            viewer.kept = Some(draft);
-        }
+        let draft = viewer.take_draft();
+        viewer
+            .kept
+            .extend(draft.filter(|draft| !draft.text.is_empty()));
         viewer.mode = ViewerMode::Normal;
     }
 }

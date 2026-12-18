@@ -646,9 +646,12 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
     // Given a session in each state, when it is drawn, then the bottom line names approval
     // keys only while an approval waits, the interrupt key only while the agent works, and
     // the queued message's keys while the cursor is on one.
-    let hint = |status: SessionStatus, approval: bool, queued: bool| {
+    let hint_with = |status: SessionStatus, approval: bool, queued: bool, artifact: bool| {
         let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
         let task = fixture.task("Fix login", "fix-login");
+        if artifact {
+            fixture.artifact(&task, "plan.md", "# Plan\n");
+        }
         let session = fixture.session(&task, status, 2);
         if approval {
             fixture.pending_bash_approval(&session, "cargo test");
@@ -661,13 +664,14 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
         if queued {
             update(&mut app, Msg::Key(key_of('G')), Instant::now());
         }
-        let screen = draw(&mut View::default(), &app, 72, 12);
+        let screen = draw(&mut View::default(), &app, 80, 12);
         screen
             .lines()
             .last()
             .map(|line| line.trim_matches(['"', ' ']).to_owned())
             .expect("a status line")
     };
+    let hint = |status, approval, queued| hint_with(status, approval, queued, false);
     assert_eq!(
         hint(SessionStatus::ReadyForInput, false, false),
         "i write · q back · ? keys"
@@ -683,6 +687,16 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
     assert_eq!(
         hint(SessionStatus::Running, false, true),
         "S send now · dd remove · e edit · q back · ? keys"
+    );
+    // Given a task with an artifact, then each line also names the key that lists them, and the
+    // longest still fits
+    assert_eq!(
+        hint_with(SessionStatus::ReadyForInput, false, false, true),
+        "i write · a artifacts · q back · ? keys"
+    );
+    assert_eq!(
+        hint_with(SessionStatus::NeedsApproval, true, false, true),
+        "y approve · n deny · Y approve all · i write · a artifacts · q back · ? keys"
     );
 }
 

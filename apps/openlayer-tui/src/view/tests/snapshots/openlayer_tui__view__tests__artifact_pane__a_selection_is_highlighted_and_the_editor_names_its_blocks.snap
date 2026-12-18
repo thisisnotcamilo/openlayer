@@ -25,4 +25,4 @@ expression: draw(&pane.app)
 "Comment on 2 blocks                                                             "
 "  Merge these two▏                                                              "
 "                                                                                "
-"-- INSERT --  Enter posts · ctrl-j new line · Esc cancels                       "
+"-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft               "

@@ -247,6 +247,8 @@ From 120 columns the artifact sits beside the conversation. It fills the screen 
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 
+A draft left with `Esc` comes back when `c` starts a comment on the same blocks, while the artifact stays open.
+
 ## Comments column
 
 | Keys | Action |

@@ -310,7 +310,7 @@ fn hint(app: &App) -> String {
             "-- INSERT --  ctrl-n/ctrl-p choose · ctrl-y completes · Enter sends"
         }
         Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
-        Layer::Transcript => return transcript_hint(app).to_owned(),
+        Layer::Transcript => return transcript_hint(app),
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
         Layer::Disconnected
         | Layer::SignIn
@@ -325,7 +325,7 @@ fn hint(app: &App) -> String {
         Layer::ArtifactList => "Enter opens · q closes · Tab conversation · ? keys",
         Layer::Document => return document_hint(app),
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
-        Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc cancels",
+        Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft",
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     };
@@ -379,10 +379,11 @@ fn session_list_waits(app: &App) -> bool {
 }
 
 /// The transcript's keys that do something now: the queued message's under the cursor, else
-/// the approval keys while one waits, else the interrupt key while the agent works.
-fn transcript_hint(app: &App) -> &'static str {
+/// the approval keys while one waits, else the interrupt key while the agent works; and the
+/// artifacts key when the task has any.
+fn transcript_hint(app: &App) -> String {
     let Screen::Session(screen) = &app.screen else {
-        return "";
+        return String::new();
     };
     let view = app.client.session_view(&screen.target);
     let working = view.session().is_some_and(|session| {
@@ -391,15 +392,21 @@ fn transcript_hint(app: &App) -> &'static str {
             SessionStatus::Running | SessionStatus::WaitingForUsageLimit
         )
     });
-    if matches!(screen.cursor, TranscriptCursor::Queued(_)) {
-        "S send now · dd remove · e edit · q back · ? keys"
+    let now = if matches!(screen.cursor, TranscriptCursor::Queued(_)) {
+        "S send now · dd remove · e edit"
     } else if !view.pending_approvals().is_empty() {
-        "y approve · n deny · Y approve all · i write · q back · ? keys"
+        "y approve · n deny · Y approve all · i write"
     } else if working {
-        "i write · X interrupt · q back · ? keys"
+        "i write · X interrupt"
     } else {
-        "i write · q back · ? keys"
-    }
+        "i write"
+    };
+    let artifacts = if app.client.task_artifacts(&screen.target.task).is_empty() {
+        ""
+    } else {
+        " · a artifacts"
+    };
+    format!("{now}{artifacts} · q back · ? keys")
 }
 
 /// The cursor row's marker, so the row under the cursor reads without color too.

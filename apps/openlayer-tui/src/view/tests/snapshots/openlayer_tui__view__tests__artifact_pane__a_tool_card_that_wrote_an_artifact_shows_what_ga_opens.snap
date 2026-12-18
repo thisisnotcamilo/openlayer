@@ -13,4 +13,4 @@ expression: draw(&pane.app)
 "                                                                                "
 "▌ ● Write /repo/src/plan.md                                                     "
 "                                                                                "
-"i write · q back · ? keys                                                       "
+"i write · a artifacts · q back · ? keys                                         "

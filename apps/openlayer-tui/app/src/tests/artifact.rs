@@ -138,6 +138,11 @@ fn c_writes_a_whole_block_comment_that_shows_pending_and_esc_keeps_the_draft() {
     press(app, "<Esc>");
     assert_eq!(app.layer(), Layer::Document);
 
+    // When the user starts and leaves a comment on another block, then both drafts are kept
+    press(app, "jcWhich?<Esc>");
+    press(app, "cx<Esc>");
+    press(app, "k");
+
     // When the user comments on the title again, then the draft comes back and posts
     press(app, "came it<Enter>");
     let posted: Vec<String> = calls(app).iter().filter_map(commented).collect();
