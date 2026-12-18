@@ -91,6 +91,11 @@ export class KittyTerminal {
 		this.reply(`\u001b_Gi=${keys.get('i')};OK\u001b\\`)
 	}
 
+	/** Uploads of rasters finished so far. */
+	get uploads() {
+		return this.stats.uploads
+	}
+
 	/** Inflates every finished upload, then forgets their data. */
 	verify(): GraphicsStats {
 		for (const upload of this.finished) {

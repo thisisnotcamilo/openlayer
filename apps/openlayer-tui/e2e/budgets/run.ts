@@ -54,10 +54,10 @@ const READ_PAUSE_MS = 1_000
 /**
  * Each review run is a fresh process that pauses on the artifact list like a reader. The
  * document's open asks for its first diagram and `G` for its last; each `gg` and `G` after that
- * brings one back from past the terminal's residency; each mockup's open asks for its first
- * slice.
+ * brings back one the terminal still holds, as does each reopen of a mockup. The mockups' slices
+ * then push both diagrams out of the terminal, so the document opened again sends them again.
  */
-const REVIEW = { warmup: 2, runs: 10, scrollKeys: 10, scrollCycles: 3, returns: 3 }
+const REVIEW = { warmup: 2, runs: 10, scrollKeys: 10, scrollCycles: 3, returns: 3, reopens: 2 }
 /** A raster budget gates p95 of at least this many warm samples (ADR 0018). */
 const RASTER_SAMPLES = 20
 const CTRL_F = '\u0006'
@@ -150,6 +150,7 @@ async function launch(context: Context, args: string[]) {
 				return Number.isFinite(tui) && Number.isFinite(worker) ? { tui, worker } : undefined
 			}),
 		graphics: () => kitty.verify(),
+		uploads: () => kitty.uploads,
 		/** The first sample of `kind`, once the binary has written it. */
 		first: (kind: TimingKind, timeoutMs = 10_000) =>
 			until(`${kind} in ${log}`, timeoutMs, async () => (await samples(kind))[0]),
@@ -351,8 +352,8 @@ function requireRasters(graphics: GraphicsStats, expected: number, what: string)
 
 /**
  * Fresh processes, each a reader's first look at the corpus: open the document (its first
- * diagram), move through its first screens, jump to its end (its last diagram) and back past
- * residency, then open each mockup (its first slice).
+ * diagram), move through its first screens, jump to its end (its last diagram) and back, open
+ * each mockup (its first slice) and open it again, then return to the document's two diagrams.
  */
 async function review(context: Context): Promise<Verdict[]> {
 	const { review } = context.fixture
@@ -386,17 +387,24 @@ async function review(context: Context): Promise<Verdict[]> {
 			await run.press(Array<string>(REVIEW.scrollKeys).fill('j'), KEYS.gapMs)
 			await run.press(Array<string>(REVIEW.scrollKeys).fill('k'), KEYS.gapMs)
 		}
-		const held = await count('cached_raster')
 		const lastDiagram = expect('first_mermaid_raster')
 		run.type('G')
 		await lastDiagram
-		for (let back = 0; back < REVIEW.returns; back++) {
-			for (const key of ['gg', 'G']) {
-				const returned = expect('cached_raster')
-				run.type(key)
-				await returned
-			}
+		/** Presses `key` to bring back rasters shown before, and returns the uploads that took. */
+		const returns = async (key: string) => {
+			const uploaded = run.uploads()
+			const returned = expect('cached_raster')
+			run.type(key)
+			await returned
+			await Bun.sleep(200)
+			return run.uploads() - uploaded
 		}
+		const held = async (key: string) => {
+			if ((await returns(key)) > 0) throw new Error(`${key} sent a raster the terminal should still hold`)
+		}
+		// Both ends of the document are drawn and sent before the first return.
+		await Bun.sleep(200)
+		for (let back = 0; back < REVIEW.returns; back++) for (const key of ['gg', 'G']) await held(key)
 		run.type('q')
 		for (const _ of review.mockups) {
 			const page = expect('first_mockup_raster')
@@ -406,7 +414,23 @@ async function review(context: Context): Promise<Verdict[]> {
 			await pageOpened
 			await page
 			await run.press([CTRL_F, CTRL_F, CTRL_F], 200)
+			for (let again = 0; again < REVIEW.reopens; again++) {
+				run.type('gg')
+				run.type('q')
+				await Bun.sleep(200)
+				await held('\r')
+			}
 			run.type('q')
+		}
+		const heldReturns = await count('cached_raster')
+		run.type('gg')
+		await Bun.sleep(200)
+		for (const key of ['\r', 'G']) {
+			if ((await returns(key)) === 0) {
+				throw new Error(
+					`review run ${i + 1}: the terminal still held the document's diagrams; nothing was sent again`,
+				)
+			}
 		}
 		run.type(':q!\r')
 		await run.exited()
@@ -427,14 +451,15 @@ async function review(context: Context): Promise<Verdict[]> {
 		kept.onJump.push(onJump)
 		kept.mockup.push(...(await run.samples('first_mockup_raster')))
 		const cached = await run.samples('cached_raster')
-		kept.held.push(...cached.slice(0, held))
-		kept.resent.push(...cached.slice(held))
+		kept.held.push(...cached.slice(0, heldReturns))
+		kept.resent.push(...cached.slice(heldReturns))
 		kept.scroll.push(...(await run.samples('scroll_frame')))
 	}
 	for (const [what, samples] of [
 		['first Mermaid raster', [...kept.onOpen, ...kept.onJump]],
 		['first mockup raster', kept.mockup],
-		['cached raster past residency', kept.resent],
+		['cached raster the terminal held', kept.held],
+		['cached raster sent again', kept.resent],
 	] as const) {
 		if (samples.length < RASTER_SAMPLES) {
 			throw new Error(
@@ -470,9 +495,15 @@ async function review(context: Context): Promise<Verdict[]> {
 			p95(BUDGET_MS.firstMockupRaster),
 		),
 		verdict(
-			'cached raster',
-			`a key that brings back a diagram placed before, to the frame that places it: gg or G past the terminal's residency, re-sent from the compressed cache (${kept.resent.length}, median ${median(kept.resent)} ms), and k back onto one the terminal still held (${kept.held.length}, median ${median(kept.held)} ms); ${runs}`,
-			[...kept.resent, ...kept.held],
+			'cached raster, still held',
+			`a key that brings back a raster shown lately, to the frame that places it with nothing sent: k, gg, or G onto a diagram, and Enter on a mockup opened before; ${runs}`,
+			kept.held,
+			p95(BUDGET_MS.cachedRaster),
+		),
+		verdict(
+			'cached raster, sent again',
+			`a key that brings back one of the document's diagrams after the mockups pushed it out of the terminal, to the frame that places it, uploaded from the compressed cache; ${runs}`,
+			kept.resent,
 			p95(BUDGET_MS.cachedRaster),
 		),
 	]
