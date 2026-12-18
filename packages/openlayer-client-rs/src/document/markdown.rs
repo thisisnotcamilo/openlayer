@@ -77,11 +77,16 @@ pub(super) fn parse(content: &str) -> (Option<serde_json::Value>, Vec<Block>) {
     let mut blocks = mapper.out;
     for block in &mut blocks {
         // A start maps to its own character, which sits after a `\r` dropped at its position;
-        // an exclusive end maps to the character before it, which does not.
-        let start = block.source.start;
-        let end = block.source.end;
-        block.source = body_start + start + dropped_returns.partition_point(|&d| d <= start)
-            ..body_start + end + dropped_returns.partition_point(|&d| d < end);
+        // an exclusive end maps to the character before it, which does not. An empty range has
+        // no character before its end, so both its ends are its start.
+        let Range { start, end } = block.source;
+        let before_start = dropped_returns.partition_point(|&d| d <= start);
+        let before_end = if start == end {
+            before_start
+        } else {
+            dropped_returns.partition_point(|&d| d < end)
+        };
+        block.source = body_start + start + before_start..body_start + end + before_end;
     }
     // A frontmatter value with keys JSON cannot express (for example sequences as keys) is kept
     // out; the block list above already accounts for the frontmatter node.

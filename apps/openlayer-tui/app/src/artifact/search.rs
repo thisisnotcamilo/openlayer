@@ -209,6 +209,15 @@ mod tests {
     }
 
     #[test]
+    fn a_search_passes_an_empty_table_cell_at_a_crlf() {
+        let doc = markdown(
+            "# T\r\n\r\n| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\nSome note.\r\n\r\nEnd.\r\n",
+        );
+        assert_eq!(found(&doc, "note"), ["note"]);
+        assert_eq!(found(&doc, "end"), ["End"]);
+    }
+
+    #[test]
     fn n_counts_matches_from_the_last_one_and_lines_from_anywhere_else() {
         // Given matches on lines 1, 1, 4, and 6, each block a line of its own
         let at = |block, start| Match {
