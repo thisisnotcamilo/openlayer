@@ -19,7 +19,7 @@ use openlayer_client::{
     SessionTarget, SignedOutReason, StopCause, SyncFault, TaskId,
 };
 use openlayer_tui_app::keys::Layer;
-use openlayer_tui_app::{HomeState, SessionMode, SessionScreen, TaskScreen};
+use openlayer_tui_app::{HomeState, Numbers, SessionMode, SessionScreen, TaskScreen};
 
 use super::{draw_header, home, overlay, session, task, text};
 
@@ -509,13 +509,18 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
     let queued: Vec<std::borrow::Cow<QueuedMessage>> =
         queued.iter().map(std::borrow::Cow::Borrowed).collect();
     // When the cursor is off the queue, then the oldest three show without keys
+    let gutter = |cursor| session::Gutter {
+        numbers: Numbers::default(),
+        columns: 3,
+        cursor,
+    };
     let off = render(50, 4, |frame| {
-        session::draw_queued(frame, frame.area(), &queued, None);
+        session::draw_queued(frame, frame.area(), &queued, None, (gutter(11), 12));
     });
     // When it is on the fourth, then the rows scroll to it, it is marked, and the title
     // names the keys that act on it
     let on = render(50, 4, |frame| {
-        session::draw_queued(frame, frame.area(), &queued, Some(3));
+        session::draw_queued(frame, frame.area(), &queued, Some(3), (gutter(15), 12));
     });
     insta::assert_snapshot!(format!("{}\n{}", off.backend(), on.backend()));
 }

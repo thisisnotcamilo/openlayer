@@ -634,6 +634,114 @@ fn the_transcript_moves_by_counts_and_g_returns_to_the_following_tail() {
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
 }
 
+/// The number the margin shows beside the cursor, from 1.
+fn line(app: &App) -> usize {
+    let screen = session_screen(app);
+    Stops::of(&app.client.session_view(&screen.target)).index(&screen.cursor) + 1
+}
+
+#[test]
+fn a_count_before_g_and_a_colon_number_go_to_that_transcript_row() {
+    // Given two messages and two queued ones, which are rows 3 and 4
+    let mut app = queue_app(false, &["first", "second"]);
+    let items = line(&app);
+    for (keys, row) in [
+        ("3G", 3),
+        ("2gg", 2),
+        (":4<Enter>", 4),
+        (":0<Enter>", 1),
+        ("2j", 3),
+        ("G", items + 2),
+        (":99<Enter>", items + 2),
+    ] {
+        press(&mut app, keys);
+        assert_eq!(line(&app), row, "{keys}");
+    }
+    // Then the row of the last item is the tail, which follows new items
+    press(&mut app, &format!("{items}G"));
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+    // And on a list, which shows no numbers, a colon number says where they work
+    press(&mut app, "q:2<Enter>");
+    assert_eq!(
+        app.notice().cloned(),
+        Some(Notice::Refused(Refused::NoLineNumbers))
+    );
+}
+
+#[test]
+fn compacted_turns_are_one_row_for_the_cursor_as_on_screen() {
+    // Given a session compacted after its first two turns, then two messages
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    let task = fixture.task("alpha", "alpha-1");
+    let session = fixture.session(&task, SessionStatus::ReadyForInput, 4);
+    fixture.compaction(&session);
+    fixture.user_message(&session, "Go on");
+    fixture.agent_message(&session, "Done");
+    let (_, home) = first_screen(None);
+    let mut app = App::new(
+        Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
+        Screen::Session(SessionScreen::open(SessionTarget { task, session })),
+        home,
+        Instant::now(),
+    );
+    fixture.focus(focus_of(&app));
+    app.client = fixture.build(fixtures::environment());
+    send(&mut app, Msg::Tick);
+    // Then the folded row and the two messages are three rows, and each j moves the cursor on
+    assert_eq!(line(&app), 3);
+    press(&mut app, "gg");
+    assert_eq!(line(&app), 1);
+    press(&mut app, "j");
+    assert_eq!(line(&app), 2);
+    press(&mut app, "j");
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+}
+
+#[test]
+fn the_text_still_streaming_is_a_row_below_the_last_item() {
+    // Given a running session followed on its tail, when text streams, then the tail is the row
+    // of that text, and k goes to the last saved item, which the stream leaves in place
+    let mut app = session_app();
+    assert_eq!(line(&app), 5);
+    let session = session_id(1);
+    let block = |app: &App, n, text| {
+        let kind = openlayer_client::view::LiveBlockKind::Text;
+        fixtures::live_block(&app.client, &session, n, kind, text).expect("a live reader")
+    };
+    let input = block(&app, 1, "Looking");
+    send(&mut app, Msg::Core(input));
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+    assert_eq!(line(&app), 6);
+    press(&mut app, "k");
+    let last = TranscriptCursor::At(key_at(&app, 4));
+    assert_eq!(session_screen(&app).cursor, last);
+    let input = block(&app, 2, "Found it");
+    send(&mut app, Msg::Core(input));
+    assert_eq!((line(&app), &session_screen(&app).cursor), (5, &last));
+    press(&mut app, "j");
+    assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
+}
+
+#[test]
+fn set_changes_the_line_numbers_for_the_run_from_any_screen() {
+    // Given hybrid numbers at start, when the user sets them on Home, then both options change
+    let mut app = home_app();
+    assert_eq!(app.numbers, Numbers::default());
+    press(&mut app, ":set nonu rnu!<Enter>");
+    assert!(!app.numbers.shown());
+    press(&mut app, ":set nu<Enter>");
+    assert!(app.numbers.absolute && !app.numbers.relative);
+    // When a word names no option, or there is none, then nothing changes and the notice says so
+    for (keys, word) in [(":set nonu list<Enter>", "list"), (":set<Enter>", "")] {
+        press(&mut app, keys);
+        assert!(app.numbers.absolute && !app.numbers.relative);
+        assert_eq!(
+            app.notice().cloned(),
+            Some(Notice::Refused(Refused::UnknownOption(word.to_owned())))
+        );
+    }
+}
+
 #[test]
 fn a_session_opens_on_its_oldest_pending_approval_once_loaded() {
     // Given session 2 waits on approval 2, whose call is the second item

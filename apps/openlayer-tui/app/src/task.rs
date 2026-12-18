@@ -63,7 +63,7 @@ impl TaskScreen {
     }
 }
 
-pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow {
+pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let Screen::Task(screen) = &mut app.screen else {
         return Flow::Continue;

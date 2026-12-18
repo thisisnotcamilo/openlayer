@@ -22,7 +22,7 @@ use openlayer_client::{
 
 use self::layout::{DocLayout, LayoutKey, Top};
 use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
-use super::{App, Flow, Notice, Overlay, Refused, Screen};
+use super::{App, Flow, Notice, Numbers, Overlay, Refused, Screen};
 use crate::keys::{
     ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SelectingAction,
     ThreadsAction,
@@ -31,10 +31,9 @@ use crate::keys::{
 /// From this many columns the pane sits beside the transcript; below, it replaces it and
 /// `Tab` swaps the two (ADR 0019). The threshold is a guess gate 3's recording checks.
 pub const SPLIT_COLUMNS: u16 = 120;
-/// The margin left of every document row, which fixes where the text starts: the cursor bar,
-/// the thread mark, three columns for line numbers (prototype ADR-53, the next change), and
-/// one always blank.
-pub const MARGIN: u16 = 6;
+/// What the margin left of every document row holds beside the line numbers: the cursor bar, the
+/// thread mark, and a blank column after the numbers.
+const MARGIN_WITHOUT_NUMBERS: u16 = 3;
 /// The web's approve verdict (`APPROVE_ACTION` in `review-actions.ts`).
 const APPROVE_TEXT: &str = "Looks good";
 
@@ -57,6 +56,9 @@ pub struct PaneGeometry {
     pub split: bool,
     /// The pane's columns, its margin and the comments column included.
     pub columns: u16,
+    /// The margin's, which fixes where the text starts. It is as wide with the line numbers off
+    /// as on, so `:set` never moves the text or renders a picture at another size.
+    pub margin: u16,
     /// The comments column's, its rule included; 0 when hidden.
     pub comments: u16,
     /// Rows of the document under the pane's title and the blank row below it, which keeps an
@@ -66,10 +68,13 @@ pub struct PaneGeometry {
 
 impl PaneGeometry {
     /// `full` is the reader's choice with `f`; a screen too narrow to split is full without it.
-    pub fn of(size: (u16, u16), comments_shown: bool, full: bool) -> Self {
+    /// `blocks` is how many the document has, at least as many as its numbered lines, which are
+    /// only known once it is laid out at the width this decides.
+    pub fn of(size: (u16, u16), comments_shown: bool, full: bool, blocks: usize) -> Self {
         let filling = |columns: u16, split| Self {
             split,
             columns,
+            margin: MARGIN_WITHOUT_NUMBERS + Numbers::columns(blocks),
             comments: if comments_shown {
                 COMMENTS_COLUMNS.min(columns / 2)
             } else {
@@ -89,7 +94,9 @@ impl PaneGeometry {
 
     /// The columns a document wraps at.
     pub fn text_columns(self) -> u16 {
-        self.columns.saturating_sub(self.comments + MARGIN).max(1)
+        self.columns
+            .saturating_sub(self.comments + self.margin)
+            .max(1)
     }
 }
 
@@ -243,25 +250,25 @@ impl Viewer {
         self.layout.as_ref()
     }
 
-    /// Moves the cursor block by `count` motions, scrolling through a block taller than the
-    /// screen before leaving it, and keeps the cursor on screen. Rows come from the layout.
-    pub fn scroll(&mut self, motion: Motion, count: u32, page: usize) {
+    /// Moves the cursor by `count` motions over the lines the margin numbers, and keeps it on
+    /// screen. `j` or `k` without a count scrolls through a block taller than the screen before
+    /// it leaves; with one it lands on the line of that number. Rows come from the layout.
+    pub fn scroll(&mut self, motion: Motion, count: Option<u32>, page: usize) {
         let Some(layout) = &self.layout else {
             return;
         };
         let page = u32::try_from(page.max(1)).unwrap_or(u32::MAX);
-        let count = count.max(1);
-        let rows = |by: u32| by.saturating_mul(count);
+        let rows = |by: u32| by.saturating_mul(count.unwrap_or(1));
         let top = layout.row_of(self.top);
         match motion {
-            Motion::Down | Motion::Up => {
-                for _ in 0..count {
-                    self.step(motion == Motion::Down, page);
-                }
+            Motion::Down | Motion::Up if count.is_none_or(|count| count < 2) => {
+                self.step(motion == Motion::Down, page);
                 return;
             }
-            Motion::Top => self.cursor = first_block(layout).unwrap_or(0),
-            Motion::Bottom => self.cursor = last_block(layout).unwrap_or(0),
+            Motion::Down | Motion::Up | Motion::Top | Motion::Bottom => {
+                let line = motion.apply(layout.line(self.cursor), layout.stops.len(), count, 1);
+                self.cursor = layout.stops.get(line).copied().unwrap_or(0);
+            }
             Motion::HalfDown | Motion::PageDown | Motion::HalfUp | Motion::PageUp => {
                 let by = rows(if matches!(motion, Motion::HalfDown | Motion::HalfUp) {
                     (page / 2).max(1)
@@ -300,27 +307,20 @@ impl Viewer {
             self.top = layout.top_of(top.saturating_sub((page / 2).max(1)).max(rows.start));
             return;
         }
-        let line = layout.line_of(self.cursor);
-        let next = if down {
-            (line.end..layout.block_rows.len()).find(|&b| !layout.block_rows[b].is_empty())
-        } else {
-            (0..line.start)
-                .rev()
-                .find(|&b| !layout.block_rows[b].is_empty())
-        };
-        if let Some(next) = next {
-            self.cursor = layout.line_of(next).start;
-        }
+        let motion = if down { Motion::Down } else { Motion::Up };
+        let line = motion.apply(layout.line(self.cursor), layout.stops.len(), None, 1);
+        self.cursor = layout.stops.get(line).copied().unwrap_or(0);
         self.keep_cursor_visible(page);
     }
 
     /// `zl` and `zh`: half a screen per press, no further than the widest row's end.
-    fn scroll_sideways(&mut self, right: bool, count: u32) {
+    fn scroll_sideways(&mut self, right: bool, count: Option<u32>) {
         let Some(layout) = &self.layout else {
             return;
         };
         let half = u32::from((layout.key.width / 2).max(1));
-        let by = u16::try_from(half.saturating_mul(count)).unwrap_or(u16::MAX);
+        let by = half.saturating_mul(count.unwrap_or(1));
+        let by = u16::try_from(by).unwrap_or(u16::MAX);
         self.left = if right {
             self.left.saturating_add(by).min(layout.max_left())
         } else {
@@ -332,7 +332,8 @@ impl Viewer {
     fn stop_of(&self, block: BlockIndex) -> BlockIndex {
         self.layout
             .as_ref()
-            .map_or(block, |layout| layout.line_of(block).start)
+            .and_then(|layout| layout.stops.get(layout.line(block)).copied())
+            .unwrap_or(block)
     }
 
     /// Puts the cursor on the line of `block`, if any, and scrolls to show it.
@@ -424,18 +425,6 @@ impl Viewer {
     }
 }
 
-fn first_block(layout: &DocLayout) -> Option<BlockIndex> {
-    layout.block_rows.iter().position(|rows| !rows.is_empty())
-}
-
-fn last_block(layout: &DocLayout) -> Option<BlockIndex> {
-    let last = layout
-        .block_rows
-        .iter()
-        .rposition(|rows| !rows.is_empty())?;
-    Some(layout.line_of(last).start)
-}
-
 /// The block at row `top`, else the first block starting on the screen below it.
 fn block_on_screen(layout: &DocLayout, top: u32, page: u32) -> Option<BlockIndex> {
     layout
@@ -472,8 +461,21 @@ impl App {
     }
 
     fn geometry(&self, full: bool) -> PaneGeometry {
-        PaneGeometry::of(self.size, self.comments_shown && takes_comments(self), full)
+        let comments = self.comments_shown && takes_comments(self);
+        PaneGeometry::of(self.size, comments, full, blocks(self))
     }
+}
+
+/// Blocks of the open markdown artifact; 0 for anything else.
+fn blocks(app: &App) -> usize {
+    pane(app)
+        .and_then(ArtifactPane::viewer)
+        .zip(task_ref(app))
+        .and_then(|(viewer, task)| {
+            let view = app.client.artifact_view(task, &viewer.artifact);
+            Some(view.markdown()?.document.blocks().len())
+        })
+        .unwrap_or(0)
 }
 
 /// The pane and the feedback route of the screen on view.
@@ -624,14 +626,13 @@ pub(super) fn refresh(app: &mut App) {
             return;
         }
     };
-    let cursor = viewer.cursor.min(layout.block_rows.len().saturating_sub(1));
-    viewer.cursor = layout.line_of(cursor).start;
     viewer.left = viewer.left.min(layout.max_left());
     viewer.top.block = viewer
         .top
         .block
         .min(layout.block_rows.len().saturating_sub(1));
     viewer.layout = Some(layout);
+    viewer.cursor = viewer.stop_of(viewer.cursor);
 }
 
 /// The embed in `block` of a markdown document: its key at `columns`, fitted to `fit` rows,
@@ -813,7 +814,7 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
     demand
 }
 
-pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flow {
+pub(super) fn list(app: &mut App, action: ArtifactListAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let Some(task) = task_of(app) else {
         return Flow::Continue;
@@ -862,7 +863,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flo
 /// Normal mode in the viewer. `S` sends and resolves through `Client::deliver_feedback` with
 /// the screen's `FeedbackRoute`; `Delivered::Copy` becomes `Flow::CopyToClipboard`. `t`
 /// toggles the comments column.
-pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flow {
+pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>) -> Flow {
     let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
         return Flow::Continue;
     };
@@ -1110,7 +1111,7 @@ fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: Exp
     }
 }
 
-pub(super) fn selecting(app: &mut App, action: SelectingAction, count: u32) -> Flow {
+pub(super) fn selecting(app: &mut App, action: SelectingAction, count: Option<u32>) -> Flow {
     let page = usize::from(app.pane_geometry().doc_rows);
     let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
         return Flow::Continue;
@@ -1168,7 +1169,7 @@ pub(super) fn editor(app: &mut App, action: CommentEditorAction) -> Flow {
     Flow::Continue
 }
 
-pub(super) fn threads(app: &mut App, action: ThreadsAction, count: u32) -> Flow {
+pub(super) fn threads(app: &mut App, action: ThreadsAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
         return Flow::Continue;

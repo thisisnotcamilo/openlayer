@@ -19,13 +19,12 @@ use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, EDITOR_ROWS, EmbedStatus, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer,
-    ViewerMode,
+    ArtifactPane, EDITOR_ROWS, EmbedStatus, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
 use super::copy::{self, Tone};
-use super::{cursor_style, text, tone_style};
+use super::{cursor_style, number, text, tone_style};
 
 /// The cursor bar and the blank column left of every list row, and of the editor's text.
 const GUTTER: u16 = 2;
@@ -221,9 +220,15 @@ fn draw_viewer(
             .into_iter()
             .flat_map(|projection| projection.visible(Visibility::Open));
         let marks = Marks::of(layout, open.map(|thread| &thread.placement));
-        let lines = doc_lines(app, layout, viewer, &view, &marks, (doc, focused));
+        let place = (doc, geometry.margin, focused);
+        let lines = doc_lines(app, layout, viewer, &view, &marks, place);
         frame.render_widget(Paragraph::new(lines), doc);
-        embeds_drawn(layout, viewer, &view, doc, frame.buffer_mut(), out);
+        let text = Rect {
+            x: doc.x + geometry.margin.min(doc.width),
+            width: doc.width.saturating_sub(geometry.margin),
+            ..doc
+        };
+        embeds_drawn(layout, viewer, &view, text, frame.buffer_mut(), out);
     }
     if let ViewerMode::Composing(draft) = &viewer.mode {
         draw_editor(
@@ -231,7 +236,7 @@ fn draw_viewer(
             editor_area,
             &draft.text,
             viewer.layout().map_or(1, |layout| {
-                layout.lines_in(draft.selection.first..=draft.selection.last)
+                layout.lines_in(&(draft.selection.first..=draft.selection.last))
             }),
         );
     }
@@ -250,7 +255,7 @@ fn doc_lines(
     viewer: &Viewer,
     view: &ArtifactView<'_>,
     marks: &Marks,
-    (area, focused): (Rect, bool),
+    (area, margin, focused): (Rect, u16, bool),
 ) -> Vec<Line<'static>> {
     let markdown = view.markdown();
     let selected = match &viewer.mode {
@@ -259,7 +264,10 @@ fn doc_lines(
         ViewerMode::Normal | ViewerMode::Threads { .. } => None,
     };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let width = usize::from(area.width.saturating_sub(MARGIN));
+    let width = usize::from(area.width.saturating_sub(margin));
+    // The bar, the mark, and the blank column take the rest of the margin.
+    let number_columns = margin.saturating_sub(3);
+    let cursor_line = layout.line(viewer.cursor);
     layout
         .rows
         .iter()
@@ -269,17 +277,17 @@ fn doc_lines(
         .map(|(index, row)| {
             let block = row.block();
             let cursor = block == Some(viewer.cursor) && focused;
-            let mark = match marks.at(u32::try_from(index).unwrap_or(u32::MAX)) {
+            let row_index = u32::try_from(index).unwrap_or(u32::MAX);
+            let mark = match marks.at(row_index) {
                 Some(Mark::Start) => "●",
                 Some(Mark::Covered) => "│",
                 Some(Mark::Approximate) => "○",
-                None => "",
+                None => " ",
             };
             let bar = if cursor { "▌" } else { " " };
-            let margin = Span::styled(
-                format!("{bar}{mark:<width$}", width = usize::from(MARGIN) - 1),
-                Style::new().fg(Color::Cyan),
-            );
+            // A page or a text file is one line, which needs no number.
+            let line = markdown.and_then(|_| layout.line_starting(row_index));
+            let number = number(app.numbers, line, cursor_line, number_columns);
             let highlight =
                 block.is_some_and(|b| selected.as_ref().is_some_and(|s| s.contains(&b)));
             let base = if highlight {
@@ -287,7 +295,11 @@ fn doc_lines(
             } else {
                 Style::new()
             };
-            let mut spans = vec![margin];
+            let mut spans = vec![
+                Span::styled(format!("{bar}{mark}"), Style::new().fg(Color::Cyan)),
+                number,
+                Span::raw(" "),
+            ];
             match row {
                 Row::Text {
                     pieces, scrolls, ..
@@ -459,14 +471,13 @@ fn embeds_drawn(
     layout: &DocLayout,
     viewer: &Viewer,
     view: &ArtifactView<'_>,
-    doc: Rect,
+    text_area: Rect,
     buffer: &mut Buffer,
     out: &mut Out<'_>,
 ) {
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let x = doc.x + MARGIN;
-    let width = doc.width.saturating_sub(MARGIN);
-    for (y, row) in (doc.y..doc.bottom()).zip(layout.rows.iter().skip(top)) {
+    let Rect { x, width, .. } = text_area;
+    for (y, row) in (text_area.y..text_area.bottom()).zip(layout.rows.iter().skip(top)) {
         match row {
             Row::Embed { key, row, .. } => match out.placements.last_mut() {
                 Some(last)

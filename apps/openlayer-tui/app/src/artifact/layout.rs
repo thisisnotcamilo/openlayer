@@ -97,6 +97,9 @@ pub struct DocLayout {
     /// Each block's rows, for the cursor block, `]c`, and placing threads. The cells of a table
     /// row share its one row.
     pub block_rows: Vec<Range<u32>>,
+    /// The lines the cursor stops on and the margin numbers, each as the first block drawn on it:
+    /// the cells of a table row are one line, and a block without rows is none.
+    pub stops: Vec<BlockIndex>,
     /// Columns of the widest row that scrolls sideways.
     pub scroll_columns: u16,
 }
@@ -105,6 +108,25 @@ pub struct DocLayout {
 pub const BOX_ROWS: u32 = 3;
 
 impl DocLayout {
+    fn new(
+        key: LayoutKey,
+        rows: Vec<Row>,
+        block_rows: Vec<Range<u32>>,
+        scroll_columns: u16,
+    ) -> Self {
+        let starts_line = |&block: &BlockIndex| {
+            let rows = &block_rows[block];
+            !rows.is_empty() && (block == 0 || block_rows[block - 1] != *rows)
+        };
+        Self {
+            key,
+            rows,
+            stops: (0..block_rows.len()).filter(starts_line).collect(),
+            block_rows,
+            scroll_columns,
+        }
+    }
+
     /// A markdown document as its polished source (ADR-25): each source line wrapped at
     /// `width` by display width with a hanging indent from its indent and its list or quote
     /// marker. Table rows have their cells padded so the columns line up; they and code lines
@@ -205,12 +227,8 @@ impl DocLayout {
             })
             .max()
             .unwrap_or(0);
-        Self {
-            key,
-            rows,
-            block_rows,
-            scroll_columns: u16::try_from(scroll_columns).unwrap_or(u16::MAX),
-        }
+        let scroll_columns = u16::try_from(scroll_columns).unwrap_or(u16::MAX);
+        Self::new(key, rows, block_rows, scroll_columns)
     }
 
     /// An HTML page or an image opened on its own: one embed, scrolled like text, or a
@@ -220,12 +238,8 @@ impl DocLayout {
             Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
             Some(EmbedSize::Text) | None => embed_rows(None, embed, BOX_ROWS).collect(),
         };
-        Self {
-            key,
-            block_rows: std::iter::once(0..len(&rows)).collect(),
-            rows,
-            scroll_columns: 0,
-        }
+        let whole = 0..len(&rows);
+        Self::new(key, rows, vec![whole], 0)
     }
 
     /// Any other text file: its lines wrapped as one block, which takes no comments.
@@ -234,12 +248,8 @@ impl DocLayout {
         let rows: Vec<Row> = lines(text, 0..text.len())
             .flat_map(|line| Shown::of(text, &[], line).wrapped(width, 0))
             .collect();
-        Self {
-            key,
-            block_rows: std::iter::once(0..len(&rows)).collect(),
-            rows,
-            scroll_columns: 0,
-        }
+        let whole = 0..len(&rows);
+        Self::new(key, rows, vec![whole], 0)
     }
 
     /// How far `left` can scroll: until the widest table row or code line ends at the edge.
@@ -290,8 +300,7 @@ impl DocLayout {
     }
 
     /// The blocks drawn on the same rows as `block`: every cell of a table row, else `block`
-    /// alone. The cursor stops once per line, on its first block, and a selection takes whole
-    /// lines (ADR-53).
+    /// alone. A selection takes whole lines (ADR-53).
     pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
         let alone = block..block + 1;
         let Some(rows) = self.block_rows.get(block).filter(|rows| !rows.is_empty()) else {
@@ -304,13 +313,25 @@ impl DocLayout {
     }
 
     /// How many lines `blocks` cover, as the reader counts them.
-    pub fn lines_in(&self, blocks: std::ops::RangeInclusive<BlockIndex>) -> usize {
-        blocks
-            .filter(|&block| {
-                self.line_of(block).start == block
-                    && self.block_rows.get(block).is_some_and(|r| !r.is_empty())
-            })
+    pub fn lines_in(&self, blocks: &std::ops::RangeInclusive<BlockIndex>) -> usize {
+        self.stops
+            .iter()
+            .filter(|stop| blocks.contains(stop))
             .count()
+    }
+
+    /// The line `block` is on, an index into `stops`. A block without rows is on the line before.
+    pub fn line(&self, block: BlockIndex) -> usize {
+        self.stops
+            .partition_point(|&stop| stop <= block)
+            .saturating_sub(1)
+    }
+
+    /// The line that starts on row `row`, an index into `stops`. A wrapped line's other rows
+    /// carry no number.
+    pub fn line_starting(&self, row: u32) -> Option<usize> {
+        let block = self.rows.get(row as usize)?.block()?;
+        (self.block_rows.get(block)?.start == row).then(|| self.line(block))
     }
 
     /// The rows of each embed between `rows`, one entry per embed with the range of its own
@@ -788,9 +809,17 @@ mod tests {
         assert_eq!(layout.block_rows, [0..1, 2..3, 2..3, 4..5, 4..5]);
         assert_eq!(layout.block_at(2), Some(1));
         assert_eq!(layout.block_at(3), None);
+        assert_eq!(layout.stops, [0, 1, 3]);
+        assert_eq!([0, 2, 4].map(|block| layout.line(block)), [0, 1, 2]);
+        assert_eq!(
+            (0..5)
+                .map(|row| layout.line_starting(row))
+                .collect::<Vec<_>>(),
+            [Some(0), None, Some(1), None, Some(2)]
+        );
         assert_eq!(layout.line_of(2), 1..3);
         assert_eq!(layout.line_of(0), 0..1);
-        assert_eq!(layout.lines_in(0..=4), 3);
+        assert_eq!(layout.lines_in(&(0..=4)), 3);
         // Given a table with no body rows, then its delimiter row still shows
         let (doc, layout) = super::tests::layout("| A |\n|---|\n", 40, &EmbedSizes::default());
         assert_eq!(printed(&doc, &layout), ["| A   |", "| --- |"]);

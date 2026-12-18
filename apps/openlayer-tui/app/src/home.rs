@@ -62,7 +62,7 @@ impl HomeState {
     }
 }
 
-pub(super) fn list(app: &mut App, action: HomeAction, count: u32) -> Flow {
+pub(super) fn list(app: &mut App, action: HomeAction, count: Option<u32>) -> Flow {
     if action == HomeAction::Scope {
         change_scope(app);
         return Flow::Continue;

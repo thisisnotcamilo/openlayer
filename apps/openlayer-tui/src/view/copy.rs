@@ -486,6 +486,15 @@ fn refused(refused: &Refused) -> String {
         Refused::SessionLoading => {
             "The session is still loading. Try again in a moment.".to_owned()
         }
+        Refused::UnknownOption(word) if word.is_empty() => {
+            "Name an option after :set, such as nu or rnu.".to_owned()
+        }
+        Refused::UnknownOption(word) => {
+            format!("Could not set {word}. The options are nu and rnu.")
+        }
+        Refused::NoLineNumbers => {
+            "Line numbers work in a conversation and an open artifact.".to_owned()
+        }
         Refused::NoTitle => "Type a title after :rename.".to_owned(),
         Refused::NoQueuedMessageToEdit => {
             "Move to a queued message to edit it.".to_owned()

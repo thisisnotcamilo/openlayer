@@ -2,9 +2,10 @@
 
 use openlayer_client::view::{Member, ScopeMode};
 
-use super::{App, Flow, Notice, Screen};
+use super::{App, Flow, Notice, Refused, Screen};
 use crate::keys::{
-    Command, CommandLineAction, ConfirmAction, HelpAction, Layer, OwnerPickerAction, table_rows,
+    Command, CommandLineAction, ConfirmAction, DocumentAction, HelpAction, Layer, Motion,
+    OwnerPickerAction, TranscriptAction, table_rows,
 };
 
 #[derive(Debug)]
@@ -69,7 +70,7 @@ pub fn owner_rows(app: &App) -> Vec<&Member> {
 
 /// The owner picker. `Enter` shows Home in everyone's scope narrowed to the selected people,
 /// which `board::matches_scope` reads (`task-scope-match`).
-pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: u32) -> Flow {
+pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let rows: Vec<String> = owner_rows(app).iter().map(|m| m.id.clone()).collect();
     let Some(Overlay::OwnerPicker { cursor, selected }) = &mut app.overlay else {
@@ -118,7 +119,7 @@ pub(super) fn confirm(app: &mut App, action: ConfirmAction) -> Flow {
     }
 }
 
-pub(super) fn help(app: &mut App, action: HelpAction, count: u32) -> Flow {
+pub(super) fn help(app: &mut App, action: HelpAction, count: Option<u32>) -> Flow {
     let page = app.page();
     match action {
         HelpAction::Close => app.overlay = None,
@@ -129,6 +130,23 @@ pub(super) fn help(app: &mut App, action: HelpAction, count: u32) -> Flow {
         }
     }
     Flow::Continue
+}
+
+/// `:12`, as `12G`, where the lines are numbered. A number past `u32` is past every last line.
+fn go_to_line(app: &mut App, number: &str) -> Flow {
+    let line = Some(number.parse().unwrap_or(u32::MAX));
+    match app.layer() {
+        Layer::Document => {
+            crate::artifact::document(app, DocumentAction::Move(Motion::Bottom), line)
+        }
+        Layer::Transcript => {
+            crate::session::transcript(app, TranscriptAction::Move(Motion::Bottom), line)
+        }
+        _ => {
+            app.notify(Notice::Refused(Refused::NoLineNumbers));
+            Flow::Continue
+        }
+    }
 }
 
 /// The `:` line. Its commands are the `COMMANDS` table; an unknown one is a notice.
@@ -159,6 +177,14 @@ pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
                 Some((Command::Archive, _)) => crate::session::set_archived(app, true),
                 Some((Command::Unarchive, _)) => crate::session::set_archived(app, false),
                 Some((Command::Rename, title)) => crate::session::rename(app, title),
+                Some((Command::Line, number)) => return go_to_line(app, number),
+                Some((Command::Set, "")) => {
+                    app.notify(Notice::Refused(Refused::UnknownOption(String::new())));
+                }
+                Some((Command::Set, words)) => match app.numbers.set(words) {
+                    Ok(numbers) => app.numbers = numbers,
+                    Err(word) => app.notify(Notice::Refused(Refused::UnknownOption(word))),
+                },
                 Some((Command::Owners, _)) => {
                     app.overlay = Some(Overlay::OwnerPicker {
                         cursor: 0,

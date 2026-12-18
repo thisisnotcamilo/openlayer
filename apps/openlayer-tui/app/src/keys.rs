@@ -410,7 +410,9 @@ pub struct KeyTable<A: 'static> {
 pub enum Feed<A> {
     Act {
         action: A,
-        count: u32,
+        /// The count typed before the keys, if any: `G` alone goes to the last row and `5G` to
+        /// the fifth.
+        count: Option<u32>,
     },
     /// A prefix of a longer binding (`g` of `gg`); wait for the next key.
     Pending,
@@ -452,7 +454,7 @@ impl KeySeq {
             .iter()
             .find(|b| b.keys == self.keys.as_slice())
         {
-            let count = self.count.unwrap_or(1);
+            let count = self.count;
             self.reset();
             return Feed::Act {
                 action: binding.action,
@@ -478,7 +480,7 @@ impl KeySeq {
                 },
             ) if alone => Feed::Act {
                 action: text(c),
-                count: 1,
+                count: None,
             },
             _ => Feed::Unbound(key),
         }
@@ -504,21 +506,23 @@ fn count_digit(key: Key, counting: bool) -> Option<u32> {
 }
 
 impl Motion {
-    /// The row `count` motions from `cursor` in a list of `len` rows, `page` rows on screen.
-    /// Clamps at both ends; an empty list stays at 0.
-    pub fn apply(self, cursor: usize, len: usize, count: u32, page: usize) -> usize {
+    /// The row `count` motions from `cursor` in a list of `len` rows, `page` rows on screen. A
+    /// count before `gg` or `G` is the row to go to, from 1. Clamps at both ends; an empty list
+    /// stays at 0.
+    pub fn apply(self, cursor: usize, len: usize, count: Option<u32>, page: usize) -> usize {
         let Some(last) = len.checked_sub(1) else {
             return 0;
         };
-        let count = usize::try_from(count).unwrap_or(usize::MAX);
+        let given = count.map(|count| usize::try_from(count).unwrap_or(usize::MAX));
+        let count = given.unwrap_or(1);
         let page = page.max(1);
         let down = |step: usize| cursor.saturating_add(step.saturating_mul(count)).min(last);
         let up = |step: usize| cursor.saturating_sub(step.saturating_mul(count)).min(last);
         match self {
             Self::Down => down(1),
             Self::Up => up(1),
-            Self::Top => 0,
-            Self::Bottom => last,
+            Self::Top => given.map_or(0, |row| row.saturating_sub(1).min(last)),
+            Self::Bottom => given.map_or(last, |row| row.saturating_sub(1).min(last)),
             Self::HalfDown => down((page / 2).max(1)),
             Self::HalfUp => up((page / 2).max(1)),
             Self::PageDown => down(page),
@@ -872,6 +876,10 @@ pub enum Command {
     Rename,
     /// Picks whose tasks Home lists (ADR 0017).
     Owners,
+    /// Goes to the line of this number, as a count before `G` does.
+    Line,
+    /// Turns the line numbers on or off for the run (prototype ADR-53).
+    Set,
 }
 
 /// One command with every name that runs it.
@@ -932,14 +940,30 @@ pub static COMMANDS: &[CommandBinding] = &[
         command: Command::Rename,
         help: "Rename the open session: `:rename <title>`",
     },
+    CommandBinding {
+        names: &[LINE_NUMBER],
+        command: Command::Line,
+        help: "Go to the line with that number in the artifact or the transcript",
+    },
+    CommandBinding {
+        names: &["set"],
+        command: Command::Set,
+        help: "Line numbers for this run: `:set nu` each line's own, `:set rnu` the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them",
+    },
 ];
+
+/// How the command table and its docs name a line number, which is typed as digits.
+const LINE_NUMBER: &str = "{number}";
 
 impl Command {
     /// The command a `:` line names, ignoring case and surrounding spaces, with the rest of
-    /// the line as its argument. Only `:rename` takes one; any other command with text after
-    /// its name is not a command.
+    /// the line as its argument. A line number is its own argument. Only `:rename` and `:set`
+    /// take one after their name; any other command with text after its name is not a command.
     pub fn parse(line: &str) -> Option<(Self, &str)> {
         let line = line.trim();
+        if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) {
+            return Some((Self::Line, line));
+        }
         let (name, argument) = line
             .split_once(char::is_whitespace)
             .map_or((line, ""), |(name, rest)| (name, rest.trim()));
@@ -948,7 +972,8 @@ impl Command {
             .iter()
             .find(|binding| binding.names.contains(&name.as_str()))?
             .command;
-        (command == Self::Rename || argument.is_empty()).then_some((command, argument))
+        let takes_one = matches!(command, Self::Rename | Self::Set);
+        (takes_one || argument.is_empty()).then_some((command, argument))
     }
 }
 
@@ -1429,7 +1454,7 @@ mod tests {
             seq.feed(&TRANSCRIPT_KEYS, ch('j')),
             Feed::Act {
                 action: TranscriptAction::Move(Motion::Down),
-                count: 10
+                count: Some(10)
             }
         );
         assert_eq!(seq.feed(&TRANSCRIPT_KEYS, ch('0')), Feed::Unbound(ch('0')));
@@ -1437,7 +1462,7 @@ mod tests {
             seq.feed(&TRANSCRIPT_KEYS, ch('k')),
             Feed::Act {
                 action: TranscriptAction::Move(Motion::Up),
-                count: 1
+                count: None
             }
         );
     }
@@ -1452,7 +1477,7 @@ mod tests {
             seq.feed(&HOME_KEYS, ch('j')),
             Feed::Act {
                 action: HomeAction::Move(Motion::Down),
-                count: 1
+                count: None
             }
         );
         assert_eq!(seq.feed(&HOME_KEYS, ch('g')), Feed::Pending);
@@ -1460,7 +1485,7 @@ mod tests {
             seq.feed(&HOME_KEYS, ch('g')),
             Feed::Act {
                 action: HomeAction::Move(Motion::Top),
-                count: 1
+                count: None
             }
         );
     }
@@ -1475,7 +1500,7 @@ mod tests {
             seq.feed(&TRANSCRIPT_KEYS, ch('j')),
             Feed::Act {
                 action: TranscriptAction::Move(Motion::Down),
-                count: 1
+                count: None
             }
         );
     }
@@ -1488,7 +1513,7 @@ mod tests {
                 seq.feed(&COMPOSER_KEYS, ch(c)),
                 Feed::Act {
                     action: ComposerAction::Type(c),
-                    count: 1
+                    count: None
                 }
             );
         }
@@ -1500,27 +1525,41 @@ mod tests {
             seq.feed(&COMPOSER_KEYS, code(KeyCode::Enter)),
             Feed::Act {
                 action: ComposerAction::Submit,
-                count: 1
+                count: None
             }
         );
     }
 
     #[test]
     fn motions_clamp_at_both_ends_and_page_by_the_screen() {
-        assert_eq!(Motion::Down.apply(0, 0, 1, 10), 0);
-        assert_eq!(Motion::Down.apply(8, 10, 5, 10), 9);
-        assert_eq!(Motion::Up.apply(2, 10, 5, 10), 0);
-        assert_eq!(Motion::Bottom.apply(0, 10, 1, 10), 9);
-        assert_eq!(Motion::Top.apply(7, 10, 1, 10), 0);
-        assert_eq!(Motion::HalfDown.apply(0, 100, 1, 20), 10);
-        assert_eq!(Motion::PageDown.apply(0, 100, 2, 20), 40);
-        assert_eq!(Motion::PageUp.apply(50, 100, 1, 20), 30);
-        assert_eq!(Motion::Down.apply(0, 10, u32::MAX, 10), 9);
+        assert_eq!(Motion::Down.apply(0, 0, None, 10), 0);
+        assert_eq!(Motion::Down.apply(8, 10, Some(5), 10), 9);
+        assert_eq!(Motion::Up.apply(2, 10, Some(5), 10), 0);
+        assert_eq!(Motion::Bottom.apply(0, 10, None, 10), 9);
+        assert_eq!(Motion::Top.apply(7, 10, None, 10), 0);
+        assert_eq!(Motion::HalfDown.apply(0, 100, None, 20), 10);
+        assert_eq!(Motion::PageDown.apply(0, 100, Some(2), 20), 40);
+        assert_eq!(Motion::PageUp.apply(50, 100, None, 20), 30);
+        assert_eq!(Motion::Down.apply(0, 10, Some(u32::MAX), 10), 9);
         assert_eq!(
-            Motion::Up.apply(15, 10, 1, 10),
+            Motion::Up.apply(15, 10, None, 10),
             9,
             "a cursor past a shrunk list"
         );
+    }
+
+    #[test]
+    fn a_count_before_gg_or_g_is_the_row_to_go_to() {
+        for motion in [Motion::Top, Motion::Bottom] {
+            assert_eq!(motion.apply(7, 10, Some(3), 10), 2);
+            assert_eq!(motion.apply(7, 10, Some(1), 10), 0);
+            assert_eq!(motion.apply(7, 10, Some(99), 10), 9);
+            assert_eq!(
+                motion.apply(7, 10, Some(0), 10),
+                0,
+                "`:0` is the first line"
+            );
+        }
     }
 
     #[test]
@@ -1535,13 +1574,19 @@ mod tests {
     }
 
     #[test]
-    fn only_rename_takes_the_rest_of_the_line() {
+    fn only_rename_and_set_take_the_rest_of_the_line_and_a_number_is_a_line() {
         assert_eq!(
             Command::parse("rename  Fix the  cookie "),
             Some((Command::Rename, "Fix the  cookie"))
         );
         assert_eq!(Command::parse("rename"), Some((Command::Rename, "")));
         assert_eq!(Command::parse("q now"), None);
+        assert_eq!(
+            Command::parse("set nonu rnu!"),
+            Some((Command::Set, "nonu rnu!"))
+        );
+        assert_eq!(Command::parse(" 12 "), Some((Command::Line, "12")));
+        assert_eq!(Command::parse("-3"), None);
     }
 
     /// A key as `docs/keys.md` writes it.
@@ -1642,8 +1687,8 @@ mod tests {
         let sections = doc.matches("\n## ").count();
         assert_eq!(
             sections,
-            Layer::ALL.len() + 3,
-            "one section per layer, plus the rules, the mode keys, and the commands"
+            Layer::ALL.len() + 4,
+            "one section per layer, plus the rules, the line numbers, the mode keys, and the commands"
         );
     }
 }

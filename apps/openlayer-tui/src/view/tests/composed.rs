@@ -117,11 +117,13 @@ fn session_screen_draws_live_blocks_after_the_last_turn() {
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
 }
 
-/// The rows of `screen` that carry the cursor bar, without the bar.
+/// The rows of `screen` that carry the cursor bar, without the gutter: the bar, the line number,
+/// and a blank column.
 fn selected_rows(screen: &str) -> Vec<String> {
     screen
         .lines()
-        .filter_map(|line| line.trim_matches('"').strip_prefix("▌ "))
+        .filter_map(|line| line.trim_matches('"').strip_prefix('▌'))
+        .map(|row| row.chars().skip(4).collect::<String>())
         .map(|row| row.trim_end().to_owned())
         .collect()
 }

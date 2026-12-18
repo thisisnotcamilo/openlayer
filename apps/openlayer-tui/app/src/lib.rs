@@ -10,6 +10,7 @@
 pub mod artifact;
 mod home;
 pub mod keys;
+pub mod numbers;
 mod overlay;
 mod session;
 mod task;
@@ -28,8 +29,11 @@ pub use artifact::pixels::{EmbedKey, EmbedSize, PixelDemand};
 pub use artifact::{ArtifactPane, PaneFocus};
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
+pub use numbers::Numbers;
 pub use overlay::{Interrupting, Overlay, owner_rows};
-pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor, written_artifact};
+pub use session::{
+    Composer, SessionMode, SessionScreen, Stops, TranscriptCursor, written_artifact,
+};
 pub use task::TaskScreen;
 
 /// What the user is on. One variant at a time; each carries what that screen needs and
@@ -66,6 +70,8 @@ pub struct App {
     /// `t`: the comments column, hidden at start at every width (ADR-47); the choice holds for
     /// the run.
     pub comments_shown: bool,
+    /// `:set nu` and its forms: the line numbers of the artifact and the transcript, for the run.
+    pub numbers: Numbers,
     /// The embed sizes the shell reported. They live as long as the shell's renders, which
     /// reports each size once, so a viewer opened again lays its embeds out at once.
     embed_sizes: artifact::pixels::EmbedSizes,
@@ -166,6 +172,10 @@ pub enum Refused {
     SessionLoading,
     /// `:rename` with no title after it.
     NoTitle,
+    /// `:set` with a word that names no option, or with none.
+    UnknownOption(String),
+    /// `:12` on a screen without line numbers.
+    NoLineNumbers,
     /// `e` with the cursor off the queue.
     NoQueuedMessageToEdit,
 }
@@ -181,6 +191,7 @@ impl App {
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
             comments_shown: false,
+            numbers: Numbers::default(),
             embed_sizes: artifact::pixels::EmbedSizes::default(),
             render_retry: 0,
             notice: None,

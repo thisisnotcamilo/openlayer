@@ -27,7 +27,8 @@ use openlayer_client::view::{HealthLine, SessionStatus};
 use openlayer_tui_app::artifact::takes_comments;
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
-    App, ArtifactPane, Connection, Overlay, PaneFocus, Screen, SessionScreen, TranscriptCursor,
+    App, ArtifactPane, Connection, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
+    TranscriptCursor,
 };
 
 use self::copy::Tone;
@@ -190,7 +191,8 @@ impl View {
         );
         let pane = (&screen.artifacts, screen.pane, &screen.target.task);
         if let Some(main) = with_pane(frame, body, app, pane, now_ms, out) {
-            session::draw(frame, main, screen, &view, turns, &written, now_ms);
+            let content = (&view, &written, app.numbers);
+            session::draw(frame, main, screen, content, turns, now_ms);
         }
     }
 }
@@ -418,6 +420,22 @@ fn cursor_style(selected: bool) -> (Span<'static>, Style) {
         )
     } else {
         (Span::raw("  "), Style::new())
+    }
+}
+
+/// The number in the margin of a row: that of the line starting there, or blank. The cursor
+/// line's stands out from the rest.
+fn number(numbers: Numbers, line: Option<usize>, cursor: usize, columns: u16) -> Span<'static> {
+    match line {
+        Some(line) => {
+            let style = if line == cursor {
+                Style::new()
+            } else {
+                tone_style(Tone::Quiet)
+            };
+            Span::styled(numbers.label(line, cursor, columns), style)
+        }
+        None => Span::raw(" ".repeat(usize::from(columns))),
     }
 }
 

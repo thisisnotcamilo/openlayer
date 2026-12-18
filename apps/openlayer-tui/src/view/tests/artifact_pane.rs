@@ -206,6 +206,24 @@ fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
 }
 
 #[test]
+fn set_shows_either_kind_of_number_or_none_and_only_the_transcript_takes_the_room_back() {
+    // Given a comment on a range, the cursor below its first block, and the plan beside the
+    // transcript, when the user sets each form, then the document's text stays in its column
+    // and the transcript's returns to the bar's
+    let mut pane = session_pane((120, 16));
+    keys(&mut pane, "a<Enter>jvjjcTighten this.<Enter>gg2j");
+    for (name, set) in [
+        ("numbers_hybrid_120", "nu rnu"),
+        ("numbers_absolute_120", "nu nornu"),
+        ("numbers_relative_120", "nonu rnu"),
+        ("numbers_off_120", "nonu nornu"),
+    ] {
+        keys(&mut pane, &format!(":set {set}<Enter>"));
+        insta::assert_snapshot!(name, draw(&pane.app));
+    }
+}
+
+#[test]
 fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
     // Given a screen shorter than the list, when the keys are in the column and move to the
     // outdated thread, then it is in view, with the bar and its section's title

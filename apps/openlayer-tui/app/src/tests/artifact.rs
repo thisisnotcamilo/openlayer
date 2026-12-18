@@ -337,7 +337,7 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
 #[test]
 fn the_pane_fills_the_screen_when_the_comments_would_leave_the_document_under_60_columns() {
     use crate::artifact::PaneGeometry;
-    let of = |width, comments| PaneGeometry::of((width, 40), comments, false);
+    let of = |width, comments| PaneGeometry::of((width, 40), comments, false, 0);
     // Given no comments column, then the screen splits from 120 columns
     assert!(!of(119, false).split);
     assert!(of(120, false).split);
@@ -522,6 +522,59 @@ fn a_table_row_is_one_stop_for_the_cursor_and_one_comment_covers_its_cells() {
         .expect("the new thread");
     let anchor = thread.root.anchor.as_ref().expect("an anchor");
     assert_eq!(anchor.selected_text, "Draft\nAna");
+}
+
+#[test]
+fn counts_and_colon_numbers_land_on_the_line_with_that_number() {
+    // Given a heading, a table of three rows, a code block taller than the screen, and an end:
+    // lines 1 to 6, the table's cells sharing theirs
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let code = "x\n".repeat(80);
+    let plan =
+        format!("# Plan\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\n```\n{code}```\n\nEnd.\n");
+    review.fixture.edit_artifact(&review.plan, &plan);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let line = |app: &App| {
+        let viewer = viewer(app);
+        viewer.layout().expect("a layout").line(viewer.cursor) + 1
+    };
+    for (keys, number) in [
+        ("3j", 4),
+        ("2k", 2),
+        // A count passes the tall block in one step; a bare j scrolls through it first
+        ("4j", 6),
+        (":4<Enter>", 4),
+        ("jj", 5),
+        ("5G", 5),
+        ("3gg", 3),
+        ("99G", 6),
+        ("gg", 1),
+        ("G", 6),
+    ] {
+        press(app, keys);
+        assert_eq!(line(app), number, "{keys}");
+    }
+}
+
+#[test]
+fn the_margin_grows_with_the_line_count_and_set_never_moves_the_text() {
+    // Given a plan of 1,000 blocks, then its margin has a fourth number column
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let width = |app: &App| viewer(app).layout().expect("a layout").key.width;
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    assert_eq!(width(&review.app), 100 - 6);
+    let long = "Line.\n\n".repeat(1000);
+    review.fixture.edit_artifact(&review.plan, &long);
+    sync(&mut review);
+    let app = &mut review.app;
+    assert_eq!(width(app), 100 - 7);
+
+    // When the numbers go, then the document keeps its width, so no picture renders again
+    press(app, ":set nonu nornu<Enter>");
+    assert_eq!(width(app), 100 - 7);
 }
 
 #[test]
