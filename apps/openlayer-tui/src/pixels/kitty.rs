@@ -10,7 +10,7 @@
 //! the placeholder cells too: U+10EEEE with row and column diacritics from kitty's
 //! `rowcolumn-diacritics.txt`, the image id in the 24-bit foreground.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -175,6 +175,17 @@ impl Kitty {
         }
     }
 
+    /// Moves the uploads of `visible` to the front, behind one already begun: the terminal joins
+    /// an image's chunks by their order, so none may come between them.
+    pub fn send_first(&mut self, visible: &HashSet<ImageId>) {
+        let begun = self
+            .queue
+            .front()
+            .and_then(|id| self.images.get(id))
+            .is_some_and(|image| image.next_chunk > 0);
+        self.queue.make_contiguous()[usize::from(begun)..].sort_by_key(|id| !visible.contains(id));
+    }
+
     /// Deletes an image from the terminal (`a=d,d=I`), freeing its pixels there, and drops
     /// its upload.
     pub fn forget(&mut self, image: ImageId) {
@@ -199,8 +210,9 @@ impl Kitty {
             .is_some_and(|entry| entry.state == UploadState::Failed)
     }
 
-    /// Sends queued commands, then upload chunks until the byte budget for this gap between
-    /// frames is used. At least one chunk (about 4 KB) goes out per call, so a small budget
+    /// Sends queued commands, then chunks of one upload until it is whole or the byte budget for
+    /// this gap between frames is used. A whole upload ends the gap, because the frame that shows
+    /// it would otherwise wait while the next one is sent. At least one chunk (about 4 KB) goes out per call, so a small budget
     /// still makes progress. Returns whether work remains.
     pub fn pump(
         &mut self,
@@ -232,6 +244,7 @@ impl Kitty {
                 image.state = UploadState::Sent;
                 self.uploaded_since_draw = true;
                 self.queue.pop_front();
+                break;
             }
         }
         if written > 0 {

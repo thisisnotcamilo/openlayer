@@ -31,7 +31,7 @@ pub mod worker;
 /// The hidden first argument that makes this binary the render worker.
 pub const RENDER_WORKER: &str = "render-worker";
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::num::NonZeroU32;
 use std::ops::Range;
@@ -77,9 +77,11 @@ struct Embed {
     state: State,
     /// The size the app was told; each size is reported once.
     reported: Option<EmbedSize>,
-    /// The embed's rows the last demand wanted at any urgency, and those it wanted soon.
+    /// The embed's rows the last demand wanted at any urgency, those it wanted soon, and those
+    /// on screen.
     wanted: Option<Range<u32>>,
     urgent: Option<Range<u32>>,
+    visible: Option<Range<u32>>,
     /// Worker deaths this embed's jobs were part of.
     strikes: u8,
     /// Renderer panics on this embed's jobs.
@@ -164,6 +166,7 @@ impl Embed {
             reported: None,
             wanted: None,
             urgent: None,
+            visible: None,
             strikes: 0,
             panics: 0,
         }
@@ -310,6 +313,7 @@ impl Pixels {
         for embed in self.embeds.values_mut() {
             embed.wanted = None;
             embed.urgent = None;
+            embed.visible = None;
         }
         for item in &demand.items {
             let rows = item.rows.clone().unwrap_or(0..u32::MAX);
@@ -320,6 +324,9 @@ impl Pixels {
             embed.wanted = Some(hull(embed.wanted.clone(), &rows));
             if item.urgency != Urgency::Keep {
                 embed.urgent = Some(hull(embed.urgent.clone(), &rows));
+            }
+            if item.urgency == Urgency::Visible {
+                embed.visible = Some(hull(embed.visible.clone(), &rows));
             }
             if self.faults.contains(&item.key.content) {
                 embed.fail(&item.key, &mut sizes);
@@ -471,7 +478,7 @@ impl Pixels {
         }
     }
 
-    /// Uploads held slices the demand wants, deletes the others from the terminal, evicts the
+    /// Uploads held slices the demand wants, those on screen first, deletes the others from the terminal, evicts the
     /// compressed bytes wanted longest ago past the cache budget, and forgets embeds that hold
     /// nothing and are not wanted.
     fn settle(&mut self, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
@@ -482,6 +489,7 @@ impl Pixels {
             ..
         } = self;
         let mut held_bytes = 0;
+        let mut on_screen = HashSet::new();
         for (key, embed) in embeds.iter_mut() {
             let State::Sized { slices, .. } = &mut embed.state else {
                 continue;
@@ -515,6 +523,9 @@ impl Pixels {
                 }
                 if wanted {
                     held.used = *clock;
+                    if embed.visible.as_ref().is_some_and(|v| overlaps(v, &rows)) {
+                        on_screen.extend(held.image);
+                    }
                     refused |= held.image.is_some_and(|image| kitty.failed(image));
                 }
                 held_bytes += held.zlib_rgba.len();
@@ -531,6 +542,7 @@ impl Pixels {
                 embed.fail(key, sizes);
             }
         }
+        kitty.send_first(&on_screen);
         self.evict(held_bytes);
         self.embeds.retain(|_, embed| {
             embed.wanted.is_some() || matches!(embed.state, State::Sized { .. } | State::Asked)
