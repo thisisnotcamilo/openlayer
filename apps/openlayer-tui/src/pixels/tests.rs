@@ -175,8 +175,6 @@ fn begun(out: &[u8]) -> Vec<String> {
 
 #[test]
 fn a_raster_on_screen_is_sent_before_those_around_it_and_owed_a_frame_at_once() {
-    // Given eight diagrams held from before, one of them on screen and the others near it
-    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     let now = Instant::now();
     let diagrams = |visible: Option<u64>| {
         let items = (0..8).map(|n| Demand {
@@ -190,17 +188,16 @@ fn a_raster_on_screen_is_sent_before_those_around_it_and_owed_a_frame_at_once() 
         });
         demand(items.collect())
     };
-    pixels.want(&diagrams(None), now);
-    for id in sent(&pixels) {
-        let slices = vec![slice(160)];
-        reply(&mut pixels, Reply::Picture { id, slices });
-    }
     for on_screen in 0..8 {
-        pixels.want(&demand(vec![]), now);
-        while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
-        pixels.take_redraw();
-        // When they all come back, then a gap with room for all of them sends only the one
-        // on screen, so the frame that shows it does not wait for the others
+        // Given eight diagrams rendered ahead of the screen and waiting to be sent
+        let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+        pixels.want(&diagrams(None), now);
+        for id in sent(&pixels) {
+            let slices = vec![slice(160)];
+            reply(&mut pixels, Reply::Picture { id, slices });
+        }
+        // When one comes on screen, then a gap with room for all of them sends only that one,
+        // so the frame that shows it does not wait for the others
         pixels.want(&diagrams(Some(on_screen)), now);
         let mut out = Vec::new();
         assert!(pixels.pump(&mut out, usize::MAX).expect("written"));
@@ -251,6 +248,78 @@ fn an_upload_begun_is_finished_before_the_raster_now_on_screen() {
     assert!(begun(&out).is_empty(), "the rest of the first upload");
     pixels.pump(&mut out, usize::MAX).expect("written");
     assert_eq!(begun(&out).len(), 1);
+}
+
+/// A slice of `height_px` by 1248 px, 10 MB of pixels when 2048 px tall, as a mockup's are.
+fn wide_slice(height_px: u32) -> Compressed {
+    Compressed {
+        width_px: 1248,
+        ..slice(height_px)
+    }
+}
+
+#[test]
+fn rasters_shown_lately_come_back_without_an_upload_and_the_oldest_are_deleted() {
+    // Given six diagrams of 10 MB of pixels each, shown one after the other
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    let shown = |pixels: &mut Pixels, n: usize| {
+        let item = Demand {
+            key: key(&format!("mermaid:{n}")),
+            ..diagram(None)
+        };
+        pixels.want(&demand(vec![item]), now);
+        if let [id] = sent(pixels)[..] {
+            let slices = vec![wide_slice(2048)];
+            reply(pixels, Reply::Picture { id, slices });
+        }
+        let mut out = Vec::new();
+        while pixels.pump(&mut out, usize::MAX).expect("written") {}
+        String::from_utf8(out).expect("ascii")
+    };
+    let uploaded: Vec<String> = (0..6).map(|n| shown(&mut pixels, n)).collect();
+    // Then the sixth pushes the first out of the terminal, and nothing before it did
+    let deletes = |out: &String| out.matches("a=d").count();
+    assert_eq!(
+        uploaded.iter().map(deletes).collect::<Vec<_>>(),
+        [0, 0, 0, 0, 0, 1]
+    );
+    // When the reader goes back to the second, then it is placed with nothing sent
+    assert_eq!(shown(&mut pixels, 1), "");
+    let area = Rect::new(0, 0, 40, 10);
+    assert!(pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area)));
+    // And the first is sent again from the compressed cache, for the third's place
+    let resent = shown(&mut pixels, 0);
+    assert_eq!(resent.matches("a=T").count(), 1);
+    assert_eq!(deletes(&resent), 1);
+    assert!(shown(&mut pixels, 2).contains("a=T"));
+}
+
+#[test]
+fn an_upload_not_finished_when_its_raster_is_left_is_dropped() {
+    // Given a diagram half sent when the reader leaves it
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![diagram(None)]), now);
+    let slices = vec![Compressed {
+        zlib_rgba: vec![7; 64 * 1024].into(),
+        ..slice(160)
+    }];
+    reply(
+        &mut pixels,
+        Reply::Picture {
+            id: JobId(1),
+            slices,
+        },
+    );
+    pixels.pump(&mut Vec::new(), 1).expect("written");
+    pixels.want(&demand(vec![]), now);
+    // Then the terminal is told to delete it, and the rest is never sent
+    let mut out = Vec::new();
+    assert!(!pixels.pump(&mut out, usize::MAX).expect("written"));
+    let out = String::from_utf8(out).expect("ascii");
+    assert!(out.starts_with("\x1b_Ga=d,d=I,"), "{out:.60}");
+    assert_eq!(out.matches("\x1b_G").count(), 1);
 }
 
 #[test]
