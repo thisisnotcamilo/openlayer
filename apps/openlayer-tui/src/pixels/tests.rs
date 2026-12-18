@@ -164,6 +164,95 @@ fn a_picture_is_asked_once_sized_from_its_reply_and_placed_once_uploaded() {
     );
 }
 
+/// The kitty image ids of the uploads begun in `out`, in order.
+fn begun(out: &[u8]) -> Vec<String> {
+    let text = std::str::from_utf8(out).expect("ascii");
+    text.split("\x1b_Gi=")
+        .skip(1)
+        .filter_map(|rest| Some(rest.split_once(",a=T")?.0.to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_raster_on_screen_is_sent_before_those_around_it_and_owed_a_frame_at_once() {
+    // Given eight diagrams held from before, one of them on screen and the others near it
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    let diagrams = |visible: Option<u64>| {
+        let items = (0..8).map(|n| Demand {
+            key: key(&format!("mermaid:{n}")),
+            urgency: if visible == Some(n) {
+                Urgency::Visible
+            } else {
+                Urgency::Ahead
+            },
+            ..diagram(None)
+        });
+        demand(items.collect())
+    };
+    pixels.want(&diagrams(None), now);
+    for id in sent(&pixels) {
+        let slices = vec![slice(160)];
+        reply(&mut pixels, Reply::Picture { id, slices });
+    }
+    for on_screen in 0..8 {
+        pixels.want(&demand(vec![]), now);
+        while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
+        pixels.take_redraw();
+        // When they all come back, then a gap with room for all of them sends only the one
+        // on screen, so the frame that shows it does not wait for the others
+        pixels.want(&diagrams(Some(on_screen)), now);
+        let mut out = Vec::new();
+        assert!(pixels.pump(&mut out, usize::MAX).expect("written"));
+        assert_eq!(begun(&out).len(), 1);
+        assert!(pixels.take_redraw());
+        let area = Rect::new(0, 0, 40, 5);
+        let on_screen = key(&format!("mermaid:{on_screen}"));
+        assert!(pixels.place(&on_screen, area, 0, &mut Buffer::empty(area)));
+    }
+}
+
+#[test]
+fn an_upload_begun_is_finished_before_the_raster_now_on_screen() {
+    // Given a diagram ahead of the screen whose first chunk is out
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    let item = |content: &str, urgency| Demand {
+        key: key(content),
+        urgency,
+        ..diagram(None)
+    };
+    let large = Compressed {
+        zlib_rgba: vec![7; 64 * 1024].into(),
+        ..slice(160)
+    };
+    for (content, slice) in [("mermaid:ahead", large), ("mermaid:seen", slice(160))] {
+        pixels.want(&demand(vec![item(content, Urgency::Ahead)]), now);
+        let id = sent(&pixels)[0];
+        let slices = vec![slice];
+        reply(&mut pixels, Reply::Picture { id, slices });
+        pixels.want(&demand(vec![]), now);
+    }
+    while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
+    pixels.want(&demand(vec![item("mermaid:ahead", Urgency::Ahead)]), now);
+    let mut out = Vec::new();
+    pixels.pump(&mut out, 1).expect("written");
+    let ahead = begun(&out);
+    assert_eq!(ahead.len(), 1);
+    // When another comes on screen, then the terminal, which joins chunks by their order,
+    // still gets the first upload whole, and then the one on screen
+    let both = vec![
+        item("mermaid:ahead", Urgency::Ahead),
+        item("mermaid:seen", Urgency::Visible),
+    ];
+    pixels.want(&demand(both), now);
+    let mut out = Vec::new();
+    pixels.pump(&mut out, usize::MAX).expect("written");
+    assert!(begun(&out).is_empty(), "the rest of the first upload");
+    pixels.pump(&mut out, usize::MAX).expect("written");
+    assert_eq!(begun(&out).len(), 1);
+}
+
 #[test]
 fn an_input_fault_is_text_for_good_until_reload() {
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
