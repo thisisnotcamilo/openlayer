@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use openlayer_client::view::{BlockIndex, Embed, Markdown};
+use unicode_width::UnicodeWidthChar;
 
 use super::pixels::{EmbedKey, EmbedSize, EmbedSizes};
 
@@ -474,6 +475,52 @@ fn columns(text: &str, pieces: &[Piece]) -> usize {
         .sum()
 }
 
+/// The pieces of a row in the `width` columns from column `left`, as a table row or a code line
+/// scrolls sideways, and whether text was cut left and right of them. A cut leaves its edge column
+/// to the mark the view draws there.
+pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<Piece>, bool) {
+    let total = columns(text, row);
+    let (cut_left, cut_right) = (left > 0 && total > 0, total > left + width);
+    if !cut_left && !cut_right {
+        return (false, row.to_vec(), false);
+    }
+    let shown = left + usize::from(cut_left)..left + width.saturating_sub(usize::from(cut_right));
+    let mut kept = Vec::new();
+    let mut column = 0;
+    for piece in row {
+        match piece {
+            Piece::Fill(c, count) => {
+                let end = column + usize::from(*count);
+                let count = end.min(shown.end).saturating_sub(column.max(shown.start));
+                kept.push(Piece::Fill(*c, u16::try_from(count).unwrap_or(u16::MAX)));
+                column = end;
+            }
+            Piece::Source(range) => {
+                for (at, c) in text[range.clone()].char_indices() {
+                    if column >= shown.end {
+                        break;
+                    }
+                    let start = column;
+                    column += c.width().unwrap_or(0);
+                    if column <= shown.start {
+                        continue;
+                    }
+                    let at = range.start + at;
+                    match kept.last_mut() {
+                        // A wide character only half inside leaves its column blank.
+                        _ if start < shown.start || column > shown.end => {
+                            kept.push(Piece::Fill(' ', 1));
+                        }
+                        Some(Piece::Source(last)) if last.end == at => last.end += c.len_utf8(),
+                        _ => kept.push(Piece::Source(at..at + c.len_utf8())),
+                    }
+                }
+            }
+        }
+    }
+    (cut_left, kept, cut_right)
+}
+
 /// One source line as it reads on screen, tabs expanded and long link destinations cut to `…`,
 /// with the piece each part of it comes from.
 struct Shown {
@@ -869,6 +916,39 @@ mod tests {
             ["```rust", "    let wide = 12345;", "```"]
         );
         assert_eq!((layout.scroll_columns, layout.max_left()), (21, 11));
+    }
+
+    #[test]
+    fn a_clipped_row_marks_each_cut_edge_and_never_splits_a_wide_character() {
+        let text = "abcdef 日本";
+        let row = [Piece::Source(0..3), Piece::Source(3..text.len())];
+        let cut = |left, width| -> String {
+            let (before, pieces, after) = clip(text, &row, left, width);
+            let mut shown = String::from(if before { "‹" } else { "" });
+            for piece in pieces {
+                match piece {
+                    Piece::Source(range) => shown.push_str(&text[range]),
+                    Piece::Fill(c, count) => shown.extend((0..count).map(|_| c)),
+                }
+            }
+            shown + if after { "›" } else { "" }
+        };
+        assert_eq!(cut(0, 11), "abcdef 日本");
+        assert_eq!(cut(0, 5), "abcd›");
+        assert_eq!(cut(2, 5), "‹def›");
+        assert_eq!(cut(3, 8), "‹ef 日本");
+        // Given a cut in the middle of a wide character, then its column stays blank
+        assert_eq!(cut(0, 9), "abcdef  ›");
+        assert_eq!(cut(7, 4), "‹ 本");
+        // Given a row scrolled past its end, then only the mark shows there is text left of it
+        assert_eq!(cut(20, 5), "‹");
+        // Given a run of padding across both edges, then the part inside stays
+        let padding = [Piece::Fill('-', 20)];
+        let (before, pieces, after) = clip(text, &padding, 5, 6);
+        assert_eq!(
+            (before, pieces, after),
+            (true, vec![Piece::Fill('-', 4)], true)
+        );
     }
 
     #[test]

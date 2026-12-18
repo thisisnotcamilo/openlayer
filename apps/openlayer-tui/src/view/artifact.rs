@@ -18,7 +18,7 @@ use openlayer_client::view::{
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
-use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
+use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row, clip};
 use openlayer_tui_app::artifact::outline::{headings, section_of};
 use openlayer_tui_app::artifact::{
     ArtifactPane, EDITOR_ROWS, EmbedStatus, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
@@ -383,12 +383,19 @@ fn doc_lines(
                 Row::Text {
                     pieces, scrolls, ..
                 } => {
-                    let text = pieces.iter().flat_map(|piece| match piece {
+                    let (cut_left, pieces, cut_right) = if *scrolls {
+                        clip(source, pieces, usize::from(viewer.left), width)
+                    } else {
+                        (false, pieces.clone(), false)
+                    };
+                    let cut = |mark| Span::styled(mark, Style::new().fg(Color::DarkGray));
+                    spans.extend(cut_left.then(|| cut("‹")));
+                    spans.extend(pieces.into_iter().flat_map(|piece| match piece {
                         Piece::Fill(c, count) => vec![Span::styled(
-                            c.to_string().repeat(usize::from(*count)),
+                            c.to_string().repeat(usize::from(count)),
                             base.fg(Color::DarkGray),
                         )],
-                        Piece::Source(range) => styled(source, range.clone(), |at| {
+                        Piece::Source(range) => styled(source, range, |at| {
                             let style = markdown.map_or(base, |markdown| {
                                 markup_style(markdown.markup.bytes[at], base)
                             });
@@ -397,13 +404,8 @@ fn doc_lines(
                                 None => style,
                             }
                         }),
-                    });
-                    if *scrolls {
-                        let text: Vec<Span> = text.collect();
-                        spans.extend(text::clip(&text, usize::from(viewer.left), width));
-                    } else {
-                        spans.extend(text);
-                    }
+                    }));
+                    spans.extend(cut_right.then(|| cut("›")));
                 }
                 Row::Embed { block, row, key } => {
                     let label = embed_label(app, view, *block, key);
