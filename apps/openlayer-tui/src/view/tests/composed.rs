@@ -207,6 +207,19 @@ fn session_screen_says_where_each_unconfirmed_send_stands() {
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 18));
 }
 
+#[test]
+fn sent_comments_keep_the_indent_that_lines_up_the_quoted_text() {
+    // Given a message as `S` sends it, the commented line marked `>` between its neighbors,
+    // when it is drawn, then the three bars line up, as the web's pre-wrapped text shows them.
+    let (mut fixture, target) = session_world(0);
+    fixture.user_message(
+        &target.session,
+        "<comments for=\"plan.md\">\n<comment id=\"c1\">\n  | # Login fix plan\n> | The session cookie expires first.\n  | Ship behind a flag.\n\nAna: Say why.\n</comment>\n</comments>",
+    );
+    let app = app_on(&mut fixture, session_screen(&target));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 60, 16));
+}
+
 /// The Bash row's line in a 72-column session screen of `fixture`.
 fn bash_row(fixture: &mut ClientFixture, target: &SessionTarget) -> String {
     let screen = draw(
