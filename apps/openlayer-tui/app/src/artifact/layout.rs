@@ -155,8 +155,15 @@ impl DocLayout {
         let mut block_rows: Vec<Range<u32>> = Vec::with_capacity(markdown.document.blocks().len());
         // The start of the first line no block has laid out yet.
         let mut at = 0;
+        // Where the last block's line starts and ends. The cells of a table row share it, and
+        // looking for its start again from each of many cells would not end in time.
+        let mut on = 0..0;
         for (index, block) in markdown.document.blocks().iter().enumerate() {
-            let start = line_start(text, block.source.start);
+            if !(on.start..=on.end).contains(&block.source.start) {
+                let from = block.source.start;
+                on = line_start(text, from)..line_end(text, from);
+            }
+            let start = on.start;
             let in_table = tables.contains_key(&start);
             if start < at {
                 // A block on a line the previous one took, such as a table cell, shares its rows.
@@ -479,7 +486,13 @@ fn columns(text: &str, pieces: &[Piece]) -> usize {
 /// scrolls sideways, and whether text was cut left and right of them. A cut leaves its edge column
 /// to the mark the view draws there.
 pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<Piece>, bool) {
-    let total = columns(text, row);
+    let mut total = 0;
+    for piece in row {
+        total += columns(text, std::slice::from_ref(piece));
+        if total > left + width {
+            break;
+        }
+    }
     let (cut_left, cut_right) = (left > 0 && total > 0, total > left + width);
     if !cut_left && !cut_right {
         return (false, row.to_vec(), false);
@@ -488,6 +501,9 @@ pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<
     let mut kept = Vec::new();
     let mut column = 0;
     for piece in row {
+        if column >= shown.end {
+            break;
+        }
         match piece {
             Piece::Fill(c, count) => {
                 let end = column + usize::from(*count);
