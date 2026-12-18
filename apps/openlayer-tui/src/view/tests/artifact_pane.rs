@@ -381,7 +381,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         app_origin: Some("https://app.fixture.localhost".to_owned()),
         ..View::default()
     };
-    // Then one row above its three rows says it is a static preview
+    // Then a row above its three rows says it is a static preview, and its box says it renders
     insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
     // And where the terminal draws links, that row is an OSC 8 link to the artifact on the web
     view.hyperlinks = true;

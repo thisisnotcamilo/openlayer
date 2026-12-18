@@ -667,6 +667,35 @@ fn stable_hash(text: &str) -> u64 {
     })
 }
 
+/// What an embed's box says while its pixels are not on screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmbedStatus<'a> {
+    /// Its bytes are on their way.
+    Loading,
+    /// The shell is rendering it, or sending the render to the terminal.
+    Rendering,
+    /// It cannot be drawn here: no kitty graphics, a render that failed for good, or content
+    /// that is not a picture or a page.
+    Undrawable,
+    /// Its bytes could not be loaded.
+    Failed(&'a openlayer_client::FetchFault),
+}
+
+impl App {
+    /// The status of the embed `key` whose bytes are in `body`.
+    pub fn embed_status<'a>(&self, key: &EmbedKey, body: Option<&'a BodyState>) -> EmbedStatus<'a> {
+        match body {
+            None | Some(BodyState::Loading { .. }) => EmbedStatus::Loading,
+            Some(BodyState::Failed(fault)) => EmbedStatus::Failed(fault),
+            Some(BodyState::Ready(body)) if source_of(body).is_none() => EmbedStatus::Undrawable,
+            Some(BodyState::Ready(_)) => match self.embed_sizes.get(key) {
+                Some(EmbedSize::Text) => EmbedStatus::Undrawable,
+                Some(EmbedSize::Raster { .. }) | None => EmbedStatus::Rendering,
+            },
+        }
+    }
+}
+
 /// `Msg::EmbedSized`: the shell learned how tall an embed is.
 pub(super) fn embed_sized(app: &mut App, key: EmbedKey, size: EmbedSize) {
     app.dirty |= app.embed_sizes.set(key, size);

@@ -20,7 +20,7 @@ expression: draw(&wide.app)
 "                                                                            ```                                                             "
 "                                                                                                                                            "
 "                                                                            ┌ Image · before.png ──────────────────────────────────────────┐"
-"                                                                            │ Enter opens it.                                              │"
+"                                                                            │ Rendering…                                                   │"
 "                                                                            └──────────────────────────────────────────────────────────────┘"
 "                                                                                                                                            "
 "                                                                            Ship behind a flag.                                             "

@@ -19,7 +19,7 @@ use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
+    ArtifactPane, EmbedStatus, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
@@ -92,14 +92,7 @@ pub(super) fn draw(
         Shown::List { cursor } => draw_list(frame, area, client, task, cursor.as_ref(), now_ms),
         Shown::Viewer(viewer) => {
             let geometry = app.pane_geometry();
-            draw_viewer(
-                frame,
-                area,
-                viewer,
-                (client, task),
-                (focused, geometry),
-                out,
-            );
+            draw_viewer(frame, area, viewer, (app, task), (focused, geometry), out);
         }
     }
 }
@@ -187,11 +180,11 @@ fn draw_viewer(
     frame: &mut Frame<'_>,
     area: Rect,
     viewer: &Viewer,
-    (client, task): (&Client, &TaskId),
+    (app, task): (&App, &TaskId),
     (focused, geometry): (bool, PaneGeometry),
     out: &mut Out<'_>,
 ) {
-    let view = client.artifact_view(task, &viewer.artifact);
+    let view = app.client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
     let [area, rule, comments] = Layout::horizontal([
         Constraint::Fill(1),
@@ -230,7 +223,7 @@ fn draw_viewer(
             .into_iter()
             .flat_map(|projection| projection.visible(Visibility::Open));
         let marks = Marks::of(layout, open.map(|thread| &thread.placement));
-        let lines = doc_lines(layout, viewer, &view, &marks, doc, focused);
+        let lines = doc_lines(app, layout, viewer, &view, &marks, (doc, focused));
         frame.render_widget(Paragraph::new(lines), doc);
         embeds_drawn(layout, viewer, &view, doc, frame.buffer_mut(), out);
     }
@@ -254,12 +247,12 @@ fn draw_viewer(
 
 /// The document rows on screen, from the viewer's block-anchored top.
 fn doc_lines(
+    app: &App,
     layout: &DocLayout,
     viewer: &Viewer,
     view: &ArtifactView<'_>,
     marks: &Marks,
-    area: Rect,
-    focused: bool,
+    (area, focused): (Rect, bool),
 ) -> Vec<Line<'static>> {
     let markdown = view.markdown();
     let selected = match &viewer.mode {
@@ -322,8 +315,8 @@ fn doc_lines(
                         spans.extend(text);
                     }
                 }
-                Row::Embed { block, row, .. } => {
-                    let label = embed_label(view, *block);
+                Row::Embed { block, row, key } => {
+                    let label = embed_label(app, view, *block, key);
                     spans.push(Span::styled(
                         box_row(&label, *row, width),
                         base.fg(Color::DarkGray),
@@ -390,9 +383,20 @@ fn markup_style(markup: Markup, base: Style) -> Style {
     style
 }
 
-/// What a labelled box names: the embedded artifact or path, or the artifact opened on its
-/// own.
-fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'static str) {
+/// What a labelled box says: the embedded artifact or path, or the artifact opened on its own,
+/// and what keeps its pixels off the screen.
+fn embed_label(
+    app: &App,
+    view: &ArtifactView<'_>,
+    block: Option<usize>,
+    key: &EmbedKey,
+) -> (String, String) {
+    let note = |status, undrawable: &str| match status {
+        EmbedStatus::Loading => "Loading…".to_owned(),
+        EmbedStatus::Rendering => "Rendering…".to_owned(),
+        EmbedStatus::Undrawable => undrawable.to_owned(),
+        EmbedStatus::Failed(fault) => copy::fetch_fault(fault),
+    };
     let Some(block) = block else {
         let artifact = view.artifact();
         let kind = match artifact.map(|a| a.kind) {
@@ -400,9 +404,10 @@ fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'stat
             _ => "Page",
         };
         let name = artifact.map_or_else(String::new, |a| a.file_name.clone());
+        let status = app.embed_status(key, view.body());
         return (
             format!("{kind} · {name}"),
-            "Open the task on the web to see it.",
+            note(status, "Open the task on the web to see it."),
         );
     };
     let embed = view
@@ -414,20 +419,21 @@ fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'stat
         Some(Embed::Mermaid { .. }) | None => "Diagram",
     };
     match embed.map(|embed| view.embed(embed)) {
-        Some(EmbedBody::Artifact { artifact, .. }) => (
+        Some(EmbedBody::Artifact { artifact, body }) => (
             format!("{kind} · {}", artifact.file_name),
-            "Enter opens it.",
+            note(app.embed_status(key, body), "Enter opens it."),
         ),
         Some(EmbedBody::Elsewhere { target }) => (
             format!("{kind} · {target}"),
-            "Not an artifact of this task.",
+            "Not an artifact of this task.".to_owned(),
         ),
-        Some(EmbedBody::Mermaid(_)) | None => (kind.to_owned(), ""),
+        // Until it is sized a diagram shows its source, so a box is one on its way.
+        Some(EmbedBody::Mermaid(_)) | None => (kind.to_owned(), "Rendering…".to_owned()),
     }
 }
 
 /// Row `row` of a box `width` columns wide around `label`'s title and note.
-fn box_row(label: &(String, &str), row: u32, width: usize) -> String {
+fn box_row(label: &(String, String), row: u32, width: usize) -> String {
     let inner = width.saturating_sub(2);
     let fit = |text: &str| {
         let cut = text::truncate(text, inner.saturating_sub(2));
@@ -443,7 +449,7 @@ fn box_row(label: &(String, &str), row: u32, width: usize) -> String {
         // A raster's rows below its box stay blank until its pixels cover them.
         r if r >= BOX_ROWS => String::new(),
         _ => {
-            let (note, pad) = fit(label.1);
+            let (note, pad) = fit(&label.1);
             format!("│ {note}{} │", " ".repeat(pad))
         }
     }

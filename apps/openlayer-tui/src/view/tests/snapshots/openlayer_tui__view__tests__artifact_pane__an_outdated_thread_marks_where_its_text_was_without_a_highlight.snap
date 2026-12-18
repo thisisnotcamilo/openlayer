@@ -22,7 +22,7 @@ expression: draw(&pane.app)
 "      ```                                  │                                    "
 "                                           │                                    "
 "      ┌ Image · before.png ───────────────┐│                                    "
-"      │ Enter opens it.                   ││                                    "
+"      │ Rendering…                        ││                                    "
 "      └───────────────────────────────────┘│                                    "
 "                                           │                                    "
 "c comment · v select · t comments · S sends comments · ? keys                   "

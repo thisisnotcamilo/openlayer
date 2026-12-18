@@ -586,6 +586,44 @@ fn a_diagram_on_screen_is_demanded_whole_then_by_its_rows_once_sized() {
 }
 
 #[test]
+fn an_embed_says_it_loads_then_renders_and_only_a_failed_render_says_it_cannot_show() {
+    use crate::artifact::EmbedStatus;
+    use openlayer_client::view::{Body, BodyState};
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let app = &mut review.app;
+    let key = EmbedKey {
+        content: "page".to_owned(),
+        cols: 40,
+        max_rows: None,
+    };
+    let page = BodyState::Ready(Body::Html("<p>Board</p>".into()));
+    let status = |app: &App, body| format!("{:?}", app.embed_status(&key, body));
+
+    assert_eq!(status(app, None), "Loading");
+    assert_eq!(
+        status(app, Some(&BodyState::Loading { attempt: 1 })),
+        "Loading"
+    );
+    assert_eq!(status(app, Some(&page)), "Rendering");
+    // Given its size, then it still renders until its pixels cover the box
+    let sized = |size| Msg::EmbedSized {
+        key: key.clone(),
+        size,
+    };
+    let raster = EmbedSize::Raster {
+        rows: 9,
+        static_preview: true,
+    };
+    send(app, sized(raster));
+    assert_eq!(status(app, Some(&page)), "Rendering");
+    send(app, sized(EmbedSize::Text));
+    assert_eq!(app.embed_status(&key, Some(&page)), EmbedStatus::Undrawable);
+    // Given content that is neither a page nor a picture, then nothing renders it
+    let text = BodyState::Ready(Body::Text("notes".into()));
+    assert_eq!(app.embed_status(&key, Some(&text)), EmbedStatus::Undrawable);
+}
+
+#[test]
 fn reload_bumps_the_retry_so_failed_renders_are_tried_again() {
     let mut review = session_review(SessionStatus::ReadyForInput);
     press(&mut review.app, "a");
