@@ -187,7 +187,7 @@ fn main() -> ExitCode {
     let result = runtime.block_on(event_loop::run(start));
     drop(guard);
     // Printed on the restored screen, where it stays readable after the TUI is gone.
-    for notice in probe.notices {
+    if let Some(notice) = probe.notice {
         eprintln!("{notice}");
     }
     match result {

@@ -25,9 +25,6 @@ pub(crate) use replies::KittyReply;
 /// a round trip. The first frame is already drawn, and keys typed meanwhile are replayed.
 pub const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// The `~/.tmux.conf` line that lets kitty graphics through tmux.
-pub const TMUX_PASSTHROUGH_LINE: &str = "set -g allow-passthrough on";
-
 pub type Tui = Terminal<CrosstermBackend<io::Stdout>>;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -77,8 +74,8 @@ pub fn enter() -> io::Result<(Tui, TerminalGuard)> {
 
 /// Asks the terminal what it supports. Run it after the first frame and before the loop's
 /// `EventStream` reads input. A terminal that cannot be asked keeps the conservative
-/// defaults; inside tmux without passthrough, `notices` holds the `~/.tmux.conf` line to add,
-/// and the TUI never sets it itself.
+/// defaults; inside a tmux that cannot show images, `notice` holds the `~/.tmux.conf` lines to
+/// add, and the TUI never sets them itself.
 pub fn probe() -> Probe {
     probe::probe().unwrap_or_default()
 }

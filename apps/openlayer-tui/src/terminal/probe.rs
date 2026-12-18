@@ -16,7 +16,7 @@ use crossterm::event::Event;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use super::replies::{Replies, decode_keys, tokenize};
-use super::{Capabilities, PROBE_TIMEOUT, TMUX_PASSTHROUGH_LINE, tmux_passthrough};
+use super::{Capabilities, PROBE_TIMEOUT, tmux_passthrough};
 
 const DA1: &str = "\x1b[c";
 const DA2: &str = "\x1b[>c";
@@ -40,8 +40,8 @@ pub struct Probe {
     pub capabilities: Capabilities,
     /// Keys typed during the probe, to be handled before the first `EventStream` event.
     pub typed_input: Vec<Event>,
-    /// Shown to the user once, for example the tmux line that enables images.
-    pub notices: Vec<String>,
+    /// Shown to the user once: the tmux lines that enable images.
+    pub notice: Option<String>,
 }
 
 /// One write of every query ending in DA1 as the sentinel; typed input is replayed.
@@ -75,7 +75,7 @@ fn run() -> io::Result<Probe> {
     let answered = round(&mut out, input, &[DA2, XTVERSION, DA1].concat(), &mut first)?;
     if !answered {
         // A terminal that ignores DA1 answers nothing else either.
-        return Ok(finish(Capabilities::default(), &first.typed, Vec::new()));
+        return Ok(finish(Capabilities::default(), &first.typed, None));
     }
     let inside_tmux = first.secondary_type == Some(84)
         || first
@@ -84,7 +84,7 @@ fn run() -> io::Result<Probe> {
             .is_some_and(|v| v.starts_with("tmux"));
 
     let mut second = Replies::default();
-    let mut notices = Vec::new();
+    let tmux = inside_tmux.then(ask_tmux).flatten();
     let mut capabilities = Capabilities {
         inside_tmux,
         ..Capabilities::default()
@@ -92,8 +92,7 @@ fn run() -> io::Result<Probe> {
     if inside_tmux {
         // The outer terminal is asked only when tmux lets its replies through. Otherwise the
         // sentinel is tmux's own DA1, so the round never waits on a reply that cannot come.
-        let passthrough = tmux_allows_passthrough();
-        let sentinel = if passthrough == Some(true) {
+        let sentinel = if tmux.as_ref().is_some_and(|tmux| tmux.passthrough) {
             [KITTY_QUERY, PLACEHOLDER_QUERY, RGB, XTVERSION, DA1]
                 .map(tmux_passthrough)
                 .concat()
@@ -102,11 +101,6 @@ fn run() -> io::Result<Probe> {
         };
         let queries = [SYNCHRONIZED_OUTPUT, CELL_SIZE, &sentinel].concat();
         round(&mut out, input, &queries, &mut second)?;
-        if passthrough == Some(false) {
-            notices.push(format!(
-                "Images are off because tmux blocks passthrough. Add `{TMUX_PASSTHROUGH_LINE}` to ~/.tmux.conf, then restart."
-            ));
-        }
         // Keys reach the app through tmux, which does not speak the kitty keyboard protocol.
         capabilities.kitty_keyboard = false;
         // tmux drops OSC 8 unless its `terminal-features` include `hyperlinks` (S4 defect 5).
@@ -130,6 +124,14 @@ fn run() -> io::Result<Probe> {
     }
     capabilities.kitty_graphics = second.kitty_ok(KITTY_QUERY_ID);
     capabilities.unicode_placeholders = second.kitty_ok(PLACEHOLDER_QUERY_ID);
+    let notice = tmux
+        .as_ref()
+        .and_then(|tmux| tmux.advice(capabilities.graphics()));
+    if tmux.is_some_and(|tmux| tmux.reduces_color_of.is_some()) {
+        // A placeholder names its image by its 24-bit foreground. Reduced to 256 colors it
+        // names no image, and the cells draw blank.
+        capabilities.unicode_placeholders = false;
+    }
     // With `allow-passthrough on`, tmux drops passthrough that arrives while it redraws a pane
     // after a synchronized update, which corrupts chunked image uploads (EINVAL: decompression
     // failed in Rex). Measured in tmux 3.7c; `allow-passthrough all` does not drop. So inside
@@ -140,10 +142,10 @@ fn run() -> io::Result<Probe> {
     capabilities.cell_size_px = second.cell_size;
     capabilities.terminal_version = second.version.or(first.version);
     let typed = [first.typed, second.typed].concat();
-    Ok(finish(capabilities, &typed, notices))
+    Ok(finish(capabilities, &typed, notice))
 }
 
-fn finish(mut capabilities: Capabilities, typed: &[u8], notices: Vec<String>) -> Probe {
+fn finish(mut capabilities: Capabilities, typed: &[u8], notice: Option<String>) -> Probe {
     if capabilities.cell_size_px.is_none() {
         // TIOCGWINSZ describes the pane, also inside tmux.
         capabilities.cell_size_px = crossterm::terminal::window_size().ok().and_then(|size| {
@@ -157,17 +159,69 @@ fn finish(mut capabilities: Capabilities, typed: &[u8], notices: Vec<String>) ->
     Probe {
         capabilities,
         typed_input: decode_keys(typed),
-        notices,
+        notice,
     }
 }
 
-/// Reads this pane's `allow-passthrough` from the tmux server named by `TMUX`; never sets it.
-/// `None` when this host's tmux cannot say, as when tmux runs on the other end of an SSH link.
-fn tmux_allows_passthrough() -> Option<bool> {
+/// What decides whether the tmux around this pane can show images.
+#[derive(Debug, PartialEq, Eq)]
+struct Tmux {
+    passthrough: bool,
+    /// The `TERM` of the attached client when tmux reduces 24-bit color to 256 for it.
+    reduces_color_of: Option<String>,
+}
+
+impl Tmux {
+    /// One answer a line. The last two are empty while no client is attached.
+    const FORMAT: &str = "#{allow-passthrough}\n#{client_termname}\n#{client_termfeatures}";
+
+    fn parse(answer: &str) -> Self {
+        let mut lines = answer.lines();
+        let mut next = || lines.next().unwrap_or_default();
+        let (passthrough, term, features) = (next(), next(), next());
+        let reduced = !term.is_empty() && !features.split(',').any(|feature| feature == "RGB");
+        Self {
+            passthrough: matches!(passthrough, "on" | "all"),
+            reduces_color_of: reduced.then(|| term.to_owned()),
+        }
+    }
+
+    /// The `~/.tmux.conf` lines that turn images on, or `None` when tmux is not what stops them.
+    /// `drawable` says the terminal around tmux can draw them, which only passthrough tells.
+    fn advice(&self, drawable: bool) -> Option<String> {
+        if self.passthrough && !drawable {
+            return None;
+        }
+        let mut causes = Vec::new();
+        let mut lines = Vec::new();
+        let mut then = "reload it";
+        if !self.passthrough {
+            causes.push("blocks passthrough");
+            lines.push("`set -g allow-passthrough on`".to_owned());
+        }
+        if let Some(term) = &self.reduces_color_of {
+            causes.push("reduces 24-bit color");
+            lines.push(format!("`set -as terminal-features ',{term}:RGB'`"));
+            // tmux reads a client's features only as it attaches.
+            then = "reload it and attach again";
+        }
+        (!causes.is_empty()).then(|| {
+            format!(
+                "Images are off because tmux {}. Add {} to ~/.tmux.conf, then {then}.",
+                causes.join(" and "),
+                lines.join(" and ")
+            )
+        })
+    }
+}
+
+/// Asks the tmux server named by `TMUX` about this pane; never changes a setting. `None` when
+/// this host's tmux cannot say, as when tmux runs on the other end of an SSH link.
+fn ask_tmux() -> Option<Tmux> {
     std::env::var_os("TMUX")?;
     let pane = std::env::var("TMUX_PANE").ok()?;
     let output = std::process::Command::new("tmux")
-        .args(["display-message", "-p", "-t", &pane, "#{allow-passthrough}"])
+        .args(["display-message", "-p", "-t", &pane, Tmux::FORMAT])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
@@ -175,7 +229,7 @@ fn tmux_allows_passthrough() -> Option<bool> {
     output
         .status
         .success()
-        .then(|| matches!(output.stdout.trim_ascii(), b"on" | b"all"))
+        .then(|| Tmux::parse(&String::from_utf8_lossy(&output.stdout)))
 }
 
 fn colorterm_true_color() -> bool {
@@ -360,6 +414,67 @@ mod tests {
             .read_to_string(&mut report)
             .expect("the report");
         report
+    }
+
+    const TERM: &str = "xterm-256color";
+
+    #[test]
+    fn tmux_says_whether_images_pass_and_which_client_loses_color() {
+        let tmux = |passthrough, reduces_color_of: Option<&str>| super::Tmux {
+            passthrough,
+            reduces_color_of: reduces_color_of.map(str::to_owned),
+        };
+        let cases = [
+            ("on\nxterm-256color\nbpaste,RGB,title\n", tmux(true, None)),
+            ("all\nxterm-256color\ntitle,RGB\n", tmux(true, None)),
+            ("on\nxterm-256color\nbpaste,title\n", tmux(true, Some(TERM))),
+            ("off\ntmux-256color\n\n", tmux(false, Some("tmux-256color"))),
+            // No client is attached, so there is no color to lose
+            ("on\n\n\n", tmux(true, None)),
+            // Before tmux 3.3 there is no such option, and nothing passes
+            ("\nxterm-256color\nRGB\n", tmux(false, None)),
+        ];
+        for (answer, expected) in cases {
+            assert_eq!(super::Tmux::parse(answer), expected, "for {answer:?}");
+        }
+    }
+
+    #[test]
+    fn the_tmux_advice_names_every_line_to_add_and_nothing_else() {
+        let advice = |passthrough, rgb: bool, drawable| {
+            super::Tmux {
+                passthrough,
+                reduces_color_of: (!rgb).then(|| TERM.to_owned()),
+            }
+            .advice(drawable)
+        };
+        assert_eq!(
+            advice(false, true, false).as_deref(),
+            Some(
+                "Images are off because tmux blocks passthrough. Add `set -g allow-passthrough on` \
+                 to ~/.tmux.conf, then reload it."
+            )
+        );
+        assert_eq!(
+            advice(true, false, true).as_deref(),
+            Some(
+                "Images are off because tmux reduces 24-bit color. Add \
+                 `set -as terminal-features ',xterm-256color:RGB'` to ~/.tmux.conf, then reload \
+                 it and attach again."
+            )
+        );
+        assert_eq!(
+            advice(false, false, false).as_deref(),
+            Some(
+                "Images are off because tmux blocks passthrough and reduces 24-bit color. Add \
+                 `set -g allow-passthrough on` and \
+                 `set -as terminal-features ',xterm-256color:RGB'` to ~/.tmux.conf, then reload \
+                 it and attach again."
+            )
+        );
+        // Nothing is missing, or the terminal around tmux draws no images whatever tmux does
+        assert_eq!(advice(true, true, true), None);
+        assert_eq!(advice(true, false, false), None);
     }
 
     fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
