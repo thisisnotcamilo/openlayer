@@ -1,6 +1,6 @@
 # 0015. The render stack runs in a worker process, driven by a derived pixel demand
 
-- **Status:** proposed (slice B gate 2).
+- **Status:** accepted (slice B gate 2).
 - **Revises:** [0009](0009-crates-and-core-api.md), which kept the render stack out of the binary, and [0012](0012-app-loop-and-keys.md), which gains a second derived output and a wake source.
 - **Replaces:** prototype ADR-09 (kitty transport through ratatui-image), ADR-30 (bands and tiles), and ADR-31 (raster cache in the TUI process).
 - **Arena:** three runners designed slice B's two architect components together (`/tmp/arena-tui-slice-b/candidate-{1,2,3}`), and a judge from another model family scored them. All three reached the same shape on their own. The base is candidate 1, which the judge also chose, with grafts from candidates 2 and 3.

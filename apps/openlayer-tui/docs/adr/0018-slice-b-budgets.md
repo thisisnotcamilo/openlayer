@@ -1,6 +1,6 @@
 # 0018. How the slice B budgets are measured, and memory across two processes
 
-- **Status:** proposed (slice B gate 2).
+- **Status:** accepted (slice B gate 2).
 - **Builds on:** [0005](0005-budgets.md), whose numbers stay. This decides what each slice B check measures, and revises what the memory budget counts.
 
 ## Decision

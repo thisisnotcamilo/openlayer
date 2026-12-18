@@ -1,6 +1,6 @@
 # 0016. One review per artifact in the core, and review writes in the one ledger
 
-- **Status:** proposed (slice B gate 2).
+- **Status:** accepted (slice B gate 2).
 - **Revises:** [0010](0010-sync-engine.md), where a want may now finish, and [0011](0011-session-follow-and-writes.md), whose ledger entries become tagged by journey and gain a follow-up.
 - **Carries over:** `document/` (parse, resolve, anchor) and `feedback.rs` (export), with their goldens.
 - **Arena:** see [0015](0015-render-worker-and-pixel-demand.md). The base is candidate 1, with grafts from candidate 3 (the follow-up slot, the delivery result, the guards, stale selections, threads only on markdown) and candidate 2 (UUID ids, the delivery route type, the block-anchored viewport).

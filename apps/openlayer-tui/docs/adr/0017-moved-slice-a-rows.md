@@ -1,6 +1,6 @@
 # 0017. Where the rows moved from slice A land
 
-- **Status:** proposed (slice B gate 2). These rows get a review, not an architect run ([0003](0003-slices-branches-and-gates.md)).
+- **Status:** accepted (slice B gate 2). These rows get a review, not an architect run ([0003](0003-slices-branches-and-gates.md)).
 - **Builds on:** [0010](0010-sync-engine.md), [0011](0011-session-follow-and-writes.md), [0012](0012-app-loop-and-keys.md).
 
 ## Decision
