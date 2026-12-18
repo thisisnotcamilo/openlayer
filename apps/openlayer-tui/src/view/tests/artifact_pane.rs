@@ -550,3 +550,63 @@ fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
     keys(&mut pane, "t");
     insta::assert_snapshot!(draw(&pane.app));
 }
+
+#[test]
+fn no_document_ends_the_client_at_any_size() {
+    // Given documents put together from parts that break lines, columns, tables, and fences in
+    // every order, when the reader opens one, searches it, shows the columns beside it, scrolls,
+    // and comments on it, then every frame draws
+    #[rustfmt::skip]
+    const PARTS: &[&str] = &[
+        "a", "word ", " ", "\n", "\n\n", "\r\n", "\r\n\r\n", "\r", "\t", "\0", "\u{1b}[31m",
+        "✅", "日本", "e\u{301}", "\u{200b}\u{200b}", "👩\u{200d}👩", "⚠\u{fe0f}", "\u{202e}",
+        "# ", "\n### ", "**", "_", "~~", "`", "\\", "&amp;", "<br>", "<b", "==a==", "$$x$$",
+        "[a](", "](b)", "![a](before.png)", "\n- ", "\n1. ", "\n- [ ] ", "\n> ", "\n\n---\n",
+        "---\na: b\n---\n", "\n```\n", "\n```mermaid\n", "\n~~~task-artifact\nmockup.html\n~~~\n",
+        "|", " | ", "\n| a | b |\n|---|:-:|\n", "\na | b\n---|---\n",
+        "\r\n| a | b |\r\n|---|---|\r\n| 1\r\n",
+    ];
+    const SIZES: [(u16, u16); 7] = [
+        (1, 1),
+        (2, 3),
+        (9, 6),
+        (30, 8),
+        (80, 12),
+        (130, 14),
+        (206, 16),
+    ];
+    let mut state = 0x5eed_u64;
+    let mut random = |below: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % below as u64).expect("below a usize")
+    };
+    for round in 0..105 {
+        let content: String = (0..=random(24))
+            .map(|_| PARTS[random(PARTS.len())])
+            .collect();
+        let size = SIZES[round % SIZES.len()];
+        // Shown only when the test fails, the last line naming what failed.
+        println!("{size:?} {content:?}");
+        let mut pane = session_pane(size);
+        open_plan(&mut pane, &content);
+        for typed in [
+            "",
+            "/a<Enter>",
+            "nn",
+            "N",
+            "zlzl",
+            "o",
+            "goG<Enter>",
+            "t",
+            "gcj<Enter>",
+            "G",
+            "vggcodd<Enter>",
+            "jj",
+        ] {
+            keys(&mut pane, typed);
+            draw(&pane.app);
+        }
+    }
+}
