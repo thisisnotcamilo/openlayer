@@ -3,7 +3,7 @@
 //!
 //! [`project`] ports `projectArtifactComments` (thread grouping, `partitionCommentRowsByRootFormat`,
 //! `findRootId`, placement, rail order). Its [`Projection`] is the one thread order: the
-//! comments pane, the gutter markers, `]c`, and [`Projection::export`] all read it, so the pane
+//! comments column, the gutter markers, `]c`, and [`Projection::export`] all read it, so the pane
 //! and the message cannot disagree (`comment-thread-order`). The export must be byte-identical
 //! to the web exporter (`exportFeedbackMarkdown`, `formatAllThreadsForLlm`, and the resolved
 //! note `executeBulkArtifactDelivery` appends), checked by a golden dumped from it.
@@ -30,7 +30,7 @@ pub enum ExportMode {
 /// `RESOLVED_COMMENTS_NOTE` in `packages/ui/src/lib/comment-utils.ts`.
 const RESOLVED_COMMENTS_NOTE: &str = "<note>these comments have already been marked as resolved. Once you are done addressing the feedback, you do not need to resolve or reply to them.</note>";
 
-/// Which threads the comments pane lists (`comment-visibility-filter`). A filter over the
+/// Which threads the comments column lists (`comment-visibility-filter`). A filter over the
 /// projection: it never reorders.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Visibility {

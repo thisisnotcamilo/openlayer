@@ -6,6 +6,7 @@
 //! `SessionScreen.target`, `Task` on a task screen, which copies (S9 D2). No delivery target
 //! can be stale or inferred.
 
+pub mod comments;
 pub mod layout;
 pub mod pixels;
 
@@ -30,43 +31,61 @@ use crate::keys::{
 /// From this many columns the pane sits beside the transcript; below, it replaces it and
 /// `Tab` swaps the two (ADR 0019). The threshold is a guess gate 3's recording checks.
 pub const SPLIT_COLUMNS: u16 = 120;
-/// The cursor marker left of every document row.
-pub const GUTTER: u16 = 2;
+/// The margin left of every document row, which fixes where the text starts: the cursor bar,
+/// the thread mark, three columns for line numbers (prototype ADR-53, the next change), and
+/// one always blank.
+pub const MARGIN: u16 = 6;
 /// The web's approve verdict (`APPROVE_ACTION` in `review-actions.ts`).
 const APPROVE_TEXT: &str = "Looks good";
+
+/// The comments column at the pane's right edge: a one-column rule and 36 columns of threads.
+pub const COMMENTS_COLUMNS: u16 = 37;
+/// The fewest columns of text a split screen leaves the document beside the comments column.
+/// With fewer, the pane fills the screen while the comments show (ADR 0021).
+pub const MIN_TEXT_COLUMNS: u16 = 60;
 
 /// Where the pane draws inside a terminal of `size`, shared by the update, which pages by it,
 /// and the view, which draws by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PaneGeometry {
-    /// The pane sits beside the transcript or the session list.
+    /// The pane sits beside the transcript or the session list. Otherwise the side that has the
+    /// keys fills the screen, and `Tab` swaps the two.
     pub split: bool,
-    /// The pane's columns, its gutter included.
+    /// The pane's columns, its margin and the comments column included.
     pub columns: u16,
-    /// Rows of the document under the pane's title row.
+    /// The comments column's, its rule included; 0 when hidden.
+    pub comments: u16,
+    /// Rows of the document under the pane's title and the blank row below it, which keeps an
+    /// image scrolled to the top off the title.
     pub doc_rows: u16,
-    /// Rows of the comments pane under the document, its title row included; 0 when hidden.
-    pub thread_rows: u16,
 }
 
 impl PaneGeometry {
-    pub fn of(size: (u16, u16), threads_shown: bool) -> Self {
-        let split = size.0 >= SPLIT_COLUMNS;
-        let columns = if split { size.0 - size.0 / 2 } else { size.0 };
-        // The header, the blank row under it, the status line, and the pane's title row.
-        let rows = size.1.saturating_sub(4);
-        let thread_rows = if threads_shown { rows * 2 / 5 } else { 0 };
-        Self {
+    /// `full` is the reader's choice with `f`; a screen too narrow to split is full without it.
+    pub fn of(size: (u16, u16), comments_shown: bool, full: bool) -> Self {
+        let filling = |columns: u16, split| Self {
             split,
             columns,
-            doc_rows: rows.saturating_sub(thread_rows).max(1),
-            thread_rows,
+            comments: if comments_shown {
+                COMMENTS_COLUMNS.min(columns / 2)
+            } else {
+                0
+            },
+            // The header, the status line, the pane's title, and the blank row under each title.
+            doc_rows: size.1.saturating_sub(5).max(1),
+        };
+        let beside = filling(size.0 - size.0 / 2, true);
+        let narrow = comments_shown && beside.text_columns() < MIN_TEXT_COLUMNS;
+        if full || size.0 < SPLIT_COLUMNS || narrow {
+            filling(size.0, false)
+        } else {
+            beside
         }
     }
 
     /// The columns a document wraps at.
     pub fn text_columns(self) -> u16 {
-        self.columns.saturating_sub(GUTTER).max(1)
+        self.columns.saturating_sub(self.comments + MARGIN).max(1)
     }
 }
 
@@ -83,6 +102,8 @@ pub enum PaneFocus {
 #[derive(Debug, Default)]
 pub struct ArtifactPane {
     pub shown: Shown,
+    /// `f`: the pane fills the screen at any width, until `f` again or the pane closes.
+    pub full: bool,
     /// ADR-29: `Enter` on an embed pushes the viewer on screen; `q` pops it back with its
     /// cursor and scroll exactly as they were, skipping artifacts deleted since.
     back: Vec<Viewer>,
@@ -103,19 +124,19 @@ pub enum Shown {
 #[derive(Debug)]
 pub struct Viewer {
     pub artifact: openlayer_client::view::ArtifactId,
-    /// The cursor block: what `c`, `r`, `]c`, and the comments pane act on.
+    /// The cursor block: what `c`, `r`, `]c`, and the comments column act on.
     pub cursor: BlockIndex,
     /// The first row on screen, anchored to a block so an embed that grows above, or an
     /// update that inserts text above, does not move what the user reads.
     pub top: Top,
+    /// Columns the table rows and code lines wider than the pane are scrolled right (`zl`).
+    pub left: u16,
     pub mode: ViewerMode,
-    /// `t`: the comments pane, hidden at start at every width (ADR-47).
-    pub threads_shown: bool,
     pub visibility: Visibility,
     /// Derived from the document, the width, and the app's embed sizes; see `refresh`.
     layout: Option<DocLayout>,
-    /// The draft `Esc` left, restored when `c` starts on the same blocks again.
-    kept: Option<CommentDraft>,
+    /// The drafts `Esc` left, each restored when `c` starts on its blocks again.
+    kept: Vec<CommentDraft>,
     /// The last draft posted, put back in the editor if the server refuses it.
     posted: Option<(WriteId, CommentDraft)>,
 }
@@ -130,7 +151,7 @@ pub enum ViewerMode {
     },
     /// Writing a comment on the blocks selected when composing began.
     Composing(CommentDraft),
-    /// `gc`: the keys move through the comments pane's threads.
+    /// `gc`: the keys move through the comments column's threads.
     Threads {
         cursor: Option<CommentId>,
     },
@@ -205,11 +226,11 @@ impl Viewer {
             artifact,
             cursor: 0,
             top: Top::default(),
+            left: 0,
             mode: ViewerMode::Normal,
-            threads_shown: false,
             visibility: Visibility::Open,
             layout: None,
-            kept: None,
+            kept: Vec::new(),
             posted: None,
         }
     }
@@ -275,23 +296,45 @@ impl Viewer {
             self.top = layout.top_of(top.saturating_sub((page / 2).max(1)).max(rows.start));
             return;
         }
+        let line = layout.line_of(self.cursor);
         let next = if down {
-            (self.cursor + 1..layout.block_rows.len()).find(|&b| !layout.block_rows[b].is_empty())
+            (line.end..layout.block_rows.len()).find(|&b| !layout.block_rows[b].is_empty())
         } else {
-            (0..self.cursor)
+            (0..line.start)
                 .rev()
                 .find(|&b| !layout.block_rows[b].is_empty())
         };
         if let Some(next) = next {
-            self.cursor = next;
+            self.cursor = layout.line_of(next).start;
         }
         self.keep_cursor_visible(page);
     }
 
-    /// Puts the cursor on `block`, if any, and scrolls to show it.
+    /// `zl` and `zh`: half a screen per press, no further than the widest row's end.
+    fn scroll_sideways(&mut self, right: bool, count: u32) {
+        let Some(layout) = &self.layout else {
+            return;
+        };
+        let half = u32::from((layout.key.width / 2).max(1));
+        let by = u16::try_from(half.saturating_mul(count)).unwrap_or(u16::MAX);
+        self.left = if right {
+            self.left.saturating_add(by).min(layout.max_left())
+        } else {
+            self.left.saturating_sub(by)
+        };
+    }
+
+    /// The first block drawn on the line of `block`, where the cursor stops.
+    fn stop_of(&self, block: BlockIndex) -> BlockIndex {
+        self.layout
+            .as_ref()
+            .map_or(block, |layout| layout.line_of(block).start)
+    }
+
+    /// Puts the cursor on the line of `block`, if any, and scrolls to show it.
     fn jump(&mut self, block: Option<BlockIndex>, page: usize) {
         if let Some(block) = block {
-            self.cursor = block;
+            self.cursor = self.stop_of(block);
             self.keep_cursor_visible(u32::try_from(page).unwrap_or(u32::MAX));
         }
     }
@@ -317,24 +360,25 @@ impl Viewer {
         self.top = layout.top_of(to);
     }
 
-    /// The selection of `first..=last` on the version the layout shows.
+    /// The selection of the lines of `first..=last` on the version the layout shows, so a
+    /// comment on a table row is about all of its cells.
     fn selection(&self, first: BlockIndex, last: BlockIndex) -> Option<Selection> {
+        let layout = self.layout.as_ref()?;
         Some(Selection {
             artifact: self.artifact.clone(),
-            content_hash: self.layout.as_ref()?.key.content_hash.clone(),
-            first: first.min(last),
-            last: first.max(last),
+            content_hash: layout.key.content_hash.clone(),
+            first: layout.line_of(first.min(last)).start,
+            last: layout.line_of(first.max(last)).end - 1,
         })
     }
 
     /// Starts a draft on `selection`, with the text `Esc` left on the same blocks.
     fn compose(&mut self, selection: Selection) {
-        let text = self
+        let kept = self
             .kept
-            .take()
-            .filter(|kept| kept.selection == selection)
-            .map(|kept| kept.text)
-            .unwrap_or_default();
+            .iter()
+            .position(|kept| kept.selection == selection);
+        let text = kept.map_or_else(String::new, |at| self.kept.swap_remove(at).text);
         self.mode = ViewerMode::Composing(CommentDraft { selection, text });
     }
 
@@ -362,7 +406,11 @@ fn first_block(layout: &DocLayout) -> Option<BlockIndex> {
 }
 
 fn last_block(layout: &DocLayout) -> Option<BlockIndex> {
-    layout.block_rows.iter().rposition(|rows| !rows.is_empty())
+    let last = layout
+        .block_rows
+        .iter()
+        .rposition(|rows| !rows.is_empty())?;
+    Some(layout.line_of(last).start)
 }
 
 /// The block at row `top`, else the first block starting on the screen below it.
@@ -379,12 +427,29 @@ fn block_on_screen(layout: &DocLayout, top: u32, page: u32) -> Option<BlockIndex
         })
 }
 
-/// The block a thread's marker sits on, for `]c` and the comments pane's jump.
+/// The block a thread's marker sits on, for `]c` and the comments column's jump.
 pub fn thread_block(thread: &Thread) -> Option<BlockIndex> {
     match thread.placement {
         AnchorPlacement::Exact { start, .. } => Some(start.0),
         AnchorPlacement::Approximate { block, .. } => Some(block),
         AnchorPlacement::Outdated => None,
+    }
+}
+
+impl App {
+    /// Where the pane on view draws, for the update and the view alike. The comments column
+    /// takes no room beside an artifact that has no threads.
+    pub fn pane_geometry(&self) -> PaneGeometry {
+        self.geometry(pane(self).is_some_and(|pane| pane.full))
+    }
+
+    /// Whether the screen has room for both sides, so `f` has something to change.
+    pub fn can_split(&self) -> bool {
+        self.geometry(false).split
+    }
+
+    fn geometry(&self, full: bool) -> PaneGeometry {
+        PaneGeometry::of(self.size, self.comments_shown && takes_comments(self), full)
     }
 }
 
@@ -480,7 +545,7 @@ fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
 /// (a new body version, a new width, a new embed size), keeping the cursor block on screen
 /// at the same row (ADR-30). Pure; costs nothing when the key is unchanged.
 pub(super) fn refresh(app: &mut App) {
-    let size = app.size;
+    let geometry = app.pane_geometry();
     let App {
         client,
         screen,
@@ -500,7 +565,6 @@ pub(super) fn refresh(app: &mut App) {
         viewer.layout = None;
         return;
     };
-    let geometry = PaneGeometry::of(size, viewer.threads_shown);
     let key = LayoutKey {
         content_hash: artifact.content_hash.clone(),
         width: geometry.text_columns(),
@@ -537,7 +601,9 @@ pub(super) fn refresh(app: &mut App) {
             return;
         }
     };
-    viewer.cursor = viewer.cursor.min(layout.block_rows.len().saturating_sub(1));
+    let cursor = viewer.cursor.min(layout.block_rows.len().saturating_sub(1));
+    viewer.cursor = layout.line_of(cursor).start;
+    viewer.left = viewer.left.min(layout.max_left());
     viewer.top.block = viewer
         .top
         .block
@@ -600,6 +666,35 @@ fn stable_hash(text: &str) -> u64 {
     })
 }
 
+/// What an embed's box says while its pixels are not on screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmbedStatus<'a> {
+    /// Its bytes are on their way.
+    Loading,
+    /// The shell is rendering it, or sending the render to the terminal.
+    Rendering,
+    /// It cannot be drawn here: no kitty graphics, a render that failed for good, or content
+    /// that is not a picture or a page.
+    Undrawable,
+    /// Its bytes could not be loaded.
+    Failed(&'a openlayer_client::FetchFault),
+}
+
+impl App {
+    /// The status of the embed `key` whose bytes are in `body`.
+    pub fn embed_status<'a>(&self, key: &EmbedKey, body: Option<&'a BodyState>) -> EmbedStatus<'a> {
+        match body {
+            None | Some(BodyState::Loading { .. }) => EmbedStatus::Loading,
+            Some(BodyState::Failed(fault)) => EmbedStatus::Failed(fault),
+            Some(BodyState::Ready(body)) if source_of(body).is_none() => EmbedStatus::Undrawable,
+            Some(BodyState::Ready(_)) => match self.embed_sizes.get(key) {
+                Some(EmbedSize::Text) => EmbedStatus::Undrawable,
+                Some(EmbedSize::Raster { .. }) | None => EmbedStatus::Rendering,
+            },
+        }
+    }
+}
+
 /// `Msg::EmbedSized`: the shell learned how tall an embed is.
 pub(super) fn embed_sized(app: &mut App, key: EmbedKey, size: EmbedSize) {
     app.dirty |= app.embed_sizes.set(key, size);
@@ -632,7 +727,7 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
     let Some(artifact) = view.artifact() else {
         return demand;
     };
-    let geometry = PaneGeometry::of(app.size, viewer.threads_shown);
+    let geometry = app.pane_geometry();
     let (columns, fit) = (geometry.text_columns(), Some(geometry.doc_rows));
     let screen = u32::from(geometry.doc_rows);
     let top = layout.row_of(viewer.top);
@@ -650,13 +745,11 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
             .take(rows.end as usize)
             .skip(rows.start as usize)
         {
-            let block = match row {
-                layout::Row::Text { block, .. } => Some(*block),
-                layout::Row::Embed { block, .. } | layout::Row::StaticPreview { block, .. } => {
-                    *block
-                }
-                layout::Row::Blank => continue,
-            };
+            // Only an artifact opened on its own has embed rows of no block.
+            let block = row.block();
+            if block.is_none() && !matches!(row, layout::Row::Embed { .. }) {
+                continue;
+            }
             if blocks.last() != Some(&block) && !blocks.contains(&block) {
                 blocks.push(block);
             }
@@ -729,6 +822,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flo
         },
         ArtifactListAction::Close => {
             artifacts.shown = Shown::Hidden;
+            artifacts.full = false;
             leave(app);
         }
         ArtifactListAction::Leave => leave(app),
@@ -744,7 +838,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flo
 
 /// Normal mode in the viewer. `S` sends and resolves through `Client::deliver_feedback` with
 /// the screen's `FeedbackRoute`; `Delivered::Copy` becomes `Flow::CopyToClipboard`. `t`
-/// toggles the comments pane.
+/// toggles the comments column.
 pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flow {
     let Some(viewer) = pane(app).and_then(ArtifactPane::viewer) else {
         return Flow::Continue;
@@ -753,7 +847,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         .into_iter()
         .map(|thread| {
             (
-                thread_block(thread),
+                thread_block(thread).map(|block| viewer.stop_of(block)),
                 thread.root.id.clone(),
                 thread.is_open(),
             )
@@ -765,7 +859,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         return Flow::Continue;
     }
     let embedded = embedded_artifact(app, viewer);
-    let doc_rows = usize::from(PaneGeometry::of(app.size, viewer.threads_shown).doc_rows);
+    let doc_rows = usize::from(app.pane_geometry().doc_rows);
     let Some((pane, route)) = pane_mut(app) else {
         return Flow::Continue;
     };
@@ -774,6 +868,8 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
     };
     match action {
         DocumentAction::Move(motion) => viewer.scroll(motion, count, doc_rows),
+        DocumentAction::Right => viewer.scroll_sideways(true, count),
+        DocumentAction::Left => viewer.scroll_sideways(false, count),
         DocumentAction::NextThread | DocumentAction::PreviousThread => {
             let blocks = threads.iter().filter_map(|(block, _, _)| *block);
             let to = if action == DocumentAction::NextThread {
@@ -804,20 +900,21 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
                 .map(|(_, root, _)| root.clone())
                 .collect();
             if let [first, _, ..] = here.as_slice() {
-                viewer.threads_shown = true;
                 viewer.mode = ViewerMode::Threads {
                     cursor: Some(first.clone()),
                 };
+                app.comments_shown = true;
             } else {
                 resolve(app, &artifact, here.first());
             }
         }
-        DocumentAction::ToggleThreads => viewer.threads_shown = !viewer.threads_shown,
+        DocumentAction::ToggleThreads => app.comments_shown = !app.comments_shown,
+        DocumentAction::FullScreen => full_screen(app),
         DocumentAction::FocusThreads => {
-            viewer.threads_shown = true;
             viewer.mode = ViewerMode::Threads {
                 cursor: threads.first().map(|(_, root, _)| root.clone()),
             };
+            app.comments_shown = true;
         }
         DocumentAction::OpenEmbed => match embedded {
             Some(embedded) => pane.push(embedded),
@@ -836,6 +933,20 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         }
     }
     Flow::Continue
+}
+
+/// `f` in the viewer. Where the screen cannot split it clears the choice, so a wider window does
+/// not bring back a full screen nobody saw turn on.
+fn full_screen(app: &mut App) {
+    let splits = app.can_split();
+    if let Some((pane, _)) = pane_mut(app) {
+        pane.full = splits && !pane.full;
+    }
+    if !splits {
+        app.notify(Notice::Refused(Refused::TooNarrowToSplit {
+            comments: app.size.0 >= SPLIT_COLUMNS,
+        }));
+    }
 }
 
 /// `a` in the viewer: the web's approve verdict on the cursor block, posted at once.
@@ -892,7 +1003,12 @@ fn review_refusal(review: ReviewState, action: DocumentAction) -> Option<Refused
         action,
         DocumentAction::Resolve | DocumentAction::SendFeedback
     );
+    let views = matches!(
+        action,
+        DocumentAction::ToggleThreads | DocumentAction::FocusThreads
+    );
     match review {
+        ReviewState::Unthreaded if views => Some(Refused::NoComments),
         ReviewState::Loading if reviews || delivers => Some(Refused::CommentsLoading),
         ReviewState::Unthreaded if reviews => {
             Some(Refused::Comment(CommentRefused::NotReviewable {
@@ -972,11 +1088,10 @@ fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: Exp
 }
 
 pub(super) fn selecting(app: &mut App, action: SelectingAction, count: u32) -> Flow {
-    let size = app.size;
+    let page = usize::from(app.pane_geometry().doc_rows);
     let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
         return Flow::Continue;
     };
-    let page = usize::from(PaneGeometry::of(size, viewer.threads_shown).doc_rows);
     let ViewerMode::Selecting { from } = viewer.mode else {
         return Flow::Continue;
     };
@@ -1040,7 +1155,7 @@ pub(super) fn threads(app: &mut App, action: ThreadsAction, count: u32) -> Flow 
         .map(|thread| (thread_block(thread), thread.root.id.clone()))
         .collect();
     let artifact = viewer.artifact.clone();
-    let doc_rows = PaneGeometry::of(app.size, true).doc_rows;
+    let doc_rows = app.pane_geometry().doc_rows;
     let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
         return Flow::Continue;
     };
@@ -1109,13 +1224,14 @@ pub(super) fn reload(app: &mut App) {
     app.client.reload_body(&artifact);
 }
 
-/// `Esc` while selecting, in the comment editor, or the comments pane: back to normal mode.
+/// `Esc` while selecting, in the comment editor, or the comments column: back to normal mode.
 /// A draft is kept, and `c` on the same blocks brings it back.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
-        if let Some(draft) = viewer.take_draft() {
-            viewer.kept = Some(draft);
-        }
+        let draft = viewer.take_draft();
+        viewer
+            .kept
+            .extend(draft.filter(|draft| !draft.text.is_empty()));
         viewer.mode = ViewerMode::Normal;
     }
 }

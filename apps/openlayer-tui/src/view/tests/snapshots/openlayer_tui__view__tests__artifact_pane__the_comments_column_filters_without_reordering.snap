@@ -1,0 +1,28 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"                                                                                "
+"plan.md · 1 open comment                   │ Comments · All · 2                 "
+"                                           │                                    "
+"▌     # Login fix plan                     │ Login fix plan                     "
+"                                           │▌● Fixture User · Resolved          "
+" ●    The session cookie expires before the│▌  Name the ticket.                 "
+" │    refresh token, so users are signed   │ ● Fixture User                     "
+" │    out mid-task.                        │   Why does the cookie expire       "
+"                                           │   first?                           "
+"      - Extend the cookie to match the     │                                    "
+"        token                              │                                    "
+"      - Refresh on focus                   │                                    "
+"                                           │                                    "
+"      ```mermaid                           │                                    "
+"      graph TD                             │                                    "
+"      A-->B                                │                                    "
+"      ```                                  │                                    "
+"                                           │                                    "
+"      ┌ Image · before.png ───────────────┐│                                    "
+"      │ Rendering…                        ││                                    "
+"      └───────────────────────────────────┘│                                    "
+"                                           │                                    "
+"Enter goes to the block · r resolve · f filter · q back                         "

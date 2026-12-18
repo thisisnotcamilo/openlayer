@@ -7,7 +7,7 @@ import { type LaunchOptions, type Terminal, run } from './shared'
 import { attachTmux, launchTmux, listTmux } from './tmux'
 
 export { parseCapture, run, type LaunchOptions, type Terminal } from './shared'
-export { rexKey } from './rex'
+export { rexKey, shownSession } from './rex'
 export { tmuxKeyArguments, tmuxServerEnvironment } from './tmux'
 
 export const BACKENDS = ['tmux', 'rex'] as const

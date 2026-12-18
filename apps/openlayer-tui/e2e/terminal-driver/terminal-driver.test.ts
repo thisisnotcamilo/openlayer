@@ -6,6 +6,7 @@ import {
 	parseHandle,
 	rexKey,
 	screenMatches,
+	shownSession,
 	statusLine,
 	tmuxKeyArguments,
 	tmuxServerEnvironment,
@@ -58,6 +59,21 @@ describe('key specs', () => {
 		expect(rexKey('C-p')).toBe('ctrl+p')
 		expect(rexKey('M-x')).toBe('alt+x')
 		expect(rexKey(']]')).toBeUndefined()
+	})
+})
+
+describe('shownSession', () => {
+	const sessions = [{ label: 'review' }, { label: 'plan - review' }, { label: 'notes' }, {}]
+
+	test('Given the Rex window title, when read, then the session is the one it ends with, not the first one listed', () => {
+		expect(shownSession('vim - notes', sessions)).toEqual({ label: 'notes' })
+		expect(shownSession('vim - plan - review', sessions)).toEqual({ label: 'plan - review' })
+		expect(shownSession('notes', sessions)).toEqual({ label: 'notes' })
+	})
+
+	test('Given a title that names no session, when read, then there is none', () => {
+		expect(shownSession('my notes', sessions)).toBeUndefined()
+		expect(shownSession('', sessions)).toBeUndefined()
 	})
 })
 

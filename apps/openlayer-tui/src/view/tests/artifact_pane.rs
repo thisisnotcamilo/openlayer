@@ -117,14 +117,24 @@ fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
 
 #[test]
 fn the_plan_reads_as_polished_source_with_its_thread_and_boxes_at_both_widths() {
-    // Given the plan open on its paragraph with the comments pane shown, then from 120
-    // columns it sits beside the transcript, and below that it replaces it
+    // Given the plan open on its paragraph, then from 120 columns it sits beside the
+    // transcript, and below that it replaces it
     let mut wide = session_pane((140, 30));
-    keys(&mut wide, "a<Enter>jt");
+    keys(&mut wide, "a<Enter>j");
     insta::assert_snapshot!("wide", draw(&wide.app));
     let mut narrow = session_pane((80, 30));
-    keys(&mut narrow, "a<Enter>jt");
+    keys(&mut narrow, "a<Enter>j");
     insta::assert_snapshot!("narrow", draw(&narrow.app));
+}
+
+#[test]
+fn a_range_comment_has_a_bar_from_its_dot_to_its_last_block() {
+    // Given the paragraph's thread, when the user comments from the paragraph to the second
+    // list item, then the two threads share one bar, which runs through the wrapped row and the
+    // blank one and stops at the last item
+    let mut pane = session_pane((80, 14));
+    keys(&mut pane, "a<Enter>jvjjcTighten this.<Enter>gg");
+    insta::assert_snapshot!(draw(&pane.app));
 }
 
 #[test]
@@ -137,12 +147,106 @@ fn a_selection_is_highlighted_and_the_editor_names_its_blocks() {
 }
 
 #[test]
-fn the_comments_pane_filters_without_reordering() {
-    // Given the comments pane with the keys, when the user filters to all, then the resolved
+fn the_comments_column_filters_without_reordering() {
+    // Given the comments column with the keys, when the user filters to all, then the resolved
     // thread on the heading comes first, in document order
     let mut pane = session_pane((80, 24));
     keys(&mut pane, "a<Enter>gcff");
     insta::assert_snapshot!(draw(&pane.app));
+}
+
+/// A plan with threads above its first heading, in two sections, and one whose text is gone.
+fn reviewed_plan(size: (u16, u16)) -> Pane {
+    const BEFORE: &str = "For the login team.\n\n# Login fix plan\n\nThe session cookie expires before the refresh token, so users are signed out mid-task.\n\n## Steps that change the cookie and the refresh token\n\n1. Extend the cookie to match the token\n2. Refresh on focus\n3. Drop the old cookie\n\nShip behind a flag.\n";
+    let mut pane = session_pane(size);
+    let plan = plan_of(&pane.app);
+    pane.fixture.edit_artifact(&plan, BEFORE);
+    pane.fixture.comment(&plan, 0, "Name the team.");
+    let why = pane.fixture.comment(
+        &plan,
+        2,
+        "Why does the cookie expire first? The token lives for an hour.",
+    );
+    pane.fixture
+        .reply_to(&why, "The proxy caps it at 30 minutes, see the config.");
+    pane.fixture.comment(&plan, 4, "Say by how much.");
+    pane.fixture.comment(&plan, 6, "Which old cookie?");
+    let after = BEFORE.replace("3. Drop the old cookie\n", "");
+    pane.fixture.edit_artifact(&plan, &after);
+    keys(&mut pane, "a<Enter>");
+    pane
+}
+
+#[test]
+fn the_comments_column_groups_threads_by_section_at_every_width() {
+    // Given the plan with the comments column shown, then threads sit under their headings with
+    // the outdated ones last, beside the document, which fills the screen until 205 columns
+    for size in [(80, 30), (120, 30), (160, 30), (200, 30), (206, 30)] {
+        let mut pane = reviewed_plan(size);
+        keys(&mut pane, "t");
+        insta::assert_snapshot!(format!("comments_{}", size.0), draw(&pane.app));
+        // And hidden, the document takes the pane's width
+        keys(&mut pane, "t");
+        insta::assert_snapshot!(format!("no_comments_{}", size.0), draw(&pane.app));
+    }
+}
+
+#[test]
+fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
+    // Given the plan at each width, when the user presses f, then it fills the screen, with the
+    // comments shown and hidden; at 80 columns it did already, and the bottom line says so
+    for size in [(80, 16), (120, 16), (160, 16), (200, 16), (206, 16)] {
+        let mut pane = reviewed_plan(size);
+        keys(&mut pane, "f");
+        insta::assert_snapshot!(format!("full_{}", size.0), draw(&pane.app));
+    }
+    let mut pane = reviewed_plan((206, 16));
+    keys(&mut pane, "ft");
+    insta::assert_snapshot!("full_with_comments_206", draw(&pane.app));
+}
+
+#[test]
+fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
+    // Given a screen shorter than the list, when the keys are in the column and move to the
+    // outdated thread, then it is in view, with the bar and its section's title
+    let mut pane = reviewed_plan((80, 16));
+    keys(&mut pane, "gcjjj");
+    insta::assert_snapshot!("column_cursor_last", draw(&pane.app));
+    // When the keys go back to the document's end, then the column shows its last thread there
+    keys(&mut pane, "qG");
+    insta::assert_snapshot!("column_follows_document", draw(&pane.app));
+}
+
+/// Opens `plan.md` holding `content` in the pane's viewer.
+fn open_plan(pane: &mut Pane, content: &str) {
+    let plan = plan_of(&pane.app);
+    pane.fixture.edit_artifact(&plan, content);
+    keys(pane, "a<Enter>");
+}
+
+fn plan_of(app: &App) -> openlayer_client::ArtifactId {
+    app.client
+        .task_artifacts(match &app.screen {
+            Screen::Session(screen) => &screen.target.task,
+            _ => unreachable!("the pane opens on the session"),
+        })
+        .iter()
+        .find(|artifact| artifact.file_name == "plan.md")
+        .map(|artifact| artifact.id.clone())
+        .expect("the plan")
+}
+
+#[test]
+fn a_wide_table_lines_up_is_cut_at_the_edge_and_scrolls_sideways_with_code() {
+    // Given a table and a code line wider than 60 columns, and a link with a long destination
+    let mut pane = session_pane((60, 18));
+    let content = "# States\n\n| State | Who moves it | What happens next |\n|---|:-:|--:|\n| Draft | The person ordering | Submit it, or discard it and start again |\n| Delivered | Worker | Billing starts |\n\n```rust\nfn main() { println!(\"a code line that is longer than the pane\"); }\n```\n\nSee [the rollout board](https://example.com/boards/rollout/2026) for dates.\n";
+    open_plan(&mut pane, content);
+    // Then each row is cut with a mark at the right edge, its columns lined up
+    insta::assert_snapshot!("table_cut", draw(&pane.app));
+    // When the user scrolls sideways, then both edges are marked and the prose stays
+    keys(&mut pane, "zl");
+    insta::assert_snapshot!("table_scrolled", draw(&pane.app));
 }
 
 #[test]
@@ -242,7 +346,7 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
         .map(|p| (p.area, p.row_offset))
         .collect();
     let rect = ratatui::layout::Rect::new;
-    assert_eq!(areas, [(rect(2, 11, 78, 4), 0), (rect(2, 16, 78, 3), 0)]);
+    assert_eq!(areas, [(rect(6, 12, 74, 4), 0), (rect(6, 17, 74, 3), 0)]);
 }
 
 #[test]
@@ -277,7 +381,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         app_origin: Some("https://app.fixture.localhost".to_owned()),
         ..View::default()
     };
-    // Then one row above its three rows says it is a static preview
+    // Then a row above its three rows says it is a static preview, and its box says it renders
     insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
     // And where the terminal draws links, that row is an OSC 8 link to the artifact on the web
     view.hyperlinks = true;
@@ -286,7 +390,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         .draw(|frame| crate::event_loop::draw(frame, &mut view, &pane.app, &mut pixels))
         .expect("a frame");
     let buffer = terminal.backend().buffer();
-    let opening = buffer[(2, 3)].symbol();
+    let opening = buffer[(6, 4)].symbol();
     let mockup = match &pane.app.screen {
         Screen::Session(screen) => screen
             .artifacts
@@ -307,7 +411,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         crate::view::artifact::STATIC_PREVIEW,
     ))
     .expect("a short row");
-    assert_eq!(buffer[(1 + width, 3)].symbol(), "n\x1b]8;;\x1b\\");
+    assert_eq!(buffer[(5 + width, 4)].symbol(), "n\x1b]8;;\x1b\\");
 }
 
 #[test]
@@ -351,25 +455,12 @@ fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
 #[test]
 fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
     // Given the agent rewrote the paragraph the open thread was on, keeping the heading above
-    // it, when the plan is open with the comments pane, then the heading's last row carries
+    // it, when the plan is open with the comments column, then the heading's last row carries
     // the hollow marker of an approximate place, not the filled marker of an exact one, and
-    // the comments pane says the thread is outdated
+    // the comments column says the thread is outdated
     let mut pane = session_pane((80, 24));
-    let plan = pane
-        .app
-        .client
-        .task_artifacts(match &pane.app.screen {
-            Screen::Session(screen) => &screen.target.task,
-            _ => unreachable!("the pane opens on the session"),
-        })
-        .iter()
-        .find(|artifact| artifact.file_name == "plan.md")
-        .map(|artifact| artifact.id.clone())
-        .expect("the plan");
-    pane.fixture.edit_artifact(
-        &plan,
-        &PLAN.replace("users are signed out mid-task", "nobody stays signed in"),
-    );
-    keys(&mut pane, "a<Enter>t");
+    let edited = PLAN.replace("users are signed out mid-task", "nobody stays signed in");
+    open_plan(&mut pane, &edited);
+    keys(&mut pane, "t");
     insta::assert_snapshot!(draw(&pane.app));
 }

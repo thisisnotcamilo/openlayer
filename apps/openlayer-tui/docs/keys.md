@@ -41,7 +41,7 @@ From prototype ADR-59.
 | Artifact viewer | Nothing | Quit | Command line |
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
-| Comments pane | Back to the viewer | Quit | Command line |
+| Comments column | Back to the viewer | Quit | Command line |
 | Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
@@ -211,6 +211,8 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `ctrl-u` | Half a screen up |
 | `ctrl-f` | A screen down |
 | `ctrl-b` | A screen up |
+| `zl` | Scroll a wide table or code half a screen right |
+| `zh` | Scroll a wide table or code half a screen left |
 | `]c` | Next block with a thread |
 | `[c` | Previous block with a thread |
 | `v` | Select whole blocks |
@@ -218,12 +220,15 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `a` | Approve the cursor block |
 | `r` | Resolve the cursor block's thread |
 | `t` | Show or hide the comments |
+| `f` | Show the artifact full screen, or split the screen again |
 | `gc` | Move through every comment |
 | `Enter` | Open the embedded artifact |
 | `q` | Back to the artifact this one was opened from, else the list |
 | `S` | Send the open comments to the agent and resolve them; copies them on a task |
 | `Tab` | Back to the conversation; the artifact stays |
 | `?` | Show these keys |
+
+From 120 columns the artifact sits beside the conversation. It fills the screen instead while `f` holds, until `f` again or the pane closes, and while the comments show where the split would leave the document under 60 columns of text. `Tab` then swaps to the conversation, which fills the screen too. Where the screen is too narrow to split, `f` changes nothing and says so.
 
 ## Block selection
 
@@ -242,7 +247,9 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 
-## Comments pane
+A draft left with `Esc` comes back when `c` starts a comment on the same blocks, while the artifact stays open.
+
+## Comments column
 
 | Keys | Action |
 |---|---|

@@ -38,8 +38,13 @@ const BUDGET_MS = {
 }
 const BUDGET_MEMORY_MB = 400
 const BUDGET_BINARY_MB = 60
-const COLUMNS = 160
-const ROWS = 48
+/**
+ * The document gets 78 columns and 44 rows of this screen, beside the conversation, its margin,
+ * and the titles: the size the raster budgets were set at. A shorter one wants two slices of a
+ * page with a static-preview note, not the three `OPENED_PAGE_SLICES` waits for.
+ */
+const COLUMNS = 168
+const ROWS = 49
 /** One stream delta every 50 ms: a steady agent's token rate, and 20 live frames a second. */
 const LIVE_INTERVAL_MS = 50
 const COLD_START = { warmup: 2, samples: 20 }

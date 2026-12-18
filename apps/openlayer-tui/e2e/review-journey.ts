@@ -224,29 +224,38 @@ async function reused(task: string): Promise<Side> {
 
 // The TUI
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-
-/** The comments pane's rows, cut from the transcript that shares their screen lines. */
+/** The comments column's rows, cut from the document that shares their screen lines. */
 function threadRows(lines: string[]): string[] {
 	const header = lines.findIndex((line) => line.includes('Comments · Open ·'))
 	const column = lines[header]?.indexOf('Comments · Open ·') ?? 0
 	return header === -1 ? [] : lines.slice(header + 1).map((line) => line.slice(column))
 }
 
+/** The state beside the author of the thread that says `text`, 'confirmed' when it shows none. */
+function threadState(rows: string[], text: string): string | undefined {
+	// A thread is its author's row, then its text wrapped below, until the next thread or section.
+	for (const [index, row] of rows.entries()) {
+		if (!row.startsWith('● ')) continue
+		const next = rows.findIndex((other, at) => at > index && (!other.startsWith(' ') || !other.trim()))
+		const body = rows.slice(index + 1, next === -1 ? undefined : next)
+		if (body.map((line) => line.trim()).join(' ') === text)
+			return /(Sending…|Saving…)$/u.exec(row)?.[1] ?? 'confirmed'
+	}
+	return undefined
+}
+
 /**
- * Posts the comment in the editor and follows its row in the comments pane, polling as fast as
+ * Posts the comment in the editor and follows its thread in the comments column, polling as fast as
  * tmux answers: on a local stack the row is pending for only tens of milliseconds. While the
  * agent runs, the server can confirm a comment before the TUI draws a frame, so the pending row
  * is required only when `seePending` is set.
  */
 async function postAndConfirm(tui: Terminal, side: Side, text: string, seePending: boolean) {
-	const row = new RegExp(`: ${escaped(text)}(\\s+(Sending…|Saving…))?$`, 'u')
 	const states: string[] = []
 	await tui.send('Enter')
 	const deadline = Date.now() + 15_000
 	while (states.at(-1) !== 'confirmed' && Date.now() < deadline) {
-		const line = threadRows(await tui.capture()).find((candidate) => row.test(candidate))
-		const state = line === undefined ? undefined : (row.exec(line)?.[2] ?? 'confirmed')
+		const state = threadState(threadRows(await tui.capture()), text)
 		if (state && states.at(-1) !== state) states.push(state)
 	}
 	check(
@@ -291,7 +300,7 @@ async function tuiSteps(tui: Terminal, side: Side) {
 	await tui.send('Enter')
 	await waitForScreen(tui, 'plan.md · No open comments', 'plan.md with no open comments', 15_000)
 	await tui.send('t')
-	await waitForScreen(tui, 'Comments · Open · 0', 'the comments pane', 5_000)
+	await waitForScreen(tui, 'Comments · Open · 0', 'the comments column', 5_000)
 
 	step('TUI: c comments on the paragraph under the title')
 	await tui.send('j')

@@ -1,5 +1,5 @@
 //! The artifact pane: the task's artifact list, the viewer over the app's `DocLayout`, the
-//! comment editor, and the comments pane. The layout decided every row; this module only
+//! comment editor, and the comments column. The layout decided every row; this module only
 //! styles them, each text row from the core's `SourceMarkup` (ADR-25).
 
 use std::num::NonZeroU16;
@@ -12,19 +12,22 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{
-    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Edge, Embed, EmbedBody, Markup, Thread,
+    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Embed, EmbedBody, Markup, Thread,
     Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
-use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Row};
+use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
+use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, GUTTER, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
+    ArtifactPane, EmbedStatus, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
 use super::copy::{self, Tone};
 use super::{cursor_style, text, tone_style};
 
+/// The cursor bar and the blank column left of every list row, and of the editor's text.
+const GUTTER: u16 = 2;
 /// Rows of the comment editor at the bottom of the viewer: its title and two lines of text.
 const EDITOR_ROWS: u16 = 3;
 
@@ -47,19 +50,17 @@ pub(super) struct Out<'a> {
     pub web: Option<&'a str>,
 }
 
-/// Where the main side and the pane draw inside `body`: beside each other from
-/// `SPLIT_COLUMNS`, else whichever side has the keys (ADR 0019).
+/// Where the main side and the pane draw inside `body`: beside each other, else whichever side
+/// has the keys fills it (ADR 0021).
 pub(super) fn areas(
     body: Rect,
     pane: &ArtifactPane,
     focus: PaneFocus,
-    size: (u16, u16),
+    geometry: PaneGeometry,
 ) -> (Option<Rect>, Option<Rect>) {
     if matches!(pane.shown, Shown::Hidden) {
         return (Some(body), None);
     }
-    let threads = pane.viewer().is_some_and(|viewer| viewer.threads_shown);
-    let geometry = PaneGeometry::of(size, threads);
     if geometry.split {
         // Two blank columns keep the main side's right-aligned facts visibly apart from the
         // pane's title; one read as a single run of text ("56 min ago plan.md").
@@ -85,20 +86,13 @@ pub(super) fn draw(
     now_ms: i64,
     out: &mut Out<'_>,
 ) {
-    let (client, size) = (&app.client, app.size);
+    let client = &app.client;
     match &pane.shown {
         Shown::Hidden => {}
         Shown::List { cursor } => draw_list(frame, area, client, task, cursor.as_ref(), now_ms),
         Shown::Viewer(viewer) => {
-            let geometry = PaneGeometry::of(size, viewer.threads_shown);
-            draw_viewer(
-                frame,
-                area,
-                viewer,
-                (client, task),
-                (focused, geometry),
-                out,
-            );
+            let geometry = app.pane_geometry();
+            draw_viewer(frame, area, viewer, (app, task), (focused, geometry), out);
         }
     }
 }
@@ -186,17 +180,23 @@ fn draw_viewer(
     frame: &mut Frame<'_>,
     area: Rect,
     viewer: &Viewer,
-    (client, task): (&Client, &TaskId),
+    (app, task): (&App, &TaskId),
     (focused, geometry): (bool, PaneGeometry),
     out: &mut Out<'_>,
 ) {
-    let view = client.artifact_view(task, &viewer.artifact);
+    let view = app.client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
-    let [title, doc, editor_area, threads] = Layout::vertical([
+    let [area, rule, comments] = Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(geometry.comments.min(1)),
+        Constraint::Length(geometry.comments.saturating_sub(1)),
+    ])
+    .areas(area);
+    let [title, _, doc, editor_area] = Layout::vertical([
+        Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
         Constraint::Length(if editor { EDITOR_ROWS } else { 0 }),
-        Constraint::Length(geometry.thread_rows),
     ])
     .areas(area);
     let projection = view.review();
@@ -211,12 +211,19 @@ fn draw_viewer(
             (copy::open_comments(open), Tone::Quiet)
         }),
     };
+    let room = usize::from(title.width).saturating_sub(
+        facts
+            .as_ref()
+            .map_or(0, |(facts, _)| text::width(facts) + text::width(" · ")),
+    );
+    let file_name = text::truncate(&file_name, room);
     frame.render_widget(Paragraph::new(title_line(file_name, facts)), title);
     if let Some(layout) = viewer.layout() {
-        let threads: Vec<&Thread> = projection
-            .map(|p| p.visible(Visibility::Open).collect())
-            .unwrap_or_default();
-        let lines = doc_lines(layout, viewer, &view, &threads, doc, focused);
+        let open = projection
+            .into_iter()
+            .flat_map(|projection| projection.visible(Visibility::Open));
+        let marks = Marks::of(layout, open.map(|thread| &thread.placement));
+        let lines = doc_lines(app, layout, viewer, &view, &marks, (doc, focused));
         frame.render_widget(Paragraph::new(lines), doc);
         embeds_drawn(layout, viewer, &view, doc, frame.buffer_mut(), out);
     }
@@ -225,22 +232,27 @@ fn draw_viewer(
             frame,
             editor_area,
             &draft.text,
-            draft.selection.last - draft.selection.first + 1,
+            viewer.layout().map_or(1, |layout| {
+                layout.lines_in(draft.selection.first..=draft.selection.last)
+            }),
         );
     }
-    if viewer.threads_shown {
-        draw_threads(frame, threads, viewer, &view);
+    if !rule.is_empty() {
+        let line = Line::styled("│", tone_style(Tone::Quiet));
+        let lines = vec![line; usize::from(rule.height)];
+        frame.render_widget(Paragraph::new(lines), rule);
+        draw_comments(frame, comments, viewer, &view);
     }
 }
 
 /// The document rows on screen, from the viewer's block-anchored top.
 fn doc_lines(
+    app: &App,
     layout: &DocLayout,
     viewer: &Viewer,
     view: &ArtifactView<'_>,
-    threads: &[&Thread],
-    area: Rect,
-    focused: bool,
+    marks: &Marks,
+    (area, focused): (Rect, bool),
 ) -> Vec<Line<'static>> {
     let markdown = view.markdown();
     let selected = match &viewer.mode {
@@ -248,29 +260,8 @@ fn doc_lines(
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
         ViewerMode::Normal | ViewerMode::Threads { .. } => None,
     };
-    // Exact threads mark their block's first row; an outdated thread whose neighbor survived
-    // marks that neighbor's edge apart, a hint that never highlights (resolveApproximateAnchor).
-    let exact: Vec<usize> = threads
-        .iter()
-        .filter_map(|t| match t.placement {
-            AnchorPlacement::Exact { start, .. } => Some(start.0),
-            AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
-        })
-        .collect();
-    let approximate: Vec<(usize, Edge)> = threads
-        .iter()
-        .filter_map(|t| match t.placement {
-            AnchorPlacement::Approximate { block, edge } => Some((block, edge)),
-            AnchorPlacement::Exact { .. } | AnchorPlacement::Outdated => None,
-        })
-        .collect();
-    let block_of = |row: &Row| match row {
-        Row::Text { block, .. } => Some(*block),
-        Row::Embed { block, .. } | Row::StaticPreview { block, .. } => *block,
-        Row::Blank => None,
-    };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let width = usize::from(area.width.saturating_sub(GUTTER));
+    let width = usize::from(area.width.saturating_sub(MARGIN));
     layout
         .rows
         .iter()
@@ -278,24 +269,17 @@ fn doc_lines(
         .skip(top)
         .take(usize::from(area.height))
         .map(|(index, row)| {
-            let block = block_of(row);
-            let before = index.checked_sub(1).and_then(|i| layout.rows.get(i));
-            let first_row = block.is_some() && before.map(block_of) != Some(block);
-            let last_row =
-                block.is_some() && layout.rows.get(index + 1).map(block_of) != Some(block);
+            let block = row.block();
             let cursor = block == Some(viewer.cursor) && focused;
-            let mark = match block {
-                Some(b) if first_row && exact.contains(&b) => "●",
-                Some(b)
-                    if (first_row && approximate.contains(&(b, Edge::Before)))
-                        || (last_row && approximate.contains(&(b, Edge::After))) =>
-                {
-                    "○"
-                }
-                _ => " ",
+            let mark = match marks.at(u32::try_from(index).unwrap_or(u32::MAX)) {
+                Some(Mark::Start) => "●",
+                Some(Mark::Covered) => "│",
+                Some(Mark::Approximate) => "○",
+                None => "",
             };
-            let gutter = Span::styled(
-                format!("{}{mark}", if cursor { "▌" } else { " " }),
+            let bar = if cursor { "▌" } else { " " };
+            let margin = Span::styled(
+                format!("{bar}{mark:<width$}", width = usize::from(MARGIN) - 1),
                 Style::new().fg(Color::Cyan),
             );
             let highlight =
@@ -305,21 +289,34 @@ fn doc_lines(
             } else {
                 Style::new()
             };
-            let mut spans = vec![gutter];
+            let mut spans = vec![margin];
             match row {
-                Row::Text { source, indent, .. } => {
-                    spans.push(Span::styled(" ".repeat(usize::from(*indent)), base));
-                    match markdown {
-                        Some(markdown) => spans.extend(styled(
+                Row::Text {
+                    pieces, scrolls, ..
+                } => {
+                    let text = pieces.iter().flat_map(|piece| match (piece, markdown) {
+                        (Piece::Fill(c, count), _) => vec![Span::styled(
+                            c.to_string().repeat(usize::from(*count)),
+                            base.fg(Color::DarkGray),
+                        )],
+                        (Piece::Source(source), Some(markdown)) => styled(
                             &markdown.text[source.clone()],
                             &markdown.markup.bytes[source.clone()],
                             base,
-                        )),
-                        None => spans.extend(plain_text(view, source.clone(), base)),
+                        ),
+                        (Piece::Source(source), None) => {
+                            plain_text(view, source.clone(), base).into_iter().collect()
+                        }
+                    });
+                    if *scrolls {
+                        let text: Vec<Span> = text.collect();
+                        spans.extend(text::clip(&text, usize::from(viewer.left), width));
+                    } else {
+                        spans.extend(text);
                     }
                 }
-                Row::Embed { block, row, .. } => {
-                    let label = embed_label(view, *block);
+                Row::Embed { block, row, key } => {
+                    let label = embed_label(app, view, *block, key);
                     spans.push(Span::styled(
                         box_row(&label, *row, width),
                         base.fg(Color::DarkGray),
@@ -386,9 +383,20 @@ fn markup_style(markup: Markup, base: Style) -> Style {
     style
 }
 
-/// What a labelled box names: the embedded artifact or path, or the artifact opened on its
-/// own.
-fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'static str) {
+/// What a labelled box says: the embedded artifact or path, or the artifact opened on its own,
+/// and what keeps its pixels off the screen.
+fn embed_label(
+    app: &App,
+    view: &ArtifactView<'_>,
+    block: Option<usize>,
+    key: &EmbedKey,
+) -> (String, String) {
+    let note = |status, undrawable: &str| match status {
+        EmbedStatus::Loading => "Loading…".to_owned(),
+        EmbedStatus::Rendering => "Rendering…".to_owned(),
+        EmbedStatus::Undrawable => undrawable.to_owned(),
+        EmbedStatus::Failed(fault) => copy::fetch_fault(fault),
+    };
     let Some(block) = block else {
         let artifact = view.artifact();
         let kind = match artifact.map(|a| a.kind) {
@@ -396,9 +404,10 @@ fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'stat
             _ => "Page",
         };
         let name = artifact.map_or_else(String::new, |a| a.file_name.clone());
+        let status = app.embed_status(key, view.body());
         return (
             format!("{kind} · {name}"),
-            "Open the task on the web to see it.",
+            note(status, "Open the task on the web to see it."),
         );
     };
     let embed = view
@@ -410,20 +419,21 @@ fn embed_label(view: &ArtifactView<'_>, block: Option<usize>) -> (String, &'stat
         Some(Embed::Mermaid { .. }) | None => "Diagram",
     };
     match embed.map(|embed| view.embed(embed)) {
-        Some(EmbedBody::Artifact { artifact, .. }) => (
+        Some(EmbedBody::Artifact { artifact, body }) => (
             format!("{kind} · {}", artifact.file_name),
-            "Enter opens it.",
+            note(app.embed_status(key, body), "Enter opens it."),
         ),
         Some(EmbedBody::Elsewhere { target }) => (
             format!("{kind} · {target}"),
-            "Not an artifact of this task.",
+            "Not an artifact of this task.".to_owned(),
         ),
-        Some(EmbedBody::Mermaid(_)) | None => (kind.to_owned(), ""),
+        // Until it is sized a diagram shows its source, so a box is one on its way.
+        Some(EmbedBody::Mermaid(_)) | None => (kind.to_owned(), "Rendering…".to_owned()),
     }
 }
 
 /// Row `row` of a box `width` columns wide around `label`'s title and note.
-fn box_row(label: &(String, &str), row: u32, width: usize) -> String {
+fn box_row(label: &(String, String), row: u32, width: usize) -> String {
     let inner = width.saturating_sub(2);
     let fit = |text: &str| {
         let cut = text::truncate(text, inner.saturating_sub(2));
@@ -439,7 +449,7 @@ fn box_row(label: &(String, &str), row: u32, width: usize) -> String {
         // A raster's rows below its box stay blank until its pixels cover them.
         r if r >= BOX_ROWS => String::new(),
         _ => {
-            let (note, pad) = fit(label.1);
+            let (note, pad) = fit(&label.1);
             format!("│ {note}{} │", " ".repeat(pad))
         }
     }
@@ -456,8 +466,8 @@ fn embeds_drawn(
     out: &mut Out<'_>,
 ) {
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let x = doc.x + GUTTER;
-    let width = doc.width.saturating_sub(GUTTER);
+    let x = doc.x + MARGIN;
+    let width = doc.width.saturating_sub(MARGIN);
     for (y, row) in (doc.y..doc.bottom()).zip(layout.rows.iter().skip(top)) {
         match row {
             Row::Embed { key, row, .. } => match out.placements.last_mut() {
@@ -532,36 +542,46 @@ fn draw_editor(frame: &mut Frame<'_>, area: Rect, draft: &str, blocks: usize) {
     frame.render_widget(Paragraph::new(rows), area);
 }
 
-fn draw_threads(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
-    let [title, list] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
-    let threads: Vec<&Thread> = view
-        .review()
-        .map(|p| p.visible(viewer.visibility).collect())
-        .unwrap_or_default();
+/// The comments column: the threads the filter shows under the headings they belong to, the
+/// outdated ones last. While it has the keys the thread under its cursor stays in view, else
+/// the last one at or above the document's cursor.
+fn draw_comments(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
+    let [title, _, list] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
     let filter = match viewer.visibility {
         Visibility::Open => "Open",
         Visibility::Resolved => "Resolved",
         Visibility::All => "All",
     };
-    frame.render_widget(
-        Paragraph::new(title_line(
-            "Comments".to_owned(),
-            Some((format!("{filter} · {}", threads.len()), Tone::Quiet)),
-        )),
-        title,
-    );
-    if threads.is_empty() {
-        let message = match viewer.visibility {
-            Visibility::Open => "  No open comments",
-            Visibility::Resolved => "  No resolved comments",
-            Visibility::All => "  No comments yet",
+    let threads: Option<Vec<&Thread>> = view
+        .review()
+        .map(|p| p.visible(viewer.visibility).collect());
+    let facts = threads
+        .as_ref()
+        .map(|threads| (format!("{filter} · {}", threads.len()), Tone::Quiet));
+    let mut heading = title_line("Comments".to_owned(), facts);
+    heading.spans.insert(0, Span::raw(" "));
+    frame.render_widget(Paragraph::new(heading), title);
+    let threads = threads.filter(|threads| !threads.is_empty());
+    let (Some(threads), Some(markdown)) = (threads, view.markdown()) else {
+        let message = match (view.review(), viewer.visibility) {
+            (None, _) => " Loading comments…",
+            (_, Visibility::Open) => " No open comments",
+            (_, Visibility::Resolved) => " No resolved comments",
+            (_, Visibility::All) => " No comments yet",
         };
         frame.render_widget(
             Paragraph::new(Line::styled(message, tone_style(Tone::Quiet))),
             list,
         );
         return;
-    }
+    };
+    // The cursor bar's column left of the text, and a blank one right of it.
+    let width = usize::from(list.width.saturating_sub(2)).max(1);
     let cursor = match &viewer.mode {
         ViewerMode::Threads { cursor } => Some(
             cursor
@@ -571,48 +591,100 @@ fn draw_threads(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &Artif
         ),
         _ => None,
     };
-    let width = usize::from(list.width.saturating_sub(GUTTER)).max(1);
-    let room = usize::from(list.height);
-    let first = cursor.map_or(0, |at| at.saturating_sub(room.saturating_sub(1)));
-    let lines: Vec<Line> = threads
-        .iter()
-        .enumerate()
-        .skip(first)
-        .take(room)
-        .map(|(index, thread)| {
-            let (marker, style) = cursor_style(cursor == Some(index));
-            let author = thread
-                .root
-                .author_display_name
-                .as_deref()
-                .unwrap_or("Unknown");
-            let state = thread_state(thread, view.comment_status(&thread.root.id));
-            let replies = match thread.replies.len() {
-                0 => String::new(),
-                1 => "1 reply".to_owned(),
-                n => format!("{n} replies"),
-            };
-            let facts = [state, replies]
-                .into_iter()
-                .filter(|fact| !fact.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
-            let body = text::one_line(&format!("{author}: {}", thread.root.content_text));
-            let room = width.saturating_sub(text::width(&facts) + 2);
-            let body = text::truncate(&body, room);
-            let pad = room.saturating_sub(text::width(&body));
-            Line::from(vec![
-                marker,
-                Span::styled(body, style),
-                Span::raw(" ".repeat(pad + 2)),
-                Span::styled(facts, tone_style(Tone::Quiet)),
-            ])
+    let near = cursor.or_else(|| {
+        threads.iter().rposition(|thread| {
+            matches!(thread.placement, AnchorPlacement::Exact { start, .. } if start.0 <= viewer.cursor)
         })
-        .collect();
+    });
+    let mut lines: Vec<Line> = Vec::new();
+    let mut shown = 0..0;
+    let placements = threads.iter().map(|thread| &thread.placement);
+    for (section, run) in sections(placements, markdown.document.blocks()) {
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        let first = lines.len();
+        let title = match section {
+            Section::Heading(text) => text,
+            Section::Top => "Before the first heading",
+            Section::Outdated => "Outdated",
+        };
+        lines.push(Line::from(vec![
+            Span::raw(" "),
+            Span::styled(
+                text::truncate(&text::one_line(title), width),
+                Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            ),
+        ]));
+        for index in run.clone() {
+            let start = lines.len();
+            let thread = threads[index];
+            let state = thread_state(thread, view.comment_status(&thread.root.id));
+            let bar = if cursor == Some(index) {
+                Span::styled("▌", Style::new().fg(Color::Cyan))
+            } else {
+                Span::raw(" ")
+            };
+            lines.extend(
+                thread_lines(thread, &state, width)
+                    .into_iter()
+                    .map(|mut line| {
+                        line.spans.insert(0, bar.clone());
+                        line
+                    }),
+            );
+            if near == Some(index) {
+                // A section's first thread brings its title along.
+                shown = if index == run.start { first } else { start }..lines.len();
+            }
+        }
+    }
+    let skip = shown
+        .end
+        .saturating_sub(usize::from(list.height))
+        .min(shown.start);
+    let lines: Vec<Line> = lines.into_iter().skip(skip).collect();
     frame.render_widget(Paragraph::new(lines), list);
 }
 
-/// A thread's state as the pane says it: its pending write first, then resolved or outdated.
+/// A thread at `width` columns: its author and state, its text wrapped below, then its replies.
+fn thread_lines(thread: &Thread, state: &str, width: usize) -> Vec<Line<'static>> {
+    let quiet = tone_style(Tone::Quiet);
+    let author = thread
+        .root
+        .author_display_name
+        .as_deref()
+        .unwrap_or("Unknown");
+    let state = if state.is_empty() {
+        String::new()
+    } else {
+        format!(" · {state}")
+    };
+    let room = width.saturating_sub(2 + text::width(&state));
+    let mut lines = vec![Line::from(vec![
+        Span::styled("● ", Style::new().fg(Color::Cyan)),
+        Span::styled(
+            text::truncate(&text::one_line(author), room),
+            Style::new().add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(state, quiet),
+    ])];
+    let text = text::wrap(&thread.root.content_text, width.saturating_sub(2));
+    lines.extend(text.into_iter().map(|row| Line::raw(format!("  {row}"))));
+    for reply in &thread.replies {
+        let author = reply.author_display_name.as_deref().unwrap_or("Unknown");
+        let text = format!("{author}: {}", reply.content_text);
+        let rows = text::wrap(&text, width.saturating_sub(4)).into_iter();
+        lines.extend(rows.enumerate().map(|(index, row)| {
+            let lead = if index == 0 { "  ↳ " } else { "    " };
+            Line::from(vec![Span::styled(lead, quiet), Span::raw(row)])
+        }));
+    }
+    lines
+}
+
+/// A thread's state beside its author: its pending write first, then resolved. An outdated one
+/// says so by its section.
 fn thread_state(thread: &Thread, pending: Option<WriteStatus>) -> String {
     match pending {
         Some(WriteStatus::Posting | WriteStatus::WaitingForSignIn) => "Sending…".to_owned(),
@@ -620,12 +692,10 @@ fn thread_state(thread: &Thread, pending: Option<WriteStatus>) -> String {
         Some(WriteStatus::Refused) => "Not sent".to_owned(),
         Some(WriteStatus::Unresolved) => "May not have sent".to_owned(),
         Some(WriteStatus::AnsweredElsewhere) | None => {
-            if !thread.is_open() {
-                "Resolved".to_owned()
-            } else if !matches!(thread.placement, AnchorPlacement::Exact { .. }) {
-                "Outdated".to_owned()
-            } else {
+            if thread.is_open() {
                 String::new()
+            } else {
+                "Resolved".to_owned()
             }
         }
     }

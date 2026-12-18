@@ -24,6 +24,7 @@ use ratatui::widgets::Paragraph;
 
 use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
+use openlayer_tui_app::artifact::takes_comments;
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
     App, ArtifactPane, Connection, Overlay, PaneFocus, Screen, SessionScreen, TranscriptCursor,
@@ -204,7 +205,7 @@ fn with_pane(
     now_ms: i64,
     out: &mut artifact::Out<'_>,
 ) -> Option<Rect> {
-    let (main, beside) = artifact::areas(body, pane, focus, app.size);
+    let (main, beside) = artifact::areas(body, pane, focus, app.pane_geometry());
     if let Some(area) = beside {
         let focused = focus == PaneFocus::Artifact;
         artifact::draw(frame, area, (app, pane, task), focused, now_ms, out);
@@ -300,8 +301,8 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) 
     frame.render_widget(Paragraph::new(line), area);
 }
 
-fn hint(app: &App) -> &'static str {
-    match app.layer() {
+fn hint(app: &App) -> String {
+    let keys = match app.layer() {
         Layer::Composer if composer_edits(app) => {
             "-- INSERT --  Enter saves · ctrl-j new line · Esc cancels"
         }
@@ -309,7 +310,7 @@ fn hint(app: &App) -> &'static str {
             "-- INSERT --  ctrl-n/ctrl-p choose · ctrl-y completes · Enter sends"
         }
         Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
-        Layer::Transcript => transcript_hint(app),
+        Layer::Transcript => return transcript_hint(app),
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
         Layer::Disconnected
         | Layer::SignIn
@@ -322,18 +323,39 @@ fn hint(app: &App) -> &'static str {
         }
         Layer::HomeList | Layer::SessionList => "? keys · :q quits",
         Layer::ArtifactList => "Enter opens · q closes · Tab conversation · ? keys",
-        Layer::Document if !openlayer_tui_app::artifact::takes_comments(app) => {
-            "q back · Tab conversation · ? keys"
-        }
-        Layer::Document if matches!(app.screen, Screen::Task(_)) => {
-            "c comment · v select · t comments · S copies comments · ? keys"
-        }
-        Layer::Document => "c comment · v select · t comments · S sends comments · ? keys",
+        Layer::Document => return document_hint(app),
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
-        Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc cancels",
+        Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft",
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
-    }
+    };
+    keys.to_owned()
+}
+
+/// The viewer's keys. `f` is named where the screen can split, which is where it does something
+/// and the line has room.
+fn document_hint(app: &App) -> String {
+    let full = match (app.can_split(), app.pane_geometry().split) {
+        (false, _) => None,
+        (true, true) => Some("f full screen"),
+        (true, false) => Some("f split"),
+    };
+    let comments = takes_comments(app);
+    let keys = [
+        comments.then_some("c comment"),
+        comments.then_some("v select"),
+        comments.then_some("t comments"),
+        (!comments).then_some("q back"),
+        (!comments).then_some("Tab conversation"),
+        full,
+        comments.then_some(if matches!(app.screen, Screen::Task(_)) {
+            "S copies comments"
+        } else {
+            "S sends comments"
+        }),
+        Some("? keys"),
+    ];
+    keys.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 /// Whether the composer shows the slash command menu.
@@ -357,10 +379,11 @@ fn session_list_waits(app: &App) -> bool {
 }
 
 /// The transcript's keys that do something now: the queued message's under the cursor, else
-/// the approval keys while one waits, else the interrupt key while the agent works.
-fn transcript_hint(app: &App) -> &'static str {
+/// the approval keys while one waits, else the interrupt key while the agent works; and the
+/// artifacts key when the task has any.
+fn transcript_hint(app: &App) -> String {
     let Screen::Session(screen) = &app.screen else {
-        return "";
+        return String::new();
     };
     let view = app.client.session_view(&screen.target);
     let working = view.session().is_some_and(|session| {
@@ -369,15 +392,21 @@ fn transcript_hint(app: &App) -> &'static str {
             SessionStatus::Running | SessionStatus::WaitingForUsageLimit
         )
     });
-    if matches!(screen.cursor, TranscriptCursor::Queued(_)) {
-        "S send now · dd remove · e edit · q back · ? keys"
+    let now = if matches!(screen.cursor, TranscriptCursor::Queued(_)) {
+        "S send now · dd remove · e edit"
     } else if !view.pending_approvals().is_empty() {
-        "y approve · n deny · Y approve all · i write · q back · ? keys"
+        "y approve · n deny · Y approve all · i write"
     } else if working {
-        "i write · X interrupt · q back · ? keys"
+        "i write · X interrupt"
     } else {
-        "i write · q back · ? keys"
-    }
+        "i write"
+    };
+    let artifacts = if app.client.task_artifacts(&screen.target.task).is_empty() {
+        ""
+    } else {
+        " · a artifacts"
+    };
+    format!("{now}{artifacts} · q back · ? keys")
 }
 
 /// The cursor row's marker, so the row under the cursor reads without color too.

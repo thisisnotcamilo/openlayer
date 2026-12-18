@@ -7,7 +7,7 @@
 //! it decides what its focus wants and the client only dispatches.
 //!
 //! One [`Review`] for the artifact on screen, rebuilt inside `apply` and after every review
-//! write opens or settles, so the comments pane, the gutter, `]c`, and the feedback export
+//! write opens or settles, so the comments column, the gutter, `]c`, and the feedback export
 //! read one thread order (`comment-thread-order`). Comments are stored per task but leave this
 //! module only through a `Review`, which is built for one artifact id, so no caller can export
 //! another artifact's threads.

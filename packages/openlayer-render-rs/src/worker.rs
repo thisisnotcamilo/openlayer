@@ -58,7 +58,13 @@ pub fn serve(mut input: impl Read + Send, output: impl Write + Send) -> Result<(
 }
 
 fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<Option<Reply>>) {
-    let (work, slicing, measured) = match job {
+    /// What the job's outcome is sent as.
+    enum Answer {
+        Picture(Slicing),
+        Measured,
+        Slice(Slicing),
+    }
+    let (work, answer) = match job {
         Job::Picture {
             source,
             fit,
@@ -76,8 +82,7 @@ fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<
                 theme: fit.theme,
                 slice: None,
             }),
-            Some(slicing),
-            false,
+            Answer::Picture(slicing),
         ),
         Job::Measure(page) => (
             Work::Measure(RenderRequest {
@@ -88,8 +93,7 @@ fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<
                 theme: page.theme,
                 slice: None,
             }),
-            None,
-            true,
+            Answer::Measured,
         ),
         Job::PageSlice {
             page,
@@ -107,8 +111,7 @@ fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<
                     index,
                 }),
             }),
-            None,
-            false,
+            Answer::Slice(slicing),
         ),
         Job::Retain(_) => return,
     };
@@ -121,24 +124,22 @@ fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<
             let _ = started.send(Some(Reply::Started(id)));
         },
         move |outcome| {
-            let reply = match outcome {
-                Err(fault) => Reply::Failed { id, fault },
-                Ok(Rendered::Page(page)) if measured => Reply::Measured {
+            let reply = match (outcome, answer) {
+                (Err(fault), _) => Reply::Failed { id, fault },
+                (Ok(Rendered::Page(page)), Answer::Measured) => Reply::Measured {
                     id,
                     height_css: page.css_height,
                     notes: page.notes,
                 },
-                Ok(Rendered::Raster(raster)) => match slicing {
-                    Some(slicing) => Reply::Picture {
-                        id,
-                        slices: slices(&raster, slicing),
-                    },
-                    None => Reply::Slice {
-                        id,
-                        slice: deflate(&raster, 0..raster.height),
-                    },
+                (Ok(Rendered::Raster(raster)), Answer::Picture(slicing)) => Reply::Picture {
+                    id,
+                    slices: slices(&raster, slicing),
                 },
-                Ok(Rendered::Page(_)) => return,
+                (Ok(Rendered::Raster(raster)), Answer::Slice(slicing)) => Reply::Slice {
+                    id,
+                    slice: deflate(&raster, 0..raster.height, slicing),
+                },
+                (Ok(_), _) => return,
             };
             let _ = done.send(Some(reply));
         },
@@ -152,22 +153,36 @@ fn slices(raster: &Raster, slicing: Slicing) -> Vec<Compressed> {
     (0..raster.height.div_ceil(height).max(1))
         .map(|index| {
             let top = index * height;
-            deflate(raster, top..(top + height).min(raster.height))
+            deflate(raster, top..(top + height).min(raster.height), slicing)
         })
         .collect()
 }
 
-/// Rows `rows` of the raster as straight RGBA8 in one zlib stream, at the fastest level:
-/// mockups and diagrams are mostly flat color, and the pipe and the terminal are local.
-fn deflate(raster: &Raster, rows: std::ops::Range<u32>) -> Compressed {
+/// Rows `rows` of the raster as straight RGBA8, padded to whole cells, in one zlib stream, at
+/// the fastest level: mockups and diagrams are mostly flat color, and the pipe and the terminal
+/// are local.
+fn deflate(raster: &Raster, rows: std::ops::Range<u32>, slicing: Slicing) -> Compressed {
+    let (cell_width, cell_height) = slicing.cell_px;
+    let width_px = raster.width.next_multiple_of(cell_width.get());
+    let height_px = (rows.len() as u32).next_multiple_of(cell_height.get());
     let stride = raster.width as usize * 4;
     let bytes = &raster.rgba[rows.start as usize * stride..rows.end as usize * stride];
     let mut encoder = ZlibEncoder::new(Vec::with_capacity(bytes.len() / 8), Compression::fast());
+    let right = vec![0; (width_px - raster.width) as usize * 4];
+    let below = vec![0; (height_px as usize - rows.len()) * width_px as usize * 4];
     // Writing to a Vec cannot fail.
-    let _ = encoder.write_all(bytes);
+    if right.is_empty() {
+        let _ = encoder.write_all(bytes);
+    } else {
+        for row in bytes.chunks_exact(stride) {
+            let _ = encoder.write_all(row);
+            let _ = encoder.write_all(&right);
+        }
+    }
+    let _ = encoder.write_all(&below);
     Compressed {
-        width_px: raster.width,
-        height_px: rows.len() as u32,
+        width_px,
+        height_px,
         zlib_rgba: encoder.finish().unwrap_or_default().into(),
     }
 }
@@ -193,6 +208,7 @@ mod tests {
     fn session_jobs() -> [Job; 5] {
         let slicing = Slicing {
             slice_height_px: NonZeroU32::new(16).expect("non-zero"),
+            cell_px: (NonZeroU32::MIN, NonZeroU32::MIN),
         };
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="40"><rect width="10" height="40" fill="red"/></svg>"#;
         let page = Page {
@@ -313,5 +329,27 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn a_slice_is_padded_to_whole_cells_right_and_below() {
+        // Given a red raster 3 px wide and 5 px tall, cut in slices of 4 px for cells of 2x4
+        let raster = Raster {
+            width: 3,
+            height: 5,
+            rgba: [255, 0, 0, 255].repeat(3 * 5).into(),
+        };
+        let px = |n| NonZeroU32::new(n).expect("non-zero");
+        let slicing = Slicing {
+            slice_height_px: px(4),
+            cell_px: (px(2), px(4)),
+        };
+        // Then each slice fills 2x1 cells, its picture at the top left and the rest transparent
+        let slices = slices(&raster, slicing);
+        let sizes: Vec<_> = slices.iter().map(|s| (s.width_px, s.height_px)).collect();
+        assert_eq!(sizes, [(4, 4), (4, 4)]);
+        let row = [[255, 0, 0, 255].repeat(3), vec![0; 4]].concat();
+        assert_eq!(inflate(&slices[0]), row.repeat(4));
+        assert_eq!(inflate(&slices[1]), [row, vec![0; 4 * 4 * 3]].concat());
     }
 }

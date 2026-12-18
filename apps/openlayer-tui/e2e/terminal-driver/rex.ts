@@ -117,6 +117,34 @@ export async function listRex(): Promise<string[]> {
 	return sessions.flatMap(({ label }) => (label?.startsWith(LABEL_PREFIX) ? [label.slice(LABEL_PREFIX.length)] : []))
 }
 
+type RexWindow = { number: number; title: string }
+
+/**
+ * The session the app window shows. Rex lists the sessions its app is attached to, not the one
+ * on screen; only the window's title, "<tab title> - <session label>", names it.
+ */
+export function shownSession<S extends { label?: string }>(title: string, sessions: S[]): S | undefined {
+	return sessions
+		.filter(({ label }) => label && (title === label || title.endsWith(` - ${label}`)))
+		.sort((a, b) => (b.label?.length ?? 0) - (a.label?.length ?? 0))[0]
+}
+
+/** The Rex app's front window, unless macOS has it hidden. */
+async function rexWindow(): Promise<RexWindow> {
+	const found = await run([
+		'osascript',
+		'-l',
+		'JavaScript',
+		'-e',
+		`ObjC.import("CoreGraphics");
+		const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+		const w = list.find((w) => w.kCGWindowOwnerName === "Rex" && w.kCGWindowLayer === 0);
+		w ? JSON.stringify({ number: w.kCGWindowNumber, title: w.kCGWindowName ?? "" }) : "";`,
+	])
+	if (!found.trim()) throw new Error('the Rex window is not on screen; macOS cannot photograph a hidden window')
+	return JSON.parse(found) as RexWindow
+}
+
 /**
  * Photographs the Rex app window while it shows the run, then puts back what the app showed.
  * The app owns the block while it shows it, so the TUI is resized to the window and back.
@@ -127,7 +155,6 @@ export async function shootRex(id: string, path: string): Promise<void> {
 		clients: {
 			info?: { kind?: string; label?: string }
 			principal?: { transport?: string }
-			session_ids?: string[]
 		}[]
 	}
 	const app = clients.find(({ info, principal }) => info?.kind === 'app' && principal?.transport === 'unix')
@@ -138,8 +165,14 @@ export async function shootRex(id: string, path: string): Promise<void> {
 			session_id: string
 			active_window_id: string
 		}
-	const previousSession = app.session_ids?.[0]
-	const previous = previousSession ? await activeWindow(previousSession) : undefined
+	const { number: windowNumber, title } = await rexWindow()
+	const { sessions } = JSON.parse(await run(['rex', 'ls', '--json'])) as {
+		sessions: { session_id: string; label?: string }[]
+	}
+	const shown = shownSession(title, sessions)
+	if (!shown)
+		throw new Error(`cannot tell which session the Rex window "${title}" shows, so it could not be put back`)
+	const previous = await activeWindow(shown.session_id)
 	const runWindow = await activeWindow(label)
 	const terminal = attachRex(id)
 	const requested = await terminal.size()
@@ -150,22 +183,9 @@ export async function shootRex(id: string, path: string): Promise<void> {
 	try {
 		// The TUI redraws for the window's size and uploads its images again.
 		await Bun.sleep(2_000)
-		const windowNumber = (
-			await run([
-				'osascript',
-				'-l',
-				'JavaScript',
-				'-e',
-				`ObjC.import("CoreGraphics");
-				const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
-				const w = list.find((w) => w.kCGWindowOwnerName === "Rex" && w.kCGWindowLayer === 0);
-				w ? w.kCGWindowNumber : "";`,
-			])
-		).trim()
-		if (!windowNumber) throw new Error('the Rex window is not on screen; macOS cannot photograph a hidden window')
 		await run(['screencapture', '-x', '-o', `-l${windowNumber}`, path])
 	} finally {
-		if (previous) await select(previous.session_id, previous.active_window_id).catch(() => undefined)
+		await select(previous.session_id, previous.active_window_id).catch(() => undefined)
 		await blockMethod(label, await blockOf(label), 'resize', requested).catch(() => undefined)
 	}
 }

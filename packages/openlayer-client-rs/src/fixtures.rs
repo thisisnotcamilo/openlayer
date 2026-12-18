@@ -434,6 +434,21 @@ impl ClientFixture {
         id
     }
 
+    /// A reply by the fixture user in the thread of `root`.
+    pub fn reply_to(&mut self, root: &CommentId, text: &str) {
+        let (id, at) = self.mint();
+        if let Some(root) = self.comments.iter().find(|c| &c.id == root).cloned() {
+            self.comments.push(Comment {
+                id: CommentId::from(id),
+                parent_id: Some(root.id),
+                content_text: text.to_owned(),
+                anchor: None,
+                created_at_ms: at,
+                ..root
+            });
+        }
+    }
+
     /// Marks a thread root resolved, as a resolve confirmed on the server would.
     pub fn resolve_comment(&mut self, comment: &CommentId) {
         if let Some(row) = self.comments.iter_mut().find(|c| &c.id == comment) {

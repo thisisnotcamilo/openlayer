@@ -63,6 +63,9 @@ pub struct App {
     pub keys: KeySeq,
     /// The artifact pane of each session left in this run, restored when it opens again.
     pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
+    /// `t`: the comments column, hidden at start at every width (ADR-47); the choice holds for
+    /// the run.
+    pub comments_shown: bool,
     /// The embed sizes the shell reported. They live as long as the shell's renders, which
     /// reports each size once, so a viewer opened again lays its embeds out at once.
     embed_sizes: artifact::pixels::EmbedSizes,
@@ -150,6 +153,13 @@ pub enum Refused {
     NothingToOpen,
     /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
+    /// `f` where the artifact already fills the screen: too few columns to split at all, or
+    /// with the `comments` shown.
+    TooNarrowToSplit {
+        comments: bool,
+    },
+    /// `t` or `gc` on an artifact other than markdown.
+    NoComments,
     /// A session command with no session open.
     NoSessionOpen,
     /// A session command before the session's row has loaded.
@@ -170,6 +180,7 @@ impl App {
             overlay: None,
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
+            comments_shown: false,
             embed_sizes: artifact::pixels::EmbedSizes::default(),
             render_retry: 0,
             notice: None,
@@ -416,7 +427,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             ModeKey::Escape,
         ) => done,
         // `Esc` cancels the selection, the draft (kept in the viewer's history of one), or the
-        // comments pane's keys; it never pops the back stack (ADR-59).
+        // comments column's keys; it never pops the back stack (ADR-59).
         (Layer::Selecting | Layer::CommentEditor | Layer::Threads, ModeKey::Escape)
         | (Layer::Selecting | Layer::CommentEditor, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);

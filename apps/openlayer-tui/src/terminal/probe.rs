@@ -146,13 +146,7 @@ fn run() -> io::Result<Probe> {
 }
 
 fn finish(mut capabilities: Capabilities, typed: &[u8], notice: Option<String>) -> Probe {
-    if capabilities.cell_size_px.is_none() {
-        // TIOCGWINSZ describes the pane, also inside tmux.
-        capabilities.cell_size_px = crossterm::terminal::window_size().ok().and_then(|size| {
-            (size.width > 0 && size.columns > 0 && size.height > 0 && size.rows > 0)
-                .then(|| (size.width / size.columns, size.height / size.rows))
-        });
-    }
+    capabilities.cell_size_px = capabilities.cell_size_px.or_else(super::cell_size_px);
     if !capabilities.true_color {
         capabilities.true_color = colorterm_true_color();
     }

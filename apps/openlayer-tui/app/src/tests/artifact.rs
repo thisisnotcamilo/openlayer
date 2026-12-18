@@ -138,6 +138,11 @@ fn c_writes_a_whole_block_comment_that_shows_pending_and_esc_keeps_the_draft() {
     press(app, "<Esc>");
     assert_eq!(app.layer(), Layer::Document);
 
+    // When the user starts and leaves a comment on another block, then both drafts are kept
+    press(app, "jcWhich?<Esc>");
+    press(app, "cx<Esc>");
+    press(app, "k");
+
     // When the user comments on the title again, then the draft comes back and posts
     press(app, "came it<Enter>");
     let posted: Vec<String> = calls(app).iter().filter_map(commented).collect();
@@ -303,6 +308,221 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
     assert_eq!(app.layer(), Layer::Document);
 }
 
+#[test]
+fn the_pane_fills_the_screen_when_the_comments_would_leave_the_document_under_60_columns() {
+    use crate::artifact::PaneGeometry;
+    let of = |width, comments| PaneGeometry::of((width, 40), comments, false);
+    // Given no comments column, then the screen splits from 120 columns
+    assert!(!of(119, false).split);
+    assert!(of(120, false).split);
+    assert_eq!(
+        (of(160, false).columns, of(160, false).text_columns()),
+        (80, 74)
+    );
+    // Given the column, then it takes 37 columns, and the split stays only where the document
+    // keeps 60
+    for (width, split, text) in [
+        (80, false, 37),
+        (160, false, 117),
+        (204, false, 161),
+        (205, true, 60),
+    ] {
+        let geometry = of(width, true);
+        assert_eq!(
+            (geometry.split, geometry.text_columns()),
+            (split, text),
+            "{width}"
+        );
+    }
+    // And the rows are the same either way, so a diagram fitted to the screen keeps its size
+    assert_eq!(of(205, true).doc_rows, of(160, false).doc_rows);
+}
+
+#[test]
+fn showing_the_comments_fills_a_split_screen_tab_swaps_and_hiding_them_splits_again() {
+    // Given the plan beside the transcript at 160 columns
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    send(app, Msg::Resize(160, 40));
+    let width = |app: &App| viewer(app).layout().expect("a layout").key.width;
+    assert!(app.pane_geometry().split);
+    assert_eq!(width(app), 74);
+
+    // When the user shows the comments, then the pane fills the screen and the document is
+    // laid out for the width the column leaves
+    press(app, "t");
+    assert!(!app.pane_geometry().split);
+    assert_eq!(width(app), 117);
+
+    // When the user presses Tab, then the conversation has the keys, and fills the screen
+    press(app, "<Tab>");
+    assert_eq!(app.layer(), Layer::Transcript);
+    assert!(!app.pane_geometry().split);
+    press(app, "<Tab>t");
+    assert!(app.pane_geometry().split);
+    assert_eq!(width(app), 74);
+}
+
+#[test]
+fn f_fills_the_screen_until_f_again_or_the_pane_closes() {
+    // Given the plan beside the transcript at 206 columns
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    send(app, Msg::Resize(206, 40));
+    assert!(app.pane_geometry().split);
+
+    // When the user presses f, then the pane fills the screen, with the comments or without
+    // them, on the list too, and Tab shows the conversation alone
+    press(app, "f");
+    assert_eq!(
+        (app.pane_geometry().split, app.pane_geometry().columns),
+        (false, 206)
+    );
+    press(app, "tt<Tab>");
+    assert_eq!(app.layer(), Layer::Transcript);
+    assert!(!app.pane_geometry().split);
+    press(app, "<Tab>q");
+    assert_eq!(app.layer(), Layer::ArtifactList);
+    assert!(!app.pane_geometry().split);
+
+    // When the pane closes, then the next artifact opens beside the conversation
+    press(app, "qa<Enter>");
+    assert!(app.pane_geometry().split);
+    press(app, "ff");
+    assert!(app.pane_geometry().split);
+}
+
+#[test]
+fn f_says_why_the_screen_cannot_split_and_leaves_no_hidden_choice() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let refused = |comments| Notice::Refused(Refused::TooNarrowToSplit { comments });
+
+    // Given 100 columns, where one side shows at a time
+    press(app, "f");
+    assert_eq!(app.notice(), Some(&refused(false)));
+    // When the window grows, then the screen splits: the key left nothing behind
+    send(app, Msg::Resize(160, 40));
+    assert!(app.pane_geometry().split);
+
+    // Given the comments shown, which fill 160 columns, then f says they are why
+    press(app, "tf");
+    assert_eq!(app.notice(), Some(&refused(true)));
+    press(app, "t");
+    assert!(app.pane_geometry().split);
+
+    // Given a full screen chosen before the comments showed, then f still ends it
+    press(app, "ftf");
+    assert_eq!(app.notice(), Some(&refused(true)));
+    press(app, "t");
+    assert!(app.pane_geometry().split);
+}
+
+#[test]
+fn the_comments_column_stays_shown_for_the_run_and_only_beside_markdown() {
+    // Given the comments shown on the plan, when the user opens a mockup, then no column takes
+    // its room, and t says why
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let task = session_screen(&review.app).target.task.clone();
+    let board = review.fixture.artifact(&task, "board.html", "<p>Board</p>");
+    review.app.client = review.fixture.build(fixtures::environment());
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    assert_eq!(viewer(&review.app).artifact, board);
+    press(&mut review.app, "qj<Enter>");
+    sync(&mut review);
+    assert_eq!(viewer(&review.app).artifact, review.plan);
+    press(&mut review.app, "t");
+    assert_eq!(review.app.pane_geometry().comments, 37);
+    press(&mut review.app, "qk<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    assert_eq!(viewer(app).artifact, board);
+    assert_eq!(app.pane_geometry().comments, 0);
+    press(app, "t");
+    assert_eq!(app.notice(), Some(&Notice::Refused(Refused::NoComments)));
+
+    // When the user opens the plan again, then the column is still there
+    press(app, "qj<Enter>");
+    assert_eq!(app.pane_geometry().comments, 37);
+}
+
+#[test]
+fn a_table_row_is_one_stop_for_the_cursor_and_one_comment_covers_its_cells() {
+    // Given a plan with a table, and a thread on the second cell of its first body row
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let table = "# Plan\n\n| State | Who |\n|---|---|\n| Draft | Ana |\n| Done | Bo |\n\nEnd.\n";
+    review.fixture.edit_artifact(&review.plan, table);
+    review.fixture.comment(&review.plan, 4, "Who is Ana?");
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // When the user presses j through the document, then each press moves down one row: the
+    // heading, the header, two body rows, and the last paragraph
+    let mut stops = vec![viewer(app).cursor];
+    for _ in 0..5 {
+        press(app, "j");
+        stops.push(viewer(app).cursor);
+    }
+    assert_eq!(stops, [0, 1, 3, 5, 7, 7]);
+    press(app, "kk");
+    assert_eq!(viewer(app).cursor, 3);
+
+    // When the user goes to the thread, then the cursor is on its row, and r resolves it
+    press(app, "gg]c");
+    assert_eq!(viewer(app).cursor, 3);
+    press(app, "r");
+    assert!(
+        matches!(calls(app).as_slice(), [Call::ResolveComments { roots, .. }] if roots.len() == 1)
+    );
+
+    // When the user comments on the row, then the comment is about all of its cells
+    press(app, "cSplit this row<Enter>");
+    let projection = app
+        .client
+        .artifact_view(&session_screen(app).target.task, &review.plan)
+        .review()
+        .expect("a review");
+    let thread = projection
+        .visible(Visibility::Open)
+        .find(|t| t.root.content_text == "Split this row")
+        .expect("the new thread");
+    let anchor = thread.root.anchor.as_ref().expect("an anchor");
+    assert_eq!(anchor.selected_text, "Draft\nAna");
+}
+
+#[test]
+fn zl_and_zh_scroll_wide_rows_half_a_screen_and_stop_at_both_ends() {
+    // Given a code line 120 columns wide in a pane whose text is narrower
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let code = format!("```\n{}\n```\n", "x".repeat(120));
+    review.fixture.edit_artifact(&review.plan, &code);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let width = viewer(app).layout().expect("a layout").key.width;
+    let end = 120 - width;
+
+    press(app, "zl");
+    assert_eq!(viewer(app).left, (width / 2).min(end));
+    press(app, "9zl");
+    assert_eq!(viewer(app).left, end);
+    press(app, "9zh");
+    assert_eq!(viewer(app).left, 0);
+
+    // When the pane grows while scrolled to the end, then the end stays at the edge
+    press(app, "9zl");
+    send(app, Msg::Resize(110, 30));
+    assert_eq!(viewer(app).left, end - 10);
+}
+
 const DIAGRAM: &str = "# Plan\n\n```mermaid\ngraph TD\n  a --> b\n```\n\nAfter.\n";
 
 /// The demand's items as (content, rows, urgency), for comparing two derivations.
@@ -368,6 +588,44 @@ fn a_diagram_on_screen_is_demanded_whole_then_by_its_rows_once_sized() {
         },
     );
     assert_eq!(demanded(app), []);
+}
+
+#[test]
+fn an_embed_says_it_loads_then_renders_and_only_a_failed_render_says_it_cannot_show() {
+    use crate::artifact::EmbedStatus;
+    use openlayer_client::view::{Body, BodyState};
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let app = &mut review.app;
+    let key = EmbedKey {
+        content: "page".to_owned(),
+        cols: 40,
+        max_rows: None,
+    };
+    let page = BodyState::Ready(Body::Html("<p>Board</p>".into()));
+    let status = |app: &App, body| format!("{:?}", app.embed_status(&key, body));
+
+    assert_eq!(status(app, None), "Loading");
+    assert_eq!(
+        status(app, Some(&BodyState::Loading { attempt: 1 })),
+        "Loading"
+    );
+    assert_eq!(status(app, Some(&page)), "Rendering");
+    // Given its size, then it still renders until its pixels cover the box
+    let sized = |size| Msg::EmbedSized {
+        key: key.clone(),
+        size,
+    };
+    let raster = EmbedSize::Raster {
+        rows: 9,
+        static_preview: true,
+    };
+    send(app, sized(raster));
+    assert_eq!(status(app, Some(&page)), "Rendering");
+    send(app, sized(EmbedSize::Text));
+    assert_eq!(app.embed_status(&key, Some(&page)), EmbedStatus::Undrawable);
+    // Given content that is neither a page nor a picture, then nothing renders it
+    let text = BodyState::Ready(Body::Text("notes".into()));
+    assert_eq!(app.embed_status(&key, Some(&text)), EmbedStatus::Undrawable);
 }
 
 #[test]

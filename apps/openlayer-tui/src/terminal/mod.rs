@@ -50,11 +50,18 @@ impl Capabilities {
         self.kitty_graphics && self.unicode_placeholders
     }
 
-    /// One cell in CSS px. Terminals that answer with placeholder values (Rex says 8x16 at
-    /// any pane size) give 1x pixels, so rasters are drawn at the image scale on top.
+    /// One cell in pixels, as the terminal reports it.
     pub fn cell_size(&self) -> (u16, u16) {
         self.cell_size_px.unwrap_or(FALLBACK_CELL_SIZE_PX)
     }
+}
+
+/// One cell in pixels by `TIOCGWINSZ`, which describes the pane, also inside tmux. `None` when
+/// the terminal leaves its pixel size out.
+pub fn cell_size_px() -> Option<(u16, u16)> {
+    let size = crossterm::terminal::window_size().ok()?;
+    (size.width > 0 && size.columns > 0 && size.height > 0 && size.rows > 0)
+        .then(|| (size.width / size.columns, size.height / size.rows))
 }
 
 /// Wraps one escape sequence in tmux passthrough: `ESC P tmux; <seq with ESC doubled> ESC \`.

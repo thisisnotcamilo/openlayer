@@ -35,6 +35,10 @@ fn the_binary_started_as_render_worker_renders_a_mermaid_diagram() {
         },
         slicing: Slicing {
             slice_height_px: NonZeroU32::new(2048).expect("non-zero"),
+            cell_px: (
+                NonZeroU32::new(16).expect("non-zero"),
+                NonZeroU32::new(32).expect("non-zero"),
+            ),
         },
     };
     write_job(&mut input, JobId(7), &job).expect("the job is sent");

@@ -1,0 +1,22 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix log… · Idle · 3 artifacts"
+"                                                            "
+"plan.md · 1 open comment                                    "
+"                                                            "
+"▌     # States                                              "
+"                                                            "
+"      ‹t        | What happens next                        |"
+"      ‹-------: | ---------------------------------------: |"
+"      ‹ordering | Submit it, or discard it and start again |"
+"      ‹         | Billing starts                           |"
+"                                                            "
+"      ‹                                                     "
+"      ‹ode line that is longer than the pane"); }           "
+"      ‹                                                     "
+"                                                            "
+"      See [the rollout board](…) for dates.                 "
+"                                                            "
+"c comment · v select · t comments · S sends comments · ? key"

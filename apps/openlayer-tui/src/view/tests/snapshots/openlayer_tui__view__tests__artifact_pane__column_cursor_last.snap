@@ -1,0 +1,20 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"                                                                                "
+"plan.md · 5 open comments                  │ Comments · Open · 5                "
+"                                           │                                    "
+"▌●    For the login team.                  │ ● Fixture User                     "
+"                                           │   Why does the cookie expire       "
+"      # Login fix plan                     │   first? The token lives for an    "
+"                                           │   hour.                            "
+" ●    The session cookie expires before the│   ↳ Fixture User: The proxy caps   "
+" │    refresh token, so users are signed   │     it at 30 minutes, see the      "
+" │    out mid-task.                        │     config.                        "
+"                                           │                                    "
+"      ## Steps that change the cookie and  │ Steps that change the cookie and…  "
+"      the refresh token                    │▌● Fixture User                     "
+"                                           │▌  Say by how much.                 "
+"Enter goes to the block · r resolve · f filter · q back                         "

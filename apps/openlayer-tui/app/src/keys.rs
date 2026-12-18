@@ -66,7 +66,7 @@ pub enum Layer {
     Selecting,
     /// Writing a comment or a reply.
     CommentEditor,
-    /// `gc`: the comments pane has the keys.
+    /// `gc`: the comments column has the keys.
     Threads,
     /// `:owners`: whose tasks Home lists in everyone's scope.
     OwnerPicker,
@@ -267,6 +267,9 @@ pub enum ArtifactListAction {
 pub enum DocumentAction {
     /// Blocks, scrolling through a block taller than the screen before leaving it.
     Move(Motion),
+    /// `zl` and `zh`: table rows and code lines wider than the pane, half a screen sideways.
+    Right,
+    Left,
     /// `]c` and `[c`: the next or previous block where a thread starts.
     NextThread,
     PreviousThread,
@@ -275,12 +278,14 @@ pub enum DocumentAction {
     Comment,
     /// `a`: an approval comment on the cursor block, with the web's verdict text.
     Approve,
-    /// `r`: resolve the cursor block's thread; with several, the comments pane picks one.
+    /// `r`: resolve the cursor block's thread; with several, the comments column picks one.
     Resolve,
-    /// `t`: show or hide the comments pane (ADR-47). Lowercase, because a capital that neither
+    /// `t`: show or hide the comments column (ADR-47). Lowercase, because a capital that neither
     /// moves nor talks to the agent breaks key rule 3.
     ToggleThreads,
-    /// `gc`: the keys to the comments pane.
+    /// `f`: the artifact alone on the screen, or beside the conversation again (ADR-57).
+    FullScreen,
+    /// `gc`: the keys to the comments column.
     FocusThreads,
     /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
     OpenEmbed,
@@ -617,6 +622,8 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ctrl('u')], action: DocumentAction::Move(Motion::HalfUp), help: "Half a screen up" },
         Binding { keys: &[ctrl('f')], action: DocumentAction::Move(Motion::PageDown), help: "A screen down" },
         Binding { keys: &[ctrl('b')], action: DocumentAction::Move(Motion::PageUp), help: "A screen up" },
+        Binding { keys: &[ch('z'), ch('l')], action: DocumentAction::Right, help: "Scroll a wide table or code half a screen right" },
+        Binding { keys: &[ch('z'), ch('h')], action: DocumentAction::Left, help: "Scroll a wide table or code half a screen left" },
         Binding { keys: &[ch(']'), ch('c')], action: DocumentAction::NextThread, help: "Next block with a thread" },
         Binding { keys: &[ch('['), ch('c')], action: DocumentAction::PreviousThread, help: "Previous block with a thread" },
         Binding { keys: &[ch('v')], action: DocumentAction::Select, help: "Select whole blocks" },
@@ -624,6 +631,7 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ch('a')], action: DocumentAction::Approve, help: "Approve the cursor block" },
         Binding { keys: &[ch('r')], action: DocumentAction::Resolve, help: "Resolve the cursor block's thread" },
         Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
+        Binding { keys: &[ch('f')], action: DocumentAction::FullScreen, help: "Show the artifact full screen, or split the screen again" },
         Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
         Binding { keys: &[code(KeyCode::Enter)], action: DocumentAction::OpenEmbed, help: "Open the embedded artifact" },
         Binding { keys: &[ch('q')], action: DocumentAction::Back, help: "Back to the artifact this one was opened from, else the list" },
@@ -1012,7 +1020,9 @@ impl Action for ArtifactListAction {
 impl Action for DocumentAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) | Self::NextThread | Self::PreviousThread => Reach::Move,
+            Self::Move(_) | Self::Right | Self::Left | Self::NextThread | Self::PreviousThread => {
+                Reach::Move
+            }
             Self::Select
             | Self::FocusThreads
             | Self::OpenEmbed
@@ -1020,7 +1030,7 @@ impl Action for DocumentAction {
             | Self::Leave
             | Self::Help => Reach::Mode,
             Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
-            Self::ToggleThreads => Reach::View,
+            Self::ToggleThreads | Self::FullScreen => Reach::View,
             Self::SendFeedback => Reach::Session,
         }
     }
@@ -1578,7 +1588,7 @@ mod tests {
             Layer::Document => "Artifact viewer",
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
-            Layer::Threads => "Comments pane",
+            Layer::Threads => "Comments column",
             Layer::OwnerPicker => "Owner picker",
         }
     }
