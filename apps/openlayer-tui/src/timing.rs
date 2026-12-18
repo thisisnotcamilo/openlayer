@@ -30,7 +30,8 @@ pub enum Budget {
     /// The same for a page: its first visible slice placed, 300 ms.
     FirstMockupRaster,
     /// A key that brings back slices shown before to the frame that places them, whether the
-    /// terminal still held them or the compressed cache sent them again: 16 ms.
+    /// terminal still held them or the compressed cache sent them again: 16 ms, or 150 ms for a
+    /// page slice sent again (ADR 0020).
     CachedRaster,
 }
 

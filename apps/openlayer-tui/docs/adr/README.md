@@ -25,3 +25,4 @@ Changing a budget number requires a new ADR.
 | [0017](0017-moved-slice-a-rows.md) | Where the rows moved from slice A land | builds on 0010 to 0012 |
 | [0018](0018-slice-b-budgets.md) | How the slice B budgets are measured, and memory across two processes | builds on 0005 |
 | [0019](0019-review-journey-product-rules.md) | The review journey's product rules | revises ADR-10, ADR-17 |
+| [0020](0020-re-sent-page-slices.md) | A page slice sent again has its own budget, 150 ms | revises 0018 |

@@ -13,7 +13,7 @@ Every slice B budget gets a timing kind in `timing.rs` and a case in `e2e/budget
 | Scroll frame 8 ms | a motion key read in `Document`, visible rasters resident | its frame | CI |
 | First Mermaid raster 100 ms | the frame whose demand first holds the embed, worker warm | the first frame that places all its visible slices | CI |
 | First mockup raster 300 ms | the same, for a page's first slice | its first visible slice placed | CI |
-| Cached raster 16 ms | a key that brings back a slice shown before | the frame that places it, gated apart for a raster the terminal still held and for one the cache sent again | CI: `gg` and `G` across the document, mockups opened again, then the document's diagrams after the mockups pushed them out of the terminal |
+| Cached raster 16 ms | a key that brings back a slice shown before | the frame that places it, gated apart for a raster the terminal still held and for a diagram the cache sent again | CI: `gg` and `G` across the document, mockups opened again, then the document's diagrams after the mockups pushed them out of the terminal |
 | Binary 60 MB | the stripped release binary | its size | CI, both targets |
 | Memory 400 MB | a scripted review of the corpus plus the p90 session, images open | the TUI's peak RSS plus the worker's peak RSS | CI, both targets |
 
@@ -21,7 +21,7 @@ Every slice B budget gets a timing kind in `timing.rs` and a case in `e2e/budget
 
 **Warm samples, enough of them.** The worker is prewarmed before a raster sample starts, as users get it, since the worker starts with the screen. Warmups are discarded as in slice A. Each raster budget takes at least 20 samples and gates on p95, because the one-turn failure on `main` showed the macOS runner's long tail. Cold start and slice A's checks are unchanged and now run with the render stack linked.
 
-**A page slice sent again is measured, not gated.** The terminal keeps 48 MB of rasters shown lately, so a return to them sends nothing. An older one costs its bytes over the terminal's read speed, then the terminal's decode of 10 MB of pixels. In Rex on a Mac that was 11 and 18 ms for the two corpus mockups and 98 ms for a page with a photo. The gate covers diagrams sent again.
+A page slice sent again has its own budget, in [0020](0020-re-sent-page-slices.md).
 
 **What CI does not see.** The terminal's own decode and draw of an image, and SSH bandwidth. Gate 3's drive-tui recording in Rex and in tmux over SSH records both, without gating.
 
