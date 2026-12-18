@@ -91,6 +91,44 @@ fn session_screen_shows_turns_the_approval_bar_and_the_queue_under_header_and_st
 }
 
 #[test]
+fn line_numbers_read_alike_beside_bold_and_italic_rows() {
+    // Given a user's name, which is bold, an agent's plain text, and an italic thinking block,
+    // when they are drawn, then their numbers carry no modifier, and the cursor's is not dim
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let input = fixtures::live_block(
+        &app.client,
+        &target.session,
+        1,
+        LiveBlockKind::Thinking,
+        "Checking the cookie",
+    );
+    update(
+        &mut app,
+        Msg::Core(input.expect("the session's live reader runs")),
+        Instant::now(),
+    );
+    let mut terminal = Terminal::new(TestBackend::new(60, 12)).expect("a test terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, &app))
+        .expect("a frame");
+    let buffer = terminal.backend().buffer();
+    let numbers: Vec<_> = [(3, 2), (3, 5), (1, 7)]
+        .map(|at| &buffer[at])
+        .map(|cell| (cell.symbol(), cell.fg, cell.modifier))
+        .into();
+    let plain = Modifier::empty();
+    assert_eq!(
+        numbers,
+        [
+            ("2", Color::DarkGray, plain),
+            ("1", Color::DarkGray, plain),
+            ("3", Color::Reset, plain),
+        ]
+    );
+}
+
+#[test]
 fn session_screen_draws_live_blocks_after_the_last_turn() {
     // Given a session of two messages whose stream holds an unsaved thinking block, an
     // unfinished text block, and a thinking block with no text yet, when it is drawn, then

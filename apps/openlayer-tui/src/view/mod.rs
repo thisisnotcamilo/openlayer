@@ -458,10 +458,12 @@ fn number(numbers: Numbers, line: Option<usize>, cursor: usize, columns: u16) ->
     match line {
         Some(line) => {
             let style = if line == cursor {
-                Style::new()
+                Style::new().fg(Color::Reset)
             } else {
                 tone_style(Tone::Quiet)
             };
+            // A row may be bold or italic as a whole, its margin included.
+            let style = style.remove_modifier(Modifier::all());
             Span::styled(numbers.label(line, cursor, columns), style)
         }
         None => Span::raw(" ".repeat(usize::from(columns))),
