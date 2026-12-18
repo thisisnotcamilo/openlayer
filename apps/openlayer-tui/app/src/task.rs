@@ -146,10 +146,7 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
         }
         SessionListAction::Artifacts => crate::artifact::show_list(app),
         SessionListAction::Help => {
-            app.overlay = Some(super::Overlay::Help {
-                layer: crate::keys::Layer::SessionList,
-                scroll: 0,
-            });
+            app.overlay = Some(super::Overlay::help(crate::keys::Layer::SessionList));
         }
     }
     Flow::Continue

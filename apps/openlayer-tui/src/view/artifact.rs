@@ -19,6 +19,7 @@ use openlayer_client::view::{
 use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
+use openlayer_tui_app::artifact::outline::{headings, section_of};
 use openlayer_tui_app::artifact::{
     ArtifactPane, EDITOR_ROWS, EmbedStatus, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
@@ -184,7 +185,9 @@ fn draw_viewer(
 ) {
     let view = app.client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
-    let [area, rule, comments] = Layout::horizontal([
+    let [outline, outline_rule, area, rule, comments] = Layout::horizontal([
+        Constraint::Length(geometry.outline.saturating_sub(1)),
+        Constraint::Length(geometry.outline.min(1)),
         Constraint::Fill(1),
         Constraint::Length(geometry.comments.min(1)),
         Constraint::Length(geometry.comments.saturating_sub(1)),
@@ -242,11 +245,78 @@ fn draw_viewer(
         );
     }
     if !rule.is_empty() {
-        let line = Line::styled("│", tone_style(Tone::Quiet));
-        let lines = vec![line; usize::from(rule.height)];
-        frame.render_widget(Paragraph::new(lines), rule);
+        draw_rule(frame, rule);
         draw_comments(frame, comments, viewer, &view);
     }
+    if !outline_rule.is_empty() {
+        draw_rule(frame, outline_rule);
+        draw_outline(frame, outline, viewer, &view);
+    }
+}
+
+/// The line between the document and a column beside it.
+fn draw_rule(frame: &mut Frame<'_>, area: Rect) {
+    let line = Line::styled("│", tone_style(Tone::Quiet));
+    let lines = vec![line; usize::from(area.height)];
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// The outline: every heading, indented by its level, under the pane's title row. The bar marks
+/// the one under the cursor while the outline has the keys; otherwise `›` marks the section of the
+/// document's cursor.
+fn draw_outline(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
+    let [title, _, list] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    frame.render_widget(
+        Paragraph::new(title_line("Outline".to_owned(), None)),
+        title,
+    );
+    let blocks = view.markdown().map(|markdown| markdown.document.blocks());
+    let headings = blocks.map(headings).unwrap_or_default();
+    let Some(blocks) = blocks.filter(|_| !headings.is_empty()) else {
+        let message = match view.body() {
+            Some(BodyState::Ready(_)) => "  No headings",
+            _ => "  Loading…",
+        };
+        let message = Line::styled(message, tone_style(Tone::Quiet));
+        frame.render_widget(Paragraph::new(message), list);
+        return;
+    };
+    let keys = match viewer.mode {
+        ViewerMode::Outline { cursor } => Some(cursor.min(headings.len() - 1)),
+        _ => None,
+    };
+    let section = section_of(blocks, viewer.cursor);
+    let at = keys.or_else(|| headings.iter().position(|&h| Some(h) == section));
+    let accent = Style::new().fg(Color::Cyan);
+    let room = usize::from(list.height);
+    // The marker's two columns, and a blank one before the rule.
+    let width = usize::from(list.width.saturating_sub(GUTTER + 1));
+    let lines: Vec<Line> = headings
+        .iter()
+        .enumerate()
+        .skip(at.unwrap_or(0).saturating_sub(room.saturating_sub(1)))
+        .take(room)
+        .map(|(index, &heading)| {
+            let block = &blocks[heading];
+            let indent = usize::from(block.heading_level.unwrap_or(1).saturating_sub(1)) * 2;
+            let text = format!("{:indent$}{}", "", text::one_line(&block.text));
+            let (marker, style) = match (at == Some(index), keys) {
+                (true, Some(_)) => cursor_style(true),
+                (true, None) => (Span::styled("› ", accent), accent),
+                (false, _) => cursor_style(false),
+            };
+            Line::from(vec![
+                marker,
+                Span::styled(text::truncate(&text, width), style),
+            ])
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines), list);
 }
 
 /// The document rows on screen, from the viewer's block-anchored top.
@@ -267,7 +337,10 @@ fn doc_lines(
     let selected = match &viewer.mode {
         ViewerMode::Selecting { from } => Some(viewer.cursor.min(*from)..=viewer.cursor.max(*from)),
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
-        ViewerMode::Normal | ViewerMode::Threads { .. } | ViewerMode::Searching(_) => None,
+        ViewerMode::Normal
+        | ViewerMode::Threads { .. }
+        | ViewerMode::Outline { .. }
+        | ViewerMode::Searching(_) => None,
     };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(margin));

@@ -84,10 +84,7 @@ pub(super) fn list(app: &mut App, action: HomeAction, count: Option<u32>) -> Flo
         // Handled above: it rereads the rows after refocusing the client.
         HomeAction::Scope => {}
         HomeAction::Help => {
-            app.overlay = Some(Overlay::Help {
-                layer: Layer::HomeList,
-                scroll: 0,
-            });
+            app.overlay = Some(Overlay::help(Layer::HomeList));
         }
     }
     Flow::Continue

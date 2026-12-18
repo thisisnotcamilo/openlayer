@@ -17,4 +17,4 @@ expression: draw(&pane.app)
 " ●  4 1. Extend the cookie to match the token                                                                                                                            │ ● Fixture User                     "
 " ○  5 2. Refresh on focus                                                                                                                                                │   Why does the cookie expire       "
 "                                                                                                                                                                         │   first? The token lives for an    "
-"c comment · v select · t comments · f split · S sends comments · ? keys                                                                                                                                       "
+"c comment · v select · o outline · t comments · / search · f split · S sends comments · ? keys                                                                                                                "

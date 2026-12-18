@@ -70,6 +70,8 @@ pub struct App {
     /// `t`: the comments column, hidden at start at every width (ADR-47); the choice holds for
     /// the run.
     pub comments_shown: bool,
+    /// `o`: the outline, hidden at start; the choice holds for the run.
+    pub outline_shown: bool,
     /// `:set nu` and its forms: the line numbers of the artifact and the transcript, for the run.
     pub numbers: Numbers,
     /// The embed sizes the shell reported. They live as long as the shell's renders, which
@@ -163,13 +165,18 @@ pub enum Refused {
     NothingToOpen,
     /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
-    /// `f` where the artifact already fills the screen: too few columns to split at all, or
-    /// with the `comments` shown.
+    /// `f` where the artifact already fills the screen: too few columns to split at all, or with
+    /// the columns shown beside the document.
     TooNarrowToSplit {
+        outline: bool,
         comments: bool,
     },
+    /// `o` where the screen has no room for the outline beside the comments.
+    TooNarrowForOutline,
     /// `t` or `gc` on an artifact other than markdown.
     NoComments,
+    /// `o` or `go` on an artifact other than markdown.
+    NoOutline,
     /// `/`, `n`, or `N` before the artifact's body has loaded.
     ArtifactLoading,
     /// `/`, `n`, or `N` on a page or an image.
@@ -202,6 +209,7 @@ impl App {
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
             comments_shown: false,
+            outline_shown: false,
             numbers: Numbers::default(),
             embed_sizes: artifact::pixels::EmbedSizes::default(),
             render_retry: 0,
@@ -384,6 +392,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
             dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
         }
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
+        Layer::Outline => dispatch!(keys::OUTLINE_KEYS, |a, n| artifact::outline(app, a, n)),
         Layer::Search => dispatch!(keys::SEARCH_KEYS, |a, _n| artifact::search(app, a)),
         Layer::OwnerPicker => {
             dispatch!(keys::OWNER_PICKER_KEYS, |a, n| overlay::owner_picker(
@@ -412,6 +421,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::ArtifactList
             | Layer::Document
             | Layer::Threads
+            | Layer::Outline
             | Layer::OwnerPicker,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
@@ -429,7 +439,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Transcript
             | Layer::ArtifactList
             | Layer::Document
-            | Layer::Threads,
+            | Layer::Threads
+            | Layer::Outline,
             ModeKey::Command,
         ) => {
             app.overlay = Some(Overlay::command_line());
@@ -454,10 +465,14 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             done
         }
         // `Esc` cancels the selection, the draft (kept in the viewer's history of one), the
-        // search being typed, or the comments column's keys; it never pops the back stack
-        // (ADR-59).
+        // search being typed, or the keys of the outline or the comments column; it never pops
+        // the back stack (ADR-59).
         (
-            Layer::Selecting | Layer::CommentEditor | Layer::Threads | Layer::Search,
+            Layer::Selecting
+            | Layer::CommentEditor
+            | Layer::Threads
+            | Layer::Outline
+            | Layer::Search,
             ModeKey::Escape,
         )
         | (Layer::Selecting | Layer::CommentEditor | Layer::Search, ModeKey::Interrupt) => {
@@ -529,6 +544,7 @@ fn paste(app: &mut App, text: &str) {
         | Layer::Document
         | Layer::Selecting
         | Layer::Threads
+        | Layer::Outline
         | Layer::OwnerPicker => return,
     }
     app.dirty = true;

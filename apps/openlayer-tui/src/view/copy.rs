@@ -481,12 +481,20 @@ fn refused(refused: &Refused) -> String {
         Refused::Comment(why) => comment_refused(why).to_owned(),
         Refused::Deliver(why) => deliver_refused(*why).to_owned(),
         Refused::Resolve(why) => resolve_refused(*why).to_owned(),
-        Refused::TooNarrowToSplit { comments: false } => {
-            "The window is too narrow to split. Tab shows the conversation.".to_owned()
+        Refused::TooNarrowToSplit { outline, comments } => match (outline, comments) {
+            (false, false) => "The window is too narrow to split. Tab shows the conversation.",
+            (false, true) => "The window is too narrow to split beside the comments. t hides them.",
+            (true, false) => "The window is too narrow to split beside the outline. o hides it.",
+            (true, true) => {
+                "The window is too narrow to split beside the outline and the comments. o and t hide them."
+            }
         }
-        Refused::TooNarrowToSplit { comments: true } => {
-            "The window is too narrow to split beside the comments. t hides them.".to_owned()
+        .to_owned(),
+        Refused::TooNarrowForOutline => {
+            "The window is too narrow for the outline beside the comments. t hides them."
+                .to_owned()
         }
+        Refused::NoOutline => "Only markdown artifacts have an outline.".to_owned(),
         Refused::NoComments => "Only markdown artifacts have comments.".to_owned(),
         Refused::NoSessionOpen => "Open a session to change it.".to_owned(),
         Refused::SessionLoading => {

@@ -377,10 +377,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
             app.screen = Screen::Home;
         }
         TranscriptAction::Help => {
-            app.overlay = Some(Overlay::Help {
-                layer: Layer::Transcript,
-                scroll: 0,
-            });
+            app.overlay = Some(Overlay::help(Layer::Transcript));
         }
         TranscriptAction::Pane => {
             if matches!(screen.artifacts.shown, Shown::Hidden) {

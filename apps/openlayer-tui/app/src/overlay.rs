@@ -44,6 +44,11 @@ impl Overlay {
         Self::CommandLine(String::new())
     }
 
+    /// The keys of `layer`, from the top.
+    pub fn help(layer: Layer) -> Self {
+        Self::Help { layer, scroll: 0 }
+    }
+
     pub fn layer(&self) -> Layer {
         match self {
             Self::CommandLine(_) => Layer::CommandLine,

@@ -8,6 +8,7 @@
 
 pub mod comments;
 pub mod layout;
+pub mod outline;
 pub mod pixels;
 pub mod search;
 
@@ -22,12 +23,13 @@ use openlayer_client::{
 };
 
 use self::layout::{DocLayout, LayoutKey, Top};
+use self::outline::{headings, section_of};
 use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
 use self::search::{Search, Text};
 use super::{App, Flow, Notice, Numbers, Overlay, Refused, Screen};
 use crate::keys::{
-    ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SearchAction,
-    SelectingAction, ThreadsAction,
+    ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, OutlineAction,
+    SearchAction, SelectingAction, ThreadsAction,
 };
 
 /// From this many columns the pane sits beside the transcript; below, it replaces it and
@@ -41,9 +43,26 @@ const APPROVE_TEXT: &str = "Looks good";
 
 /// The comments column at the pane's right edge: a one-column rule and 36 columns of threads.
 pub const COMMENTS_COLUMNS: u16 = 37;
-/// The fewest columns of text a split screen leaves the document beside the comments column.
-/// With fewer, the pane fills the screen while the comments show (ADR 0021).
+/// The outline at the pane's left edge: 24 columns of headings and a one-column rule.
+pub const OUTLINE_COLUMNS: u16 = 25;
+/// The fewest columns of text a split screen leaves the document beside the outline and the
+/// comments column. With fewer, the pane fills the screen while they show (ADR 0021), and the two
+/// share a full screen only while the document keeps as many (ADR 0022).
 pub const MIN_TEXT_COLUMNS: u16 = 60;
+
+/// What the reader asked the pane to show, for [`PaneGeometry::of`] to find room for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// `f`; a screen too narrow to split is full without it.
+    pub full: bool,
+    pub outline: bool,
+    pub comments: bool,
+    /// The outline has the keys, so it shows before the comments do.
+    pub in_outline: bool,
+    /// How many blocks the document has, at least as many as its numbered lines, which are only
+    /// known once it is laid out at the width the geometry decides.
+    pub blocks: usize,
+}
 
 /// Rows the comment editor takes from the bottom of the document: a blank one, its title, and
 /// two lines of text.
@@ -61,6 +80,8 @@ pub struct PaneGeometry {
     /// The margin's, which fixes where the text starts. It is as wide with the line numbers off
     /// as on, so `:set` never moves the text or renders a picture at another size.
     pub margin: u16,
+    /// The outline's, its rule included; 0 when hidden.
+    pub outline: u16,
     /// The comments column's, its rule included; 0 when hidden.
     pub comments: u16,
     /// Rows of the document under the pane's title and the blank row below it, which keeps an
@@ -69,35 +90,41 @@ pub struct PaneGeometry {
 }
 
 impl PaneGeometry {
-    /// `full` is the reader's choice with `f`; a screen too narrow to split is full without it.
-    /// `blocks` is how many the document has, at least as many as its numbered lines, which are
-    /// only known once it is laid out at the width this decides.
-    pub fn of(size: (u16, u16), comments_shown: bool, full: bool, blocks: usize) -> Self {
-        let filling = |columns: u16, split| Self {
-            split,
-            columns,
-            margin: MARGIN_WITHOUT_NUMBERS + Numbers::columns(blocks),
-            comments: if comments_shown {
-                COMMENTS_COLUMNS.min(columns / 2)
-            } else {
-                0
-            },
-            // The header, the status line, the pane's title, and the blank row under each title.
-            doc_rows: size.1.saturating_sub(5).max(1),
+    pub fn of(size: (u16, u16), asked: Asked) -> Self {
+        let showing = |columns: u16, split, outline, comments| {
+            let room = |shown, wanted: u16| if shown { wanted.min(columns / 2) } else { 0 };
+            Self {
+                split,
+                columns,
+                margin: MARGIN_WITHOUT_NUMBERS + Numbers::columns(asked.blocks),
+                outline: room(outline, OUTLINE_COLUMNS),
+                comments: room(comments, COMMENTS_COLUMNS),
+                // The header, the status line, the pane's title, and the blank row under each
+                // title.
+                doc_rows: size.1.saturating_sub(5).max(1),
+            }
         };
-        let beside = filling(size.0 - size.0 / 2, true);
-        let narrow = comments_shown && beside.text_columns() < MIN_TEXT_COLUMNS;
-        if full || size.0 < SPLIT_COLUMNS || narrow {
-            filling(size.0, false)
+        let Asked {
+            outline, comments, ..
+        } = asked;
+        let beside = showing(size.0 - size.0 / 2, true, outline, comments);
+        let narrow = (outline || comments) && beside.text_columns() < MIN_TEXT_COLUMNS;
+        if !asked.full && size.0 >= SPLIT_COLUMNS && !narrow {
+            return beside;
+        }
+        let both = showing(size.0, false, outline, comments);
+        if outline && comments && both.text_columns() < MIN_TEXT_COLUMNS {
+            // One of the two has to go: the one without the keys, else the outline.
+            showing(size.0, false, asked.in_outline, !asked.in_outline)
         } else {
-            beside
+            both
         }
     }
 
     /// The columns a document wraps at.
     pub fn text_columns(self) -> u16 {
         self.columns
-            .saturating_sub(self.comments + self.margin)
+            .saturating_sub(self.outline + self.comments + self.margin)
             .max(1)
     }
 }
@@ -170,6 +197,10 @@ pub enum ViewerMode {
     Threads {
         cursor: Option<CommentId>,
     },
+    /// `go`: the keys move through the outline; `cursor` counts headings.
+    Outline {
+        cursor: usize,
+    },
     /// Typing what to search for.
     Searching(String),
 }
@@ -203,6 +234,7 @@ impl ArtifactPane {
                 ViewerMode::Selecting { .. } => Layer::Selecting,
                 ViewerMode::Composing(_) => Layer::CommentEditor,
                 ViewerMode::Threads { .. } => Layer::Threads,
+                ViewerMode::Outline { .. } => Layer::Outline,
                 ViewerMode::Searching(_) => Layer::Search,
             },
         }
@@ -352,6 +384,22 @@ impl Viewer {
         }
     }
 
+    /// Puts the cursor on the line of `block`, if any, at the top of the screen, or as near as the
+    /// document's end lets it.
+    fn jump_to_top(&mut self, block: Option<BlockIndex>, page: usize) {
+        let Some(block) = block else {
+            return;
+        };
+        self.cursor = self.stop_of(block);
+        if let Some(layout) = &self.layout
+            && let Some(rows) = layout.block_rows.get(self.cursor)
+        {
+            let page = u32::try_from(page).unwrap_or(u32::MAX);
+            let last = layout.len().saturating_sub(page);
+            self.top = layout.top_of(rows.start.min(last));
+        }
+    }
+
     /// Scrolls the least that shows the cursor block's first row, and as much of it as fits.
     fn keep_cursor_visible(&mut self, page: u32) {
         let Some(layout) = &self.layout else {
@@ -376,6 +424,11 @@ impl Viewer {
     /// After the rows on screen changed under the reader: the cursor block back on a `page` of
     /// them, unless the reader is inside a block taller than the screen.
     fn keep_reading(&mut self, page: usize) {
+        let editor = match self.mode {
+            ViewerMode::Composing(_) => usize::from(EDITOR_ROWS),
+            _ => 0,
+        };
+        let page = page.saturating_sub(editor).max(1);
         let Some(layout) = &self.layout else {
             return;
         };
@@ -463,7 +516,6 @@ impl Viewer {
             .position(|kept| kept.selection == selection);
         let text = kept.map_or_else(String::new, |at| self.kept.swap_remove(at).text);
         self.mode = ViewerMode::Composing(CommentDraft { selection, text });
-        let page = page.saturating_sub(usize::from(EDITOR_ROWS)).max(1);
         self.keep_reading(page);
     }
 
@@ -510,20 +562,34 @@ pub fn thread_block(thread: &Thread) -> Option<BlockIndex> {
 }
 
 impl App {
-    /// Where the pane on view draws, for the update and the view alike. The comments column
-    /// takes no room beside an artifact that has no threads.
+    /// Where the pane on view draws, for the update and the view alike.
     pub fn pane_geometry(&self) -> PaneGeometry {
-        self.geometry(pane(self).is_some_and(|pane| pane.full))
+        PaneGeometry::of(self.size, self.asked())
     }
 
     /// Whether the screen has room for both sides, so `f` has something to change.
     pub fn can_split(&self) -> bool {
-        self.geometry(false).split
+        let asked = Asked {
+            full: false,
+            ..self.asked()
+        };
+        PaneGeometry::of(self.size, asked).split
     }
 
-    fn geometry(&self, full: bool) -> PaneGeometry {
-        let comments = self.comments_shown && takes_comments(self);
-        PaneGeometry::of(self.size, comments, full, blocks(self))
+    /// The outline and the comments column take no room beside an artifact other than markdown,
+    /// which has neither.
+    fn asked(&self) -> Asked {
+        let markdown = takes_comments(self);
+        let in_outline = pane(self)
+            .and_then(ArtifactPane::viewer)
+            .is_some_and(|viewer| matches!(viewer.mode, ViewerMode::Outline { .. }));
+        Asked {
+            full: pane(self).is_some_and(|pane| pane.full),
+            outline: markdown && (self.outline_shown || in_outline),
+            comments: markdown && self.comments_shown,
+            in_outline,
+            blocks: blocks(self),
+        }
     }
 }
 
@@ -668,6 +734,10 @@ pub(super) fn refresh(app: &mut App) {
     {
         return;
     }
+    let resized = viewer
+        .layout
+        .as_ref()
+        .is_some_and(|layout| layout.key.width != key.width);
     let columns = key.width;
     let fit = Some(geometry.doc_rows);
     let layout = match view.body() {
@@ -706,6 +776,9 @@ pub(super) fn refresh(app: &mut App) {
         .min(layout.block_rows.len().saturating_sub(1));
     viewer.layout = Some(layout);
     viewer.cursor = viewer.stop_of(viewer.cursor);
+    if resized {
+        viewer.keep_reading(usize::from(geometry.doc_rows));
+    }
 }
 
 /// The embed in `block` of a markdown document: its key at `columns`, fitted to `fit` rows,
@@ -924,10 +997,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: Option<u32>
         }
         ArtifactListAction::Leave => leave(app),
         ArtifactListAction::Help => {
-            app.overlay = Some(Overlay::Help {
-                layer: Layer::ArtifactList,
-                scroll: 0,
-            });
+            app.overlay = Some(Overlay::help(Layer::ArtifactList));
         }
     }
     Flow::Continue
@@ -1013,6 +1083,8 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
             };
             app.comments_shown = true;
         }
+        DocumentAction::ToggleOutline => toggle_outline(app),
+        DocumentAction::FocusOutline => focus_outline(app),
         DocumentAction::Search => match searchable(app) {
             Ok(()) => set_mode(app, ViewerMode::Searching(String::new())),
             Err(refused) => app.notify(Notice::Refused(refused)),
@@ -1029,10 +1101,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
         }
         DocumentAction::Leave => leave(app),
         DocumentAction::Help => {
-            app.overlay = Some(Overlay::Help {
-                layer: Layer::Document,
-                scroll: 0,
-            });
+            app.overlay = Some(Overlay::help(Layer::Document));
         }
     }
     Flow::Continue
@@ -1046,10 +1115,78 @@ fn full_screen(app: &mut App) {
         pane.full = splits && !pane.full;
     }
     if !splits {
+        let wide = app.size.0 >= SPLIT_COLUMNS;
+        let asked = app.asked();
         app.notify(Notice::Refused(Refused::TooNarrowToSplit {
-            comments: app.size.0 >= SPLIT_COLUMNS,
+            outline: wide && asked.outline,
+            comments: wide && asked.comments,
         }));
     }
+}
+
+/// `o` in the viewer. Where the comments leave the outline no room it changes nothing, so the
+/// outline does not appear later for a key that seemed to do nothing.
+fn toggle_outline(app: &mut App) {
+    if app.pane_geometry().outline > 0 {
+        app.outline_shown = false;
+        return;
+    }
+    let asked = std::mem::replace(&mut app.outline_shown, true);
+    if app.pane_geometry().outline == 0 {
+        app.outline_shown = asked;
+        app.notify(Notice::Refused(Refused::TooNarrowForOutline));
+    }
+}
+
+/// `go`: the keys to the outline, on the cursor's section.
+fn focus_outline(app: &mut App) {
+    let App { client, screen, .. } = app;
+    let Some((viewer, task)) = viewer_on(screen) else {
+        return;
+    };
+    let view = client.artifact_view(task, &viewer.artifact);
+    let blocks = view.markdown().map_or(&[][..], |m| m.document.blocks());
+    let section = section_of(blocks, viewer.cursor);
+    let cursor = headings(blocks)
+        .iter()
+        .position(|&heading| Some(heading) == section)
+        .unwrap_or(0);
+    viewer.mode = ViewerMode::Outline { cursor };
+}
+
+/// The outline while it has the keys. `Enter` puts the heading at the top of the screen.
+pub(super) fn outline(app: &mut App, action: OutlineAction, count: Option<u32>) -> Flow {
+    let page = usize::from(app.pane_geometry().doc_rows);
+    let App { client, screen, .. } = app;
+    let Some((viewer, task)) = viewer_on(screen) else {
+        return Flow::Continue;
+    };
+    let headings = client
+        .artifact_view(task, &viewer.artifact)
+        .markdown()
+        .map_or_else(Vec::new, |m| headings(m.document.blocks()));
+    let ViewerMode::Outline { cursor } = &mut viewer.mode else {
+        return Flow::Continue;
+    };
+    match action {
+        OutlineAction::Move(motion) => {
+            *cursor = motion.apply(*cursor, headings.len(), count, page);
+        }
+        OutlineAction::Jump => {
+            let heading = headings.get(*cursor).copied();
+            viewer.mode = ViewerMode::Normal;
+            // The outline may hide now, which lays the document out at another width.
+            refresh(app);
+            if let Some((viewer, _)) = viewer_on(&mut app.screen) {
+                viewer.jump_to_top(heading, page);
+            }
+        }
+        OutlineAction::Leave => viewer.mode = ViewerMode::Normal,
+        OutlineAction::Help => {
+            app.overlay = Some(Overlay::help(Layer::Outline));
+        }
+    }
+    Flow::Continue
 }
 
 fn set_mode(app: &mut App, mode: ViewerMode) {
@@ -1218,8 +1355,13 @@ fn review_refusal(review: ReviewState, action: DocumentAction) -> Option<Refused
         action,
         DocumentAction::ToggleThreads | DocumentAction::FocusThreads
     );
+    let outlines = matches!(
+        action,
+        DocumentAction::ToggleOutline | DocumentAction::FocusOutline
+    );
     match review {
         ReviewState::Unthreaded if views => Some(Refused::NoComments),
+        ReviewState::Unthreaded if outlines => Some(Refused::NoOutline),
         ReviewState::Loading if reviews || delivers => Some(Refused::CommentsLoading),
         ReviewState::Unthreaded if reviews => {
             Some(Refused::Comment(CommentRefused::NotReviewable {
@@ -1435,8 +1577,8 @@ pub(super) fn reload(app: &mut App) {
     app.client.reload_body(&artifact);
 }
 
-/// `Esc` while selecting, in the comment editor, the search prompt, or the comments column: back to
-/// normal mode.
+/// `Esc` while selecting, in the comment editor, the search prompt, the outline, or the comments
+/// column: back to normal mode.
 /// A draft is kept, and `c` on the same blocks brings it back.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {

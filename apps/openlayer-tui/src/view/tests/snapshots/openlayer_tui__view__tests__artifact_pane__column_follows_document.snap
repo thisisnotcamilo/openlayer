@@ -17,4 +17,4 @@ expression: draw(&pane.app)
 " ○  1 2. Refresh on focus                  │ Steps that change the cookie and…  "
 "                                           │ ● Fixture User                     "
 "▌ 7   Ship behind a flag.                  │   Say by how much.                 "
-"c comment · v select · t comments · S sends comments · ? keys                   "
+"c comment · o outline · t comments · / search · S sends comments · ? keys       "

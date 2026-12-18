@@ -337,6 +337,7 @@ fn hint(app: &App) -> String {
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
         Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft",
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
+        Layer::Outline => "Enter goes to the heading · Esc back to the document · ? keys",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     };
     keys.to_owned()
@@ -351,8 +352,8 @@ fn viewer(app: &App) -> Option<&Viewer> {
     }
 }
 
-/// The viewer's keys. `f` is named where the screen can split, which is where it does something
-/// and the line has room.
+/// The viewer's keys, fewer of them where the line is narrower than all. `f` is named where the
+/// screen can split, which is where it does something.
 fn document_hint(app: &App) -> String {
     if viewer(app).is_some_and(|viewer| viewer.search.is_some()) {
         return "n next match · N previous match · Esc clears the search · ? keys".to_owned();
@@ -366,7 +367,9 @@ fn document_hint(app: &App) -> String {
     let keys = [
         comments.then_some("c comment"),
         comments.then_some("v select"),
+        comments.then_some("o outline"),
         comments.then_some("t comments"),
+        comments.then_some("/ search"),
         (!comments).then_some("q back"),
         (!comments).then_some("Tab conversation"),
         full,
@@ -377,7 +380,13 @@ fn document_hint(app: &App) -> String {
         }),
         Some("? keys"),
     ];
-    keys.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    let mut keys: Vec<&str> = keys.into_iter().flatten().collect();
+    for spare in ["v select", "/ search", "o outline"] {
+        if text::width(&keys.join(" · ")) > usize::from(app.size.0) {
+            keys.retain(|key| *key != spare);
+        }
+    }
+    keys.join(" · ")
 }
 
 /// Whether the composer shows the slash command menu.

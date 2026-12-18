@@ -50,6 +50,7 @@ At start the cursor's row shows its own number and the others their distance fro
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
 | Comments column | Back to the viewer | Quit | Command line |
+| Outline | Back to the viewer | Quit | Command line |
 | Artifact search | Cancel | As `Esc` | Type it |
 | Owner picker | Cancel | Quit | Nothing |
 
@@ -231,6 +232,8 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `t` | Show or hide the comments |
 | `f` | Show the artifact full screen, or split the screen again |
 | `gc` | Move through every comment |
+| `o` | Show or hide the outline |
+| `go` | Move through the headings |
 | `/` | Search the artifact's text |
 | `n` | Next match |
 | `N` | Previous match |
@@ -240,7 +243,9 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `Tab` | Back to the conversation; the artifact stays |
 | `?` | Show these keys |
 
-From 120 columns the artifact sits beside the conversation. It fills the screen instead while `f` holds, until `f` again or the pane closes, and while the comments show where the split would leave the document under 60 columns of text. `Tab` then swaps to the conversation, which fills the screen too. Where the screen is too narrow to split, `f` changes nothing and says so.
+From 120 columns the artifact sits beside the conversation. It fills the screen instead while `f` holds, until `f` again or the pane closes, and while the outline or the comments show where the split would leave the document under 60 columns of text. `Tab` then swaps to the conversation, which fills the screen too. Where the screen is too narrow to split, `f` changes nothing and says so.
+
+The outline and the comments show together while the document keeps those 60 columns, from 128 columns on a full screen. On a narrower one the comments show and the outline waits, and `o` says so; the one that has the keys always shows.
 
 ## Block selection
 
@@ -271,6 +276,24 @@ A draft left with `Esc` comes back when `c` starts a comment on the same blocks,
 | `r` | Resolve the thread |
 | `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
+
+## Outline
+
+| Keys | Action |
+|---|---|
+| `j` | Next heading |
+| `k` | Previous heading |
+| `gg` | First heading |
+| `G` | Last heading |
+| `ctrl-d` | Half a screen down |
+| `ctrl-u` | Half a screen up |
+| `ctrl-f` | A screen down |
+| `ctrl-b` | A screen up |
+| `Enter` | Go to the heading, at the top of the screen |
+| `q` | Back to the document |
+| `?` | Show these keys |
+
+While the document has the keys, the outline marks the section the cursor is in. `go` on a hidden outline shows it until the keys go back.
 
 ## Artifact search
 

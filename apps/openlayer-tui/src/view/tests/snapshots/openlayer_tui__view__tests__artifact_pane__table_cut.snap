@@ -19,4 +19,4 @@ expression: draw(&pane.app)
 "                                                            "
 "    5 See [the rollout board](…) for dates.                 "
 "                                                            "
-"c comment · v select · t comments · S sends comments · ? key"
+"c comment · t comments · S sends comments · ? keys          "

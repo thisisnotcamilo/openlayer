@@ -68,6 +68,8 @@ pub enum Layer {
     CommentEditor,
     /// `gc`: the comments column has the keys.
     Threads,
+    /// `go`: the outline has the keys.
+    Outline,
     /// Typing what to search the artifact for, after `/`.
     Search,
     /// `:owners`: whose tasks Home lists in everyone's scope.
@@ -75,7 +77,7 @@ pub enum Layer {
 }
 
 impl Layer {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -92,6 +94,7 @@ impl Layer {
         Self::Selecting,
         Self::CommentEditor,
         Self::Threads,
+        Self::Outline,
         Self::Search,
         Self::OwnerPicker,
     ];
@@ -116,6 +119,7 @@ impl Layer {
             | Self::Document
             | Self::Selecting
             | Self::Threads
+            | Self::Outline
             | Self::OwnerPicker => false,
         }
     }
@@ -294,6 +298,10 @@ pub enum DocumentAction {
     FullScreen,
     /// `gc`: the keys to the comments column.
     FocusThreads,
+    /// `o`: show or hide the outline (ADR-24).
+    ToggleOutline,
+    /// `go`: the keys to the outline, shown for as long as it has them.
+    FocusOutline,
     /// `/`: search the artifact's text.
     Search,
     /// `n` and `N`: the next or previous match. On the transcript `n` denies a tool call, so the
@@ -338,6 +346,16 @@ pub enum ThreadsAction {
     Filter,
     /// `q`: the keys back to the viewer.
     Leave,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutlineAction {
+    Move(Motion),
+    /// `Enter`: the heading to the top of the screen, the keys back to the viewer.
+    Jump,
+    /// `q`: the keys back to the viewer.
+    Leave,
+    Help,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -657,6 +675,8 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
         Binding { keys: &[ch('f')], action: DocumentAction::FullScreen, help: "Show the artifact full screen, or split the screen again" },
         Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
+        Binding { keys: &[ch('o')], action: DocumentAction::ToggleOutline, help: "Show or hide the outline" },
+        Binding { keys: &[ch('g'), ch('o')], action: DocumentAction::FocusOutline, help: "Move through the headings" },
         Binding { keys: &[ch('/')], action: DocumentAction::Search, help: "Search the artifact's text" },
         Binding { keys: &[ch('n')], action: DocumentAction::NextMatch, help: "Next match" },
         Binding { keys: &[ch('N')], action: DocumentAction::PreviousMatch, help: "Previous match" },
@@ -707,6 +727,27 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
         Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
         Binding { keys: &[ch('f')], action: ThreadsAction::Filter, help: "Show open, resolved, or all comments" },
         Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static OUTLINE_KEYS: KeyTable<OutlineAction> = KeyTable {
+    layer: Layer::Outline,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: OutlineAction::Move(Motion::Down), help: "Next heading" },
+        Binding { keys: &[ch('k')], action: OutlineAction::Move(Motion::Up), help: "Previous heading" },
+        Binding { keys: &[ch('g'), ch('g')], action: OutlineAction::Move(Motion::Top), help: "First heading" },
+        Binding { keys: &[ch('G')], action: OutlineAction::Move(Motion::Bottom), help: "Last heading" },
+        Binding { keys: &[ctrl('d')], action: OutlineAction::Move(Motion::HalfDown), help: "Half a screen down" },
+        Binding { keys: &[ctrl('u')], action: OutlineAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: OutlineAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: OutlineAction::Move(Motion::PageUp), help: "A screen up" },
+        Binding { keys: &[code(KeyCode::Enter)], action: OutlineAction::Jump, help: "Go to the heading, at the top of the screen" },
+        Binding { keys: &[ch('q')], action: OutlineAction::Leave, help: "Back to the document" },
+        Binding { keys: &[ch('?')], action: OutlineAction::Help, help: "Show these keys" },
     ],
 };
 
@@ -1054,6 +1095,7 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Selecting => rows(&SELECTING_KEYS),
         Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
         Layer::Threads => rows(&THREADS_KEYS),
+        Layer::Outline => rows(&OUTLINE_KEYS),
         Layer::Search => rows(&SEARCH_KEYS),
         Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
     }
@@ -1090,14 +1132,24 @@ impl Action for DocumentAction {
             | Self::PreviousMatch => Reach::Move,
             Self::Select
             | Self::Search
+            | Self::FocusOutline
             | Self::FocusThreads
             | Self::OpenEmbed
             | Self::Back
             | Self::Leave
             | Self::Help => Reach::Mode,
             Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
-            Self::ToggleThreads | Self::FullScreen => Reach::View,
+            Self::ToggleOutline | Self::ToggleThreads | Self::FullScreen => Reach::View,
             Self::SendFeedback => Reach::Session,
+        }
+    }
+}
+
+impl Action for OutlineAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Jump | Self::Leave | Self::Help => Reach::Mode,
         }
     }
 }
@@ -1488,6 +1540,7 @@ mod tests {
             Layer::Selecting => SELECTING_KEYS.text.is_some(),
             Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
             Layer::Threads => THREADS_KEYS.text.is_some(),
+            Layer::Outline => OUTLINE_KEYS.text.is_some(),
             Layer::Search => SEARCH_KEYS.text.is_some(),
             Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
         };
@@ -1685,6 +1738,7 @@ mod tests {
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
             Layer::Threads => "Comments column",
+            Layer::Outline => "Outline",
             Layer::Search => "Artifact search",
             Layer::OwnerPicker => "Owner picker",
         }

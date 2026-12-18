@@ -336,8 +336,14 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
 
 #[test]
 fn the_pane_fills_the_screen_when_the_comments_would_leave_the_document_under_60_columns() {
-    use crate::artifact::PaneGeometry;
-    let of = |width, comments| PaneGeometry::of((width, 40), comments, false, 0);
+    use crate::artifact::{Asked, PaneGeometry};
+    let of = |width, comments| {
+        let asked = Asked {
+            comments,
+            ..Asked::default()
+        };
+        PaneGeometry::of((width, 40), asked)
+    };
     // Given no comments column, then the screen splits from 120 columns
     assert!(!of(119, false).split);
     assert!(of(120, false).split);
@@ -428,7 +434,10 @@ fn f_says_why_the_screen_cannot_split_and_leaves_no_hidden_choice() {
     press(&mut review.app, "a<Enter>");
     sync(&mut review);
     let app = &mut review.app;
-    let refused = |comments| Notice::Refused(Refused::TooNarrowToSplit { comments });
+    let refused = |comments| {
+        let outline = false;
+        Notice::Refused(Refused::TooNarrowToSplit { outline, comments })
+    };
 
     // Given 100 columns, where one side shows at a time
     press(app, "f");
@@ -688,6 +697,161 @@ fn a_search_finds_its_matches_again_in_a_new_version_and_says_where_it_cannot_se
     sync(&mut review);
     press(&mut review.app, "/");
     assert_eq!(notice(&review.app), refused(Refused::NotSearchable));
+}
+
+#[test]
+fn the_outline_and_the_comments_share_a_screen_while_the_document_keeps_60_columns() {
+    use crate::artifact::{Asked, PaneGeometry};
+    let asked = |outline, comments| Asked {
+        outline,
+        comments,
+        ..Asked::default()
+    };
+    // (screen columns, outline, comments) to (split, outline's and comments' columns, text)
+    for ((width, outline, comments), expected) in [
+        // The outline alone shows at any width, and splits the screen where the text keeps 60
+        ((80, true, false), (false, 25, 0, 49)),
+        ((180, true, false), (false, 25, 0, 149)),
+        ((181, true, false), (true, 25, 0, 60)),
+        // Both show from 128 columns, and split from 255; under 128 the outline hides first
+        ((80, true, true), (false, 0, 37, 37)),
+        ((127, true, true), (false, 0, 37, 84)),
+        ((128, true, true), (false, 25, 37, 60)),
+        ((206, true, true), (false, 25, 37, 138)),
+        ((254, true, true), (false, 25, 37, 186)),
+        ((255, true, true), (true, 25, 37, 60)),
+    ] {
+        let g = PaneGeometry::of((width, 40), asked(outline, comments));
+        assert_eq!(
+            (g.split, g.outline, g.comments, g.text_columns()),
+            expected,
+            "{width} {outline} {comments}"
+        );
+    }
+    // And with the keys in the outline, the comments make room for it instead
+    let g = PaneGeometry::of(
+        (80, 40),
+        Asked {
+            in_outline: true,
+            ..asked(true, true)
+        },
+    );
+    assert_eq!((g.outline, g.comments, g.text_columns()), (25, 0, 49));
+}
+
+/// The plan open on a 100 by 30 screen, with three sections of twenty paragraphs each.
+fn sections_review() -> Review {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let body = "Body.\n\n".repeat(20);
+    let plan = format!("# Plan\n\n## One\n\n{body}## Two\n\n{body}## Three\n\n{body}");
+    review.fixture.edit_artifact(&review.plan, &plan);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    review
+}
+
+#[test]
+fn go_moves_through_the_headings_and_enter_puts_one_at_the_top_of_the_screen() {
+    // Given the outline hidden and the cursor in section 1
+    let mut review = sections_review();
+    let app = &mut review.app;
+    let cursor = |app: &App| match viewer(app).mode {
+        ViewerMode::Outline { cursor } => Some(cursor),
+        _ => None,
+    };
+    press(app, "4j");
+    assert_eq!(app.pane_geometry().outline, 0);
+
+    // When go, then the outline shows with the keys on that section
+    press(app, "go");
+    assert_eq!((app.layer(), cursor(app)), (Layer::Outline, Some(1)));
+    assert_eq!(app.pane_geometry().outline, 25);
+    // And the keys move over the headings while the document waits
+    for (keys, at) in [("G", 3), ("2k", 1), ("3G", 2), ("gg", 0), ("<C-f>", 3)] {
+        press(app, keys);
+        assert_eq!(cursor(app), Some(at), "{keys}");
+    }
+    assert_eq!(viewer(app).cursor, 4);
+
+    // When Esc, then the keys are back and nothing moved
+    press(app, "<Esc>");
+    assert_eq!((app.layer(), viewer(app).cursor), (Layer::Document, 4));
+    assert_eq!(app.pane_geometry().outline, 0);
+
+    // When Enter on section 2, then its heading is the cursor and the first row on screen, and
+    // the outline, which only showed for its keys, hides again
+    press(app, "goj<Enter>");
+    let viewer = viewer(app);
+    let heading = 1 + 21;
+    assert_eq!((app.layer(), viewer.cursor), (Layer::Document, heading));
+    assert_eq!((viewer.top.block, viewer.top.row), (heading, 0));
+    assert_eq!(app.pane_geometry().outline, 0);
+}
+
+#[test]
+fn o_holds_for_the_run_and_says_when_the_comments_leave_the_outline_no_room() {
+    let mut review = sections_review();
+    let app = &mut review.app;
+    let columns = |app: &App| (app.pane_geometry().outline, app.pane_geometry().comments);
+    // Given the outline shown, then it stays after its keys go back
+    press(app, "ogo<Esc>");
+    assert_eq!(columns(app), (25, 0));
+    press(app, "o");
+    assert_eq!(columns(app), (0, 0));
+
+    // Given the comments on 100 columns, when o, then it says why nothing shows, and hiding the
+    // comments brings no outline the user did not see turn on
+    press(app, "to");
+    assert_eq!(
+        app.notice(),
+        Some(&Notice::Refused(Refused::TooNarrowForOutline))
+    );
+    assert_eq!(columns(app), (0, 37));
+    // And go still shows it, in the comments' place
+    press(app, "go");
+    assert_eq!(columns(app), (25, 0));
+    press(app, "<Esc>t");
+    assert_eq!(columns(app), (0, 0));
+
+    // Given 160 columns, then the outline fills the screen, and f names it as the reason
+    send(app, Msg::Resize(160, 30));
+    assert!(app.pane_geometry().split);
+    press(app, "of");
+    assert!(!app.pane_geometry().split);
+    assert_eq!(
+        app.notice(),
+        Some(&Notice::Refused(Refused::TooNarrowToSplit {
+            outline: true,
+            comments: false
+        }))
+    );
+}
+
+#[test]
+fn the_cursor_stays_on_screen_when_a_column_narrows_the_document() {
+    // Given paragraphs that take one row at 94 columns and two beside the outline, and the
+    // cursor on the last row of the screen
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let paragraph = format!("{}\n\n", "words ".repeat(14));
+    review
+        .fixture
+        .edit_artifact(&review.plan, &paragraph.repeat(40));
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    press(app, "12j");
+
+    // When the outline shows, then the cursor's rows are still on the screen
+    press(app, "o");
+    let viewer = viewer(app);
+    let layout = viewer.layout().expect("a layout");
+    let rows = layout.block_rows[12].clone();
+    assert_eq!(rows.len(), 2);
+    let top = layout.row_of(viewer.top);
+    assert!(
+        top <= rows.start && rows.end <= top + 25,
+        "{rows:?} from {top}"
+    );
 }
 
 #[test]

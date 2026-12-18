@@ -1,0 +1,24 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts                                               "
+"                                                                                                                        "
+"plan.md · 5 open comments                                                          │ Comments · Open · 5                "
+"                                                                                   │                                    "
+" ●  6 For the login team.                                                          │ Login fix plan                     "
+"                                                                                   │ ● Fixture User                     "
+"    5 # Login fix plan                                                             │   Why does the cookie expire       "
+"                                                                                   │   first?                           "
+" ●  4 The session cookie expires before the refresh token, so users are signed out │ ● Fixture User                     "
+" │    mid-task.                                                                    │   Why does the cookie expire       "
+"                                                                                   │   first? The token lives for an    "
+"    3 ## Steps that change the cookie and the refresh token                        │   hour.                            "
+"                                                                                   │   ↳ Fixture User: The proxy caps   "
+" ●  2 1. Extend the cookie to match the token                                      │     it at 30 minutes, see the      "
+" ○  1 2. Refresh on focus                                                          │     config.                        "
+"                                                                                   │                                    "
+"▌ 7   Ship behind a flag.                                                          │ Steps that change the cookie and…  "
+"                                                                                   │ ● Fixture User                     "
+"                                                                                   │   Say by how much.                 "
+"c comment · v select · o outline · t comments · / search · S sends comments · ? keys                                    "

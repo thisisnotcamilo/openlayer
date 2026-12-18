@@ -6,6 +6,7 @@ use std::ops::Range;
 use openlayer_client::view::{AnchorPlacement, Block, BlockIndex, Edge};
 
 use super::layout::DocLayout;
+use super::outline::section_of;
 
 /// What the margin shows beside one document row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,11 +105,7 @@ pub fn sections<'a>(
     for (index, placement) in placements.into_iter().enumerate() {
         // The heading by its block, as two sections may read alike.
         let section = match placement {
-            AnchorPlacement::Exact { start, .. } => Some(
-                (0..blocks.len().min(start.0 + 1))
-                    .rev()
-                    .find(|&block| blocks[block].heading_level.is_some()),
-            ),
+            AnchorPlacement::Exact { start, .. } => Some(section_of(blocks, start.0)),
             AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
         };
         match runs.last_mut() {

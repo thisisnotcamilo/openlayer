@@ -192,6 +192,37 @@ fn the_comments_column_groups_threads_by_section_at_every_width() {
 }
 
 #[test]
+fn the_outline_marks_the_cursors_section_beside_the_document_at_every_width() {
+    // Given the plan with the cursor in its second section, then the outline shows both headings,
+    // the section's marked, alone and with the comments where the document keeps 60 columns
+    for size in [(80, 20), (120, 20), (160, 20), (206, 20)] {
+        let mut pane = reviewed_plan(size);
+        keys(&mut pane, "Go");
+        insta::assert_snapshot!(format!("outline_{}", size.0), draw(&pane.app));
+        keys(&mut pane, "t");
+        insta::assert_snapshot!(format!("outline_comments_{}", size.0), draw(&pane.app));
+    }
+}
+
+#[test]
+fn the_outline_indents_by_level_cuts_long_headings_and_scrolls_to_its_cursor() {
+    // Given headings of every level, one longer than the column, and more than the screen's rows
+    let levels: Vec<String> = (1..=6)
+        .map(|level| format!("{} Level {level}\n\n", "#".repeat(level)))
+        .collect();
+    let long = "# A heading much longer than the outline's column\n\nText.\n\n";
+    let mut pane = session_pane((80, 14));
+    open_plan(
+        &mut pane,
+        &format!("{long}{}{}", levels.concat(), "## More\n\n".repeat(6)),
+    );
+    keys(&mut pane, "go");
+    insta::assert_snapshot!("outline_keys", draw(&pane.app));
+    keys(&mut pane, "G");
+    insta::assert_snapshot!("outline_keys_last", draw(&pane.app));
+}
+
+#[test]
 fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
     // Given the plan at each width, when the user presses f, then it fills the screen, with the
     // comments shown and hidden; at 80 columns it did already, and the bottom line says so
