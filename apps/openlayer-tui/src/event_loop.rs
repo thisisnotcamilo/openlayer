@@ -496,8 +496,11 @@ fn key(event: KeyEvent) -> Option<Key> {
     })
 }
 
+/// A deadline already due yields once instead of arming a timer: tokio rounds timers up to the
+/// next millisecond, which put over 1 ms between the 64 KB bursts of a pending upload.
 async fn sleep_until(deadline: Option<Instant>) {
     match deadline {
+        Some(at) if at <= Instant::now() => tokio::task::yield_now().await,
         Some(at) => tokio::time::sleep_until(at.into()).await,
         None => std::future::pending().await,
     }
