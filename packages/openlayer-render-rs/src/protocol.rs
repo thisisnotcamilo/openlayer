@@ -20,7 +20,7 @@ pub use crate::Theme;
 
 /// Sent in [`Reply::Hello`] before any other reply. A TUI refuses a worker that speaks another
 /// version, so a binary replaced on disk while the TUI runs is refused rather than misread.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Chosen by the caller, unique per worker process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -45,6 +45,10 @@ impl Scale {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Slicing {
     pub slice_height_px: NonZeroU32,
+    /// Width and height every slice is padded to a multiple of, with transparent pixels on the
+    /// right and below. A terminal centers an image in a box of cells it does not fill, so a
+    /// slice that ends inside a cell would start right of the caller's column.
+    pub cell_px: (NonZeroU32, NonZeroU32),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -579,6 +583,7 @@ mod tests {
     fn slicing() -> Slicing {
         Slicing {
             slice_height_px: NonZeroU32::new(2048).expect("non-zero"),
+            cell_px: (NonZeroU32::MIN, NonZeroU32::MIN),
         }
     }
 

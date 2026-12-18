@@ -95,11 +95,7 @@ pub async fn run(start: Start) -> io::Result<()> {
         let flow = tokio::select! {
             biased;
             Some(event) = events.next() => {
-                let event = event?;
-                if pixels.intercept(&event) {
-                    continue;
-                }
-                let Some(msg) = translate(event) else { continue };
+                let Some(msg) = terminal_event(event?, &mut pixels) else { continue };
                 let read = Instant::now();
                 key_read = Some(read);
                 step_key(&mut app, driver_of(&mut link), msg, read, &mut marks)
@@ -457,6 +453,20 @@ impl Marks {
             _ => None,
         }
     }
+}
+
+/// One terminal event as the update's message. `pixels` first takes what is its own: kitty
+/// replies, and the cell size of a resized terminal.
+fn terminal_event(event: Event, pixels: &mut Pixels) -> Option<Msg> {
+    if pixels.intercept(&event) {
+        return None;
+    }
+    if matches!(event, Event::Resize(..))
+        && let Some(cell) = crate::terminal::cell_size_px()
+    {
+        pixels.set_cell(cell);
+    }
+    translate(event)
 }
 
 /// Terminal events to messages. The only place a crossterm type becomes an app type, so the

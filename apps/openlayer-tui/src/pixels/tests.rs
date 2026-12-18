@@ -323,6 +323,44 @@ fn an_upload_not_finished_when_its_raster_is_left_is_dropped() {
 }
 
 #[test]
+fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
+    // Given a diagram drawn for 8x16 cells, as Rex reports before its app shows the pane
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![diagram(None)]), now);
+    let picture = |id| Reply::Picture {
+        id,
+        slices: vec![slice(320)],
+    };
+    assert_eq!(
+        reply(&mut pixels, picture(JobId(1))),
+        [(key("mermaid:1"), raster(10))]
+    );
+    while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
+    // When the same size is reported again, then the raster stays
+    pixels.set_cell((8, 16));
+    pixels.want(&demand(vec![diagram(Some(0..10))]), now);
+    assert!(sent(&pixels).is_empty());
+    // When the app shows the pane and the cells are 17x33, then the terminal's copy is deleted
+    // and the diagram is asked again, for slices padded to the new cells
+    pixels.set_cell((17, 33));
+    let slicing = pixels.slicing();
+    assert_eq!((slicing.cell_px.0.get(), slicing.cell_px.1.get()), (34, 66));
+    assert_eq!(slicing.slice_height_px.get(), 64 * 66);
+    pixels.want(&demand(vec![diagram(Some(0..10))]), now);
+    let jobs = sent(&pixels);
+    assert_eq!(jobs.len(), 1);
+    let mut out = Vec::new();
+    pixels.pump(&mut out, usize::MAX).expect("written");
+    assert!(String::from_utf8(out).expect("ascii").contains("a=d,d=I"));
+    // And its new rows are reported
+    assert_eq!(
+        reply(&mut pixels, picture(jobs[0])),
+        [(key("mermaid:1"), raster(5))]
+    );
+}
+
+#[test]
 fn an_input_fault_is_text_for_good_until_reload() {
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     pixels.want(&demand(vec![diagram(None)]), Instant::now());

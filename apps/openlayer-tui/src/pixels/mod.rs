@@ -58,8 +58,11 @@ use self::worker::{Launch, WorkerEvent, WorkerLink};
 /// Terminal rows per slice. A slice at least as tall as a large screen means at most two are
 /// on screen, three with the one ahead; 64 sits well inside kitty's 297-row placeholder limit.
 const SLICE_ROWS: u32 = 64;
-/// Device pixels per CSS px. Cells are taken as CSS px (Rex reports 8x16 at any size), so
-/// rasters are drawn at twice that for a sharp picture on a Retina screen.
+/// Raster pixels per CSS px. Cells are taken as CSS px, so rasters are drawn at twice that for a
+/// sharp picture on a Retina screen whose terminal reports 8x16.
+// shortcut: Rex reports 17x33 device px once its app shows the pane on a Retina screen, so a page
+// there is laid out twice as wide and drawn with four times the pixels the screen has; divide the
+// cell by the screen's ratio if mockups read too small or use too much memory.
 const SCALE: f32 = 2.0;
 /// Compressed bytes kept for slices not on screen, least recently shown first out.
 const CACHE_BYTES: usize = 48 * 1024 * 1024;
@@ -235,14 +238,47 @@ impl Pixels {
         }
     }
 
+    /// Takes the cell size of a resized terminal. Every raster was made for the old cells, which
+    /// the terminal would now scale and center, so all are dropped and asked again by the next
+    /// `want`. Rex reports a placeholder size until its app first shows the pane.
+    pub fn set_cell(&mut self, cell: (u16, u16)) {
+        if cell == self.cell {
+            return;
+        }
+        self.cell = cell;
+        for embed in self.embeds.values() {
+            let State::Sized { slices, .. } = &embed.state else {
+                continue;
+            };
+            for slice in slices {
+                if let Slice::Held(Held {
+                    image: Some(image), ..
+                }) = slice
+                {
+                    self.kitty.forget(*image);
+                }
+            }
+        }
+        self.embeds.clear();
+        if !self.jobs.is_empty() {
+            self.jobs.clear();
+            self.worker.retain(Vec::new());
+        }
+    }
+
     fn row_px(&self) -> f32 {
         f32::from(self.cell.1) * SCALE
     }
 
+    fn col_px(&self) -> f32 {
+        f32::from(self.cell.0) * SCALE
+    }
+
     fn slicing(&self) -> Slicing {
-        let height = (SLICE_ROWS as f32 * self.row_px()).round() as u32;
+        let px = |px: f32| NonZeroU32::new(px.round() as u32).unwrap_or(NonZeroU32::MIN);
         Slicing {
-            slice_height_px: NonZeroU32::new(height).unwrap_or(NonZeroU32::MIN),
+            slice_height_px: px(SLICE_ROWS as f32 * self.row_px()),
+            cell_px: (px(self.col_px()), px(self.row_px())),
         }
     }
 
@@ -685,7 +721,7 @@ impl Pixels {
     }
 
     fn reply(&mut self, reply: Reply, now: Instant, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
-        let (row_px, col_px) = (self.row_px(), f32::from(self.cell.0) * SCALE);
+        let (row_px, col_px) = (self.row_px(), self.col_px());
         let cells = |px: u32, per: f32| (px as f32 / per.max(1.0)).ceil().max(1.0) as u32;
         let id = match &reply {
             Reply::Hello { protocol } => return self.hello(*protocol, sizes),
