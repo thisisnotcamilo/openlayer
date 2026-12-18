@@ -13,6 +13,7 @@ const PLAN: &str = "# Plan\n\nFirst step.\n\nSecond step.\n\n- one\n- two\n";
 struct Review {
     app: App,
     plan: ArtifactId,
+    session: SessionId,
     fixture: ClientFixture,
 }
 
@@ -26,7 +27,10 @@ fn review(status: SessionStatus, screen: impl FnOnce(SessionTarget) -> Screen) -
     let plan = fixture.artifact(&task, "plan.md", PLAN);
     fixture.comment(&plan, 1, "Say why.");
     fixture.write_call(&session, "/work/repo/.openlayer/tasks/alpha-1/plan.md");
-    let target = SessionTarget { task, session };
+    let target = SessionTarget {
+        task,
+        session: session.clone(),
+    };
     let (_, home) = first_screen(None);
     let mut app = App::new(
         Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
@@ -38,7 +42,12 @@ fn review(status: SessionStatus, screen: impl FnOnce(SessionTarget) -> Screen) -
     fixture.focus(focus_of(&app));
     app.client = fixture.build(fixtures::environment());
     send(&mut app, Msg::Tick);
-    Review { app, plan, fixture }
+    Review {
+        app,
+        plan,
+        session,
+        fixture,
+    }
 }
 
 fn session_review(status: SessionStatus) -> Review {
@@ -668,6 +677,45 @@ fn a_match_deep_in_a_block_or_far_right_scrolls_into_view() {
     assert!((top..top + 25).contains(&row), "row {row} from {top}");
     let shown = viewer.left..viewer.left + layout.key.width;
     assert!(shown.contains(&151) && shown.contains(&156), "{shown:?}");
+}
+
+#[test]
+fn n_denies_no_tool_call_while_a_search_is_on_beside_it() {
+    for on_list in [false, true] {
+        // Given a tool call waiting, and a search on in the plan beside the session or the list
+        let mut review = review(SessionStatus::NeedsApproval, |target| {
+            if on_list {
+                Screen::Task(crate::TaskScreen::new(target.task))
+            } else {
+                Screen::Session(SessionScreen::open(target))
+            }
+        });
+        let session = review.session.clone();
+        let approval = review
+            .fixture
+            .pending_bash_approval(&session, "rm -rf build");
+        sync(&mut review);
+        press(&mut review.app, "a<Enter>");
+        sync(&mut review);
+        press(&mut review.app, "/step<Enter><Tab>");
+        calls(&mut review.app);
+
+        // When the user presses n on the wrong side, then nothing is denied and it says why
+        press(&mut review.app, "n");
+        assert_eq!(
+            review.app.notice(),
+            Some(&Notice::Refused(Refused::SearchActive))
+        );
+        assert_eq!(
+            calls(&mut review.app).iter().filter_map(answered).count(),
+            0
+        );
+
+        // When Esc ends the search in the artifact, then n denies
+        press(&mut review.app, "<Tab><Esc><Tab>n");
+        let answers: Vec<_> = calls(&mut review.app).iter().filter_map(answered).collect();
+        assert_eq!(answers, [(approval, Decision::Deny)]);
+    }
 }
 
 #[test]

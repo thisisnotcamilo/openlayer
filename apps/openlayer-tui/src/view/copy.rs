@@ -503,6 +503,9 @@ fn refused(refused: &Refused) -> String {
         Refused::ArtifactLoading => "Nothing to search until the artifact loads.".to_owned(),
         Refused::NotSearchable => "Only artifacts with text can be searched.".to_owned(),
         Refused::NoSearch => "Press / to search the artifact first.".to_owned(),
+        Refused::SearchActive => {
+            "Press Esc in the artifact to end the search, then n to deny.".to_owned()
+        }
         Refused::NoMatch(query) => format!("No match for {query}."),
         Refused::UnknownOption(word) if word.is_empty() => {
             "Name an option after :set, such as nu or rnu.".to_owned()

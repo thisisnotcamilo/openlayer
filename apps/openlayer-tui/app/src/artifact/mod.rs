@@ -617,6 +617,14 @@ fn pane_mut(app: &mut App) -> Option<(&mut ArtifactPane, FeedbackRoute)> {
     }
 }
 
+/// Whether a search is on in the screen's artifact. `n` then means the next match, so the sides
+/// where it denies a tool call refuse it: a denial cannot be taken back.
+pub(super) fn searching(app: &App) -> bool {
+    pane(app)
+        .and_then(ArtifactPane::viewer)
+        .is_some_and(|viewer| viewer.search.is_some())
+}
+
 fn pane(app: &App) -> Option<&ArtifactPane> {
     match &app.screen {
         Screen::Session(screen) => Some(&screen.artifacts),

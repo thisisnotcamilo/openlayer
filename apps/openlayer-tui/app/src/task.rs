@@ -4,7 +4,7 @@ use openlayer_client::view::{Decision, SessionStatus};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
 use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen};
-use crate::artifact::{ArtifactPane, PaneFocus, Shown};
+use crate::artifact::{self, ArtifactPane, PaneFocus, Shown};
 use crate::keys::{Layer, SessionListAction};
 
 #[derive(Debug)]
@@ -101,6 +101,9 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
                 .and_then(|pending| pending.first())
                 .map(|a| a.id.clone());
             match approval {
+                Some(_) if decision == Decision::Deny && artifact::searching(app) => {
+                    app.notify(Notice::Refused(Refused::SearchActive));
+                }
                 Some(approval) => {
                     if let Err(refused) = app.client.answer(target, approval, decision) {
                         app.notify(Notice::Refused(Refused::Answer(refused)));

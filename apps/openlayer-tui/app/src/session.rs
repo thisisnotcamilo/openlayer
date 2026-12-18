@@ -13,7 +13,7 @@ use openlayer_client::{ApprovalId, Delivery, SessionPatch, SessionTarget};
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
 };
-use crate::artifact::{ArtifactPane, PaneFocus, Shown};
+use crate::artifact::{self, ArtifactPane, PaneFocus, Shown};
 use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, TranscriptAction};
 
 /// Normal or insert, the only two modes of this screen.
@@ -749,6 +749,10 @@ fn answer(app: &mut App, decision: Decision) {
         return;
     };
     let target = screen.target.clone();
+    if decision == Decision::Deny && artifact::searching(app) {
+        app.notify(Notice::Refused(Refused::SearchActive));
+        return;
+    }
     if let Err(refused) = app.client.answer(target, approval, decision) {
         app.notify(Notice::Refused(Refused::Answer(refused)));
     }

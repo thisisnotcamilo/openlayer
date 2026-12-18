@@ -181,6 +181,8 @@ pub enum Refused {
     ArtifactLoading,
     /// `/`, `n`, or `N` on a page or an image.
     NotSearchable,
+    /// `n` outside the artifact during a search, where it would deny a tool call.
+    SearchActive,
     /// `n` or `N` with nothing searched for.
     NoSearch,
     NoMatch(String),
