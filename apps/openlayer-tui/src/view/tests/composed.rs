@@ -250,7 +250,7 @@ fn session_screen_says_where_each_unconfirmed_send_stands() {
 #[test]
 fn sent_comments_keep_the_indent_that_lines_up_the_quoted_text() {
     // Given a message as `S` sends it, the commented line marked `>` between its neighbors,
-    // when it is drawn, then the three bars line up, as the web's pre-wrapped text shows them.
+    // when it is drawn, then the three bars line up, as they do in the text the agent reads.
     let (mut fixture, target) = session_world(0);
     fixture.user_message(
         &target.session,
