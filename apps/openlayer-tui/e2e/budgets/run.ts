@@ -34,6 +34,7 @@ const BUDGET_MS = {
 	firstMermaidRaster: 100,
 	firstMockupRaster: 300,
 	cachedRaster: 16,
+	resentPage: 150,
 }
 const BUDGET_MEMORY_MB = 400
 const BUDGET_BINARY_MB = 60
@@ -56,10 +57,18 @@ const READ_PAUSE_MS = 1_000
  * document's open asks for its first diagram and `G` for its last; each `gg` and `G` after that
  * brings back one the terminal still holds, as does each reopen of a mockup. The mockups' slices
  * then push both diagrams out of the terminal, so the document opened again sends them again.
+ * The screenshots, each opened once, finish pushing out the mockups, so each mockup's last
+ * return sends its slices again (ADR 0020).
  */
 const REVIEW = { warmup: 2, runs: 10, scrollKeys: 10, scrollCycles: 3, returns: 3, reopens: 2 }
 /** A raster budget gates p95 of at least this many warm samples (ADR 0018). */
 const RASTER_SAMPLES = 20
+/**
+ * The slices a mockup opened at its top wants: the one on screen and the two within the screens
+ * after it. All must be sent again: slices last wanted together leave the terminal in any order,
+ * so fewer can mean it still held the one on screen.
+ */
+const OPENED_PAGE_SLICES = 3
 const CTRL_F = '\u0006'
 
 const repoRoot = resolve(import.meta.dir, '../../../..')
@@ -353,17 +362,22 @@ function requireRasters(graphics: GraphicsStats, expected: number, what: string)
 /**
  * Fresh processes, each a reader's first look at the corpus: open the document (its first
  * diagram), move through its first screens, jump to its end (its last diagram) and back, open
- * each mockup (its first slice) and open it again, then return to the document's two diagrams.
+ * each mockup (its first slice) and open it again, return to the document's two diagrams, then
+ * open each screenshot and return to each mockup.
  */
 async function review(context: Context): Promise<Verdict[]> {
 	const { review } = context.fixture
-	const kept: Record<'opens' | 'onOpen' | 'onJump' | 'mockup' | 'held' | 'resent' | 'scroll', number[]> = {
+	const kept: Record<
+		'opens' | 'onOpen' | 'onJump' | 'mockup' | 'held' | 'resent' | 'resentPage' | 'scroll',
+		number[]
+	> = {
 		opens: [],
 		onOpen: [],
 		onJump: [],
 		mockup: [],
 		held: [],
 		resent: [],
+		resentPage: [],
 		scroll: [],
 	}
 	const documentBytes = review.bodies.get(review.artifacts[0]?.id ?? '')?.length ?? 0
@@ -432,6 +446,31 @@ async function review(context: Context): Promise<Verdict[]> {
 				)
 			}
 		}
+		run.type('q')
+		/** Waits until `slices` more rasters than `before` were sent. */
+		const sent = (what: string, before: number, slices: number) =>
+			until(
+				() => `${what} to be sent in review run ${i + 1}: ${run.uploads() - before} of ${slices} slices were`,
+				5_000,
+				async () => run.uploads() - before >= slices || undefined,
+			)
+		run.type('j'.repeat(review.mockups.length))
+		for (const screenshot of review.screenshots) {
+			const before = run.uploads()
+			run.type('j')
+			run.type('\r')
+			await sent(screenshot, before, 1)
+			run.type('q')
+		}
+		run.type('gg')
+		const diagramReturns = await count('cached_raster')
+		for (const mockup of review.mockups) {
+			const before = run.uploads()
+			run.type('j')
+			await returns('\r')
+			await sent(`${mockup} again`, before, OPENED_PAGE_SLICES)
+			run.type('q')
+		}
 		run.type(':q!\r')
 		await run.exited()
 		const graphics = run.graphics()
@@ -452,7 +491,8 @@ async function review(context: Context): Promise<Verdict[]> {
 		kept.mockup.push(...(await run.samples('first_mockup_raster')))
 		const cached = await run.samples('cached_raster')
 		kept.held.push(...cached.slice(0, heldReturns))
-		kept.resent.push(...cached.slice(heldReturns))
+		kept.resent.push(...cached.slice(heldReturns, diagramReturns))
+		kept.resentPage.push(...cached.slice(diagramReturns))
 		kept.scroll.push(...(await run.samples('scroll_frame')))
 	}
 	for (const [what, samples] of [
@@ -460,6 +500,7 @@ async function review(context: Context): Promise<Verdict[]> {
 		['first mockup raster', kept.mockup],
 		['cached raster the terminal held', kept.held],
 		['cached raster sent again', kept.resent],
+		['page slice sent again', kept.resentPage],
 	] as const) {
 		if (samples.length < RASTER_SAMPLES) {
 			throw new Error(
@@ -505,6 +546,12 @@ async function review(context: Context): Promise<Verdict[]> {
 			`a key that brings back one of the document's diagrams after the mockups pushed it out of the terminal, to the frame that places it, uploaded from the compressed cache; ${runs}`,
 			kept.resent,
 			p95(BUDGET_MS.cachedRaster),
+		),
+		verdict(
+			'page slice, sent again',
+			`Enter on a mockup after other rasters pushed it out of the terminal, to the frame that places its first slice, uploaded from the compressed cache; the terminal's own decode is not in it; ${runs}`,
+			kept.resentPage,
+			p95(BUDGET_MS.resentPage),
 		),
 	]
 }
