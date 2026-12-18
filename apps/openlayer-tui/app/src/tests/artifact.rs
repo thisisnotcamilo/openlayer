@@ -361,6 +361,65 @@ fn showing_the_comments_fills_a_split_screen_tab_swaps_and_hiding_them_splits_ag
 }
 
 #[test]
+fn f_fills_the_screen_until_f_again_or_the_pane_closes() {
+    // Given the plan beside the transcript at 206 columns
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    send(app, Msg::Resize(206, 40));
+    assert!(app.pane_geometry().split);
+
+    // When the user presses f, then the pane fills the screen, with the comments or without
+    // them, on the list too, and Tab shows the conversation alone
+    press(app, "f");
+    assert_eq!(
+        (app.pane_geometry().split, app.pane_geometry().columns),
+        (false, 206)
+    );
+    press(app, "tt<Tab>");
+    assert_eq!(app.layer(), Layer::Transcript);
+    assert!(!app.pane_geometry().split);
+    press(app, "<Tab>q");
+    assert_eq!(app.layer(), Layer::ArtifactList);
+    assert!(!app.pane_geometry().split);
+
+    // When the pane closes, then the next artifact opens beside the conversation
+    press(app, "qa<Enter>");
+    assert!(app.pane_geometry().split);
+    press(app, "ff");
+    assert!(app.pane_geometry().split);
+}
+
+#[test]
+fn f_says_why_the_screen_cannot_split_and_leaves_no_hidden_choice() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let refused = |comments| Notice::Refused(Refused::TooNarrowToSplit { comments });
+
+    // Given 100 columns, where one side shows at a time
+    press(app, "f");
+    assert_eq!(app.notice(), Some(&refused(false)));
+    // When the window grows, then the screen splits: the key left nothing behind
+    send(app, Msg::Resize(160, 40));
+    assert!(app.pane_geometry().split);
+
+    // Given the comments shown, which fill 160 columns, then f says they are why
+    press(app, "tf");
+    assert_eq!(app.notice(), Some(&refused(true)));
+    press(app, "t");
+    assert!(app.pane_geometry().split);
+
+    // Given a full screen chosen before the comments showed, then f still ends it
+    press(app, "ftf");
+    assert_eq!(app.notice(), Some(&refused(true)));
+    press(app, "t");
+    assert!(app.pane_geometry().split);
+}
+
+#[test]
 fn the_comments_column_stays_shown_for_the_run_and_only_beside_markdown() {
     // Given the comments shown on the plan, when the user opens a mockup, then no column takes
     // its room, and t says why

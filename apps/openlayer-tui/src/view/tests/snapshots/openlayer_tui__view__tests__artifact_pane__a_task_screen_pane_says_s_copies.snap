@@ -15,4 +15,4 @@ expression: draw(&pane.app)
 "                                                                            - Refresh on focus                                              "
 "                                                                                                                                            "
 "                                                                            ```mermaid                                                      "
-"c comment · v select · t comments · S copies comments · ? keys                                                                              "
+"c comment · v select · t comments · f full screen · S copies comments · ? keys                                                              "

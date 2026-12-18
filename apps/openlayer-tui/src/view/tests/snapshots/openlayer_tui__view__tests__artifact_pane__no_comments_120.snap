@@ -31,4 +31,4 @@ expression: draw(&pane.app)
 "                                                                                                                        "
 "                                                                                                                        "
 "                                                                                                                        "
-"c comment · v select · t comments · S sends comments · ? keys                                                           "
+"c comment · v select · t comments · f full screen · S sends comments · ? keys                                           "

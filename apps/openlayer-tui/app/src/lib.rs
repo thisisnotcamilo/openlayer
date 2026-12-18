@@ -153,6 +153,11 @@ pub enum Refused {
     NothingToOpen,
     /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
+    /// `f` where the artifact already fills the screen: too few columns to split at all, or
+    /// with the `comments` shown.
+    TooNarrowToSplit {
+        comments: bool,
+    },
     /// `t` or `gc` on an artifact other than markdown.
     NoComments,
     /// A session command with no session open.

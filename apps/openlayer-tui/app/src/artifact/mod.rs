@@ -441,7 +441,15 @@ impl App {
     /// Where the pane on view draws, for the update and the view alike. The comments column
     /// takes no room beside an artifact that has no threads.
     pub fn pane_geometry(&self) -> PaneGeometry {
-        let full = pane(self).is_some_and(|pane| pane.full);
+        self.geometry(pane(self).is_some_and(|pane| pane.full))
+    }
+
+    /// Whether the screen has room for both sides, so `f` has something to change.
+    pub fn can_split(&self) -> bool {
+        self.geometry(false).split
+    }
+
+    fn geometry(&self, full: bool) -> PaneGeometry {
         PaneGeometry::of(self.size, self.comments_shown && takes_comments(self), full)
     }
 }
@@ -786,6 +794,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: u32) -> Flo
         },
         ArtifactListAction::Close => {
             artifacts.shown = Shown::Hidden;
+            artifacts.full = false;
             leave(app);
         }
         ArtifactListAction::Leave => leave(app),
@@ -872,6 +881,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
             }
         }
         DocumentAction::ToggleThreads => app.comments_shown = !app.comments_shown,
+        DocumentAction::FullScreen => full_screen(app),
         DocumentAction::FocusThreads => {
             viewer.mode = ViewerMode::Threads {
                 cursor: threads.first().map(|(_, root, _)| root.clone()),
@@ -895,6 +905,20 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         }
     }
     Flow::Continue
+}
+
+/// `f` in the viewer. Where the screen cannot split it clears the choice, so a wider window does
+/// not bring back a full screen nobody saw turn on.
+fn full_screen(app: &mut App) {
+    let splits = app.can_split();
+    if let Some((pane, _)) = pane_mut(app) {
+        pane.full = splits && !pane.full;
+    }
+    if !splits {
+        app.notify(Notice::Refused(Refused::TooNarrowToSplit {
+            comments: app.size.0 >= SPLIT_COLUMNS,
+        }));
+    }
 }
 
 /// `a` in the viewer: the web's approve verdict on the cursor block, posted at once.

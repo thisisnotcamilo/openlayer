@@ -283,6 +283,8 @@ pub enum DocumentAction {
     /// `t`: show or hide the comments column (ADR-47). Lowercase, because a capital that neither
     /// moves nor talks to the agent breaks key rule 3.
     ToggleThreads,
+    /// `f`: the artifact alone on the screen, or beside the conversation again (ADR-57).
+    FullScreen,
     /// `gc`: the keys to the comments column.
     FocusThreads,
     /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
@@ -629,6 +631,7 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ch('a')], action: DocumentAction::Approve, help: "Approve the cursor block" },
         Binding { keys: &[ch('r')], action: DocumentAction::Resolve, help: "Resolve the cursor block's thread" },
         Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
+        Binding { keys: &[ch('f')], action: DocumentAction::FullScreen, help: "Show the artifact full screen, or split the screen again" },
         Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
         Binding { keys: &[code(KeyCode::Enter)], action: DocumentAction::OpenEmbed, help: "Open the embedded artifact" },
         Binding { keys: &[ch('q')], action: DocumentAction::Back, help: "Back to the artifact this one was opened from, else the list" },
@@ -1027,7 +1030,7 @@ impl Action for DocumentAction {
             | Self::Leave
             | Self::Help => Reach::Mode,
             Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
-            Self::ToggleThreads => Reach::View,
+            Self::ToggleThreads | Self::FullScreen => Reach::View,
             Self::SendFeedback => Reach::Session,
         }
     }

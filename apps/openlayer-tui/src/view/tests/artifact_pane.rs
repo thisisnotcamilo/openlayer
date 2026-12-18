@@ -192,6 +192,20 @@ fn the_comments_column_groups_threads_by_section_at_every_width() {
 }
 
 #[test]
+fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
+    // Given the plan at each width, when the user presses f, then it fills the screen, with the
+    // comments shown and hidden; at 80 columns it did already, and the bottom line says so
+    for size in [(80, 16), (120, 16), (160, 16), (200, 16), (206, 16)] {
+        let mut pane = reviewed_plan(size);
+        keys(&mut pane, "f");
+        insta::assert_snapshot!(format!("full_{}", size.0), draw(&pane.app));
+    }
+    let mut pane = reviewed_plan((206, 16));
+    keys(&mut pane, "ft");
+    insta::assert_snapshot!("full_with_comments_206", draw(&pane.app));
+}
+
+#[test]
 fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
     // Given a screen shorter than the list, when the keys are in the column and move to the
     // outdated thread, then it is in view, with the bar and its section's title
