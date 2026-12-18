@@ -118,14 +118,13 @@ pub(super) fn truncate(text: &str, width: usize) -> String {
     let Some(room) = width.checked_sub(1) else {
         return String::new();
     };
-    let mut end = 0;
-    for (at, c) in text.char_indices() {
-        let next = at + c.len_utf8();
-        if text[..next].width() > room {
-            break;
-        }
-        end = next;
-    }
+    // Measuring every prefix in turn would take minutes on a long run of zero-width characters.
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .collect();
+    let kept = ends.partition_point(|&end| text[..end].width() <= room);
+    let end = kept.checked_sub(1).map_or(0, |last| ends[last]);
     format!("{}…", text[..end].trim_end())
 }
 
@@ -246,5 +245,17 @@ mod tests {
         assert_eq!(truncate("a longer title", 0), "");
         // Given an emoji with its presentation selector, then it counts two columns
         assert_eq!(truncate("⚠\u{fe0f} alert", 3), "⚠\u{fe0f}…");
+        // Given zero-width characters before the text, or after the cut's last one, then they stay
+        assert_eq!(truncate("\u{200b}\u{200b}abc", 2), "\u{200b}\u{200b}a…");
+        assert_eq!(truncate("ae\u{301}bc", 3), "ae\u{301}…");
+    }
+
+    #[test]
+    fn truncate_takes_a_long_run_of_zero_width_characters_in_one_frame() {
+        let run = "\u{200b}".repeat(300_000);
+        let started = std::time::Instant::now();
+        assert_eq!(truncate(&format!("{run}abcd"), 3), format!("{run}ab…"));
+        // A prefix measured per character takes over a minute here, even in a release build
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 }
