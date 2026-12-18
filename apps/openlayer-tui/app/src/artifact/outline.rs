@@ -9,9 +9,9 @@ pub fn headings(blocks: &[Block]) -> Vec<BlockIndex> {
         .collect()
 }
 
-/// The heading whose section `block` is in: the last one at or above it.
-pub fn section_of(blocks: &[Block], block: BlockIndex) -> Option<BlockIndex> {
-    (0..blocks.len().min(block + 1))
-        .rev()
-        .find(|&block| blocks[block].heading_level.is_some())
+/// The index in `headings` of the one whose section `block` is in: the last at or above it.
+pub fn section_index(headings: &[BlockIndex], block: BlockIndex) -> Option<usize> {
+    headings
+        .partition_point(|&heading| heading <= block)
+        .checked_sub(1)
 }

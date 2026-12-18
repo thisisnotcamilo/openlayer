@@ -23,7 +23,7 @@ use openlayer_client::{
 };
 
 use self::layout::{DocLayout, LayoutKey, Top};
-use self::outline::{headings, section_of};
+use self::outline::{headings, section_index};
 use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
 use self::search::{Search, Text};
 use super::{App, Flow, Notice, Numbers, Overlay, Refused, Screen};
@@ -37,7 +37,7 @@ use crate::keys::{
 pub const SPLIT_COLUMNS: u16 = 120;
 /// What the margin left of every document row holds beside the line numbers: the cursor bar, the
 /// thread mark, and a blank column after the numbers.
-const MARGIN_WITHOUT_NUMBERS: u16 = 3;
+pub const MARGIN_WITHOUT_NUMBERS: u16 = 3;
 /// The web's approve verdict (`APPROVE_ACTION` in `review-actions.ts`).
 const APPROVE_TEXT: &str = "Looks good";
 
@@ -775,7 +775,9 @@ pub(super) fn refresh(app: &mut App) {
         .take_if(|search| search.content_hash != layout.key.content_hash)
     {
         let hash = layout.key.content_hash.clone();
-        viewer.search = text_of(&view).map(|text| Search::new(old.query, hash, text));
+        viewer.search = text_of(&view)
+            .ok()
+            .map(|text| Search::new(old.query, hash, text));
     }
     viewer.left = viewer.left.min(layout.max_left());
     viewer.top.block = viewer
@@ -1093,10 +1095,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
         }
         DocumentAction::ToggleOutline => toggle_outline(app),
         DocumentAction::FocusOutline => focus_outline(app),
-        DocumentAction::Search => match searchable(app) {
-            Ok(()) => set_mode(app, ViewerMode::Searching(String::new())),
-            Err(refused) => app.notify(Notice::Refused(refused)),
-        },
+        DocumentAction::Search => open_search(app),
         DocumentAction::NextMatch => go_to_match(app, true, count),
         DocumentAction::PreviousMatch => go_to_match(app, false, count),
         DocumentAction::OpenEmbed => match embedded {
@@ -1139,9 +1138,9 @@ fn toggle_outline(app: &mut App) {
         app.outline_shown = false;
         return;
     }
-    let asked = std::mem::replace(&mut app.outline_shown, true);
+    let before = std::mem::replace(&mut app.outline_shown, true);
     if app.pane_geometry().outline == 0 {
-        app.outline_shown = asked;
+        app.outline_shown = before;
         app.notify(Notice::Refused(Refused::TooNarrowForOutline));
     }
 }
@@ -1154,11 +1153,7 @@ fn focus_outline(app: &mut App) {
     };
     let view = client.artifact_view(task, &viewer.artifact);
     let blocks = view.markdown().map_or(&[][..], |m| m.document.blocks());
-    let section = section_of(blocks, viewer.cursor);
-    let cursor = headings(blocks)
-        .iter()
-        .position(|&heading| Some(heading) == section)
-        .unwrap_or(0);
+    let cursor = section_index(&headings(blocks), viewer.cursor).unwrap_or(0);
     viewer.mode = ViewerMode::Outline { cursor };
 }
 
@@ -1197,32 +1192,25 @@ pub(super) fn outline(app: &mut App, action: OutlineAction, count: Option<u32>) 
     Flow::Continue
 }
 
-fn set_mode(app: &mut App, mode: ViewerMode) {
-    if let Some((viewer, _)) = viewer_on(&mut app.screen) {
-        viewer.mode = mode;
-    }
-}
-
-/// The text of `view`'s body, once it has loaded and if it is text.
-fn text_of<'a>(view: &openlayer_client::view::ArtifactView<'a>) -> Option<Text<'a>> {
-    match view.body()? {
-        BodyState::Ready(body) => Text::of(body),
-        BodyState::Loading { .. } | BodyState::Failed(_) => None,
-    }
-}
-
-/// Whether the open artifact holds text to search now.
-fn searchable(app: &App) -> Result<(), Refused> {
-    let body = pane(app)
-        .and_then(ArtifactPane::viewer)
-        .zip(task_ref(app))
-        .and_then(|(viewer, task)| app.client.artifact_view(task, &viewer.artifact).body());
-    match body {
-        Some(BodyState::Ready(body)) if Text::of(body).is_some() => Ok(()),
-        Some(BodyState::Ready(_)) => Err(Refused::NotSearchable),
+/// The text of `view`'s body, or why it cannot be searched now.
+fn text_of<'a>(view: &openlayer_client::view::ArtifactView<'a>) -> Result<Text<'a>, Refused> {
+    match view.body() {
+        Some(BodyState::Ready(body)) => Text::of(body).ok_or(Refused::NotSearchable),
         Some(BodyState::Loading { .. } | BodyState::Failed(_)) | None => {
             Err(Refused::ArtifactLoading)
         }
+    }
+}
+
+/// `/`: the search prompt, over text that can be searched.
+fn open_search(app: &mut App) {
+    let App { client, screen, .. } = app;
+    let Some((viewer, task)) = viewer_on(screen) else {
+        return;
+    };
+    match text_of(&client.artifact_view(task, &viewer.artifact)) {
+        Ok(_) => viewer.mode = ViewerMode::Searching(String::new()),
+        Err(refused) => app.notify(Notice::Refused(refused)),
     }
 }
 
@@ -1268,6 +1256,7 @@ fn run_search(app: &mut App) {
         .artifact()
         .map(|artifact| artifact.content_hash.clone());
     viewer.search = text_of(&view)
+        .ok()
         .zip(hash)
         .map(|(text, hash)| Search::new(query, hash, text));
     go_to_match(app, true, None);
@@ -1276,21 +1265,18 @@ fn run_search(app: &mut App) {
 /// `n` and `N`, and `Enter` in the prompt.
 fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
     let page = usize::from(app.pane_geometry().doc_rows);
-    if let Err(refused) = searchable(app) {
-        app.notify(Notice::Refused(refused));
-        return;
-    }
     let App { client, screen, .. } = app;
     let Some((viewer, task)) = viewer_on(screen) else {
         return;
     };
     let artifact = viewer.artifact.clone();
     let view = client.artifact_view(task, &artifact);
-    let source = text_of(&view).map_or("", Text::source);
-    let notice = match viewer.go_to_match(forward, count, source, page) {
-        Some(false) => return,
-        Some(true) => Notice::SearchWrapped { forward },
-        None => Notice::Refused(match &viewer.search {
+    let went = text_of(&view).map(|text| viewer.go_to_match(forward, count, text.source(), page));
+    let notice = match went {
+        Err(refused) => Notice::Refused(refused),
+        Ok(Some(false)) => return,
+        Ok(Some(true)) => Notice::SearchWrapped { forward },
+        Ok(None) => Notice::Refused(match &viewer.search {
             Some(search) => Refused::NoMatch(search.query.clone()),
             None => Refused::NoSearch,
         }),

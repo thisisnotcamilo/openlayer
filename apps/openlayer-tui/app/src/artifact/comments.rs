@@ -6,7 +6,7 @@ use std::ops::Range;
 use openlayer_client::view::{AnchorPlacement, Block, BlockIndex, Edge};
 
 use super::layout::DocLayout;
-use super::outline::section_of;
+use super::outline::{headings, section_index};
 
 /// What the margin shows beside one document row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,11 +101,12 @@ pub fn sections<'a>(
     placements: impl IntoIterator<Item = &'a AnchorPlacement>,
     blocks: &'a [Block],
 ) -> Vec<(Section<'a>, Range<usize>)> {
-    let mut runs: Vec<(Option<Option<BlockIndex>>, Range<usize>)> = Vec::new();
+    let headings = headings(blocks);
+    let mut runs: Vec<(Option<Option<usize>>, Range<usize>)> = Vec::new();
     for (index, placement) in placements.into_iter().enumerate() {
-        // The heading by its block, as two sections may read alike.
+        // The heading by its index, as two sections may read alike.
         let section = match placement {
-            AnchorPlacement::Exact { start, .. } => Some(section_of(blocks, start.0)),
+            AnchorPlacement::Exact { start, .. } => Some(section_index(&headings, start.0)),
             AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
         };
         match runs.last_mut() {
@@ -113,8 +114,8 @@ pub fn sections<'a>(
             _ => runs.push((section, index..index + 1)),
         }
     }
-    let titled = |section: Option<Option<BlockIndex>>| match section {
-        Some(Some(heading)) => Section::Heading(&blocks[heading].text),
+    let titled = |section: Option<Option<usize>>| match section {
+        Some(Some(heading)) => Section::Heading(&blocks[headings[heading]].text),
         Some(None) => Section::Top,
         None => Section::Outdated,
     };

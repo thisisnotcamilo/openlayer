@@ -19,9 +19,10 @@ use openlayer_client::view::{
 use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row, clip};
-use openlayer_tui_app::artifact::outline::{headings, section_of};
+use openlayer_tui_app::artifact::outline::{headings, section_index};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, EDITOR_ROWS, EmbedStatus, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
+    ArtifactPane, EDITOR_ROWS, EmbedStatus, MARGIN_WITHOUT_NUMBERS, PaneFocus, PaneGeometry, Shown,
+    Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
@@ -292,8 +293,7 @@ fn draw_outline(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &Artif
         ViewerMode::Outline { cursor } => Some(cursor.min(headings.len() - 1)),
         _ => None,
     };
-    let section = section_of(blocks, viewer.cursor);
-    let at = keys.or_else(|| headings.iter().position(|&h| Some(h) == section));
+    let at = keys.or_else(|| section_index(&headings, viewer.cursor));
     let accent = Style::new().fg(Color::Cyan);
     let room = usize::from(list.height);
     // The marker's two columns, and a blank one before the rule.
@@ -346,8 +346,7 @@ fn doc_lines(
     };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(margin));
-    // The bar, the mark, and the blank column take the rest of the margin.
-    let number_columns = margin.saturating_sub(3);
+    let number_columns = margin.saturating_sub(MARGIN_WITHOUT_NUMBERS);
     let cursor_line = layout.line(viewer.cursor);
     layout
         .rows

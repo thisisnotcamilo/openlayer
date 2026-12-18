@@ -123,9 +123,7 @@ impl Search {
         let count = usize::try_from(count.max(1)).unwrap_or(usize::MAX);
         let len = self.matches.len();
         let last = len.checked_sub(1)?;
-        let here = self
-            .at
-            .filter(|&at| at <= last && line(self.matches[at].block) == cursor);
+        let here = self.at.filter(|&at| line(self.matches[at].block) == cursor);
         let (at, wrapped) = if forward {
             let next = here.map_or_else(
                 || self.matches.partition_point(|m| line(m.block) <= cursor),
