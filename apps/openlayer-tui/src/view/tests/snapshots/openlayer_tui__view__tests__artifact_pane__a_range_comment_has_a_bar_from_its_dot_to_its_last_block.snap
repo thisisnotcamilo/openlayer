@@ -1,0 +1,18 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"                                                                                "
+"plan.md · 2 open comments                                                       "
+"                                                                                "
+"▌     # Login fix plan                                                          "
+"                                                                                "
+" ●    The session cookie expires before the refresh token, so users are signed  "
+" │    out mid-task.                                                             "
+" │                                                                              "
+" │    - Extend the cookie to match the token                                    "
+" │    - Refresh on focus                                                        "
+"                                                                                "
+"      ```mermaid                                                                "
+"c comment · v select · t comments · S sends comments · ? keys                   "

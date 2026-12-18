@@ -6,6 +6,7 @@
 //! `SessionScreen.target`, `Task` on a task screen, which copies (S9 D2). No delivery target
 //! can be stale or inferred.
 
+pub mod comments;
 pub mod layout;
 pub mod pixels;
 
@@ -30,8 +31,10 @@ use crate::keys::{
 /// From this many columns the pane sits beside the transcript; below, it replaces it and
 /// `Tab` swaps the two (ADR 0019). The threshold is a guess gate 3's recording checks.
 pub const SPLIT_COLUMNS: u16 = 120;
-/// The cursor marker left of every document row.
-pub const GUTTER: u16 = 2;
+/// The margin left of every document row, which fixes where the text starts: the cursor bar,
+/// the thread mark, three columns for line numbers (prototype ADR-53, the next change), and
+/// one always blank.
+pub const MARGIN: u16 = 6;
 /// The web's approve verdict (`APPROVE_ACTION` in `review-actions.ts`).
 const APPROVE_TEXT: &str = "Looks good";
 
@@ -41,7 +44,7 @@ const APPROVE_TEXT: &str = "Looks good";
 pub struct PaneGeometry {
     /// The pane sits beside the transcript or the session list.
     pub split: bool,
-    /// The pane's columns, its gutter included.
+    /// The pane's columns, its margin included.
     pub columns: u16,
     /// Rows of the document under the pane's title and the blank row below it, which keeps an
     /// image scrolled to the top off the title.
@@ -67,7 +70,7 @@ impl PaneGeometry {
 
     /// The columns a document wraps at.
     pub fn text_columns(self) -> u16 {
-        self.columns.saturating_sub(GUTTER).max(1)
+        self.columns.saturating_sub(MARGIN).max(1)
     }
 }
 

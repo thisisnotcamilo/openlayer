@@ -128,6 +128,16 @@ fn the_plan_reads_as_polished_source_with_its_thread_and_boxes_at_both_widths() 
 }
 
 #[test]
+fn a_range_comment_has_a_bar_from_its_dot_to_its_last_block() {
+    // Given the paragraph's thread, when the user comments from the paragraph to the second
+    // list item, then the two threads share one bar, which runs through the wrapped row and the
+    // blank one and stops at the last item
+    let mut pane = session_pane((80, 14));
+    keys(&mut pane, "a<Enter>jvjjcTighten this.<Enter>gg");
+    insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
 fn a_selection_is_highlighted_and_the_editor_names_its_blocks() {
     // Given two blocks selected, when the user starts a comment and types, then both blocks
     // stay highlighted and the editor shows the draft
@@ -274,7 +284,7 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
         .map(|p| (p.area, p.row_offset))
         .collect();
     let rect = ratatui::layout::Rect::new;
-    assert_eq!(areas, [(rect(2, 12, 78, 4), 0), (rect(2, 17, 78, 3), 0)]);
+    assert_eq!(areas, [(rect(6, 12, 74, 4), 0), (rect(6, 17, 74, 3), 0)]);
 }
 
 #[test]
@@ -318,7 +328,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         .draw(|frame| crate::event_loop::draw(frame, &mut view, &pane.app, &mut pixels))
         .expect("a frame");
     let buffer = terminal.backend().buffer();
-    let opening = buffer[(2, 4)].symbol();
+    let opening = buffer[(6, 4)].symbol();
     let mockup = match &pane.app.screen {
         Screen::Session(screen) => screen
             .artifacts
@@ -339,7 +349,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
         crate::view::artifact::STATIC_PREVIEW,
     ))
     .expect("a short row");
-    assert_eq!(buffer[(1 + width, 4)].symbol(), "n\x1b]8;;\x1b\\");
+    assert_eq!(buffer[(5 + width, 4)].symbol(), "n\x1b]8;;\x1b\\");
 }
 
 #[test]

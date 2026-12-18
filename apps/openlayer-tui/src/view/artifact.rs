@@ -12,19 +12,22 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{
-    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Edge, Embed, EmbedBody, Markup, Thread,
+    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Embed, EmbedBody, Markup, Thread,
     Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
+use openlayer_tui_app::artifact::comments::{Mark, Marks};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, GUTTER, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
+    ArtifactPane, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
 use super::copy::{self, Tone};
 use super::{cursor_style, text, tone_style};
 
+/// The cursor bar and the blank column left of every list row, and of the editor's text.
+const GUTTER: u16 = 2;
 /// Rows of the comment editor at the bottom of the viewer: its title and two lines of text.
 const EDITOR_ROWS: u16 = 3;
 
@@ -214,10 +217,11 @@ fn draw_viewer(
     };
     frame.render_widget(Paragraph::new(title_line(file_name, facts)), title);
     if let Some(layout) = viewer.layout() {
-        let threads: Vec<&Thread> = projection
-            .map(|p| p.visible(Visibility::Open).collect())
-            .unwrap_or_default();
-        let lines = doc_lines(layout, viewer, &view, &threads, doc, focused);
+        let open = projection
+            .into_iter()
+            .flat_map(|projection| projection.visible(Visibility::Open));
+        let marks = Marks::of(layout, open.map(|thread| &thread.placement));
+        let lines = doc_lines(layout, viewer, &view, &marks, doc, focused);
         frame.render_widget(Paragraph::new(lines), doc);
         embeds_drawn(layout, viewer, &view, doc, frame.buffer_mut(), out);
     }
@@ -241,7 +245,7 @@ fn doc_lines(
     layout: &DocLayout,
     viewer: &Viewer,
     view: &ArtifactView<'_>,
-    threads: &[&Thread],
+    marks: &Marks,
     area: Rect,
     focused: bool,
 ) -> Vec<Line<'static>> {
@@ -251,24 +255,8 @@ fn doc_lines(
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
         ViewerMode::Normal | ViewerMode::Threads { .. } => None,
     };
-    // Exact threads mark their block's first row; an outdated thread whose neighbor survived
-    // marks that neighbor's edge apart, a hint that never highlights (resolveApproximateAnchor).
-    let exact: Vec<usize> = threads
-        .iter()
-        .filter_map(|t| match t.placement {
-            AnchorPlacement::Exact { start, .. } => Some(start.0),
-            AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
-        })
-        .collect();
-    let approximate: Vec<(usize, Edge)> = threads
-        .iter()
-        .filter_map(|t| match t.placement {
-            AnchorPlacement::Approximate { block, edge } => Some((block, edge)),
-            AnchorPlacement::Exact { .. } | AnchorPlacement::Outdated => None,
-        })
-        .collect();
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let width = usize::from(area.width.saturating_sub(GUTTER));
+    let width = usize::from(area.width.saturating_sub(MARGIN));
     layout
         .rows
         .iter()
@@ -277,23 +265,16 @@ fn doc_lines(
         .take(usize::from(area.height))
         .map(|(index, row)| {
             let block = row.block();
-            let before = index.checked_sub(1).and_then(|i| layout.rows.get(i));
-            let first_row = block.is_some() && before.map(Row::block) != Some(block);
-            let last_row =
-                block.is_some() && layout.rows.get(index + 1).map(Row::block) != Some(block);
             let cursor = block == Some(viewer.cursor) && focused;
-            let mark = match block {
-                Some(b) if first_row && exact.contains(&b) => "●",
-                Some(b)
-                    if (first_row && approximate.contains(&(b, Edge::Before)))
-                        || (last_row && approximate.contains(&(b, Edge::After))) =>
-                {
-                    "○"
-                }
-                _ => " ",
+            let mark = match marks.at(u32::try_from(index).unwrap_or(u32::MAX)) {
+                Some(Mark::Start) => "●",
+                Some(Mark::Covered) => "│",
+                Some(Mark::Approximate) => "○",
+                None => "",
             };
-            let gutter = Span::styled(
-                format!("{}{mark}", if cursor { "▌" } else { " " }),
+            let bar = if cursor { "▌" } else { " " };
+            let margin = Span::styled(
+                format!("{bar}{mark:<width$}", width = usize::from(MARGIN) - 1),
                 Style::new().fg(Color::Cyan),
             );
             let highlight =
@@ -303,7 +284,7 @@ fn doc_lines(
             } else {
                 Style::new()
             };
-            let mut spans = vec![gutter];
+            let mut spans = vec![margin];
             match row {
                 Row::Text {
                     pieces, scrolls, ..
@@ -467,8 +448,8 @@ fn embeds_drawn(
     out: &mut Out<'_>,
 ) {
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let x = doc.x + GUTTER;
-    let width = doc.width.saturating_sub(GUTTER);
+    let x = doc.x + MARGIN;
+    let width = doc.width.saturating_sub(MARGIN);
     for (y, row) in (doc.y..doc.bottom()).zip(layout.rows.iter().skip(top)) {
         match row {
             Row::Embed { key, row, .. } => match out.placements.last_mut() {
