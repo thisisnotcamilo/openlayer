@@ -3,7 +3,7 @@
 //!
 //! The app states a `PixelDemand` after every update; [`Pixels::want`] diffs it against the
 //! slices it holds, sends the render worker what is missing, tells it to drop queued work
-//! nobody wants, and deletes far images from the terminal. Replies come back as a wake source
+//! nobody wants, and deletes images not shown lately from the terminal. Replies come back as a wake source
 //! of the loop ([`Pixels::next`]). Sizes go back to the app as `Msg::EmbedSized`; nothing else
 //! does. Kitty image ids, upload progress, compressed bytes, faults, and retry timers live
 //! here and nowhere else, so the app crate cannot hold transport state.
@@ -31,6 +31,7 @@ pub mod worker;
 /// The hidden first argument that makes this binary the render worker.
 pub const RENDER_WORKER: &str = "render-worker";
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
 use std::num::NonZeroU32;
@@ -62,6 +63,10 @@ const SLICE_ROWS: u32 = 64;
 const SCALE: f32 = 2.0;
 /// Compressed bytes kept for slices not on screen, least recently shown first out.
 const CACHE_BYTES: usize = 48 * 1024 * 1024;
+/// Pixels the terminal keeps for slices not on screen, as RGBA bytes, least recently shown first
+/// out: four full slices of a page, so going back or opening an artifact again sends nothing.
+/// kitty holds 320 MB per screen.
+const TERMINAL_BYTES: usize = 48 * 1024 * 1024;
 /// A render that has not answered this long after it started is hung: the worker is killed.
 const PICTURE_DEADLINE: Duration = Duration::from_secs(5);
 const PAGE_SLICE_DEADLINE: Duration = Duration::from_secs(10);
@@ -478,9 +483,9 @@ impl Pixels {
         }
     }
 
-    /// Uploads held slices the demand wants, those on screen first, deletes the others from the terminal, evicts the
-    /// compressed bytes wanted longest ago past the cache budget, and forgets embeds that hold
-    /// nothing and are not wanted.
+    /// Uploads held slices the demand wants, those on screen first, drops the unfinished uploads
+    /// of the others, evicts what was wanted longest ago past the terminal's budget and the
+    /// cache's, and forgets embeds that hold nothing and are not wanted.
     fn settle(&mut self, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
         let Self {
             embeds,
@@ -515,7 +520,7 @@ impl Pixels {
                             held.cells,
                         ));
                     }
-                    (false, Some(image)) => {
+                    (false, Some(image)) if !kitty.ready(image) => {
                         kitty.forget(image);
                         held.image = None;
                     }
@@ -543,10 +548,38 @@ impl Pixels {
             }
         }
         kitty.send_first(&on_screen);
+        self.clear_terminal();
         self.evict(held_bytes);
         self.embeds.retain(|_, embed| {
             embed.wanted.is_some() || matches!(embed.state, State::Sized { .. } | State::Asked)
         });
+    }
+
+    /// Deletes the images wanted longest ago from the terminal until those the last demand did
+    /// not want fit `TERMINAL_BYTES`.
+    fn clear_terminal(&mut self) {
+        let mut unwanted: Vec<&mut Held> = self
+            .embeds
+            .values_mut()
+            .flat_map(|embed| match &mut embed.state {
+                State::Sized { slices, .. } => slices.as_mut_slice(),
+                _ => &mut [],
+            })
+            .filter_map(|slice| match slice {
+                Slice::Held(held) if held.used < self.clock && held.image.is_some() => Some(held),
+                _ => None,
+            })
+            .collect();
+        unwanted.sort_by_key(|held| Reverse(held.used));
+        let mut kept = 0;
+        for held in unwanted {
+            kept += held.size_px.0 as usize * held.size_px.1 as usize * 4;
+            if kept > TERMINAL_BYTES
+                && let Some(image) = held.image.take()
+            {
+                self.kitty.forget(image);
+            }
+        }
     }
 
     /// Drops the compressed slices wanted longest ago until `held_bytes` fits the cache. Only
