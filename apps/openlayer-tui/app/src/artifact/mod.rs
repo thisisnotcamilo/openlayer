@@ -9,6 +9,7 @@
 pub mod comments;
 pub mod layout;
 pub mod pixels;
+pub mod search;
 
 use openlayer_client::view::{
     AnchorPlacement, ArtifactId, ArtifactKind, Body, BodyState, CommentId, CommentKind, EmbedBody,
@@ -22,10 +23,11 @@ use openlayer_client::{
 
 use self::layout::{DocLayout, LayoutKey, Top};
 use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
+use self::search::{Search, Text};
 use super::{App, Flow, Notice, Numbers, Overlay, Refused, Screen};
 use crate::keys::{
-    ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SelectingAction,
-    ThreadsAction,
+    ArtifactListAction, CommentEditorAction, DocumentAction, Layer, Motion, SearchAction,
+    SelectingAction, ThreadsAction,
 };
 
 /// From this many columns the pane sits beside the transcript; below, it replaces it and
@@ -144,6 +146,8 @@ pub struct Viewer {
     pub left: u16,
     pub mode: ViewerMode,
     pub visibility: Visibility,
+    /// What `Enter` after `/` found, highlighted until `Esc`.
+    pub search: Option<Search>,
     /// Derived from the document, the width, and the app's embed sizes; see `refresh`.
     layout: Option<DocLayout>,
     /// The drafts `Esc` left, each restored when `c` starts on its blocks again.
@@ -166,6 +170,8 @@ pub enum ViewerMode {
     Threads {
         cursor: Option<CommentId>,
     },
+    /// Typing what to search for.
+    Searching(String),
 }
 
 /// A comment being written. Owned by the viewer of the artifact it is about, so it can only
@@ -197,6 +203,7 @@ impl ArtifactPane {
                 ViewerMode::Selecting { .. } => Layer::Selecting,
                 ViewerMode::Composing(_) => Layer::CommentEditor,
                 ViewerMode::Threads { .. } => Layer::Threads,
+                ViewerMode::Searching(_) => Layer::Search,
             },
         }
     }
@@ -240,6 +247,7 @@ impl Viewer {
             left: 0,
             mode: ViewerMode::Normal,
             visibility: Visibility::Open,
+            search: None,
             layout: None,
             kept: Vec::new(),
             posted: None,
@@ -378,6 +386,59 @@ impl Viewer {
             .is_some_and(|rows| rows.start < top && rows.end > top);
         if !inside {
             self.keep_cursor_visible(u32::try_from(page).unwrap_or(u32::MAX));
+        }
+    }
+
+    /// Goes `count` matches on or back and scrolls to show the match, sideways too in a wide row.
+    /// Says whether it went past an end; `None` when nothing matches.
+    fn go_to_match(
+        &mut self,
+        forward: bool,
+        count: Option<u32>,
+        text: &str,
+        page: usize,
+    ) -> Option<bool> {
+        let layout = self.layout.as_ref()?;
+        let cursor = layout.line(self.cursor);
+        let (found, wrapped) =
+            self.search
+                .as_mut()?
+                .step(forward, count.unwrap_or(1), cursor, |b| layout.line(b))?;
+        let (row, column) = layout.place_of(text, found.block, found.source.start);
+        if let Some(column) = column {
+            let line = text[found.source].lines().next().unwrap_or_default();
+            let end = column + crate::text::width(line);
+            // The marks at a cut row's edges cover its first and last column.
+            let shown = usize::from(self.left + u16::from(self.left > 0))
+                ..usize::from(self.left + layout.key.width);
+            if column < shown.start || end >= shown.end {
+                let left = column.saturating_sub(usize::from(layout.key.width / 2));
+                self.left = u16::try_from(left)
+                    .unwrap_or(u16::MAX)
+                    .min(layout.max_left());
+            }
+        }
+        self.cursor = self.stop_of(found.block);
+        self.show_row(row, u32::try_from(page).unwrap_or(u32::MAX));
+        Some(wrapped)
+    }
+
+    /// Scrolls to `row` of the cursor block unless it is on screen: to the block when it fits,
+    /// else with a third of the screen above the row.
+    fn show_row(&mut self, row: u32, page: u32) {
+        let on_screen = |viewer: &Self| {
+            viewer.layout.as_ref().is_none_or(|layout| {
+                let top = layout.row_of(viewer.top);
+                (top..top + page).contains(&row)
+            })
+        };
+        if !on_screen(self) {
+            self.keep_cursor_visible(page);
+        }
+        if !on_screen(self)
+            && let Some(layout) = &self.layout
+        {
+            self.top = layout.top_of(row.saturating_sub(page / 3));
         }
     }
 
@@ -566,6 +627,16 @@ fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
     }
 }
 
+/// The viewer on `screen` and its task, so a caller can read the client beside it.
+fn viewer_on(screen: &mut Screen) -> Option<(&mut Viewer, &openlayer_client::TaskId)> {
+    let (pane, task) = match screen {
+        Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
+        Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
+        Screen::Home => return None,
+    };
+    Some((pane.viewer_mut()?, task))
+}
+
 /// After every message: rebuilds the layout of the viewer on screen when its key changed
 /// (a new body version, a new width, a new embed size), keeping the cursor block on screen
 /// at the same row (ADR-30). Pure; costs nothing when the key is unchanged.
@@ -577,12 +648,7 @@ pub(super) fn refresh(app: &mut App) {
         embed_sizes,
         ..
     } = app;
-    let (pane, task) = match screen {
-        Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
-        Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home => return,
-    };
-    let Shown::Viewer(viewer) = &mut pane.shown else {
+    let Some((viewer, task)) = viewer_on(screen) else {
         return;
     };
     let view = client.artifact_view(task, &viewer.artifact);
@@ -626,6 +692,13 @@ pub(super) fn refresh(app: &mut App) {
             return;
         }
     };
+    if let Some(old) = viewer
+        .search
+        .take_if(|search| search.content_hash != layout.key.content_hash)
+    {
+        let hash = layout.key.content_hash.clone();
+        viewer.search = text_of(&view).map(|text| Search::new(old.query, hash, text));
+    }
     viewer.left = viewer.left.min(layout.max_left());
     viewer.top.block = viewer
         .top
@@ -940,6 +1013,12 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
             };
             app.comments_shown = true;
         }
+        DocumentAction::Search => match searchable(app) {
+            Ok(()) => set_mode(app, ViewerMode::Searching(String::new())),
+            Err(refused) => app.notify(Notice::Refused(refused)),
+        },
+        DocumentAction::NextMatch => go_to_match(app, true, count),
+        DocumentAction::PreviousMatch => go_to_match(app, false, count),
         DocumentAction::OpenEmbed => match embedded {
             Some(embedded) => pane.push(embedded),
             None => app.notify(Notice::Refused(Refused::NothingToOpen)),
@@ -970,6 +1049,114 @@ fn full_screen(app: &mut App) {
         app.notify(Notice::Refused(Refused::TooNarrowToSplit {
             comments: app.size.0 >= SPLIT_COLUMNS,
         }));
+    }
+}
+
+fn set_mode(app: &mut App, mode: ViewerMode) {
+    if let Some((viewer, _)) = viewer_on(&mut app.screen) {
+        viewer.mode = mode;
+    }
+}
+
+/// The text of `view`'s body, once it has loaded and if it is text.
+fn text_of<'a>(view: &openlayer_client::view::ArtifactView<'a>) -> Option<Text<'a>> {
+    match view.body()? {
+        BodyState::Ready(body) => Text::of(body),
+        BodyState::Loading { .. } | BodyState::Failed(_) => None,
+    }
+}
+
+/// Whether the open artifact holds text to search now.
+fn searchable(app: &App) -> Result<(), Refused> {
+    let body = pane(app)
+        .and_then(ArtifactPane::viewer)
+        .zip(task_ref(app))
+        .and_then(|(viewer, task)| app.client.artifact_view(task, &viewer.artifact).body());
+    match body {
+        Some(BodyState::Ready(body)) if Text::of(body).is_some() => Ok(()),
+        Some(BodyState::Ready(_)) => Err(Refused::NotSearchable),
+        Some(BodyState::Loading { .. } | BodyState::Failed(_)) | None => {
+            Err(Refused::ArtifactLoading)
+        }
+    }
+}
+
+/// The search prompt. `Enter` searches from the cursor's line on; with nothing typed it leaves.
+pub(super) fn search(app: &mut App, action: SearchAction) -> Flow {
+    match action {
+        SearchAction::Type(c) => type_search(app, c.encode_utf8(&mut [0; 4])),
+        SearchAction::Backspace => {
+            if let Some((viewer, _)) = viewer_on(&mut app.screen)
+                && let ViewerMode::Searching(query) = &mut viewer.mode
+                && query.pop().is_none()
+            {
+                viewer.mode = ViewerMode::Normal;
+            }
+        }
+        SearchAction::Run => run_search(app),
+    }
+    Flow::Continue
+}
+
+pub(super) fn type_search(app: &mut App, text: &str) {
+    if let Some((viewer, _)) = viewer_on(&mut app.screen)
+        && let ViewerMode::Searching(query) = &mut viewer.mode
+    {
+        query.push_str(text);
+    }
+}
+
+fn run_search(app: &mut App) {
+    let App { client, screen, .. } = app;
+    let Some((viewer, task)) = viewer_on(screen) else {
+        return;
+    };
+    let ViewerMode::Searching(query) = std::mem::replace(&mut viewer.mode, ViewerMode::Normal)
+    else {
+        return;
+    };
+    if query.is_empty() {
+        return;
+    }
+    let view = client.artifact_view(task, &viewer.artifact);
+    let hash = view
+        .artifact()
+        .map(|artifact| artifact.content_hash.clone());
+    viewer.search = text_of(&view)
+        .zip(hash)
+        .map(|(text, hash)| Search::new(query, hash, text));
+    go_to_match(app, true, None);
+}
+
+/// `n` and `N`, and `Enter` in the prompt.
+fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
+    let page = usize::from(app.pane_geometry().doc_rows);
+    if let Err(refused) = searchable(app) {
+        app.notify(Notice::Refused(refused));
+        return;
+    }
+    let App { client, screen, .. } = app;
+    let Some((viewer, task)) = viewer_on(screen) else {
+        return;
+    };
+    let artifact = viewer.artifact.clone();
+    let view = client.artifact_view(task, &artifact);
+    let source = text_of(&view).map_or("", Text::source);
+    let notice = match viewer.go_to_match(forward, count, source, page) {
+        Some(false) => return,
+        Some(true) => Notice::SearchWrapped { forward },
+        None => Notice::Refused(match &viewer.search {
+            Some(search) => Refused::NoMatch(search.query.clone()),
+            None => Refused::NoSearch,
+        }),
+    };
+    app.notify(notice);
+}
+
+/// `Esc` in normal mode: the highlights go, and `n` has nothing to go to.
+pub(super) fn clear_search(app: &mut App) {
+    if let Some((viewer, _)) = viewer_on(&mut app.screen) {
+        viewer.search = None;
     }
 }
 
@@ -1248,7 +1435,8 @@ pub(super) fn reload(app: &mut App) {
     app.client.reload_body(&artifact);
 }
 
-/// `Esc` while selecting, in the comment editor, or the comments column: back to normal mode.
+/// `Esc` while selecting, in the comment editor, the search prompt, or the comments column: back to
+/// normal mode.
 /// A draft is kept, and `c` on the same blocks brings it back.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {

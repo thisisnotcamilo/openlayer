@@ -3,6 +3,7 @@
 //! styles them, each text row from the core's `SourceMarkup` (ADR-25).
 
 use std::num::NonZeroU16;
+use std::ops::Range;
 
 use ratatui::Frame;
 use ratatui::buffer::{Buffer, CellDiffOption};
@@ -12,7 +13,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{
-    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Embed, EmbedBody, Markup, Thread,
+    AnchorPlacement, ArtifactKind, ArtifactView, Body, BodyState, Embed, EmbedBody, Markup, Thread,
     Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
@@ -258,10 +259,15 @@ fn doc_lines(
     (area, margin, focused): (Rect, u16, bool),
 ) -> Vec<Line<'static>> {
     let markdown = view.markdown();
+    let source = match view.body() {
+        Some(BodyState::Ready(Body::Markdown(markdown))) => markdown.text.as_str(),
+        Some(BodyState::Ready(Body::Text(text))) => text,
+        _ => "",
+    };
     let selected = match &viewer.mode {
         ViewerMode::Selecting { from } => Some(viewer.cursor.min(*from)..=viewer.cursor.max(*from)),
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
-        ViewerMode::Normal | ViewerMode::Threads { .. } => None,
+        ViewerMode::Normal | ViewerMode::Threads { .. } | ViewerMode::Searching(_) => None,
     };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(margin));
@@ -304,19 +310,20 @@ fn doc_lines(
                 Row::Text {
                     pieces, scrolls, ..
                 } => {
-                    let text = pieces.iter().flat_map(|piece| match (piece, markdown) {
-                        (Piece::Fill(c, count), _) => vec![Span::styled(
+                    let text = pieces.iter().flat_map(|piece| match piece {
+                        Piece::Fill(c, count) => vec![Span::styled(
                             c.to_string().repeat(usize::from(*count)),
                             base.fg(Color::DarkGray),
                         )],
-                        (Piece::Source(source), Some(markdown)) => styled(
-                            &markdown.text[source.clone()],
-                            &markdown.markup.bytes[source.clone()],
-                            base,
-                        ),
-                        (Piece::Source(source), None) => {
-                            plain_text(view, source.clone(), base).into_iter().collect()
-                        }
+                        Piece::Source(range) => styled(source, range.clone(), |at| {
+                            let style = markdown.map_or(base, |markdown| {
+                                markup_style(markdown.markup.bytes[at], base)
+                            });
+                            match viewer.search.as_ref().and_then(|search| search.covers(at)) {
+                                Some(current) => match_style(style, current),
+                                None => style,
+                            }
+                        }),
                     });
                     if *scrolls {
                         let text: Vec<Span> = text.collect();
@@ -343,25 +350,12 @@ fn doc_lines(
         .collect()
 }
 
-/// A text artifact's row: its own bytes, unstyled.
-fn plain_text(
-    view: &ArtifactView<'_>,
-    source: std::ops::Range<usize>,
-    base: Style,
-) -> Option<Span<'static>> {
-    match view.body()? {
-        BodyState::Ready(openlayer_client::view::Body::Text(text)) => {
-            Some(Span::styled(text.get(source)?.to_owned(), base))
-        }
-        _ => None,
-    }
-}
-
-/// Spans of `text` by the markup of each byte: syntax dim, the rest by its inline style.
-fn styled(text: &str, markup: &[Markup], base: Style) -> Vec<Span<'static>> {
+/// Spans of the bytes `range` of `source`, each character in its byte's `style`.
+fn styled(source: &str, range: Range<usize>, style: impl Fn(usize) -> Style) -> Vec<Span<'static>> {
     let mut spans: Vec<Span<'static>> = Vec::new();
+    let text = source.get(range.clone()).unwrap_or_default();
     for (at, c) in text.char_indices() {
-        let style = markup.get(at).map_or(base, |m| markup_style(*m, base));
+        let style = style(range.start + at);
         match spans.last_mut() {
             Some(span) if span.style == style => span.content.to_mut().push(c),
             _ => spans.push(Span::styled(c.to_string(), style)),
@@ -370,6 +364,13 @@ fn styled(text: &str, markup: &[Markup], base: Style) -> Vec<Span<'static>> {
     spans
 }
 
+/// Text a search found, the match `n` went to last apart from the others.
+fn match_style(style: Style, current: bool) -> Style {
+    let back = if current { Color::Cyan } else { Color::Yellow };
+    style.fg(Color::Black).bg(back)
+}
+
+/// Syntax dim, the rest by its inline style.
 fn markup_style(markup: Markup, base: Style) -> Style {
     if markup.marker || markup.label {
         return base.fg(Color::DarkGray);

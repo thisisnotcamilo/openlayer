@@ -223,6 +223,43 @@ fn set_shows_either_kind_of_number_or_none_and_only_the_transcript_takes_the_roo
     }
 }
 
+/// The text drawn in `back`, a run per entry, without the empty ones.
+fn drawn_in(app: &App, back: ratatui::style::Color) -> Vec<String> {
+    let mut terminal =
+        Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, app))
+        .expect("a frame");
+    let mut runs = vec![String::new()];
+    for cell in terminal.backend().buffer().content() {
+        if cell.bg == back {
+            runs.last_mut().expect("a run").push_str(cell.symbol());
+        } else if runs.last().is_some_and(|run| !run.is_empty()) {
+            runs.push(String::new());
+        }
+    }
+    runs.retain(|run| !run.is_empty());
+    runs
+}
+
+#[test]
+fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
+    use ratatui::style::Color;
+    // Given the plan, when the user types a search, then the bottom line holds it
+    let mut pane = session_pane((80, 16));
+    keys(&mut pane, "a<Enter>/the");
+    insta::assert_snapshot!("search_typed_80", draw(&pane.app));
+    // When it runs, then every match is marked, the one under the cursor apart, and the bottom
+    // line names the keys that move between them
+    keys(&mut pane, "<Enter>");
+    insta::assert_snapshot!("search_80", draw(&pane.app));
+    assert_eq!(drawn_in(&pane.app, Color::Cyan), ["The"]);
+    assert_eq!(drawn_in(&pane.app, Color::Yellow), ["the", "the", "the"]);
+    // When it goes past the last match, then the bottom line says so
+    keys(&mut pane, "4n");
+    insta::assert_snapshot!("search_wrapped_80", draw(&pane.app));
+}
+
 #[test]
 fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
     // Given a screen shorter than the list, when the keys are in the column and move to the

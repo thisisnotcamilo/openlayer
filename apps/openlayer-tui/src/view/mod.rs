@@ -24,7 +24,7 @@ use ratatui::widgets::Paragraph;
 
 use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
-use openlayer_tui_app::artifact::takes_comments;
+use openlayer_tui_app::artifact::{Viewer, ViewerMode, takes_comments};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
     App, ArtifactPane, Connection, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
@@ -284,10 +284,17 @@ fn draw_header(
     }
 }
 
-/// The command line while it is open, else the last notice, else the layer's hint.
+/// The command line or the search while one is typed, else the last notice, else the layer's
+/// hint.
 fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) {
     if let Some(Overlay::CommandLine(line)) = &app.overlay {
-        overlay::command_line(frame, area, line);
+        overlay::prompt(frame, area, ':', line);
+        return;
+    }
+    if app.layer() == Layer::Search
+        && let Some(ViewerMode::Searching(query)) = viewer(app).map(|viewer| &viewer.mode)
+    {
+        overlay::prompt(frame, area, '/', query);
         return;
     }
     let line = match app.notice() {
@@ -319,7 +326,8 @@ fn hint(app: &App) -> String {
         | Layer::Help
         | Layer::ConfirmQuit
         | Layer::ConfirmInterrupt
-        | Layer::CommandLine => "",
+        | Layer::CommandLine
+        | Layer::Search => "",
         Layer::SessionList if session_list_waits(app) => {
             "y approve · n deny · Y approve all · ? keys · :q quits"
         }
@@ -334,9 +342,21 @@ fn hint(app: &App) -> String {
     keys.to_owned()
 }
 
+/// The artifact viewer of the screen on view.
+fn viewer(app: &App) -> Option<&Viewer> {
+    match &app.screen {
+        Screen::Session(screen) => screen.artifacts.viewer(),
+        Screen::Task(screen) => screen.artifacts.viewer(),
+        Screen::Home => None,
+    }
+}
+
 /// The viewer's keys. `f` is named where the screen can split, which is where it does something
 /// and the line has room.
 fn document_hint(app: &App) -> String {
+    if viewer(app).is_some_and(|viewer| viewer.search.is_some()) {
+        return "n next match · N previous match · Esc clears the search · ? keys".to_owned();
+    }
     let full = match (app.can_split(), app.pane_geometry().split) {
         (false, _) => None,
         (true, true) => Some("f full screen"),

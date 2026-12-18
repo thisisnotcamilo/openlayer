@@ -578,6 +578,119 @@ fn the_margin_grows_with_the_line_count_and_set_never_moves_the_text() {
 }
 
 #[test]
+fn slash_searches_the_text_and_n_moves_between_matches_until_esc_clears_them() {
+    // Given a plan with "cookie" in line 1, twice in line 2, and in line 4
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let plan = "# Cookie plan\n\nThe **cookie** and the cookie path.\n\nNothing.\n\nOld COOKIE.\n";
+    review.fixture.edit_artifact(&review.plan, plan);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let covered = |app: &App| {
+        let search = viewer(app).search.as_ref();
+        let at = search.map(|search| plan.match_indices("ookie").map(|(at, _)| search.covers(at)));
+        at.map(Iterator::collect::<Vec<_>>)
+    };
+
+    // When the user searches, then the first match below the cursor's line is the one gone to,
+    // and every match is marked
+    press(app, "/cooKIE");
+    assert_eq!(app.layer(), Layer::Search);
+    press(app, "<Enter>");
+    assert_eq!((app.layer(), viewer(app).cursor), (Layer::Document, 1));
+    assert_eq!(
+        covered(app),
+        Some(vec![Some(false), Some(true), Some(false)])
+    );
+    // When n, then the second match of that line; with a count, on past the end with a notice
+    press(app, "n");
+    assert_eq!(viewer(app).cursor, 1);
+    assert_eq!(covered(app).expect("a search")[2], Some(true));
+    assert_eq!(app.notice(), None);
+    press(app, "2n");
+    assert_eq!(viewer(app).cursor, 0);
+    assert_eq!(app.notice(), Some(&Notice::SearchWrapped { forward: true }));
+    press(app, "N");
+    assert_eq!(viewer(app).cursor, 3);
+    assert_eq!(
+        app.notice(),
+        Some(&Notice::SearchWrapped { forward: false })
+    );
+
+    // When the next search is left with Esc or Backspace, then the last one stays
+    press(app, "/zz<Esc>/z<BS><BS>");
+    assert_eq!(app.layer(), Layer::Document);
+    assert!(covered(app).is_some());
+    // When nothing matches, then the notice says so and the cursor stays
+    press(app, "/zzz<Enter>");
+    assert_eq!(
+        app.notice(),
+        Some(&Notice::Refused(Refused::NoMatch("zzz".to_owned())))
+    );
+    assert_eq!(viewer(app).cursor, 3);
+    // When Esc, then nothing is marked and n has nothing to go to
+    press(app, "/cookie<Enter><Esc>n");
+    assert_eq!(covered(app), None);
+    assert_eq!(app.notice(), Some(&Notice::Refused(Refused::NoSearch)));
+}
+
+#[test]
+fn a_match_deep_in_a_block_or_far_right_scrolls_into_view() {
+    // Given a code block taller than the screen, its 60th line wider than the pane with the
+    // word at its end
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let lines: Vec<String> = (1..=80)
+        .map(|n| match n {
+            60 => format!("{} needle", "x".repeat(150)),
+            n => format!("line {n}"),
+        })
+        .collect();
+    let plan = format!("# Plan\n\n```\n{}\n```\n\nEnd.\n", lines.join("\n"));
+    review.fixture.edit_artifact(&review.plan, &plan);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    press(app, "/needle<Enter>");
+    let viewer = viewer(app);
+    let layout = viewer.layout().expect("a layout");
+    // The heading, a blank row, and the fence are above the code
+    let row = 3 + 59;
+    let top = layout.row_of(viewer.top);
+    assert!((top..top + 25).contains(&row), "row {row} from {top}");
+    let shown = viewer.left..viewer.left + layout.key.width;
+    assert!(shown.contains(&151) && shown.contains(&156), "{shown:?}");
+}
+
+#[test]
+fn a_search_finds_its_matches_again_in_a_new_version_and_says_where_it_cannot_search() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let task = session_screen(&review.app).target.task.clone();
+    review.fixture.artifact(&task, "board.html", "<p>step</p>");
+    review.app.client = review.fixture.build(fixtures::environment());
+    // Given the plan still loading, then / says so
+    press(&mut review.app, "aj<Enter>/");
+    let notice = |app: &App| app.notice().cloned();
+    let refused = |why| Some(Notice::Refused(why));
+    assert_eq!(notice(&review.app), refused(Refused::ArtifactLoading));
+    sync(&mut review);
+    press(&mut review.app, "/step<Enter>n");
+    assert_eq!(viewer(&review.app).cursor, 2);
+
+    // When the agent adds a step, then n finds it too
+    let plan = format!("{PLAN}\nLast step.\n");
+    review.fixture.edit_artifact(&review.plan, &plan);
+    sync(&mut review);
+    press(&mut review.app, "n");
+    assert_eq!(viewer(&review.app).cursor, 5);
+
+    // Given a page, now below the plan in the list, then / says what can be searched
+    press(&mut review.app, "qj<Enter>");
+    sync(&mut review);
+    press(&mut review.app, "/");
+    assert_eq!(notice(&review.app), refused(Refused::NotSearchable));
+}
+
+#[test]
 fn zl_and_zh_scroll_wide_rows_half_a_screen_and_stop_at_both_ends() {
     // Given a code line 120 columns wide in a pane whose text is narrower
     let mut review = session_review(SessionStatus::ReadyForInput);

@@ -327,6 +327,29 @@ impl DocLayout {
             .saturating_sub(1)
     }
 
+    /// The row of `block` that shows source byte `at`, and its column in a row that scrolls
+    /// sideways. A byte no row shows, such as one under a picture, is on the block's first row.
+    pub fn place_of(&self, text: &str, block: BlockIndex, at: usize) -> (u32, Option<usize>) {
+        let rows = self.block_rows.get(block).cloned().unwrap_or(0..0);
+        for row in rows.clone() {
+            let Some(Row::Text {
+                pieces, scrolls, ..
+            }) = self.rows.get(row as usize)
+            else {
+                continue;
+            };
+            let shows = |piece: &Piece| matches!(piece, Piece::Source(range) if range.end > at);
+            if let Some(index) = pieces.iter().position(shows) {
+                let mut before = pieces[..index].to_vec();
+                if let Piece::Source(range) = &pieces[index] {
+                    before.push(Piece::Source(range.start..at.max(range.start)));
+                }
+                return (row, scrolls.then(|| columns(text, &before)));
+            }
+        }
+        (rows.start, None)
+    }
+
     /// The line that starts on row `row`, an index into `stops`. A wrapped line's other rows
     /// carry no number.
     pub fn line_starting(&self, row: u32) -> Option<usize> {

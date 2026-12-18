@@ -447,6 +447,12 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             ),
         },
         Notice::Refused(why) => (refused(why), Tone::Warn),
+        Notice::SearchWrapped { forward: true } => {
+            ("Continued from the top of the artifact.".to_owned(), Tone::Quiet)
+        }
+        Notice::SearchWrapped { forward: false } => {
+            ("Continued from the end of the artifact.".to_owned(), Tone::Quiet)
+        }
         Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
     }
 }
@@ -486,6 +492,10 @@ fn refused(refused: &Refused) -> String {
         Refused::SessionLoading => {
             "The session is still loading. Try again in a moment.".to_owned()
         }
+        Refused::ArtifactLoading => "Nothing to search until the artifact loads.".to_owned(),
+        Refused::NotSearchable => "Only artifacts with text can be searched.".to_owned(),
+        Refused::NoSearch => "Press / to search the artifact first.".to_owned(),
+        Refused::NoMatch(query) => format!("No match for {query}."),
         Refused::UnknownOption(word) if word.is_empty() => {
             "Name an option after :set, such as nu or rnu.".to_owned()
         }

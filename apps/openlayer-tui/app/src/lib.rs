@@ -131,6 +131,10 @@ pub enum Notice {
     UnknownCommand(String),
     /// A submit or an answer the client refused, with why.
     Refused(Refused),
+    /// `n` or `N` went past the last match, or the first, and on from the other end.
+    SearchWrapped {
+        forward: bool,
+    },
     /// Feedback was copied because no session can take it (S9 D2), with why.
     Copied(openlayer_client::CopyReason),
 }
@@ -166,6 +170,13 @@ pub enum Refused {
     },
     /// `t` or `gc` on an artifact other than markdown.
     NoComments,
+    /// `/`, `n`, or `N` before the artifact's body has loaded.
+    ArtifactLoading,
+    /// `/`, `n`, or `N` on a page or an image.
+    NotSearchable,
+    /// `n` or `N` with nothing searched for.
+    NoSearch,
+    NoMatch(String),
     /// A session command with no session open.
     NoSessionOpen,
     /// A session command before the session's row has loaded.
@@ -373,6 +384,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
             dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
         }
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
+        Layer::Search => dispatch!(keys::SEARCH_KEYS, |a, _n| artifact::search(app, a)),
         Layer::OwnerPicker => {
             dispatch!(keys::OWNER_PICKER_KEYS, |a, n| overlay::owner_picker(
                 app, a, n
@@ -404,7 +416,11 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
         (
-            Layer::HomeFilter | Layer::Composer | Layer::CommandLine | Layer::CommentEditor,
+            Layer::HomeFilter
+            | Layer::Composer
+            | Layer::CommandLine
+            | Layer::CommentEditor
+            | Layer::Search,
             ModeKey::Command,
         ) => None,
         (
@@ -430,17 +446,21 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             ModeKey::Command,
         )
         | (
-            Layer::Disconnected
-            | Layer::SessionList
-            | Layer::Transcript
-            | Layer::ArtifactList
-            | Layer::Document,
+            Layer::Disconnected | Layer::SessionList | Layer::Transcript | Layer::ArtifactList,
             ModeKey::Escape,
         ) => done,
-        // `Esc` cancels the selection, the draft (kept in the viewer's history of one), or the
-        // comments column's keys; it never pops the back stack (ADR-59).
-        (Layer::Selecting | Layer::CommentEditor | Layer::Threads, ModeKey::Escape)
-        | (Layer::Selecting | Layer::CommentEditor, ModeKey::Interrupt) => {
+        (Layer::Document, ModeKey::Escape) => {
+            artifact::clear_search(app);
+            done
+        }
+        // `Esc` cancels the selection, the draft (kept in the viewer's history of one), the
+        // search being typed, or the comments column's keys; it never pops the back stack
+        // (ADR-59).
+        (
+            Layer::Selecting | Layer::CommentEditor | Layer::Threads | Layer::Search,
+            ModeKey::Escape,
+        )
+        | (Layer::Selecting | Layer::CommentEditor | Layer::Search, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);
             done
         }
@@ -496,6 +516,7 @@ fn paste(app: &mut App, text: &str) {
             }
         }
         Layer::CommentEditor => artifact::paste(app, text),
+        Layer::Search => artifact::type_search(app, &one_line(text)),
         Layer::Disconnected
         | Layer::SignIn
         | Layer::HomeList

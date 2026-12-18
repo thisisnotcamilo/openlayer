@@ -46,10 +46,11 @@ At start the cursor's row shows its own number and the others their distance fro
 | Quit question | Stay | Quit | Nothing |
 | Interrupt question | Cancel | Quit | Nothing |
 | Artifact list | Nothing | Quit | Command line |
-| Artifact viewer | Nothing | Quit | Command line |
+| Artifact viewer | Clear the search | Quit | Command line |
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
 | Comments column | Back to the viewer | Quit | Command line |
+| Artifact search | Cancel | As `Esc` | Type it |
 | Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
@@ -230,6 +231,9 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `t` | Show or hide the comments |
 | `f` | Show the artifact full screen, or split the screen again |
 | `gc` | Move through every comment |
+| `/` | Search the artifact's text |
+| `n` | Next match |
+| `N` | Previous match |
 | `Enter` | Open the embedded artifact |
 | `q` | Back to the artifact this one was opened from, else the list |
 | `S` | Send the open comments to the agent and resolve them; copies them on a task |
@@ -267,6 +271,16 @@ A draft left with `Esc` comes back when `c` starts a comment on the same blocks,
 | `r` | Resolve the thread |
 | `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
+
+## Artifact search
+
+| Keys | Action |
+|---|---|
+| Any character | Type it |
+| `Backspace` | Delete the last character; on an empty search, leave it |
+| `Enter` | Go to the next match |
+
+The search reads the artifact's text without its markdown syntax, ignoring case, and starts below the cursor's row. Every match is highlighted until `Esc`. `n` and `N` take counts and go on from the other end with a notice. They work while the artifact has the keys; in the transcript `n` denies a tool call.
 
 ## Owner picker
 

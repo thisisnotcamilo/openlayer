@@ -68,12 +68,14 @@ pub enum Layer {
     CommentEditor,
     /// `gc`: the comments column has the keys.
     Threads,
+    /// Typing what to search the artifact for, after `/`.
+    Search,
     /// `:owners`: whose tasks Home lists in everyone's scope.
     OwnerPicker,
 }
 
 impl Layer {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -90,13 +92,18 @@ impl Layer {
         Self::Selecting,
         Self::CommentEditor,
         Self::Threads,
+        Self::Search,
         Self::OwnerPicker,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
     pub fn is_editor(self) -> bool {
         match self {
-            Self::HomeFilter | Self::Composer | Self::CommandLine | Self::CommentEditor => true,
+            Self::HomeFilter
+            | Self::Composer
+            | Self::CommandLine
+            | Self::CommentEditor
+            | Self::Search => true,
             Self::Disconnected
             | Self::SignIn
             | Self::HomeList
@@ -287,6 +294,12 @@ pub enum DocumentAction {
     FullScreen,
     /// `gc`: the keys to the comments column.
     FocusThreads,
+    /// `/`: search the artifact's text.
+    Search,
+    /// `n` and `N`: the next or previous match. On the transcript `n` denies a tool call, so the
+    /// layers must not share a table.
+    NextMatch,
+    PreviousMatch,
     /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
     OpenEmbed,
     /// `q`: pop the back stack, then the list.
@@ -325,6 +338,13 @@ pub enum ThreadsAction {
     Filter,
     /// `q`: the keys back to the viewer.
     Leave,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchAction {
+    Type(char),
+    Backspace,
+    Run,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -637,6 +657,9 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
         Binding { keys: &[ch('f')], action: DocumentAction::FullScreen, help: "Show the artifact full screen, or split the screen again" },
         Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
+        Binding { keys: &[ch('/')], action: DocumentAction::Search, help: "Search the artifact's text" },
+        Binding { keys: &[ch('n')], action: DocumentAction::NextMatch, help: "Next match" },
+        Binding { keys: &[ch('N')], action: DocumentAction::PreviousMatch, help: "Previous match" },
         Binding { keys: &[code(KeyCode::Enter)], action: DocumentAction::OpenEmbed, help: "Open the embedded artifact" },
         Binding { keys: &[ch('q')], action: DocumentAction::Back, help: "Back to the artifact this one was opened from, else the list" },
         Binding { keys: &[ch('S')], action: DocumentAction::SendFeedback, help: "Send the open comments to the agent and resolve them; copies them on a task" },
@@ -684,6 +707,18 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
         Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
         Binding { keys: &[ch('f')], action: ThreadsAction::Filter, help: "Show open, resolved, or all comments" },
         Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static SEARCH_KEYS: KeyTable<SearchAction> = KeyTable {
+    layer: Layer::Search,
+    counts: false,
+    text: Some(SearchAction::Type),
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Backspace)], action: SearchAction::Backspace, help: "Delete the last character; on an empty search, leave it" },
+        Binding { keys: &[code(KeyCode::Enter)], action: SearchAction::Run, help: "Go to the next match" },
     ],
 };
 
@@ -1019,6 +1054,7 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Selecting => rows(&SELECTING_KEYS),
         Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
         Layer::Threads => rows(&THREADS_KEYS),
+        Layer::Search => rows(&SEARCH_KEYS),
         Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
     }
 }
@@ -1045,10 +1081,15 @@ impl Action for ArtifactListAction {
 impl Action for DocumentAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) | Self::Right | Self::Left | Self::NextThread | Self::PreviousThread => {
-                Reach::Move
-            }
+            Self::Move(_)
+            | Self::Right
+            | Self::Left
+            | Self::NextThread
+            | Self::PreviousThread
+            | Self::NextMatch
+            | Self::PreviousMatch => Reach::Move,
             Self::Select
+            | Self::Search
             | Self::FocusThreads
             | Self::OpenEmbed
             | Self::Back
@@ -1057,6 +1098,15 @@ impl Action for DocumentAction {
             Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
             Self::ToggleThreads | Self::FullScreen => Reach::View,
             Self::SendFeedback => Reach::Session,
+        }
+    }
+}
+
+impl Action for SearchAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Type(_) | Self::Backspace => Reach::Text,
+            Self::Run => Reach::Mode,
         }
     }
 }
@@ -1438,6 +1488,7 @@ mod tests {
             Layer::Selecting => SELECTING_KEYS.text.is_some(),
             Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
             Layer::Threads => THREADS_KEYS.text.is_some(),
+            Layer::Search => SEARCH_KEYS.text.is_some(),
             Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
@@ -1634,6 +1685,7 @@ mod tests {
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
             Layer::Threads => "Comments column",
+            Layer::Search => "Artifact search",
             Layer::OwnerPicker => "Owner picker",
         }
     }

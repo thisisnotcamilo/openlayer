@@ -217,7 +217,7 @@ fn help_text_keeps_a_column_clear_inside_each_border() {
 #[test]
 fn command_line_shows_the_typed_command_with_the_cursor_after_it() {
     let mut terminal = render(30, 1, |frame| {
-        overlay::command_line(frame, frame.area(), "logo");
+        overlay::prompt(frame, frame.area(), ':', "logo");
     });
     insta::assert_snapshot!(terminal.backend());
     let cursor = terminal.get_cursor_position().expect("a cursor");
