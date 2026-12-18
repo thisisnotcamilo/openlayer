@@ -145,6 +145,38 @@ fn the_comments_pane_filters_without_reordering() {
     insta::assert_snapshot!(draw(&pane.app));
 }
 
+/// Opens `plan.md` holding `content` in the pane's viewer.
+fn open_plan(pane: &mut Pane, content: &str) {
+    let plan = plan_of(&pane.app);
+    pane.fixture.edit_artifact(&plan, content);
+    keys(pane, "a<Enter>");
+}
+
+fn plan_of(app: &App) -> openlayer_client::ArtifactId {
+    app.client
+        .task_artifacts(match &app.screen {
+            Screen::Session(screen) => &screen.target.task,
+            _ => unreachable!("the pane opens on the session"),
+        })
+        .iter()
+        .find(|artifact| artifact.file_name == "plan.md")
+        .map(|artifact| artifact.id.clone())
+        .expect("the plan")
+}
+
+#[test]
+fn a_wide_table_lines_up_is_cut_at_the_edge_and_scrolls_sideways_with_code() {
+    // Given a table and a code line wider than 60 columns, and a link with a long destination
+    let mut pane = session_pane((60, 18));
+    let content = "# States\n\n| State | Who moves it | What happens next |\n|---|:-:|--:|\n| Draft | The person ordering | Submit it, or discard it and start again |\n| Delivered | Worker | Billing starts |\n\n```rust\nfn main() { println!(\"a code line that is longer than the pane\"); }\n```\n\nSee [the rollout board](https://example.com/boards/rollout/2026) for dates.\n";
+    open_plan(&mut pane, content);
+    // Then each row is cut with a mark at the right edge, its columns lined up
+    insta::assert_snapshot!("table_cut", draw(&pane.app));
+    // When the user scrolls sideways, then both edges are marked and the prose stays
+    keys(&mut pane, "zl");
+    insta::assert_snapshot!("table_scrolled", draw(&pane.app));
+}
+
 #[test]
 fn a_task_screen_pane_says_s_copies() {
     let mut pane = pane((140, 14), |target| {
@@ -355,21 +387,8 @@ fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
     // the hollow marker of an approximate place, not the filled marker of an exact one, and
     // the comments pane says the thread is outdated
     let mut pane = session_pane((80, 24));
-    let plan = pane
-        .app
-        .client
-        .task_artifacts(match &pane.app.screen {
-            Screen::Session(screen) => &screen.target.task,
-            _ => unreachable!("the pane opens on the session"),
-        })
-        .iter()
-        .find(|artifact| artifact.file_name == "plan.md")
-        .map(|artifact| artifact.id.clone())
-        .expect("the plan");
-    pane.fixture.edit_artifact(
-        &plan,
-        &PLAN.replace("users are signed out mid-task", "nobody stays signed in"),
-    );
-    keys(&mut pane, "a<Enter>t");
+    let edited = PLAN.replace("users are signed out mid-task", "nobody stays signed in");
+    open_plan(&mut pane, &edited);
+    keys(&mut pane, "t");
     insta::assert_snapshot!(draw(&pane.app));
 }

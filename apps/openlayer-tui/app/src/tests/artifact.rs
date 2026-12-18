@@ -303,6 +303,76 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
     assert_eq!(app.layer(), Layer::Document);
 }
 
+#[test]
+fn a_table_row_is_one_stop_for_the_cursor_and_one_comment_covers_its_cells() {
+    // Given a plan with a table, and a thread on the second cell of its first body row
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let table = "# Plan\n\n| State | Who |\n|---|---|\n| Draft | Ana |\n| Done | Bo |\n\nEnd.\n";
+    review.fixture.edit_artifact(&review.plan, table);
+    review.fixture.comment(&review.plan, 4, "Who is Ana?");
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+
+    // When the user presses j through the document, then each press moves down one row: the
+    // heading, the header, two body rows, and the last paragraph
+    let mut stops = vec![viewer(app).cursor];
+    for _ in 0..5 {
+        press(app, "j");
+        stops.push(viewer(app).cursor);
+    }
+    assert_eq!(stops, [0, 1, 3, 5, 7, 7]);
+    press(app, "kk");
+    assert_eq!(viewer(app).cursor, 3);
+
+    // When the user goes to the thread, then the cursor is on its row, and r resolves it
+    press(app, "gg]c");
+    assert_eq!(viewer(app).cursor, 3);
+    press(app, "r");
+    assert!(
+        matches!(calls(app).as_slice(), [Call::ResolveComments { roots, .. }] if roots.len() == 1)
+    );
+
+    // When the user comments on the row, then the comment is about all of its cells
+    press(app, "cSplit this row<Enter>");
+    let projection = app
+        .client
+        .artifact_view(&session_screen(app).target.task, &review.plan)
+        .review()
+        .expect("a review");
+    let thread = projection
+        .visible(Visibility::Open)
+        .find(|t| t.root.content_text == "Split this row")
+        .expect("the new thread");
+    let anchor = thread.root.anchor.as_ref().expect("an anchor");
+    assert_eq!(anchor.selected_text, "Draft\nAna");
+}
+
+#[test]
+fn zl_and_zh_scroll_wide_rows_half_a_screen_and_stop_at_both_ends() {
+    // Given a code line 120 columns wide in a pane whose text is narrower
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let code = format!("```\n{}\n```\n", "x".repeat(120));
+    review.fixture.edit_artifact(&review.plan, &code);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    let width = viewer(app).layout().expect("a layout").key.width;
+    let end = 120 - width;
+
+    press(app, "zl");
+    assert_eq!(viewer(app).left, (width / 2).min(end));
+    press(app, "9zl");
+    assert_eq!(viewer(app).left, end);
+    press(app, "9zh");
+    assert_eq!(viewer(app).left, 0);
+
+    // When the pane grows while scrolled to the end, then the end stays at the edge
+    press(app, "9zl");
+    send(app, Msg::Resize(110, 30));
+    assert_eq!(viewer(app).left, end - 10);
+}
+
 const DIAGRAM: &str = "# Plan\n\n```mermaid\ngraph TD\n  a --> b\n```\n\nAfter.\n";
 
 /// The demand's items as (content, rows, urgency), for comparing two derivations.

@@ -6,23 +6,41 @@
 //! a terminal crate. The view only styles the rows this module decided (prototype defect:
 //! a layout of ratatui `Line`s that the update scrolled by, which this crate cannot hold).
 //!
-//! A row never holds styled text, only byte ranges of the source and the block they belong
-//! to; the view styles each range from the core's `SourceMarkup` (ADR-25).
+//! A row never holds styled text, only byte ranges of the source, the columns put between them,
+//! and the block they belong to; the view styles each range from the core's `SourceMarkup`
+//! (ADR-25).
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use openlayer_client::view::{BlockIndex, Embed, Markdown};
 
 use super::pixels::{EmbedKey, EmbedSize, EmbedSizes};
 
+/// Links whose destination is longer than this many characters show it as `…` (ADR-25).
+const LINK_DESTINATION_MAX_CHARS: usize = 24;
+/// Columns a tab takes.
+const TAB_COLUMNS: u16 = 4;
+
+/// One run of a text row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    /// Bytes of the source.
+    Source(Range<usize>),
+    /// A character the source does not hold here, repeated: a hanging indent, a table cell's
+    /// padding, a tab, or the `…` that stands for a long link destination.
+    Fill(char, u16),
+}
+
 /// One row on screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
-    /// Part of one source line of `block`, wrapped at the width with a hanging indent.
+    /// Part of one source line, wrapped at the width with a hanging indent, or the whole line
+    /// when it `scrolls`: a table row or a code line, which the view cuts at the width.
     Text {
-        block: BlockIndex,
-        source: Range<usize>,
-        indent: u16,
+        block: Option<BlockIndex>,
+        pieces: Vec<Piece>,
+        scrolls: bool,
     },
     /// Row `row` of an embed: a Mermaid diagram, an image, or an HTML page. Rows of one embed
     /// are consecutive; the view places the embed once at its first visible row.
@@ -39,6 +57,18 @@ pub enum Row {
         block: Option<BlockIndex>,
         key: EmbedKey,
     },
+}
+
+impl Row {
+    /// The block the row belongs to, the first of them on a table row.
+    pub fn block(&self) -> Option<BlockIndex> {
+        match self {
+            Self::Text { block, .. }
+            | Self::Embed { block, .. }
+            | Self::StaticPreview { block, .. } => *block,
+            Self::Blank => None,
+        }
+    }
 }
 
 /// What a layout was built from. A layout whose key differs from the current inputs is
@@ -64,8 +94,11 @@ pub struct Top {
 pub struct DocLayout {
     pub key: LayoutKey,
     pub rows: Vec<Row>,
-    /// Each block's first row, for the cursor block, `]c`, and placing threads.
+    /// Each block's rows, for the cursor block, `]c`, and placing threads. The cells of a table
+    /// row share its one row.
     pub block_rows: Vec<Range<u32>>,
+    /// Columns of the widest row that scrolls sideways.
+    pub scroll_columns: u16,
 }
 
 /// Rows a labelled box takes when an embed draws as text: a border, the label, a border.
@@ -74,8 +107,9 @@ pub const BOX_ROWS: u32 = 3;
 impl DocLayout {
     /// A markdown document as its polished source (ADR-25): each source line wrapped at
     /// `width` by display width with a hanging indent from its indent and its list or quote
-    /// marker. A diagram shows its fence as text until it is sized as a raster; an image or a
-    /// `task-artifact` fence takes a labelled box until then.
+    /// marker. Table rows have their cells padded so the columns line up; they and code lines
+    /// stay one row each and scroll sideways. A diagram shows its fence as text until it is
+    /// sized as a raster; an image or a `task-artifact` fence takes a labelled box until then.
     pub fn markdown(
         key: LayoutKey,
         markdown: &Markdown,
@@ -84,27 +118,43 @@ impl DocLayout {
     ) -> Self {
         let text = markdown.text.as_str();
         let width = usize::from(key.width).max(1);
+        let elided = long_destinations(markdown);
+        let line = |range| Shown::of(text, &elided, range);
+        let tables = aligned_tables(markdown, line);
+        let table_row = |block, at| {
+            tables.get(&at).map(|pieces| Row::Text {
+                block,
+                pieces: pieces.clone(),
+                scrolls: true,
+            })
+        };
         let mut rows = Vec::new();
-        let mut block_rows = Vec::with_capacity(markdown.document.blocks().len());
+        let mut block_rows: Vec<Range<u32>> = Vec::with_capacity(markdown.document.blocks().len());
         // The start of the first line no block has laid out yet.
         let mut at = 0;
         for (index, block) in markdown.document.blocks().iter().enumerate() {
             let start = line_start(text, block.source.start);
+            let in_table = tables.contains_key(&start);
             if start < at {
-                // A block on a line the previous one took (a table cell): no rows of its own.
-                block_rows.push(len(&rows)..len(&rows));
+                // A block on a line the previous one took, such as a table cell, shares its rows.
+                let taken = block_rows
+                    .last()
+                    .filter(|_| in_table || !block.source.is_empty());
+                block_rows.push(taken.cloned().unwrap_or(len(&rows)..len(&rows)));
                 continue;
             }
-            // Blank lines are kept as written; other lines without a block, such as
-            // frontmatter, are syntax the reader does not need.
-            let blanks = text[at..start]
-                .split_terminator('\n')
-                .filter(|line| line.trim().is_empty())
-                .count();
-            rows.extend(std::iter::repeat_n(Row::Blank, blanks));
+            // Blank lines are kept as written, and so is a table's delimiter row; other lines
+            // without a block, such as frontmatter, are syntax the reader does not need.
+            rows.extend(lines(text, at..start).filter_map(|line| {
+                if text[line.clone()].trim().is_empty() {
+                    Some(Row::Blank)
+                } else {
+                    table_row(None, line.start)
+                }
+            }));
             at = start;
             let first = len(&rows);
-            if block.source.is_empty() {
+            if block.source.is_empty() && !in_table {
                 // An implicit empty paragraph stands for the blank lines just laid out.
                 block_rows.push(first..first);
                 continue;
@@ -112,6 +162,7 @@ impl DocLayout {
             let embed = block
                 .embed
                 .as_ref()
+                .filter(|_| !in_table)
                 .and_then(|embed| Some((embed, embed_key(index)?)));
             match embed.map(|(embed, key)| (embed, sizes.get(&key), key)) {
                 Some((_, Some(size @ EmbedSize::Raster { .. }), key)) => {
@@ -122,28 +173,43 @@ impl DocLayout {
                 }
                 Some((Embed::Mermaid { .. }, _, _)) | None => {
                     let code = block.block_type == "codeBlock";
-                    let end = line_end(text, block.source.end);
-                    let mut line_at = start;
-                    for line in text[start..end].split('\n') {
-                        let line = line_at..line_at + line.len();
-                        line_at = line.end + 1;
-                        rows.extend(line_rows(text, line, width, code).map(|(source, indent)| {
-                            Row::Text {
-                                block: index,
-                                source,
-                                indent,
-                            }
-                        }));
+                    for range in lines(text, start..line_end(text, block.source.end)) {
+                        if let Some(row) = table_row(Some(index), range.start) {
+                            rows.push(row);
+                        } else if code {
+                            rows.push(Row::Text {
+                                block: Some(index),
+                                pieces: line(range).pieces(),
+                                scrolls: true,
+                            });
+                        } else {
+                            rows.extend(line(range).wrapped(width, index));
+                        }
                     }
                 }
             }
             block_rows.push(first..len(&rows));
             at = (line_end(text, block.source.end) + 1).min(text.len());
         }
+        // A table with no body rows ends in its delimiter row.
+        rows.extend(lines(text, at..text.len()).filter_map(|line| table_row(None, line.start)));
+        let scroll_columns = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Text {
+                    pieces,
+                    scrolls: true,
+                    ..
+                } => Some(columns(text, pieces)),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
         Self {
             key,
             rows,
             block_rows,
+            scroll_columns: u16::try_from(scroll_columns).unwrap_or(u16::MAX),
         }
     }
 
@@ -161,29 +227,27 @@ impl DocLayout {
             key,
             block_rows: std::iter::once(0..len(&rows)).collect(),
             rows,
+            scroll_columns: 0,
         }
     }
 
     /// Any other text file: its lines wrapped as one block, which takes no comments.
     pub fn plain(key: LayoutKey, text: &str) -> Self {
         let width = usize::from(key.width).max(1);
-        let mut rows = Vec::new();
-        let mut at = 0;
-        for line in text.split('\n') {
-            rows.extend(line_rows(text, at..at + line.len(), width, false).map(
-                |(source, indent)| Row::Text {
-                    block: 0,
-                    source,
-                    indent,
-                },
-            ));
-            at += line.len() + 1;
-        }
+        let rows: Vec<Row> = lines(text, 0..text.len())
+            .flat_map(|line| Shown::of(text, &[], line).wrapped(width, 0))
+            .collect();
         Self {
             key,
             block_rows: std::iter::once(0..len(&rows)).collect(),
             rows,
+            scroll_columns: 0,
         }
+    }
+
+    /// How far `left` can scroll: until the widest table row or code line ends at the edge.
+    pub fn max_left(&self) -> u16 {
+        self.scroll_columns.saturating_sub(self.key.width)
     }
 
     pub fn len(&self) -> u32 {
@@ -223,7 +287,33 @@ impl DocLayout {
             .block_rows
             .partition_point(|rows| rows.start <= row)
             .checked_sub(1)?;
-        self.block_rows[block].contains(&row).then_some(block)
+        self.block_rows[block]
+            .contains(&row)
+            .then(|| self.line_of(block).start)
+    }
+
+    /// The blocks drawn on the same rows as `block`: every cell of a table row, else `block`
+    /// alone. The cursor stops once per line, on its first block, and a selection takes whole
+    /// lines (ADR-53).
+    pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
+        let alone = block..block + 1;
+        let Some(rows) = self.block_rows.get(block).filter(|rows| !rows.is_empty()) else {
+            return alone;
+        };
+        let before = self.block_rows[..block].iter().rev();
+        let after = self.block_rows[block + 1..].iter();
+        let start = block - before.take_while(|other| *other == rows).count();
+        start..alone.end + after.take_while(|other| *other == rows).count()
+    }
+
+    /// How many lines `blocks` cover, as the reader counts them.
+    pub fn lines_in(&self, blocks: std::ops::RangeInclusive<BlockIndex>) -> usize {
+        blocks
+            .filter(|&block| {
+                self.line_of(block).start == block
+                    && self.block_rows.get(block).is_some_and(|r| !r.is_empty())
+            })
+            .count()
     }
 
     /// The rows of each embed between `rows`, one entry per embed with the range of its own
@@ -296,40 +386,264 @@ fn line_end(text: &str, at: usize) -> usize {
         .map_or(text.len(), |newline| at + newline)
 }
 
-/// One source line's rows. Code keeps its spaces and splits anywhere; prose wraps at words,
-/// its continuation rows indented under the text after its indent and list or quote marker.
-fn line_rows(
-    text: &str,
-    line: Range<usize>,
-    width: usize,
-    code: bool,
-) -> impl Iterator<Item = (Range<usize>, u16)> {
-    let source = &text[line.clone()];
-    let rows: Vec<(Range<usize>, u16)> = if code {
-        crate::text::wrap_chars(source, width)
-            .into_iter()
-            .map(|row| (line.start + row.start..line.start + row.end, 0))
-            .collect()
-    } else {
-        let hang = hanging_indent(source).min(width / 2);
-        let body = source.len() - source.trim_start_matches(' ').len();
-        let mut rows: Vec<(Range<usize>, u16)> =
-            crate::text::wrap_line(&source[body..], width - hang)
-                .into_iter()
-                .map(|row| {
-                    let at = line.start + body;
-                    (
-                        at + row.start..at + row.end,
-                        u16::try_from(hang).unwrap_or(0),
-                    )
-                })
-                .collect();
-        if let Some(first) = rows.first_mut() {
-            *first = (line.start..first.0.end.max(line.start + body), 0);
-        }
-        rows
+/// The lines of `text` in `range`, without their line breaks; a final break starts no line.
+fn lines(text: &str, range: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut at = range.start;
+    text[range].split_inclusive('\n').map(move |line| {
+        let start = at;
+        at += line.len();
+        start..start + line.strip_suffix('\n').unwrap_or(line).len()
+    })
+}
+
+/// The link destinations too long to show, in source order.
+fn long_destinations(markdown: &Markdown) -> Vec<Range<usize>> {
+    let long = |range: &&Range<usize>| {
+        markdown.text[(*range).clone()]
+            .chars()
+            .nth(LINK_DESTINATION_MAX_CHARS)
+            .is_some()
     };
-    rows.into_iter()
+    let mut elided: Vec<Range<usize>> = markdown
+        .markup
+        .link_destinations
+        .iter()
+        .filter(long)
+        .cloned()
+        .collect();
+    elided.sort_by_key(|range| range.start);
+    elided
+}
+
+/// Columns `pieces` take on screen.
+fn columns(text: &str, pieces: &[Piece]) -> usize {
+    pieces
+        .iter()
+        .map(|piece| match piece {
+            Piece::Source(range) => crate::text::width(&text[range.clone()]),
+            Piece::Fill(_, count) => usize::from(*count),
+        })
+        .sum()
+}
+
+/// One source line as it reads on screen, tabs expanded and long link destinations cut to `…`,
+/// with the piece each part of it comes from.
+struct Shown {
+    text: String,
+    runs: Vec<(Range<usize>, Piece)>,
+}
+
+impl Shown {
+    /// `elided` holds the link destinations to cut, in source order.
+    fn of(text: &str, elided: &[Range<usize>], line: Range<usize>) -> Self {
+        let mut shown = Self {
+            text: String::with_capacity(line.len()),
+            runs: Vec::new(),
+        };
+        let mut at = line.start;
+        let from = elided.partition_point(|range| range.end <= line.start);
+        for cut in elided[from..].iter().take_while(|r| r.start < line.end) {
+            shown.source(text, at..cut.start.max(at));
+            shown.fill('…', 1);
+            at = cut.end.min(line.end);
+        }
+        shown.source(text, at..line.end);
+        shown
+    }
+
+    fn source(&mut self, text: &str, range: Range<usize>) {
+        let mut at = range.start;
+        for part in text[range].split_inclusive(['\t', '\r']) {
+            let kept = part.trim_end_matches(['\t', '\r']);
+            if !kept.is_empty() {
+                let start = self.text.len();
+                self.text.push_str(kept);
+                self.runs
+                    .push((start..self.text.len(), Piece::Source(at..at + kept.len())));
+            }
+            if part.ends_with('\t') {
+                self.fill(' ', TAB_COLUMNS);
+            }
+            at += part.len();
+        }
+    }
+
+    fn fill(&mut self, c: char, count: u16) {
+        let start = self.text.len();
+        self.text.extend(std::iter::repeat_n(c, usize::from(count)));
+        self.runs
+            .push((start..self.text.len(), Piece::Fill(c, count)));
+    }
+
+    fn pieces(self) -> Vec<Piece> {
+        self.runs.into_iter().map(|(_, piece)| piece).collect()
+    }
+
+    /// The pieces of bytes `range` of the shown text.
+    fn cut(&self, range: &Range<usize>) -> impl Iterator<Item = Piece> {
+        self.runs.iter().filter_map(move |(run, piece)| {
+            let (start, end) = (run.start.max(range.start), run.end.min(range.end));
+            (start < end).then(|| match piece {
+                Piece::Source(source) => {
+                    let at = source.start + start - run.start;
+                    Piece::Source(at..at + end - start)
+                }
+                Piece::Fill(c, _) => {
+                    let count = (end - start) / c.len_utf8();
+                    Piece::Fill(*c, u16::try_from(count).unwrap_or(u16::MAX))
+                }
+            })
+        })
+    }
+
+    /// The line's rows at `width`, wrapped at words, its continuation rows indented under the
+    /// text after its indent and list or quote marker.
+    fn wrapped(&self, width: usize, block: BlockIndex) -> Vec<Row> {
+        let hang = hanging_indent(&self.text).min(width / 2);
+        let body = self.text.len() - self.text.trim_start_matches(' ').len();
+        crate::text::wrap_line(&self.text[body..], width - hang)
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| {
+                let row = body + row.start..body + row.end;
+                let pieces = if index == 0 {
+                    self.cut(&(0..row.end)).collect()
+                } else {
+                    let indent = Piece::Fill(' ', u16::try_from(hang).unwrap_or(0));
+                    std::iter::once(indent).chain(self.cut(&row)).collect()
+                };
+                Row::Text {
+                    block: Some(block),
+                    pieces,
+                    scrolls: false,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Every table line of `markdown` by the byte it starts at, its cells padded so the columns
+/// line up, the delimiter row included.
+fn aligned_tables(
+    markdown: &Markdown,
+    shown: impl Fn(Range<usize>) -> Shown,
+) -> HashMap<usize, Vec<Piece>> {
+    let text = markdown.text.as_str();
+    let mut aligned = HashMap::new();
+    for table in &markdown.markup.tables {
+        let range = line_start(text, table.start)..line_end(text, table.end.saturating_sub(1));
+        let rows: Vec<TableRow> = lines(text, range)
+            .map(|line| TableRow::of(markdown, &line, &shown))
+            .collect();
+        let mut widths: Vec<usize> = Vec::new();
+        for row in &rows {
+            widths.resize(widths.len().max(row.cells.len()), 0);
+            for (width, cell) in widths.iter_mut().zip(&row.cells) {
+                *width = (*width).max(cell.columns);
+            }
+        }
+        aligned.extend(rows.into_iter().map(|row| (row.start, row.padded(&widths))));
+    }
+    aligned
+}
+
+struct TableCell {
+    source: Range<usize>,
+    pieces: Vec<Piece>,
+    columns: usize,
+}
+
+struct TableRow {
+    start: usize,
+    /// What the line holds up to its first pipe, when that is only space, and whether a pipe
+    /// ends it.
+    lead: Option<Range<usize>>,
+    trail: bool,
+    delimiter: bool,
+    cells: Vec<TableCell>,
+}
+
+impl TableRow {
+    fn of(
+        markdown: &Markdown,
+        line: &Range<usize>,
+        shown: &impl Fn(Range<usize>) -> Shown,
+    ) -> Self {
+        let text = markdown.text.as_str();
+        // A pipe is a column edge unless it is escaped or inside code, which makes it text.
+        let edges = line
+            .clone()
+            .filter(|&at| text.as_bytes()[at] == b'|' && markdown.markup.bytes[at].marker);
+        let mut parts = Vec::new();
+        let mut at = line.start;
+        for edge in edges {
+            parts.push(at..edge);
+            at = edge + 1;
+        }
+        parts.push(at..line.end);
+        let blank = |part: &Range<usize>| text[part.clone()].trim().is_empty();
+        let trail = parts.len() > 1 && parts.last().is_some_and(blank);
+        if trail {
+            parts.pop();
+        }
+        let lead = (parts.len() > 1 && blank(&parts[0])).then(|| parts.remove(0));
+        let cells: Vec<TableCell> = parts
+            .into_iter()
+            .map(|part| {
+                let cell = &text[part.clone()];
+                let start = part.start + cell.len() - cell.trim_start().len();
+                let source = start..start + cell.trim().len();
+                let pieces = shown(source.clone()).pieces();
+                TableCell {
+                    columns: columns(text, &pieces),
+                    source,
+                    pieces,
+                }
+            })
+            .collect();
+        let dashes = |cell: &TableCell| {
+            let cell = &text[cell.source.clone()];
+            !cell.is_empty() && cell.bytes().all(|b| matches!(b, b'-' | b':'))
+        };
+        Self {
+            start: line.start,
+            lead,
+            trail,
+            delimiter: !cells.is_empty() && cells.iter().all(dashes),
+            cells,
+        }
+    }
+
+    fn padded(self, widths: &[usize]) -> Vec<Piece> {
+        let mut out = Vec::new();
+        let fill = |c, count: usize| Piece::Fill(c, u16::try_from(count).unwrap_or(u16::MAX));
+        if let Some(indent) = self.lead {
+            out.extend([Piece::Source(indent), fill('|', 1), fill(' ', 1)]);
+        }
+        for (column, (cell, width)) in self.cells.into_iter().zip(widths).enumerate() {
+            if column > 0 {
+                out.extend([fill(' ', 1), fill('|', 1), fill(' ', 1)]);
+            }
+            let missing = width - cell.columns;
+            if self.delimiter {
+                // Its last character is an alignment colon or a dash, and stays at the end.
+                let last = cell.source.end - 1;
+                out.extend([
+                    Piece::Source(cell.source.start..last),
+                    fill('-', missing),
+                    Piece::Source(last..cell.source.end),
+                ]);
+            } else {
+                out.extend(cell.pieces);
+                out.push(fill(' ', missing));
+            }
+        }
+        if self.trail {
+            out.extend([fill(' ', 1), fill('|', 1)]);
+        }
+        out.retain(|piece| !matches!(piece, Piece::Fill(_, 0)));
+        out
+    }
 }
 
 /// Columns a wrapped line's continuation rows start at: its leading spaces, then the quote,
@@ -396,13 +710,13 @@ mod tests {
             .rows
             .iter()
             .map(|row| match row {
-                Row::Text { source, indent, .. } => {
-                    format!(
-                        "{}{}",
-                        " ".repeat(usize::from(*indent)),
-                        &doc.text[source.clone()]
-                    )
-                }
+                Row::Text { pieces, .. } => pieces
+                    .iter()
+                    .map(|piece| match piece {
+                        Piece::Source(source) => doc.text[source.clone()].to_owned(),
+                        Piece::Fill(c, count) => c.to_string().repeat(usize::from(*count)),
+                    })
+                    .collect(),
                 Row::Embed { key, row, .. } => format!("[{} {row}]", key.content),
                 Row::StaticPreview { key, .. } => format!("[{} static preview]", key.content),
                 Row::Blank => String::new(),
@@ -434,6 +748,71 @@ mod tests {
         );
         // The paragraph Tiptap keeps after a closing fence has no rows of its own
         assert_eq!(layout.block_rows, [0..1, 2..4, 5..8, 8..8]);
+    }
+
+    #[test]
+    fn table_cells_are_padded_so_their_columns_line_up_the_delimiter_row_included() {
+        // Given a table with an empty cell, an escaped pipe in code and outside it, wide
+        // characters, and a centered column
+        let text = "| State | Who |\n|---|:-:|\n| | `a\\|b` |\n| 完了 | x \\| y |\n\nEnd.\n";
+        let (doc, layout) = layout(text, 12, &EmbedSizes::default());
+        // Then every row is one row, wider than the pane, its pipes in the same columns
+        assert_eq!(
+            printed(&doc, &layout),
+            [
+                "| State | Who    |",
+                "| ----- | :----: |",
+                "|       | `a\\|b` |",
+                "| 完了  | x \\| y |",
+                "",
+                "End.",
+            ]
+        );
+        assert!(
+            layout.rows[..4]
+                .iter()
+                .all(|row| matches!(row, Row::Text { scrolls: true, .. }))
+        );
+    }
+
+    #[test]
+    fn a_table_row_is_one_line_whose_cells_share_its_row() {
+        let text = "Intro.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
+        let (_, layout) = layout(text, 40, &EmbedSizes::default());
+        // Given a paragraph, two header cells, and two body cells, then the cells of a row
+        // share it, and the delimiter row belongs to no block
+        assert_eq!(layout.block_rows, [0..1, 2..3, 2..3, 4..5, 4..5]);
+        assert_eq!(layout.block_at(2), Some(1));
+        assert_eq!(layout.block_at(3), None);
+        assert_eq!(layout.line_of(2), 1..3);
+        assert_eq!(layout.line_of(0), 0..1);
+        assert_eq!(layout.lines_in(0..=4), 3);
+        // Given a table with no body rows, then its delimiter row still shows
+        let (doc, layout) = super::tests::layout("| A |\n|---|\n", 40, &EmbedSizes::default());
+        assert_eq!(printed(&doc, &layout), ["| A   |", "| --- |"]);
+    }
+
+    #[test]
+    fn code_lines_stay_whole_with_tabs_expanded_and_set_how_far_sideways_goes() {
+        let text = "```rust\n\tlet wide = 12345;\n```\n";
+        let (doc, layout) = layout(text, 10, &EmbedSizes::default());
+        assert_eq!(
+            printed(&doc, &layout),
+            ["```rust", "    let wide = 12345;", "```"]
+        );
+        assert_eq!((layout.scroll_columns, layout.max_left()), (21, 11));
+    }
+
+    #[test]
+    fn a_long_link_destination_reads_as_an_ellipsis_and_the_row_wraps_by_what_shows() {
+        // Given a destination over 24 characters between two words, and one of exactly 24
+        let long = "See [the board](https://example.com/boards/1234) now.\n";
+        let (doc, layout) = layout(long, 24, &EmbedSizes::default());
+        assert_eq!(printed(&doc, &layout), ["See [the board](…) now."]);
+        let short = "[x](https://example.com/1234)\n";
+        assert_eq!("https://example.com/1234".len(), 24);
+        let (doc, layout) = super::tests::layout(short, 40, &EmbedSizes::default());
+        assert_eq!(printed(&doc, &layout), [short.trim_end()]);
     }
 
     #[test]

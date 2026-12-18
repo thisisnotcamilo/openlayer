@@ -16,7 +16,7 @@ use openlayer_client::view::{
     Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
-use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Row};
+use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
     ArtifactPane, GUTTER, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
 };
@@ -225,7 +225,9 @@ fn draw_viewer(
             frame,
             editor_area,
             &draft.text,
-            draft.selection.last - draft.selection.first + 1,
+            viewer.layout().map_or(1, |layout| {
+                layout.lines_in(draft.selection.first..=draft.selection.last)
+            }),
         );
     }
     if viewer.threads_shown {
@@ -264,11 +266,6 @@ fn doc_lines(
             AnchorPlacement::Exact { .. } | AnchorPlacement::Outdated => None,
         })
         .collect();
-    let block_of = |row: &Row| match row {
-        Row::Text { block, .. } => Some(*block),
-        Row::Embed { block, .. } | Row::StaticPreview { block, .. } => *block,
-        Row::Blank => None,
-    };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(GUTTER));
     layout
@@ -278,11 +275,11 @@ fn doc_lines(
         .skip(top)
         .take(usize::from(area.height))
         .map(|(index, row)| {
-            let block = block_of(row);
+            let block = row.block();
             let before = index.checked_sub(1).and_then(|i| layout.rows.get(i));
-            let first_row = block.is_some() && before.map(block_of) != Some(block);
+            let first_row = block.is_some() && before.map(Row::block) != Some(block);
             let last_row =
-                block.is_some() && layout.rows.get(index + 1).map(block_of) != Some(block);
+                block.is_some() && layout.rows.get(index + 1).map(Row::block) != Some(block);
             let cursor = block == Some(viewer.cursor) && focused;
             let mark = match block {
                 Some(b) if first_row && exact.contains(&b) => "●",
@@ -307,15 +304,28 @@ fn doc_lines(
             };
             let mut spans = vec![gutter];
             match row {
-                Row::Text { source, indent, .. } => {
-                    spans.push(Span::styled(" ".repeat(usize::from(*indent)), base));
-                    match markdown {
-                        Some(markdown) => spans.extend(styled(
+                Row::Text {
+                    pieces, scrolls, ..
+                } => {
+                    let text = pieces.iter().flat_map(|piece| match (piece, markdown) {
+                        (Piece::Fill(c, count), _) => vec![Span::styled(
+                            c.to_string().repeat(usize::from(*count)),
+                            base.fg(Color::DarkGray),
+                        )],
+                        (Piece::Source(source), Some(markdown)) => styled(
                             &markdown.text[source.clone()],
                             &markdown.markup.bytes[source.clone()],
                             base,
-                        )),
-                        None => spans.extend(plain_text(view, source.clone(), base)),
+                        ),
+                        (Piece::Source(source), None) => {
+                            plain_text(view, source.clone(), base).into_iter().collect()
+                        }
+                    });
+                    if *scrolls {
+                        let text: Vec<Span> = text.collect();
+                        spans.extend(text::clip(&text, usize::from(viewer.left), width));
+                    } else {
+                        spans.extend(text);
                     }
                 }
                 Row::Embed { block, row, .. } => {

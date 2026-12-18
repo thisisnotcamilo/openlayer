@@ -267,6 +267,9 @@ pub enum ArtifactListAction {
 pub enum DocumentAction {
     /// Blocks, scrolling through a block taller than the screen before leaving it.
     Move(Motion),
+    /// `zl` and `zh`: table rows and code lines wider than the pane, half a screen sideways.
+    Right,
+    Left,
     /// `]c` and `[c`: the next or previous block where a thread starts.
     NextThread,
     PreviousThread,
@@ -617,6 +620,8 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ctrl('u')], action: DocumentAction::Move(Motion::HalfUp), help: "Half a screen up" },
         Binding { keys: &[ctrl('f')], action: DocumentAction::Move(Motion::PageDown), help: "A screen down" },
         Binding { keys: &[ctrl('b')], action: DocumentAction::Move(Motion::PageUp), help: "A screen up" },
+        Binding { keys: &[ch('z'), ch('l')], action: DocumentAction::Right, help: "Scroll a wide table or code half a screen right" },
+        Binding { keys: &[ch('z'), ch('h')], action: DocumentAction::Left, help: "Scroll a wide table or code half a screen left" },
         Binding { keys: &[ch(']'), ch('c')], action: DocumentAction::NextThread, help: "Next block with a thread" },
         Binding { keys: &[ch('['), ch('c')], action: DocumentAction::PreviousThread, help: "Previous block with a thread" },
         Binding { keys: &[ch('v')], action: DocumentAction::Select, help: "Select whole blocks" },
@@ -1012,7 +1017,9 @@ impl Action for ArtifactListAction {
 impl Action for DocumentAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) | Self::NextThread | Self::PreviousThread => Reach::Move,
+            Self::Move(_) | Self::Right | Self::Left | Self::NextThread | Self::PreviousThread => {
+                Reach::Move
+            }
             Self::Select
             | Self::FocusThreads
             | Self::OpenEmbed

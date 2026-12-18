@@ -211,6 +211,8 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `ctrl-u` | Half a screen up |
 | `ctrl-f` | A screen down |
 | `ctrl-b` | A screen up |
+| `zl` | Scroll a wide table or code half a screen right |
+| `zh` | Scroll a wide table or code half a screen left |
 | `]c` | Next block with a thread |
 | `[c` | Previous block with a thread |
 | `v` | Select whole blocks |

@@ -108,6 +108,8 @@ pub struct Viewer {
     /// The first row on screen, anchored to a block so an embed that grows above, or an
     /// update that inserts text above, does not move what the user reads.
     pub top: Top,
+    /// Columns the table rows and code lines wider than the pane are scrolled right (`zl`).
+    pub left: u16,
     pub mode: ViewerMode,
     /// `t`: the comments pane, hidden at start at every width (ADR-47).
     pub threads_shown: bool,
@@ -205,6 +207,7 @@ impl Viewer {
             artifact,
             cursor: 0,
             top: Top::default(),
+            left: 0,
             mode: ViewerMode::Normal,
             threads_shown: false,
             visibility: Visibility::Open,
@@ -275,23 +278,45 @@ impl Viewer {
             self.top = layout.top_of(top.saturating_sub((page / 2).max(1)).max(rows.start));
             return;
         }
+        let line = layout.line_of(self.cursor);
         let next = if down {
-            (self.cursor + 1..layout.block_rows.len()).find(|&b| !layout.block_rows[b].is_empty())
+            (line.end..layout.block_rows.len()).find(|&b| !layout.block_rows[b].is_empty())
         } else {
-            (0..self.cursor)
+            (0..line.start)
                 .rev()
                 .find(|&b| !layout.block_rows[b].is_empty())
         };
         if let Some(next) = next {
-            self.cursor = next;
+            self.cursor = layout.line_of(next).start;
         }
         self.keep_cursor_visible(page);
     }
 
-    /// Puts the cursor on `block`, if any, and scrolls to show it.
+    /// `zl` and `zh`: half a screen per press, no further than the widest row's end.
+    fn scroll_sideways(&mut self, right: bool, count: u32) {
+        let Some(layout) = &self.layout else {
+            return;
+        };
+        let half = u32::from((layout.key.width / 2).max(1));
+        let by = u16::try_from(half.saturating_mul(count)).unwrap_or(u16::MAX);
+        self.left = if right {
+            self.left.saturating_add(by).min(layout.max_left())
+        } else {
+            self.left.saturating_sub(by)
+        };
+    }
+
+    /// The first block drawn on the line of `block`, where the cursor stops.
+    fn stop_of(&self, block: BlockIndex) -> BlockIndex {
+        self.layout
+            .as_ref()
+            .map_or(block, |layout| layout.line_of(block).start)
+    }
+
+    /// Puts the cursor on the line of `block`, if any, and scrolls to show it.
     fn jump(&mut self, block: Option<BlockIndex>, page: usize) {
         if let Some(block) = block {
-            self.cursor = block;
+            self.cursor = self.stop_of(block);
             self.keep_cursor_visible(u32::try_from(page).unwrap_or(u32::MAX));
         }
     }
@@ -317,13 +342,15 @@ impl Viewer {
         self.top = layout.top_of(to);
     }
 
-    /// The selection of `first..=last` on the version the layout shows.
+    /// The selection of the lines of `first..=last` on the version the layout shows, so a
+    /// comment on a table row is about all of its cells.
     fn selection(&self, first: BlockIndex, last: BlockIndex) -> Option<Selection> {
+        let layout = self.layout.as_ref()?;
         Some(Selection {
             artifact: self.artifact.clone(),
-            content_hash: self.layout.as_ref()?.key.content_hash.clone(),
-            first: first.min(last),
-            last: first.max(last),
+            content_hash: layout.key.content_hash.clone(),
+            first: layout.line_of(first.min(last)).start,
+            last: layout.line_of(first.max(last)).end - 1,
         })
     }
 
@@ -362,7 +389,11 @@ fn first_block(layout: &DocLayout) -> Option<BlockIndex> {
 }
 
 fn last_block(layout: &DocLayout) -> Option<BlockIndex> {
-    layout.block_rows.iter().rposition(|rows| !rows.is_empty())
+    let last = layout
+        .block_rows
+        .iter()
+        .rposition(|rows| !rows.is_empty())?;
+    Some(layout.line_of(last).start)
 }
 
 /// The block at row `top`, else the first block starting on the screen below it.
@@ -537,7 +568,9 @@ pub(super) fn refresh(app: &mut App) {
             return;
         }
     };
-    viewer.cursor = viewer.cursor.min(layout.block_rows.len().saturating_sub(1));
+    let cursor = viewer.cursor.min(layout.block_rows.len().saturating_sub(1));
+    viewer.cursor = layout.line_of(cursor).start;
+    viewer.left = viewer.left.min(layout.max_left());
     viewer.top.block = viewer
         .top
         .block
@@ -650,13 +683,11 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
             .take(rows.end as usize)
             .skip(rows.start as usize)
         {
-            let block = match row {
-                layout::Row::Text { block, .. } => Some(*block),
-                layout::Row::Embed { block, .. } | layout::Row::StaticPreview { block, .. } => {
-                    *block
-                }
-                layout::Row::Blank => continue,
-            };
+            // Only an artifact opened on its own has embed rows of no block.
+            let block = row.block();
+            if block.is_none() && !matches!(row, layout::Row::Embed { .. }) {
+                continue;
+            }
             if blocks.last() != Some(&block) && !blocks.contains(&block) {
                 blocks.push(block);
             }
@@ -753,7 +784,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
         .into_iter()
         .map(|thread| {
             (
-                thread_block(thread),
+                thread_block(thread).map(|block| viewer.stop_of(block)),
                 thread.root.id.clone(),
                 thread.is_open(),
             )
@@ -774,6 +805,8 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: u32) -> Flo
     };
     match action {
         DocumentAction::Move(motion) => viewer.scroll(motion, count, doc_rows),
+        DocumentAction::Right => viewer.scroll_sideways(true, count),
+        DocumentAction::Left => viewer.scroll_sideways(false, count),
         DocumentAction::NextThread | DocumentAction::PreviousThread => {
             let blocks = threads.iter().filter_map(|(block, _, _)| *block);
             let to = if action == DocumentAction::NextThread {
