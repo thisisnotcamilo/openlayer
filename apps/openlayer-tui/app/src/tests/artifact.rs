@@ -304,6 +304,92 @@ fn the_open_artifact_is_remembered_per_session_and_ga_opens_what_a_tool_card_wro
 }
 
 #[test]
+fn the_pane_fills_the_screen_when_the_comments_would_leave_the_document_under_60_columns() {
+    use crate::artifact::PaneGeometry;
+    let of = |width, comments| PaneGeometry::of((width, 40), comments, false);
+    // Given no comments column, then the screen splits from 120 columns
+    assert!(!of(119, false).split);
+    assert!(of(120, false).split);
+    assert_eq!(
+        (of(160, false).columns, of(160, false).text_columns()),
+        (80, 74)
+    );
+    // Given the column, then it takes 37 columns, and the split stays only where the document
+    // keeps 60
+    for (width, split, text) in [
+        (80, false, 37),
+        (160, false, 117),
+        (204, false, 161),
+        (205, true, 60),
+    ] {
+        let geometry = of(width, true);
+        assert_eq!(
+            (geometry.split, geometry.text_columns()),
+            (split, text),
+            "{width}"
+        );
+    }
+    // And the rows are the same either way, so a diagram fitted to the screen keeps its size
+    assert_eq!(of(205, true).doc_rows, of(160, false).doc_rows);
+}
+
+#[test]
+fn showing_the_comments_fills_a_split_screen_tab_swaps_and_hiding_them_splits_again() {
+    // Given the plan beside the transcript at 160 columns
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    send(app, Msg::Resize(160, 40));
+    let width = |app: &App| viewer(app).layout().expect("a layout").key.width;
+    assert!(app.pane_geometry().split);
+    assert_eq!(width(app), 74);
+
+    // When the user shows the comments, then the pane fills the screen and the document is
+    // laid out for the width the column leaves
+    press(app, "t");
+    assert!(!app.pane_geometry().split);
+    assert_eq!(width(app), 117);
+
+    // When the user presses Tab, then the conversation has the keys, and fills the screen
+    press(app, "<Tab>");
+    assert_eq!(app.layer(), Layer::Transcript);
+    assert!(!app.pane_geometry().split);
+    press(app, "<Tab>t");
+    assert!(app.pane_geometry().split);
+    assert_eq!(width(app), 74);
+}
+
+#[test]
+fn the_comments_column_stays_shown_for_the_run_and_only_beside_markdown() {
+    // Given the comments shown on the plan, when the user opens a mockup, then no column takes
+    // its room, and t says why
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    let task = session_screen(&review.app).target.task.clone();
+    let board = review.fixture.artifact(&task, "board.html", "<p>Board</p>");
+    review.app.client = review.fixture.build(fixtures::environment());
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    assert_eq!(viewer(&review.app).artifact, board);
+    press(&mut review.app, "qj<Enter>");
+    sync(&mut review);
+    assert_eq!(viewer(&review.app).artifact, review.plan);
+    press(&mut review.app, "t");
+    assert_eq!(review.app.pane_geometry().comments, 37);
+    press(&mut review.app, "qk<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    assert_eq!(viewer(app).artifact, board);
+    assert_eq!(app.pane_geometry().comments, 0);
+    press(app, "t");
+    assert_eq!(app.notice(), Some(&Notice::Refused(Refused::NoComments)));
+
+    // When the user opens the plan again, then the column is still there
+    press(app, "qj<Enter>");
+    assert_eq!(app.pane_geometry().comments, 37);
+}
+
+#[test]
 fn a_table_row_is_one_stop_for_the_cursor_and_one_comment_covers_its_cells() {
     // Given a plan with a table, and a thread on the second cell of its first body row
     let mut review = session_review(SessionStatus::ReadyForInput);

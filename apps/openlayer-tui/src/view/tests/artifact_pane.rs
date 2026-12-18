@@ -117,13 +117,13 @@ fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
 
 #[test]
 fn the_plan_reads_as_polished_source_with_its_thread_and_boxes_at_both_widths() {
-    // Given the plan open on its paragraph with the comments pane shown, then from 120
-    // columns it sits beside the transcript, and below that it replaces it
+    // Given the plan open on its paragraph, then from 120 columns it sits beside the
+    // transcript, and below that it replaces it
     let mut wide = session_pane((140, 30));
-    keys(&mut wide, "a<Enter>jt");
+    keys(&mut wide, "a<Enter>j");
     insta::assert_snapshot!("wide", draw(&wide.app));
     let mut narrow = session_pane((80, 30));
-    keys(&mut narrow, "a<Enter>jt");
+    keys(&mut narrow, "a<Enter>j");
     insta::assert_snapshot!("narrow", draw(&narrow.app));
 }
 
@@ -147,12 +147,60 @@ fn a_selection_is_highlighted_and_the_editor_names_its_blocks() {
 }
 
 #[test]
-fn the_comments_pane_filters_without_reordering() {
-    // Given the comments pane with the keys, when the user filters to all, then the resolved
+fn the_comments_column_filters_without_reordering() {
+    // Given the comments column with the keys, when the user filters to all, then the resolved
     // thread on the heading comes first, in document order
     let mut pane = session_pane((80, 24));
     keys(&mut pane, "a<Enter>gcff");
     insta::assert_snapshot!(draw(&pane.app));
+}
+
+/// A plan with threads above its first heading, in two sections, and one whose text is gone.
+fn reviewed_plan(size: (u16, u16)) -> Pane {
+    const BEFORE: &str = "For the login team.\n\n# Login fix plan\n\nThe session cookie expires before the refresh token, so users are signed out mid-task.\n\n## Steps that change the cookie and the refresh token\n\n1. Extend the cookie to match the token\n2. Refresh on focus\n3. Drop the old cookie\n\nShip behind a flag.\n";
+    let mut pane = session_pane(size);
+    let plan = plan_of(&pane.app);
+    pane.fixture.edit_artifact(&plan, BEFORE);
+    pane.fixture.comment(&plan, 0, "Name the team.");
+    let why = pane.fixture.comment(
+        &plan,
+        2,
+        "Why does the cookie expire first? The token lives for an hour.",
+    );
+    pane.fixture
+        .reply_to(&why, "The proxy caps it at 30 minutes, see the config.");
+    pane.fixture.comment(&plan, 4, "Say by how much.");
+    pane.fixture.comment(&plan, 6, "Which old cookie?");
+    let after = BEFORE.replace("3. Drop the old cookie\n", "");
+    pane.fixture.edit_artifact(&plan, &after);
+    keys(&mut pane, "a<Enter>");
+    pane
+}
+
+#[test]
+fn the_comments_column_groups_threads_by_section_at_every_width() {
+    // Given the plan with the comments column shown, then threads sit under their headings with
+    // the outdated ones last, beside the document, which fills the screen until 205 columns
+    for size in [(80, 30), (120, 30), (160, 30), (200, 30), (206, 30)] {
+        let mut pane = reviewed_plan(size);
+        keys(&mut pane, "t");
+        insta::assert_snapshot!(format!("comments_{}", size.0), draw(&pane.app));
+        // And hidden, the document takes the pane's width
+        keys(&mut pane, "t");
+        insta::assert_snapshot!(format!("no_comments_{}", size.0), draw(&pane.app));
+    }
+}
+
+#[test]
+fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
+    // Given a screen shorter than the list, when the keys are in the column and move to the
+    // outdated thread, then it is in view, with the bar and its section's title
+    let mut pane = reviewed_plan((80, 16));
+    keys(&mut pane, "gcjjj");
+    insta::assert_snapshot!("column_cursor_last", draw(&pane.app));
+    // When the keys go back to the document's end, then the column shows its last thread there
+    keys(&mut pane, "qG");
+    insta::assert_snapshot!("column_follows_document", draw(&pane.app));
 }
 
 /// Opens `plan.md` holding `content` in the pane's viewer.
@@ -393,9 +441,9 @@ fn a_tool_card_that_wrote_an_artifact_shows_what_ga_opens() {
 #[test]
 fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
     // Given the agent rewrote the paragraph the open thread was on, keeping the heading above
-    // it, when the plan is open with the comments pane, then the heading's last row carries
+    // it, when the plan is open with the comments column, then the heading's last row carries
     // the hollow marker of an approximate place, not the filled marker of an exact one, and
-    // the comments pane says the thread is outdated
+    // the comments column says the thread is outdated
     let mut pane = session_pane((80, 24));
     let edited = PLAN.replace("users are signed out mid-task", "nobody stays signed in");
     open_plan(&mut pane, &edited);

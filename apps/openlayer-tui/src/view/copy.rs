@@ -475,6 +475,7 @@ fn refused(refused: &Refused) -> String {
         Refused::Comment(why) => comment_refused(why).to_owned(),
         Refused::Deliver(why) => deliver_refused(*why).to_owned(),
         Refused::Resolve(why) => resolve_refused(*why).to_owned(),
+        Refused::NoComments => "Only markdown artifacts have comments.".to_owned(),
         Refused::NoSessionOpen => "Open a session to change it.".to_owned(),
         Refused::SessionLoading => {
             "The session is still loading. Try again in a moment.".to_owned()

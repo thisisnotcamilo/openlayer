@@ -41,7 +41,7 @@ From prototype ADR-59.
 | Artifact viewer | Nothing | Quit | Command line |
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
-| Comments pane | Back to the viewer | Quit | Command line |
+| Comments column | Back to the viewer | Quit | Command line |
 | Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
@@ -244,7 +244,7 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `ctrl-j` | New line |
 | `Backspace` | Delete the last character |
 
-## Comments pane
+## Comments column
 
 | Keys | Action |
 |---|---|

@@ -204,7 +204,7 @@ fn with_pane(
     now_ms: i64,
     out: &mut artifact::Out<'_>,
 ) -> Option<Rect> {
-    let (main, beside) = artifact::areas(body, pane, focus, app.size);
+    let (main, beside) = artifact::areas(body, pane, focus, app.pane_geometry());
     if let Some(area) = beside {
         let focused = focus == PaneFocus::Artifact;
         artifact::draw(frame, area, (app, pane, task), focused, now_ms, out);

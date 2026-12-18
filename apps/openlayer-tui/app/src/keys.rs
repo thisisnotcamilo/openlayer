@@ -66,7 +66,7 @@ pub enum Layer {
     Selecting,
     /// Writing a comment or a reply.
     CommentEditor,
-    /// `gc`: the comments pane has the keys.
+    /// `gc`: the comments column has the keys.
     Threads,
     /// `:owners`: whose tasks Home lists in everyone's scope.
     OwnerPicker,
@@ -278,12 +278,12 @@ pub enum DocumentAction {
     Comment,
     /// `a`: an approval comment on the cursor block, with the web's verdict text.
     Approve,
-    /// `r`: resolve the cursor block's thread; with several, the comments pane picks one.
+    /// `r`: resolve the cursor block's thread; with several, the comments column picks one.
     Resolve,
-    /// `t`: show or hide the comments pane (ADR-47). Lowercase, because a capital that neither
+    /// `t`: show or hide the comments column (ADR-47). Lowercase, because a capital that neither
     /// moves nor talks to the agent breaks key rule 3.
     ToggleThreads,
-    /// `gc`: the keys to the comments pane.
+    /// `gc`: the keys to the comments column.
     FocusThreads,
     /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
     OpenEmbed,
@@ -1585,7 +1585,7 @@ mod tests {
             Layer::Document => "Artifact viewer",
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
-            Layer::Threads => "Comments pane",
+            Layer::Threads => "Comments column",
             Layer::OwnerPicker => "Owner picker",
         }
     }

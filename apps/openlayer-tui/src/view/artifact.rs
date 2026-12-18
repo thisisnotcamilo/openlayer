@@ -1,5 +1,5 @@
 //! The artifact pane: the task's artifact list, the viewer over the app's `DocLayout`, the
-//! comment editor, and the comments pane. The layout decided every row; this module only
+//! comment editor, and the comments column. The layout decided every row; this module only
 //! styles them, each text row from the core's `SourceMarkup` (ADR-25).
 
 use std::num::NonZeroU16;
@@ -16,7 +16,7 @@ use openlayer_client::view::{
     Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
-use openlayer_tui_app::artifact::comments::{Mark, Marks};
+use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
 use openlayer_tui_app::artifact::{
     ArtifactPane, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
@@ -50,19 +50,17 @@ pub(super) struct Out<'a> {
     pub web: Option<&'a str>,
 }
 
-/// Where the main side and the pane draw inside `body`: beside each other from
-/// `SPLIT_COLUMNS`, else whichever side has the keys (ADR 0019).
+/// Where the main side and the pane draw inside `body`: beside each other, else whichever side
+/// has the keys fills it (ADR 0021).
 pub(super) fn areas(
     body: Rect,
     pane: &ArtifactPane,
     focus: PaneFocus,
-    size: (u16, u16),
+    geometry: PaneGeometry,
 ) -> (Option<Rect>, Option<Rect>) {
     if matches!(pane.shown, Shown::Hidden) {
         return (Some(body), None);
     }
-    let threads = pane.viewer().is_some_and(|viewer| viewer.threads_shown);
-    let geometry = PaneGeometry::of(size, threads);
     if geometry.split {
         // Two blank columns keep the main side's right-aligned facts visibly apart from the
         // pane's title; one read as a single run of text ("56 min ago plan.md").
@@ -88,12 +86,12 @@ pub(super) fn draw(
     now_ms: i64,
     out: &mut Out<'_>,
 ) {
-    let (client, size) = (&app.client, app.size);
+    let client = &app.client;
     match &pane.shown {
         Shown::Hidden => {}
         Shown::List { cursor } => draw_list(frame, area, client, task, cursor.as_ref(), now_ms),
         Shown::Viewer(viewer) => {
-            let geometry = PaneGeometry::of(size, viewer.threads_shown);
+            let geometry = app.pane_geometry();
             draw_viewer(
                 frame,
                 area,
@@ -195,12 +193,17 @@ fn draw_viewer(
 ) {
     let view = client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
-    let [title, _, doc, editor_area, threads] = Layout::vertical([
+    let [area, rule, comments] = Layout::horizontal([
+        Constraint::Fill(1),
+        Constraint::Length(geometry.comments.min(1)),
+        Constraint::Length(geometry.comments.saturating_sub(1)),
+    ])
+    .areas(area);
+    let [title, _, doc, editor_area] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
         Constraint::Length(if editor { EDITOR_ROWS } else { 0 }),
-        Constraint::Length(geometry.thread_rows),
     ])
     .areas(area);
     let projection = view.review();
@@ -215,6 +218,12 @@ fn draw_viewer(
             (copy::open_comments(open), Tone::Quiet)
         }),
     };
+    let room = usize::from(title.width).saturating_sub(
+        facts
+            .as_ref()
+            .map_or(0, |(facts, _)| text::width(facts) + text::width(" · ")),
+    );
+    let file_name = text::truncate(&file_name, room);
     frame.render_widget(Paragraph::new(title_line(file_name, facts)), title);
     if let Some(layout) = viewer.layout() {
         let open = projection
@@ -235,8 +244,11 @@ fn draw_viewer(
             }),
         );
     }
-    if viewer.threads_shown {
-        draw_threads(frame, threads, viewer, &view);
+    if !rule.is_empty() {
+        let line = Line::styled("│", tone_style(Tone::Quiet));
+        let lines = vec![line; usize::from(rule.height)];
+        frame.render_widget(Paragraph::new(lines), rule);
+        draw_comments(frame, comments, viewer, &view);
     }
 }
 
@@ -524,36 +536,46 @@ fn draw_editor(frame: &mut Frame<'_>, area: Rect, draft: &str, blocks: usize) {
     frame.render_widget(Paragraph::new(rows), area);
 }
 
-fn draw_threads(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
-    let [title, list] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
-    let threads: Vec<&Thread> = view
-        .review()
-        .map(|p| p.visible(viewer.visibility).collect())
-        .unwrap_or_default();
+/// The comments column: the threads the filter shows under the headings they belong to, the
+/// outdated ones last. While it has the keys the thread under its cursor stays in view, else
+/// the last one at or above the document's cursor.
+fn draw_comments(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
+    let [title, _, list] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
     let filter = match viewer.visibility {
         Visibility::Open => "Open",
         Visibility::Resolved => "Resolved",
         Visibility::All => "All",
     };
-    frame.render_widget(
-        Paragraph::new(title_line(
-            "Comments".to_owned(),
-            Some((format!("{filter} · {}", threads.len()), Tone::Quiet)),
-        )),
-        title,
-    );
-    if threads.is_empty() {
-        let message = match viewer.visibility {
-            Visibility::Open => "  No open comments",
-            Visibility::Resolved => "  No resolved comments",
-            Visibility::All => "  No comments yet",
+    let threads: Option<Vec<&Thread>> = view
+        .review()
+        .map(|p| p.visible(viewer.visibility).collect());
+    let facts = threads
+        .as_ref()
+        .map(|threads| (format!("{filter} · {}", threads.len()), Tone::Quiet));
+    let mut heading = title_line("Comments".to_owned(), facts);
+    heading.spans.insert(0, Span::raw(" "));
+    frame.render_widget(Paragraph::new(heading), title);
+    let threads = threads.filter(|threads| !threads.is_empty());
+    let (Some(threads), Some(markdown)) = (threads, view.markdown()) else {
+        let message = match (view.review(), viewer.visibility) {
+            (None, _) => " Loading comments…",
+            (_, Visibility::Open) => " No open comments",
+            (_, Visibility::Resolved) => " No resolved comments",
+            (_, Visibility::All) => " No comments yet",
         };
         frame.render_widget(
             Paragraph::new(Line::styled(message, tone_style(Tone::Quiet))),
             list,
         );
         return;
-    }
+    };
+    // The cursor bar's column left of the text, and a blank one right of it.
+    let width = usize::from(list.width.saturating_sub(2)).max(1);
     let cursor = match &viewer.mode {
         ViewerMode::Threads { cursor } => Some(
             cursor
@@ -563,48 +585,100 @@ fn draw_threads(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &Artif
         ),
         _ => None,
     };
-    let width = usize::from(list.width.saturating_sub(GUTTER)).max(1);
-    let room = usize::from(list.height);
-    let first = cursor.map_or(0, |at| at.saturating_sub(room.saturating_sub(1)));
-    let lines: Vec<Line> = threads
-        .iter()
-        .enumerate()
-        .skip(first)
-        .take(room)
-        .map(|(index, thread)| {
-            let (marker, style) = cursor_style(cursor == Some(index));
-            let author = thread
-                .root
-                .author_display_name
-                .as_deref()
-                .unwrap_or("Unknown");
-            let state = thread_state(thread, view.comment_status(&thread.root.id));
-            let replies = match thread.replies.len() {
-                0 => String::new(),
-                1 => "1 reply".to_owned(),
-                n => format!("{n} replies"),
-            };
-            let facts = [state, replies]
-                .into_iter()
-                .filter(|fact| !fact.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
-            let body = text::one_line(&format!("{author}: {}", thread.root.content_text));
-            let room = width.saturating_sub(text::width(&facts) + 2);
-            let body = text::truncate(&body, room);
-            let pad = room.saturating_sub(text::width(&body));
-            Line::from(vec![
-                marker,
-                Span::styled(body, style),
-                Span::raw(" ".repeat(pad + 2)),
-                Span::styled(facts, tone_style(Tone::Quiet)),
-            ])
+    let near = cursor.or_else(|| {
+        threads.iter().rposition(|thread| {
+            matches!(thread.placement, AnchorPlacement::Exact { start, .. } if start.0 <= viewer.cursor)
         })
-        .collect();
+    });
+    let mut lines: Vec<Line> = Vec::new();
+    let mut shown = 0..0;
+    let placements = threads.iter().map(|thread| &thread.placement);
+    for (section, run) in sections(placements, markdown.document.blocks()) {
+        if !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        let first = lines.len();
+        let title = match section {
+            Section::Heading(text) => text,
+            Section::Top => "Before the first heading",
+            Section::Outdated => "Outdated",
+        };
+        lines.push(Line::from(vec![
+            Span::raw(" "),
+            Span::styled(
+                text::truncate(&text::one_line(title), width),
+                Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+            ),
+        ]));
+        for index in run.clone() {
+            let start = lines.len();
+            let thread = threads[index];
+            let state = thread_state(thread, view.comment_status(&thread.root.id));
+            let bar = if cursor == Some(index) {
+                Span::styled("▌", Style::new().fg(Color::Cyan))
+            } else {
+                Span::raw(" ")
+            };
+            lines.extend(
+                thread_lines(thread, &state, width)
+                    .into_iter()
+                    .map(|mut line| {
+                        line.spans.insert(0, bar.clone());
+                        line
+                    }),
+            );
+            if near == Some(index) {
+                // A section's first thread brings its title along.
+                shown = if index == run.start { first } else { start }..lines.len();
+            }
+        }
+    }
+    let skip = shown
+        .end
+        .saturating_sub(usize::from(list.height))
+        .min(shown.start);
+    let lines: Vec<Line> = lines.into_iter().skip(skip).collect();
     frame.render_widget(Paragraph::new(lines), list);
 }
 
-/// A thread's state as the pane says it: its pending write first, then resolved or outdated.
+/// A thread at `width` columns: its author and state, its text wrapped below, then its replies.
+fn thread_lines(thread: &Thread, state: &str, width: usize) -> Vec<Line<'static>> {
+    let quiet = tone_style(Tone::Quiet);
+    let author = thread
+        .root
+        .author_display_name
+        .as_deref()
+        .unwrap_or("Unknown");
+    let state = if state.is_empty() {
+        String::new()
+    } else {
+        format!(" · {state}")
+    };
+    let room = width.saturating_sub(2 + text::width(&state));
+    let mut lines = vec![Line::from(vec![
+        Span::styled("● ", Style::new().fg(Color::Cyan)),
+        Span::styled(
+            text::truncate(&text::one_line(author), room),
+            Style::new().add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(state, quiet),
+    ])];
+    let text = text::wrap(&thread.root.content_text, width.saturating_sub(2));
+    lines.extend(text.into_iter().map(|row| Line::raw(format!("  {row}"))));
+    for reply in &thread.replies {
+        let author = reply.author_display_name.as_deref().unwrap_or("Unknown");
+        let text = format!("{author}: {}", reply.content_text);
+        let rows = text::wrap(&text, width.saturating_sub(4)).into_iter();
+        lines.extend(rows.enumerate().map(|(index, row)| {
+            let lead = if index == 0 { "  ↳ " } else { "    " };
+            Line::from(vec![Span::styled(lead, quiet), Span::raw(row)])
+        }));
+    }
+    lines
+}
+
+/// A thread's state beside its author: its pending write first, then resolved. An outdated one
+/// says so by its section.
 fn thread_state(thread: &Thread, pending: Option<WriteStatus>) -> String {
     match pending {
         Some(WriteStatus::Posting | WriteStatus::WaitingForSignIn) => "Sending…".to_owned(),
@@ -612,12 +686,10 @@ fn thread_state(thread: &Thread, pending: Option<WriteStatus>) -> String {
         Some(WriteStatus::Refused) => "Not sent".to_owned(),
         Some(WriteStatus::Unresolved) => "May not have sent".to_owned(),
         Some(WriteStatus::AnsweredElsewhere) | None => {
-            if !thread.is_open() {
-                "Resolved".to_owned()
-            } else if !matches!(thread.placement, AnchorPlacement::Exact { .. }) {
-                "Outdated".to_owned()
-            } else {
+            if thread.is_open() {
                 String::new()
+            } else {
+                "Resolved".to_owned()
             }
         }
     }

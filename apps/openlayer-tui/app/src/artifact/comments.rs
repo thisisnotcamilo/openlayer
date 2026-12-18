@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use openlayer_client::view::{AnchorPlacement, BlockIndex, Edge};
+use openlayer_client::view::{AnchorPlacement, Block, BlockIndex, Edge};
 
 use super::layout::DocLayout;
 
@@ -82,6 +82,50 @@ fn last_covered(start: BlockIndex, end: (BlockIndex, u32)) -> BlockIndex {
     }
 }
 
+/// What a group of threads in the comments column is titled with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section<'a> {
+    /// The heading over the blocks the threads start in.
+    Heading(&'a str),
+    /// The threads start above the first heading.
+    Top,
+    /// The threads' text is gone from this version.
+    Outdated,
+}
+
+/// The runs of threads that share a section, in the order given. The projection's order puts
+/// threads that have a place first, by place, so each section is one run and the outdated ones
+/// come last.
+pub fn sections<'a>(
+    placements: impl IntoIterator<Item = &'a AnchorPlacement>,
+    blocks: &'a [Block],
+) -> Vec<(Section<'a>, Range<usize>)> {
+    let mut runs: Vec<(Option<Option<BlockIndex>>, Range<usize>)> = Vec::new();
+    for (index, placement) in placements.into_iter().enumerate() {
+        // The heading by its block, as two sections may read alike.
+        let section = match placement {
+            AnchorPlacement::Exact { start, .. } => Some(
+                (0..blocks.len().min(start.0 + 1))
+                    .rev()
+                    .find(|&block| blocks[block].heading_level.is_some()),
+            ),
+            AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
+        };
+        match runs.last_mut() {
+            Some((last, run)) if *last == section => run.end = index + 1,
+            _ => runs.push((section, index..index + 1)),
+        }
+    }
+    let titled = |section: Option<Option<BlockIndex>>| match section {
+        Some(Some(heading)) => Section::Heading(&blocks[heading].text),
+        Some(None) => Section::Top,
+        None => Section::Outdated,
+    };
+    runs.into_iter()
+        .map(|(section, run)| (titled(section), run))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use openlayer_client::view::{Document, Markdown, SourceMarkup, Utf16Offset};
@@ -136,6 +180,33 @@ mod tests {
         assert_eq!(column(&layout, &[exact(1, (3, 3))]), "..●││││..");
         // Given a selection that stops before the last block's first character
         assert_eq!(column(&layout, &[exact(2, (4, 0))]), ".....●│..");
+    }
+
+    #[test]
+    fn threads_group_under_the_heading_above_them_in_the_order_given() {
+        // Given two sections with the same title, and a thread above the first heading
+        let document = Document::parse("Intro.\n\n# Steps\n\none\n\ntwo\n\n# Steps\n\nthree\n");
+        let placements = [
+            exact(0, (0, 1)),
+            exact(1, (1, 1)),
+            exact(3, (3, 1)),
+            exact(5, (5, 1)),
+            AnchorPlacement::Approximate {
+                block: 2,
+                edge: Edge::After,
+            },
+            AnchorPlacement::Outdated,
+        ];
+        assert_eq!(
+            sections(&placements, document.blocks()),
+            [
+                (Section::Top, 0..1),
+                (Section::Heading("Steps"), 1..3),
+                (Section::Heading("Steps"), 3..4),
+                (Section::Outdated, 4..6),
+            ]
+        );
+        assert_eq!(sections(&[], document.blocks()), []);
     }
 
     #[test]
