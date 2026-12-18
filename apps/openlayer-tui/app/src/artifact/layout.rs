@@ -579,7 +579,10 @@ fn aligned_tables(
     let text = markdown.text.as_str();
     let mut aligned = HashMap::new();
     for table in &markdown.markup.tables {
-        let range = line_start(text, table.start)..line_end(text, table.end.saturating_sub(1));
+        let end = text[..table.end]
+            .strip_suffix('\n')
+            .map_or(table.end, str::len);
+        let range = line_start(text, table.start)..line_end(text, end);
         let rows: Vec<TableRow> = lines(text, range)
             .map(|line| TableRow::of(markdown, &line, &shown))
             .collect();
@@ -846,6 +849,15 @@ mod tests {
         // Given a table with no body rows, then its delimiter row still shows
         let (doc, layout) = super::tests::layout("| A |\n|---|\n", 40, &EmbedSizes::default());
         assert_eq!(printed(&doc, &layout), ["| A   |", "| --- |"]);
+    }
+
+    #[test]
+    fn a_table_may_end_the_file_in_a_wide_character_without_a_pipe_or_a_line_break() {
+        let (doc, layout) = layout("a | b\n---|---\n1 | ✅", 40, &EmbedSizes::default());
+        assert_eq!(
+            printed(&doc, &layout),
+            ["a   | b  ", "--- | ---", "1   | ✅ "]
+        );
     }
 
     #[test]
