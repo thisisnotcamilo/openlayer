@@ -1,6 +1,6 @@
 # 0022. Line numbers, search, and the outline
 
-- **Status:** proposed; the owner confirms the choices marked below.
+- **Status:** accepted by the owner, who saw the outline and number defaults on real screens.
 - **Builds on:** [0012](0012-app-loop-and-keys.md) and [0021](0021-comments-column-and-width.md), which listed these three as approved and not built.
 - **Carries over:** prototype ADR-53, ADR-24's outline, and ADR-59's key rules. Revises ADR-53's number column and the prototype's search, which had no `n` and no highlight.
 
@@ -16,7 +16,7 @@
 **Search**
 
 - **`/` searches the artifact's text as the reader sees it**, ignoring case: no markdown syntax, no link addresses, and a line break reads as a space. `Enter` starts below the cursor's line. `n` and `N` go from match to match, take counts, and wrap with a notice. `Esc` clears.
-- **In the transcript `n` still denies a tool call.** Each layer has its own table, so `n` searches only while the artifact has the keys.
+- **`n` denies nothing while a search is on.** Each layer has its own table, so `n` searches only while the artifact has the keys, and in the transcript and the session list it denies a tool call. Pressed on the wrong side of a split it would deny one for good, so there it only says to end the search first. `y` and `Y` are unchanged.
 
 **Outline**
 
@@ -24,14 +24,10 @@
 - **The document keeps 60 columns, as in 0021.** The outline splits the screen from 181 columns, and the outline and the comments together from 255. Below that the pane fills the screen while they show.
 - **The outline hides first.** A full screen under 128 columns has no room for both, so the comments show and `o` says why. The column that has the keys always shows. Either one alone shows at any width.
 
-## For the owner to confirm
-
-- The outline hides before the comments.
-- `go` on a split screen under 181 columns fills the screen until the keys go back.
-- The numbers cost the transcript three columns.
-
 ## Rejected
 
 - **Numbering the items a compaction folded.** `j` would move with nothing moving on screen, which ADR-53's amendment removed from tables.
 - **`n` by line instead of by match.** A code block is one line, and a match deep in it would be skipped.
 - **Letting the document shrink under 60 columns for `go`.** The width rule would then have an exception to learn.
+- **`n` searching from either side**, or a question before every denial. The first breaks the rule that keys belong to the side with the cursor, the second slows every denial that is meant.
+- **The prototype's split, which never hid the session by itself.** With both columns at 160 columns it left the document about 12.
