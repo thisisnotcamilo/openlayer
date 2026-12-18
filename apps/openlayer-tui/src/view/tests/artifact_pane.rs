@@ -223,6 +223,19 @@ fn the_outline_indents_by_level_cuts_long_headings_and_scrolls_to_its_cursor() {
 }
 
 #[test]
+fn the_outline_of_an_artifact_that_could_not_load_says_nothing_of_its_own() {
+    // Given the outline shown for an artifact whose body could not load, then the title says why
+    // and nothing claims to be loading
+    let mut pane = session_pane((120, 12));
+    let plan = plan_of(&pane.app);
+    pane.fixture.lose_body(&plan);
+    keys(&mut pane, "a<Enter>go");
+    let screen = draw(&pane.app);
+    assert!(screen.contains("Outline"), "{screen}");
+    assert!(!screen.contains("Loading"), "{screen}");
+}
+
+#[test]
 fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
     // Given the plan at each width, when the user presses f, then it fills the screen, with the
     // comments shown and hidden; at 80 columns it did already, and the bottom line says so

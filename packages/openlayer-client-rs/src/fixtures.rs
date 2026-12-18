@@ -404,6 +404,13 @@ impl ClientFixture {
         id
     }
 
+    /// Makes the body of `artifact` one whose load fails.
+    pub fn lose_body(&mut self, artifact: &ArtifactId) {
+        if let Some(row) = self.artifacts.iter_mut().find(|row| &row.id == artifact) {
+            row.body = ArtifactBody::Remote;
+        }
+    }
+
     /// A new version of `artifact`: its content and hash change, as when the agent edits it.
     pub fn edit_artifact(&mut self, artifact: &ArtifactId, content: &str) {
         let (_, at) = self.mint();

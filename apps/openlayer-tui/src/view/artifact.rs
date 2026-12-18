@@ -280,7 +280,9 @@ fn draw_outline(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &Artif
     let Some(blocks) = blocks.filter(|_| !headings.is_empty()) else {
         let message = match view.body() {
             Some(BodyState::Ready(_)) => "  No headings",
-            _ => "  Loading…",
+            // The pane's title says why.
+            Some(BodyState::Failed(_)) => "",
+            Some(BodyState::Loading { .. }) | None => "  Loading…",
         };
         let message = Line::styled(message, tone_style(Tone::Quiet));
         frame.render_widget(Paragraph::new(message), list);
