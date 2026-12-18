@@ -16,7 +16,7 @@
 
 ## Not built yet
 
-Slice B's gate 1 approved three prototype decisions as carried over. The rebuild left them out and no ADR recorded it. They come next:
+Slice B's gate 1 approved three prototype decisions as carried over. The rebuild left them out and no ADR recorded it. [0022](0022-line-numbers-search-and-outline.md) builds them:
 
 - Line numbers (prototype ADR-53). The margin already holds their three columns, so the text will not move. A document with more than 999 lines needs a fourth.
 - The outline (prototype ADR-24).

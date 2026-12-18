@@ -1,0 +1,37 @@
+# 0022. Line numbers, search, and the outline
+
+- **Status:** proposed; the owner confirms the choices marked below.
+- **Builds on:** [0012](0012-app-loop-and-keys.md) and [0021](0021-comments-column-and-width.md), which listed these three as approved and not built.
+- **Carries over:** prototype ADR-53, ADR-24's outline, and ADR-59's key rules. Revises ADR-53's number column and the prototype's search, which had no `n` and no highlight.
+
+## Decision
+
+**Line numbers**
+
+- **A number counts the stops of `j` and `k`**, in the artifact and the transcript. Hybrid is on at start. `:set nu`, `rnu`, and their `no` and `!` forms hold for the run. `{count}G`, `{count}gg`, and `:{number}` go to a stop. `5j` passes a block taller than the screen in one step; a bare `j` still scrolls through it.
+- **The transcript's stops are the rows on screen.** The turns before a compaction are one stop, and so are the live text and the unconfirmed sends together, below the last saved item. Queued messages follow.
+- **In the artifact the numbers use 0021's three columns.** Each digit past 999 blocks adds one. The margin counts blocks, not lines, because lines are known only after the layout that needs the margin. `nonu nornu` leaves the columns blank, so `:set` never moves the text or renders a diagram at another width.
+- **In the transcript they sit between the bar and the blank column** and move the text three columns. `nonu nornu` gives those back.
+
+**Search**
+
+- **`/` searches the artifact's text as the reader sees it**, ignoring case: no markdown syntax, no link addresses, and a line break reads as a space. `Enter` starts below the cursor's line. `n` and `N` go from match to match, take counts, and wrap with a notice. `Esc` clears.
+- **In the transcript `n` still denies a tool call.** Each layer has its own table, so `n` searches only while the artifact has the keys.
+
+**Outline**
+
+- **`o` shows 24 columns of headings and a rule** at the left of the document, for the run. `go` gives it the keys, and a hidden outline shows only while it has them. `Enter` puts the heading at the top of the screen, or as near as the document's end allows.
+- **The document keeps 60 columns, as in 0021.** The outline splits the screen from 181 columns, and the outline and the comments together from 255. Below that the pane fills the screen while they show.
+- **The outline hides first.** A full screen under 128 columns has no room for both, so the comments show and `o` says why. The column that has the keys always shows. Either one alone shows at any width.
+
+## For the owner to confirm
+
+- The outline hides before the comments.
+- `go` on a split screen under 181 columns fills the screen until the keys go back.
+- The numbers cost the transcript three columns.
+
+## Rejected
+
+- **Numbering the items a compaction folded.** `j` would move with nothing moving on screen, which ADR-53's amendment removed from tables.
+- **`n` by line instead of by match.** A code block is one line, and a match deep in it would be skipped.
+- **Letting the document shrink under 60 columns for `go`.** The width rule would then have an exception to learn.
