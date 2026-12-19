@@ -5,7 +5,11 @@ import { startsPendingRow } from './devstack-journey'
 
 /** The screen rows of a snapshot the view's own tests keep up to date. */
 async function snapshot(name: string): Promise<string[]> {
-	const file = join(import.meta.dir, '../src/view/tests/snapshots', `openlayer_tui__view__tests__composed__${name}.snap`)
+	const file = join(
+		import.meta.dir,
+		'../src/view/tests/snapshots',
+		`openlayer_tui__view__tests__composed__${name}.snap`,
+	)
 	const text = await Bun.file(file).text()
 	return [...text.matchAll(/^"(.*)"$/gmu)].map((match) => match[1] ?? '')
 }

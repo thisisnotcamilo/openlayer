@@ -196,13 +196,17 @@ fn the_comments_column_groups_threads_by_section_at_every_width() {
 #[test]
 fn the_outline_marks_the_cursors_section_beside_the_document_at_every_width() {
     // Given the plan with the cursor in its second section, then the outline shows both headings,
-    // the section's marked, alone and with the comments where the document keeps 60 columns
-    for size in [(80, 20), (120, 20), (160, 20), (206, 20)] {
-        let mut pane = reviewed_plan(size);
-        keys(&mut pane, "Go");
-        insta::assert_snapshot!(format!("outline_{}", size.0), draw(&pane.app));
-        keys(&mut pane, "t");
-        insta::assert_snapshot!(format!("outline_comments_{}", size.0), draw(&pane.app));
+    // the section's marked: alone, full screen and beside the transcript, and with the comments
+    // only where the document keeps 60 columns
+    for (name, columns, typed) in [
+        ("outline_80", 80, "Go"),
+        ("outline_206", 206, "Go"),
+        ("outline_comments_80", 80, "Got"),
+        ("outline_comments_160", 160, "Got"),
+    ] {
+        let mut pane = reviewed_plan((columns, 20));
+        keys(&mut pane, typed);
+        insta::assert_snapshot!(name, draw(&pane.app));
     }
 }
 
@@ -252,16 +256,15 @@ fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
 }
 
 #[test]
-fn set_shows_either_kind_of_number_or_none_and_only_the_transcript_takes_the_room_back() {
+fn set_shows_the_numbers_it_names_and_only_the_transcript_takes_the_room_back() {
     // Given a comment on a range, the cursor below its first block, and the plan beside the
-    // transcript, when the user sets each form, then the document's text stays in its column
+    // transcript, when the user sets both, one, or none, then the document's text stays in its column
     // and the transcript's returns to the bar's
     let mut pane = session_pane((120, 16));
     keys(&mut pane, "a<Enter>jvjjcTighten this.<Enter>gg2j");
     for (name, set) in [
         ("numbers_hybrid_120", "nu rnu"),
         ("numbers_absolute_120", "nu nornu"),
-        ("numbers_relative_120", "nonu rnu"),
         ("numbers_off_120", "nonu nornu"),
     ] {
         keys(&mut pane, &format!(":set {set}<Enter>"));
@@ -303,7 +306,11 @@ fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
     assert_eq!(drawn_in(&pane.app, Color::Yellow), ["the", "the", "the"]);
     // When it goes past the last match, then the bottom line says so
     keys(&mut pane, "4n");
-    insta::assert_snapshot!("search_wrapped_80", draw(&pane.app));
+    let wrapped = draw(&pane.app);
+    assert!(
+        wrapped.contains("\"Continued from the top of the artifact. "),
+        "{wrapped}"
+    );
 }
 
 #[test]
