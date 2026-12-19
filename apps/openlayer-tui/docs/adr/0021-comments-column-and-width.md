@@ -14,7 +14,7 @@
 - **Wide rows scroll sideways.** Table rows and code lines stay one row each, cut with `›`, and `zl` and `zh` move them half a screen. A table row is one cursor stop, and a comment on it covers all its cells.
 - **Images read at the text's size.** A cell counts as about 16 CSS px tall whatever pixels the terminal reports, so a page is as wide in CSS px on a Retina screen as on another. The cell size is read again on every resize, because Rex reports 8x16 until its app shows the pane and 17x33 after.
 
-## Not built yet
+## Left to 0022
 
 Slice B's gate 1 approved three prototype decisions as carried over. The rebuild left them out and no ADR recorded it. [0022](0022-line-numbers-search-and-outline.md) builds them:
 

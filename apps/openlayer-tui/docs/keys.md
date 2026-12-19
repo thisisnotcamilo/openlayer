@@ -6,7 +6,7 @@ Exactly one layer takes the keys at a time: the unreachable-server panel while t
 
 A count typed before a motion repeats it: `3j` moves down three rows. Before `gg` or `G` it is the row to go to: `12G` goes to row 12. A leading `0` is not a count. A sequence that matches no binding is dropped, with its count. A sequence or count is also dropped when the layer changes, so a `g` typed on one screen never joins an `h` typed on the next.
 
-A paste is text, never keys. In the composer it keeps its line breaks. On the filter and the command line its line breaks become spaces. Anywhere else it is dropped.
+A paste is text, never keys. In the composer and the comment editor it keeps its line breaks. On the filter, the command line, and the artifact search its line breaks become spaces. Anywhere else it is dropped.
 
 ## Key rules
 
@@ -310,7 +310,7 @@ While the document has the keys, the outline marks the section the cursor is in.
 
 `/` opens the search from the artifact, its outline, its comments, the artifact list, the transcript, and the session list. `Enter` moves the keys to the document, where they stay with or without a match. `Esc` gives them back to the side `/` was pressed on. On a screen too narrow for both sides the artifact shows while the search is typed. With no artifact open, on a page or an image, or before the text has loaded, the search still takes what is typed, so no letter runs as a key; `Enter` then says why there is nothing to search, and the keys go back.
 
-The search reads the artifact's text without its markdown syntax, ignoring case, and starts below the cursor's row. Every match is highlighted until `Esc`. `n` and `N` take counts and go on from the other end with a notice. They work while the artifact has the keys; in the transcript `n` denies a tool call.
+The search reads the artifact's text without its markdown syntax, ignoring case, and starts below the cursor's row. Every match is highlighted until `Esc`. `n` and `N` take counts and go on from the other end with a notice. They work while the artifact has the keys. In the transcript and the session list `n` denies a tool call, but not while a search is on: there it only says to end the search first.
 
 ## Owner picker
 
