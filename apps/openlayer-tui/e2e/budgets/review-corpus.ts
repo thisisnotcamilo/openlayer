@@ -4,7 +4,7 @@
  * script; and three screenshots. Every body lives in object storage, so the TUI reads it through
  * `uploads.downloadUrl` and a GET, as for an S3 artifact.
  *
- * The document is about the size of the 1.86 MB seeded "huge" artifact (corpus/local), the
+ * The document is about the size of the 1.86 MB "huge" artifact of the dev database seed, the
  * largest the open budget names (ADR 0016). Its first screen holds a diagram and its last block
  * is one, so opening it and `G` each ask for a diagram the reader is looking at.
  */
