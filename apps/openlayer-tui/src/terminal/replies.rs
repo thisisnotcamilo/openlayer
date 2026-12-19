@@ -174,13 +174,26 @@ impl<'a> KittyReply<'a> {
     }
 }
 
+/// A paste cut off by the probe's end is a paste of what came; the rest reaches the loop as keys.
+pub(crate) fn decode_keys(bytes: &[u8]) -> Vec<Event> {
+    let mut events = Vec::new();
+    let text = String::from_utf8_lossy(bytes);
+    let mut rest = text.as_ref();
+    while let Some((typed, after)) = rest.split_once("\x1b[200~") {
+        decode_typed(typed, &mut events);
+        let (pasted, after) = after.split_once("\x1b[201~").unwrap_or((after, ""));
+        events.push(Event::Paste(pasted.to_owned()));
+        rest = after;
+    }
+    decode_typed(rest, &mut events);
+    events
+}
+
 // shortcut: decodes printable text, Enter, Tab, Backspace, Escape, Ctrl and Alt letters,
 // arrows, and Page Up/Down; other keys typed while the probe runs are dropped. Upgrade
 // if users report lost keys at startup.
-pub(crate) fn decode_keys(bytes: &[u8]) -> Vec<Event> {
+fn decode_typed(text: &str, events: &mut Vec<Event>) {
     let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
-    let mut events = Vec::new();
-    let text = String::from_utf8_lossy(bytes);
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         let event = match c {
@@ -213,9 +226,9 @@ pub(crate) fn decode_keys(bytes: &[u8]) -> Vec<Event> {
                 }
                 _ => key(KeyCode::Esc, KeyModifiers::NONE),
             },
-            '\r' | '\n' => key(KeyCode::Enter, KeyModifiers::NONE),
+            '\r' => key(KeyCode::Enter, KeyModifiers::NONE),
             '\t' => key(KeyCode::Tab, KeyModifiers::NONE),
-            '\x7f' | '\x08' => key(KeyCode::Backspace, KeyModifiers::NONE),
+            '\x7f' => key(KeyCode::Backspace, KeyModifiers::NONE),
             '\x01'..='\x1a' => key(
                 KeyCode::Char(char::from(c as u8 - 1 + b'a')),
                 KeyModifiers::CONTROL,
@@ -226,7 +239,6 @@ pub(crate) fn decode_keys(bytes: &[u8]) -> Vec<Event> {
         };
         events.push(event);
     }
-    events
 }
 
 #[cfg(test)]
@@ -330,5 +342,22 @@ mod tests {
                 Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
             ]
         );
+    }
+
+    #[test]
+    fn a_paste_during_the_probe_is_one_paste_and_runs_no_keys() {
+        let replies = absorb(b"j\x1b[200~:q\nyes\x1b[201~\x1b[?62;22ck");
+        let key = |c| Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        assert_eq!(
+            decode_keys(&replies.typed),
+            [key('j'), Event::Paste(":q\nyes".to_owned()), key('k')]
+        );
+    }
+
+    #[test]
+    fn ctrl_j_and_ctrl_h_are_not_enter_and_backspace() {
+        // As crossterm reads them in raw mode, which the loop's own keys go through
+        let ctrl = |c| Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+        assert_eq!(decode_keys(b"\n\x08"), [ctrl('j'), ctrl('h')]);
     }
 }

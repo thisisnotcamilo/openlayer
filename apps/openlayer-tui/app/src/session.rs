@@ -94,12 +94,15 @@ impl Composer {
         std::mem::take(&mut self.draft).text().to_owned()
     }
 
-    /// A refused send's text comes back only into an empty composer (continue-v2-optimistic),
-    /// so a new draft typed meanwhile is never overwritten.
-    pub fn restore_if_empty(&mut self, text: &str) {
-        if self.draft.is_empty() {
+    /// Puts a refused send's text back, above what was written since. Says whether there was any.
+    pub fn restore(&mut self, text: &str) -> bool {
+        let above_draft = !self.draft.is_empty();
+        if above_draft {
+            self.draft.prepend(text);
+        } else {
             *self.draft = Editor::with_text(text);
         }
+        above_draft
     }
 
     pub fn text(&self) -> &str {
@@ -885,7 +888,7 @@ fn submit(app: &mut App, delivery: Delivery) -> bool {
             | openlayer_client::SubmitRefused::NotLoaded { text }
             | openlayer_client::SubmitRefused::HostOffline { text } = &refused
             {
-                screen.composer.restore_if_empty(text);
+                screen.composer.restore(text);
             }
             app.notify(Notice::Refused(Refused::Submit(refused)));
             return false;

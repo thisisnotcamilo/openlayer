@@ -457,5 +457,5 @@ fn the_next_key_clears_what_the_last_one_said() {
     let refused = fixtures::refuse(&posted[0]).expect("a send");
     send(&mut app, Msg::Core(refused));
     press(&mut app, "k");
-    assert!(matches!(app.notice(), Some(Notice::Settled(_))));
+    assert!(matches!(app.notice(), Some(Notice::SendRefused { .. })));
 }

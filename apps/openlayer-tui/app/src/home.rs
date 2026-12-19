@@ -46,6 +46,11 @@ impl HomeState {
             .collect()
     }
 
+    /// The filter takes a row of the screen.
+    pub fn shows_filter(&self) -> bool {
+        self.editing || !self.filter.is_empty()
+    }
+
     /// The row of `rows`, which [`Self::visible`] returned, that has the cursor.
     pub fn cursor_row(&self, rows: &[&ListRow]) -> usize {
         self.cursor

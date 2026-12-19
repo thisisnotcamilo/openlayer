@@ -385,13 +385,7 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
         ),
         Notice::Settled(settled) => match settled {
             Settled::Confirmed { .. } => ("Confirmed".to_owned(), Tone::Quiet),
-            Settled::SendRefused { why, .. } => (
-                format!(
-                    "Could not send the message. {} Your text is back in the composer.",
-                    refusal(why)
-                ),
-                Tone::Error,
-            ),
+            Settled::SendRefused { why, .. } => message_not_sent(why, false),
             Settled::Refused { why, .. } => (
                 format!("Could not complete the request. {}", refusal(why)),
                 Tone::Error,
@@ -474,8 +468,22 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             "Could not save this server as the default. Pass --server again next time.".to_owned(),
             Tone::Warn,
         ),
+        Notice::SendRefused { why, above_draft } => message_not_sent(why, *above_draft),
         Notice::CommentRefused { why, reopened } => comment_not_posted(why, *reopened),
     }
+}
+
+fn message_not_sent(why: &Refusal, above_draft: bool) -> (String, Tone) {
+    let place = if above_draft {
+        "above your draft"
+    } else {
+        "in the composer"
+    };
+    let why = refusal(why);
+    (
+        format!("Could not send the message. {why} Your text is back {place}."),
+        Tone::Error,
+    )
 }
 
 fn comment_not_posted(why: &Refusal, reopened: bool) -> (String, Tone) {

@@ -142,6 +142,11 @@ pub enum Notice {
     },
     Copied(openlayer_client::CopyReason),
     ServerNotSaved,
+    /// `above_draft`: the text is back over one written since, not alone.
+    SendRefused {
+        why: openlayer_client::Refusal,
+        above_draft: bool,
+    },
     /// `reopened`: the comment is back in the editor, not only kept for its blocks.
     CommentRefused {
         why: openlayer_client::Refusal,
@@ -253,10 +258,13 @@ impl App {
     }
 
     /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the header, the blank row
-    /// under it, the title of a task's lists, and the bottom line.
+    /// under it, the bottom line, and the title of a task's lists or Home's filter.
     fn page(&self) -> usize {
-        let title = u16::from(!matches!(self.screen, Screen::Home));
-        usize::from(self.size.1.saturating_sub(3 + title)).max(1)
+        let row = match self.screen {
+            Screen::Home => u16::from(self.home.shows_filter()),
+            Screen::Task(_) | Screen::Session(_) => 1,
+        };
+        usize::from(self.size.1.saturating_sub(3 + row)).max(1)
     }
 }
 
@@ -337,7 +345,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
     // What the last key did says nothing of this one. The server's answers stay their time.
     if !matches!(
         app.notice(),
-        Some(Notice::Settled(_) | Notice::CommentRefused { .. })
+        Some(Notice::Settled(_) | Notice::SendRefused { .. } | Notice::CommentRefused { .. })
     ) {
         app.notice = None;
     }
@@ -575,12 +583,17 @@ fn sign_in(app: &mut App, action: SignInAction) -> Flow {
 
 fn on_settled(app: &mut App, settled: Vec<Settled>) {
     for event in settled {
-        if let Settled::SendRefused { target, text, .. } = &event {
+        if let Settled::SendRefused {
+            target, text, why, ..
+        } = event
+        {
             let composer = match &mut app.screen {
-                Screen::Session(screen) if &screen.target == target => &mut screen.composer,
-                _ => app.drafts.entry(target.session.clone()).or_default(),
+                Screen::Session(screen) if screen.target == target => &mut screen.composer,
+                _ => app.drafts.entry(target.session).or_default(),
             };
-            composer.restore_if_empty(text);
+            let above_draft = composer.restore(&text);
+            app.notify(Notice::SendRefused { why, above_draft });
+            continue;
         }
         if let Settled::CommentRefused { write, why, .. } = event {
             let reopened = artifact::comment_refused(app, write);

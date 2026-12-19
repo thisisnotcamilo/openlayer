@@ -556,6 +556,16 @@ fn y_says_nothing_waits_once_the_approvals_are_known_and_that_they_load_before()
 }
 
 #[test]
+fn a_page_on_home_is_one_row_shorter_while_the_filter_takes_one() {
+    let mut app = home_with_owners(&[("mine", true); 20]);
+    app.size = (80, 11);
+    press(&mut app, "<C-d>");
+    assert_eq!(home_cursor(&app), 4);
+    press(&mut app, "gg/mine<Enter><C-d>");
+    assert_eq!(home_cursor(&app), 3);
+}
+
+#[test]
 fn home_keeps_the_cursor_on_its_task_when_a_sync_reorders_the_list() {
     // Given the cursor on beta
     let World {

@@ -138,6 +138,10 @@ fn escape(app: &mut App) {
 }
 
 pub(super) fn paste(app: &mut App, text: &str) {
+    if text.len() > MAX_CLIPBOARD {
+        app.notify(Notice::Refused(Refused::ClipboardTooLong));
+        return;
+    }
     change(app, |editor| editor.paste(text));
 }
 

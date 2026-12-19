@@ -182,6 +182,40 @@ fn a_refused_send_comes_back_into_the_empty_box() {
 }
 
 #[test]
+fn a_refused_send_comes_back_above_a_newer_draft() {
+    let mut app = session_app();
+    press(&mut app, "ifix it<Enter>");
+    let refused = fixtures::refuse(&calls(&mut app)[0]).expect("a send");
+    press(&mut app, "ithen tst<Esc>i");
+    send(&mut app, Msg::Core(refused));
+    assert_eq!(text(&app), "fix it\n\nthen tst");
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::SendRefused {
+            above_draft: true,
+            ..
+        })
+    ));
+    // Then typing goes on where it was, and one undo of it leaves the refused text
+    press(&mut app, "e");
+    assert_eq!(text(&app), "fix it\n\nthen tset");
+    press(&mut app, "<Esc>u");
+    assert_eq!(text(&app), "fix it\n\nthen tst");
+}
+
+#[test]
+fn a_huge_paste_is_refused() {
+    let mut app = session_app();
+    press(&mut app, "ione");
+    send(&mut app, Msg::Paste("x".repeat(2 << 20)));
+    assert_eq!(text(&app), "one");
+    assert_eq!(
+        app.notice(),
+        Some(&Notice::Refused(Refused::ClipboardTooLong))
+    );
+}
+
+#[test]
 fn a_put_of_a_huge_clipboard_is_refused() {
     let mut app = session_app();
     press(&mut app, "ione<Esc>p");

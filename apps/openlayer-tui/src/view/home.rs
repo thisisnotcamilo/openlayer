@@ -29,7 +29,7 @@ pub(super) fn draw(
     members: &[Member],
     now_ms: i64,
 ) {
-    let filtering = home.filter_editing() || !home.filter.is_empty();
+    let filtering = home.shows_filter();
     let [list, filter] = Layout::vertical([
         Constraint::Fill(1),
         Constraint::Length(u16::from(filtering)),

@@ -995,8 +995,8 @@ pub enum Settled {
     Confirmed {
         write: WriteId,
     },
-    /// A send refused before acceptance: put `text` back in the composer of `target` if it is
-    /// empty (continue-v2-optimistic), so a newer draft is never overwritten.
+    /// A send refused before acceptance: put `text` back in the composer of `target`
+    /// (continue-v2-optimistic) without overwriting a newer draft.
     SendRefused {
         write: WriteId,
         target: SessionTarget,

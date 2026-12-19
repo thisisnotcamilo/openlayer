@@ -383,6 +383,19 @@ impl Editor {
         matches!(self.mode, Mode::Visual | Mode::VisualLine)
     }
 
+    /// Puts `text` and a blank line above what is written, as one undo step. The cursor and the
+    /// selection stay on their characters.
+    pub fn prepend(&mut self, text: &str) {
+        let above = clean(text) + "\n\n";
+        self.history.close(&self.text);
+        self.history.open(&self.text, self.cursor);
+        self.text.insert_str(0, &above);
+        self.cursor += above.len();
+        self.anchor += above.len();
+        self.left_at = self.left_at.map(|at| at + above.len());
+        self.history.close(&self.text);
+    }
+
     fn drop_pending(&mut self) {
         self.operator = None;
         self.awaited = None;

@@ -476,7 +476,7 @@ fn the_message_box_scrolls_with_its_cursor_and_says_how_much_is_hidden() {
     let mut screen = session_screen();
     screen
         .composer
-        .restore_if_empty("one\ntwo\nthree\nfour\nfive and more");
+        .restore("one\ntwo\nthree\nfour\nfive and more");
     let mut top = 0;
     let mut draw = |screen: &SessionScreen, focused| {
         // The box has its rules only on a screen of 16 rows or more
