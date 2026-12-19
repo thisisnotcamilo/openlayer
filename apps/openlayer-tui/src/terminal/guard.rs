@@ -1,7 +1,5 @@
 //! Restore-once terminal guard (adopted from herdr's `TerminalGuard`).
 //!
-//! The guard is the one owner of every mode the TUI sets. It can also hand the terminal to
-//! another program and take it back: [`TerminalGuard::suspend`] and [`TerminalGuard::resume`].
 
 use std::io::{self, Write};
 use std::sync::{Mutex, MutexGuard};
@@ -38,22 +36,17 @@ static TERMINAL: Mutex<State> = Mutex::new(State {
 struct State {
     phase: Phase,
     keyboard: Keyboard,
-    /// The cursor the TUI asked for; `None` leaves the user's own.
     cursor_style: Option<SetCursorStyle>,
-    /// Bytes written on restore before leaving the alternate screen, such as kitty deletes.
     on_restore: String,
     resumed_at: Option<Instant>,
 }
 
 enum Phase {
-    /// No guard was installed yet.
     Untouched,
     Owned,
-    /// Another program has the terminal, which is already restored.
     Lent {
         /// The line settings the other program started with; a killed editor leaves its own.
         termios: Option<Termios>,
-        /// Ends the other program if the TUI must exit while it runs.
         stop: Option<Box<dyn FnOnce() + Send>>,
     },
     Restored,
@@ -65,7 +58,6 @@ fn state() -> MutexGuard<'static, State> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Restores the terminal exactly once, whether by drop, panic hook, or signal.
 pub struct TerminalGuard {
     _private: (),
 }
@@ -75,10 +67,7 @@ pub struct TerminalGuard {
     reason = "only the guard's holder may change the terminal's modes; signals need their state in a static"
 )]
 impl TerminalGuard {
-    /// Enters raw mode and the alternate screen with mouse reporting off and bracketed paste
-    /// on, and arms the
-    /// panic hook and the SIGINT, SIGQUIT, SIGTERM, and SIGHUP handlers. Call `probe` next, before
-    /// crossterm's `EventStream` starts reading input.
+    /// Call `probe` next, before crossterm's `EventStream` starts reading input.
     pub fn install() -> io::Result<Self> {
         {
             let mut state = state();
@@ -114,7 +103,6 @@ impl TerminalGuard {
         Ok(guard)
     }
 
-    /// Turns on the key reports the probe found to work, until the terminal is restored.
     pub fn use_keyboard(&self, keyboard: Keyboard) -> io::Result<()> {
         let mut state = state();
         state.keyboard = keyboard;
@@ -124,8 +112,6 @@ impl TerminalGuard {
         Ok(())
     }
 
-    /// Draws the terminal's cursor as `style` until the terminal is restored or lent, when the
-    /// user's own shape comes back. Asking for the shape it has writes nothing.
     pub fn set_cursor_style(&self, style: SetCursorStyle) -> io::Result<()> {
         let mut state = state();
         if state.cursor_style == Some(style) {
@@ -168,8 +154,6 @@ impl TerminalGuard {
         Ok(())
     }
 
-    /// What ends the program the terminal was lent to, run when a signal or a panic ends the
-    /// TUI meanwhile. Runs at once if that already happened.
     pub fn stop_on_exit(&self, stop: impl FnOnce() + Send + 'static) {
         if let Phase::Lent { stop: slot, .. } = &mut state().phase {
             *slot = Some(Box::new(stop));
@@ -198,7 +182,6 @@ impl Drop for TerminalGuard {
     }
 }
 
-/// Queues bytes for the restore, for example deletes for the kitty images this process uploaded.
 pub(crate) fn on_restore_write(sequence: &str) {
     state().on_restore.push_str(sequence);
 }
@@ -298,8 +281,6 @@ fn restore() -> MutexGuard<'static, State> {
 
 #[cfg(test)]
 mod tests {
-    //! Each test runs itself again as a child on a fresh pseudo-terminal, so the guard enters
-    //! raw mode and the alternate screen there and never on the terminal running the tests.
 
     use std::io::{self, Write as _};
     use std::process::ExitStatus;
@@ -322,7 +303,6 @@ mod tests {
     const KITTY_KEYS_OFF: &str = "\x1b[<1u";
     const BAR_CURSOR: &str = "\x1b[6 q";
     const USER_CURSOR: &str = "\x1b[0 q";
-    /// Stands for a kitty delete: what `on_restore_write` queued.
     const DELETE_IMAGES: &str = "<delete images>";
 
     fn say(text: &str) {
@@ -341,8 +321,6 @@ mod tests {
         guard
     }
 
-    /// In the child: installs the guard, then leaves the way the scenario says. Returns
-    /// whether this process is the child.
     fn act_as_child() -> bool {
         let Ok(scenario) = std::env::var(SCENARIO) else {
             return false;
@@ -375,11 +353,9 @@ mod tests {
                     ended.send(()).expect("the loop waits");
                     std::thread::sleep(Duration::from_millis(100));
                 });
-                // As an editor that is killed leaves the terminal
                 crossterm::terminal::enable_raw_mode().expect("raw mode");
                 say("<lent>");
                 assert!(scenario == "wait while lent", "a bug while lent");
-                // As the loop does when the editor ends
                 let _ = editor.recv_timeout(Duration::from_secs(10));
                 let _ = guard.resume();
             }
@@ -398,7 +374,6 @@ mod tests {
         run_and_signal(test, scenario, None)
     }
 
-    /// Runs the scenario and, once the child wrote the text, sends it the signals in order.
     fn run_and_signal(test: &str, scenario: &str, signals: Option<(&str, &[Signal])>) -> Run {
         let mut pty = Pty::open();
         assert!(pty.canonical(), "a fresh pty starts in canonical mode");
@@ -461,7 +436,6 @@ mod tests {
         );
     }
 
-    /// The kitty keyboard stack belongs to the alternate screen, so it is pushed and popped there.
     fn assert_kitty_keys_popped(run: &Run) {
         let at = |sequence| run.output.find(sequence).expect(sequence);
         assert!(at(ENTER_ALTERNATE_SCREEN) < at(KITTY_KEYS_ON));

@@ -1,6 +1,3 @@
-//! What draws over a screen: key help, the quit question, the command line, sign-in, and an
-//! unreachable server.
-
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -15,7 +12,6 @@ use openlayer_tui_app::{App, owner_rows};
 use super::copy::{self, Tone};
 use super::{cursor_style, text, tone_style};
 
-/// A box of `width` x `height` centered in `area`, clipped to it.
 fn centered(area: Rect, width: u16, height: u16) -> Rect {
     let [row] = Layout::vertical([Constraint::Length(height.min(area.height))])
         .flex(Flex::Center)
@@ -47,7 +43,6 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
         .max()
         .unwrap_or(0);
     let width = area.width.saturating_sub(4).min(72);
-    // One clear column inside each border, as the other panels keep.
     let help_width = usize::from(width.saturating_sub(4)).saturating_sub(key_width + 2);
     let key_style = Style::new().add_modifier(Modifier::BOLD);
     let mut lines: Vec<Line> = Vec::new();
@@ -87,12 +82,8 @@ pub(super) fn confirm_quit(frame: &mut Frame<'_>, area: Rect, unknown_outcome: u
     ask(frame, area, " Quit? ", &question, "quit anyway", "stay");
 }
 
-/// Subagents the interrupt question lists before it says how many more there are; the web's
-/// list scrolls at about this many.
 const SUBAGENT_ROWS: usize = 5;
 
-/// The interrupt question, naming each subagent it would stop as the web's dialog does: its
-/// type and calls, then what it was asked to do.
 pub(super) fn confirm_interrupt(frame: &mut Frame<'_>, area: Rect, subagents: &[RunningSubagent]) {
     let (title, body) = copy::interrupt_question(subagents.len());
     let width = area.width.saturating_sub(4).min(56);
@@ -137,7 +128,6 @@ pub(super) fn confirm_interrupt(frame: &mut Frame<'_>, area: Rect, subagents: &[
     );
 }
 
-/// The owner picker: each member with whether they are selected, the signed-in user first.
 pub(super) fn owner_picker(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -189,7 +179,6 @@ pub(super) fn owner_picker(
     );
 }
 
-/// What `y` and `n` do, the last row of a question.
 fn answer_keys(yes: &str, no: &str) -> Line<'static> {
     Line::from(vec![
         Span::styled("y", Style::new().add_modifier(Modifier::BOLD)),
@@ -199,7 +188,6 @@ fn answer_keys(yes: &str, no: &str) -> Line<'static> {
     ])
 }
 
-/// A yes-or-no question in a box: the body, then what `y` and `n` do.
 fn ask(frame: &mut Frame<'_>, area: Rect, title: &str, question: &str, yes: &str, no: &str) {
     let width = area.width.saturating_sub(4).min(56);
     let inner = usize::from(width.saturating_sub(2)).max(1);
@@ -219,14 +207,12 @@ fn ask(frame: &mut Frame<'_>, area: Rect, title: &str, question: &str, yes: &str
     );
 }
 
-/// What is typed after a `:` or a `/` in the status row, with the terminal cursor at its end.
 pub(super) fn prompt(frame: &mut Frame<'_>, area: Rect, key: char, line: &str) {
     frame.render_widget(Paragraph::new(format!("{key}{line}")), area);
     let column = u16::try_from(1 + text::width(line)).unwrap_or(u16::MAX);
     frame.set_cursor_position((area.x + column.min(area.width.saturating_sub(1)), area.y));
 }
 
-/// Covers the screen beneath while signed out; signing in again lands where the user was.
 pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, environment: &str) {
     let mut lines = Vec::new();
     for (index, line) in copy::sign_in(auth).into_iter().enumerate() {
@@ -246,8 +232,6 @@ pub(super) fn sign_in(frame: &mut Frame<'_>, area: Rect, auth: &AuthState, envir
     panel(frame, area, " Sign in to openlayer ", environment, lines);
 }
 
-/// Covers the screen while the server's discovery fails; nothing beneath can load until it
-/// passes.
 pub(super) fn disconnected(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -269,7 +253,6 @@ pub(super) fn disconnected(
     panel(frame, area, " Could not connect ", environment, lines);
 }
 
-/// A bordered panel over the whole screen, a blank line between paragraphs.
 fn panel(
     frame: &mut Frame<'_>,
     area: Rect,

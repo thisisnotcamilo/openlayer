@@ -1,5 +1,3 @@
-//! A task's session list, with the approval waiting on the session under the cursor.
-
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
@@ -25,7 +23,6 @@ pub(super) fn cursor_session<'b>(
         .map(|session| &**session)
 }
 
-/// `approvals` are the cursor session's, `None` until its approvals shape has loaded.
 pub(super) fn draw(
     frame: &mut Frame<'_>,
     area: Rect,

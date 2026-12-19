@@ -1,9 +1,3 @@
-//! Terminal-width text: measuring and greedy word wrap, as byte ranges of the text.
-//!
-//! The one wrapper (ADR 0016): the artifact layout scrolls by its rows in the pure update,
-//! and the shell's transcript draws through it, so both wrap alike. A row is a range of the
-//! input, never a copy, so a caller styles each range from its own markup.
-
 use std::ops::Range;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -12,9 +6,6 @@ pub fn width(text: &str) -> usize {
     text.width()
 }
 
-/// Wraps each `\n`-separated line of `text` at word boundaries to `width` columns. A line's
-/// indent and the spaces between words that share a row are kept; spaces at a break and at a
-/// line's end are dropped. A word wider than a row is split. An empty line is one empty row.
 pub fn wrap(text: &str, width: usize) -> Vec<Range<usize>> {
     let mut rows = Vec::new();
     let mut start = 0;
@@ -29,14 +20,12 @@ pub fn wrap(text: &str, width: usize) -> Vec<Range<usize>> {
     rows
 }
 
-/// [`wrap`] for one line with no `\n`.
 pub fn wrap_line(line: &str, width: usize) -> Vec<Range<usize>> {
     let width = width.max(1);
     let mut rows = Vec::new();
     let mut row: Option<Range<usize>> = None;
     let mut used = 0;
     for mut word in words(line) {
-        // Only spaces come before the first word. An indent wider than the row is dropped.
         if rows.is_empty() && row.is_none() && word.start < width {
             word.start = 0;
         }
@@ -85,7 +74,6 @@ pub fn wrap_line(line: &str, width: usize) -> Vec<Range<usize>> {
     rows
 }
 
-/// Splits `line` into rows of `width` columns at any character, keeping its spaces: code.
 pub fn wrap_chars(line: &str, width: usize) -> Vec<Range<usize>> {
     let width = width.max(1);
     let mut rows: Vec<Range<usize>> = Vec::new();
@@ -105,7 +93,6 @@ pub fn wrap_chars(line: &str, width: usize) -> Vec<Range<usize>> {
     rows
 }
 
-/// The runs of non-space characters of `line`.
 fn words(line: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     let mut start = None;
     line.char_indices()

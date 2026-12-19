@@ -2,16 +2,12 @@
 
 use super::lines::{at_line_end, at_line_start, line_end, line_start};
 
-/// An opening bracket and its closing one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Pair(u8, u8);
 
-/// What a bracket between double quotes, or in single quotes like `'('`, is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Quoted {
-    /// A bracket like any other.
     Counts,
-    /// Text, where the line's double quotes are even.
     Skipped,
 }
 
@@ -25,17 +21,14 @@ impl Pair {
         char::from(self.0)
     }
 
-    /// Where the innermost pair around `at` opens, before `at`.
     pub(super) fn opens_around(self, text: &str, at: usize, quoted: Quoted) -> Option<usize> {
         Walk::new(text, at, false, quoted).unpaired(self.0, self.1)
     }
 
-    /// Where the next pair opens, after `at`.
     pub(super) fn opens_after(self, text: &str, at: usize) -> Option<usize> {
         Walk::new(text, at, true, Quoted::Counts).unpaired(self.0, self.1)
     }
 
-    /// Where the pair that opens at `at` closes.
     pub(super) fn closes(self, text: &str, at: usize) -> Option<usize> {
         Walk::new(text, at, true, Quoted::Skipped).unpaired(self.1, self.0)
     }
@@ -47,7 +40,6 @@ struct Walk<'a> {
     at: usize,
     forward: bool,
     quoted: Quoted,
-    /// Whether the double quotes of this line pair up; `None` before it is read.
     pairs_up: Option<bool>,
     in_quotes: bool,
     /// The walk started in quotes and has not left them: then their brackets count.
@@ -67,7 +59,6 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// The first `target` that no `other` on the way to it pairs with.
     fn unpaired(mut self, target: u8, other: u8) -> Option<usize> {
         let mut nested = 0_usize;
         while self.step() {
@@ -115,7 +106,6 @@ impl<'a> Walk<'a> {
         true
     }
 
-    /// Behind an odd number of backslashes a character is text.
     fn is_escaped(&self) -> bool {
         let head = &self.text[..self.at];
         !(head.len() - head.trim_end_matches('\\').len()).is_multiple_of(2)
@@ -194,7 +184,6 @@ impl<'a> Walk<'a> {
         pairs_up
     }
 
-    /// The other quote of a `'x'` or `'\x'` that starts here.
     fn quoted_character(&self) -> Option<usize> {
         let is = |distance: usize, byte: u8| {
             let at = if self.forward {

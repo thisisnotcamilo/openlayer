@@ -1,18 +1,17 @@
-//! What every search shares: folding case, and the walk of `n` and `N` over the matches.
-
 /// Character by character, as the searched text is folded, so both fold alike.
 pub fn folded(text: &str) -> String {
     text.chars().flat_map(char::to_lowercase).collect()
 }
 
-/// Where `n` and `N` start from: on the match last gone to, or between two matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum From {
-    /// The cursor is still on this match.
     Match(usize),
     /// The cursor moved off it: `before` matches lie before the cursor's line, and the first one
     /// after that line is `after`.
-    Between { before: usize, after: usize },
+    Between {
+        before: usize,
+        after: usize,
+    },
 }
 
 /// The match `count` on from `from` of `len`, or back, and whether that went past an end.
@@ -38,7 +37,6 @@ pub(crate) fn step(len: usize, from: From, forward: bool, count: u32) -> Option<
     }
 }
 
-/// The row of a list that `n` or `N` goes to from `cursor`, where each row matches once or not.
 pub(crate) fn step_rows<'a>(
     rows: impl Iterator<Item = &'a str>,
     query: &str,

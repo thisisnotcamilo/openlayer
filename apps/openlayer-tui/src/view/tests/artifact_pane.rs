@@ -1,6 +1,3 @@
-//! The artifact pane through `View::draw(&App)`, beside the transcript from 120 columns and in
-//! its place below, over a client whose rows and bodies went through the real store.
-
 use std::time::Instant;
 
 use openlayer_client::fixtures::{self, ClientFixture};
@@ -33,8 +30,6 @@ fn mine() -> TaskScope {
     }
 }
 
-/// Task "Fix login" with an idle session and `plan.md`, which has one open thread on its
-/// paragraph and one resolved on its heading, at `size`.
 fn pane(size: (u16, u16), screen: impl FnOnce(SessionTarget) -> Screen) -> Pane {
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
     let task = fixture.task("Fix login", "fix-login");
@@ -64,7 +59,6 @@ fn session_pane(size: (u16, u16)) -> Pane {
     pane(size, |target| Screen::Session(SessionScreen::open(target)))
 }
 
-/// Types `keys`, a `<Tab>`, `<Enter>`, or `<Esc>` named, syncing what the client wants after each.
 fn keys(pane: &mut Pane, keys: &str) {
     let mut rest = keys;
     while let Some(c) = rest.chars().next() {
@@ -157,7 +151,6 @@ fn the_comments_column_filters_without_reordering() {
     insta::assert_snapshot!(draw(&pane.app));
 }
 
-/// A plan with threads above its first heading, in two sections, and one whose text is gone.
 fn reviewed_plan(size: (u16, u16)) -> Pane {
     const BEFORE: &str = "For the login team.\n\n# Login fix plan\n\nThe session cookie expires before the refresh token, so users are signed out mid-task.\n\n## Steps that change the cookie and the refresh token\n\n1. Extend the cookie to match the token\n2. Refresh on focus\n3. Drop the old cookie\n\nShip behind a flag.\n";
     let mut pane = session_pane(size);
@@ -272,7 +265,6 @@ fn set_shows_the_numbers_it_names_and_only_the_transcript_takes_the_room_back() 
     }
 }
 
-/// The text drawn in `back`, a run per entry, without the empty ones.
 fn drawn_in(app: &App, back: ratatui::style::Color) -> Vec<String> {
     let mut terminal =
         Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
@@ -310,7 +302,6 @@ fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
     assert!(wrapped.contains("\"Continued from the top. "), "{wrapped}");
 }
 
-/// The text of `screen` drawn in reverse video.
 fn reversed(app: &App) -> String {
     let mut terminal = Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a terminal");
     terminal
@@ -362,7 +353,6 @@ fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
     insta::assert_snapshot!("column_follows_document", draw(&pane.app));
 }
 
-/// Opens `plan.md` holding `content` in the pane's viewer.
 fn open_plan(pane: &mut Pane, content: &str) {
     let plan = plan_of(&pane.app);
     pane.fixture.edit_artifact(&plan, content);

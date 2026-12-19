@@ -1,5 +1,3 @@
-//! Terminal-width text: measuring and greedy word wrap.
-
 use ratatui::style::Style;
 use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
@@ -8,9 +6,6 @@ pub(super) fn width(text: &str) -> usize {
     openlayer_tui_app::text::width(text)
 }
 
-/// Wraps each line of `text` at word boundaries to `width` columns through the app crate's
-/// one wrapper; a word wider than a line is split. An empty line stays one empty line, so
-/// paragraphs keep their spacing.
 pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut out: Vec<String> = text
         .lines()
@@ -58,9 +53,6 @@ pub(super) fn wrap_styled(runs: &[(&str, Style)], width: usize) -> Vec<Vec<Span<
         .collect()
 }
 
-/// Each row's cells joined by `separator`, every cell padded to its column's widest, so each
-/// column starts at the same place down a list. A missing or empty cell leaves its column and
-/// separator blank.
 pub(super) fn columns(rows: &[Vec<String>], separator: &str) -> Vec<String> {
     let count = rows.iter().map(Vec::len).max().unwrap_or(0);
     let widths: Vec<usize> = (0..count)
@@ -92,7 +84,6 @@ pub(super) fn columns(rows: &[Vec<String>], separator: &str) -> Vec<String> {
         .collect()
 }
 
-/// Splits `line` into rows of `width` columns at any character, keeping its spaces: code.
 pub(super) fn wrap_chars(line: &str, width: usize) -> Vec<String> {
     openlayer_tui_app::text::wrap_chars(line, width)
         .into_iter()

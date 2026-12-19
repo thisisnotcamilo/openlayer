@@ -1,7 +1,3 @@
-//! The artifact pane: the task's artifact list, the viewer over the app's `DocLayout`, the
-//! comment editor, and the comments column. The layout decided every row; this module only
-//! styles them, each text row from the core's `SourceMarkup`.
-
 use std::num::NonZeroU16;
 use std::ops::Range;
 
@@ -32,14 +28,9 @@ use super::{
     cursor_style, found, number, side_bar, side_cursor_style, side_title, text, tone_style,
 };
 
-/// The cursor bar and the blank column left of every list row, and of the editor's text.
 const GUTTER: u16 = 2;
-/// The row above a page the static render could not finish (ADR 0019).
 pub(super) const STATIC_PREVIEW: &str = "Static preview, scripts did not run";
 
-/// Where a frame drew rows of an embed: `area` shows its rows from `row_offset`. The loop
-/// hands each to `Pixels::place`, which covers the box drawn there once the slices are in the
-/// terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmbedPlacement {
     pub key: EmbedKey,
@@ -47,16 +38,12 @@ pub struct EmbedPlacement {
     pub row_offset: u32,
 }
 
-/// What drawing the pane hands back, and the web origin its links point to.
 pub(super) struct Out<'a> {
     pub placements: &'a mut Vec<EmbedPlacement>,
     pub web: Option<&'a str>,
-    /// The first row shown of a comment taller than its box.
     pub comment_top: &'a mut usize,
 }
 
-/// Where the main side and the pane draw inside `body`: beside each other, else whichever side
-/// has the keys fills it (ADR 0021).
 pub(super) fn areas(
     body: Rect,
     pane: &ArtifactPane,
@@ -215,7 +202,6 @@ fn draw_viewer(
         }),
     };
     let facts = facts.as_ref().map(|(facts, tone)| (facts.as_str(), *tone));
-    // The outline or the comments column can have the keys instead.
     let in_outline = matches!(viewer.mode, ViewerMode::Outline { .. });
     let in_comments = matches!(viewer.mode, ViewerMode::Threads { .. });
     let in_document = focused && !in_outline && !in_comments;
@@ -264,16 +250,12 @@ fn draw_viewer(
     }
 }
 
-/// The line between the document and a column beside it.
 fn draw_rule(frame: &mut Frame<'_>, area: Rect) {
     let line = Line::styled("│", tone_style(Tone::Quiet));
     let lines = vec![line; usize::from(area.height)];
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-/// The outline: every heading, indented by its level, under the pane's title row. The bar marks
-/// the one under the cursor while the outline has the keys; otherwise `›` marks the section of the
-/// document's cursor.
 fn draw_outline(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -296,7 +278,6 @@ fn draw_outline(
     let Some(blocks) = blocks.filter(|_| !headings.is_empty()) else {
         let message = match view.body() {
             Some(BodyState::Ready(_)) => "  No headings",
-            // The pane's title says why.
             Some(BodyState::Failed(_)) => "",
             Some(BodyState::Loading { .. }) | None => "  Loading…",
         };
@@ -336,7 +317,6 @@ fn draw_outline(
     frame.render_widget(Paragraph::new(lines), list);
 }
 
-/// The document rows on screen, from the viewer's block-anchored top.
 fn doc_lines(
     app: &App,
     layout: &DocLayout,
@@ -377,7 +357,6 @@ fn doc_lines(
                 None => " ",
             };
             let bar = side_bar(cursor, focused);
-            // A page or a text file is one line, which needs no number.
             let line = markdown.and_then(|_| layout.line_starting(row_index));
             let number = number(app.numbers, line, cursor_line, number_columns);
             let highlight =
@@ -439,7 +418,6 @@ fn doc_lines(
         .collect()
 }
 
-/// Spans of the bytes `range` of `source`, each character in its byte's `style`.
 fn styled(source: &str, range: Range<usize>, style: impl Fn(usize) -> Style) -> Vec<Span<'static>> {
     let mut spans: Vec<Span<'static>> = Vec::new();
     let text = source.get(range.clone()).unwrap_or_default();
@@ -453,8 +431,6 @@ fn styled(source: &str, range: Range<usize>, style: impl Fn(usize) -> Style) -> 
     spans
 }
 
-/// Text a search found, the match `n` went to last apart from the others.
-/// Syntax dim, the rest by its inline style.
 fn markup_style(markup: Markup, base: Style) -> Style {
     if markup.marker || markup.label {
         return base.fg(Color::DarkGray);
@@ -522,7 +498,6 @@ fn embed_label(
             format!("{kind} · {target}"),
             "Not an artifact of this task.".to_owned(),
         ),
-        // Until it is sized a diagram shows its source, so a box is one on its way.
         Some(EmbedBody::Mermaid(_)) | None => (kind.to_owned(), "Rendering…".to_owned()),
     }
 }
@@ -541,7 +516,6 @@ fn box_row(label: &(String, String), row: u32, width: usize) -> String {
             format!("┌ {title} {}┐", "─".repeat(pad))
         }
         r if r + 1 == BOX_ROWS => format!("└{}┘", "─".repeat(inner)),
-        // A raster's rows below its box stay blank until its pixels cover them.
         r if r >= BOX_ROWS => String::new(),
         _ => {
             let (note, pad) = fit(&label.1);
@@ -550,8 +524,6 @@ fn box_row(label: &(String, String), row: u32, width: usize) -> String {
     }
 }
 
-/// Records where each embed's rows were drawn, and links each static-preview row to its
-/// artifact on the web.
 fn embeds_drawn(
     layout: &DocLayout,
     viewer: &Viewer,
@@ -618,9 +590,6 @@ fn link(buffer: &mut Buffer, area: Rect, url: &str) {
     }
 }
 
-/// The comments column: the threads the filter shows under the headings they belong to, the
-/// outdated ones last. While it has the keys the thread under its cursor stays in view, else
-/// the last one at or above the document's cursor.
 fn draw_comments(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -716,7 +685,6 @@ fn draw_comments(
                     }),
             );
             if near == Some(index) {
-                // A section's first thread brings its title along.
                 shown = if index == run.start { first } else { start }..lines.len();
             }
         }
@@ -729,7 +697,6 @@ fn draw_comments(
     frame.render_widget(Paragraph::new(lines), list);
 }
 
-/// A thread at `width` columns: its author and state, its text wrapped below, then its replies.
 fn thread_lines(thread: &Thread, state: &str, width: usize) -> Vec<Line<'static>> {
     let quiet = tone_style(Tone::Quiet);
     let author = thread
@@ -765,8 +732,6 @@ fn thread_lines(thread: &Thread, state: &str, width: usize) -> Vec<Line<'static>
     lines
 }
 
-/// A thread's state beside its author: its pending write first, then resolved. An outdated one
-/// says so by its section.
 fn thread_state(thread: &Thread, pending: Option<WriteStatus>) -> String {
     match pending {
         Some(WriteStatus::Posting | WriteStatus::WaitingForSignIn) => "Sending…".to_owned(),

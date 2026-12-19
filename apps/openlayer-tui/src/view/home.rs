@@ -1,5 +1,3 @@
-//! Home: the task list in the web's order, filtered by `/` (ADR-0007).
-
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
@@ -45,7 +43,6 @@ pub(super) fn draw(
         empty(frame, list, "Loading tasks…");
         return;
     };
-    // The same rows the keys move over, so the cursor and the list agree.
     let rows = home.visible(rows);
     if rows.is_empty() {
         let message = match (home.filter.is_empty(), home.scope.mode) {
@@ -77,7 +74,6 @@ pub(super) fn draw(
                     .latest_session_activity_ms
                     .map(|at| copy::age(now_ms, at))
                     .unwrap_or_default();
-                // Everyone's tasks name their owner, as the web's board shows it.
                 let owner = match home.scope.mode {
                     ScopeMode::Mine => None,
                     ScopeMode::Everything => Some(
@@ -107,7 +103,6 @@ pub(super) fn draw(
             };
             let room = width.saturating_sub(2 + text::width(&status) + text::width(&facts));
             let name = text::one_line(&row.task.name);
-            // The name matters more than the slug: show the slug only when both fit.
             let slug = row
                 .task
                 .slug

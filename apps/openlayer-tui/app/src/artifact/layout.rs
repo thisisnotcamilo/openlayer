@@ -1,13 +1,3 @@
-//! An artifact's rows at one width: what the pure update scrolls by and the view paints.
-//!
-//! The layout lives here, not in the shell, because scrolling needs rows: `ctrl-d` through a
-//! 350-row mockup, `j` through a block taller than the screen, and keeping the cursor block
-//! on screen when an embed's height arrives are all row arithmetic the update must do without
-//! a terminal crate. The view only styles the rows this module decided.
-//!
-//! A row never holds styled text, only byte ranges of the source, the columns put between them,
-//! and the block they belong to; the view styles each range from the core's `SourceMarkup`.
-
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -16,22 +6,15 @@ use unicode_width::UnicodeWidthChar;
 
 use super::pixels::{EmbedKey, EmbedSize, EmbedSizes};
 
-/// Links whose destination is longer than this many characters show it as `…`.
 const LINK_DESTINATION_MAX_CHARS: usize = 24;
-/// Columns a tab takes.
 const TAB_COLUMNS: u16 = 4;
 
-/// One run of a text row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
-    /// Bytes of the source.
     Source(Range<usize>),
-    /// A character the source does not hold here, repeated: a hanging indent, a table cell's
-    /// padding, a tab, or the `…` that stands for a long link destination.
     Fill(char, u16),
 }
 
-/// One row on screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     /// Part of one source line, wrapped at the width with a hanging indent, or the whole line
@@ -41,17 +24,12 @@ pub enum Row {
         pieces: Vec<Piece>,
         scrolls: bool,
     },
-    /// Row `row` of an embed: a Mermaid diagram, an image, or an HTML page. Rows of one embed
-    /// are consecutive; the view places the embed once at its first visible row.
     Embed {
         block: Option<BlockIndex>,
         key: EmbedKey,
         row: u32,
     },
-    /// A blank source line, kept as written.
     Blank,
-    /// Above a page the static render could not finish: "Static preview, scripts did not
-    /// run", linked to the artifact on the web.
     StaticPreview {
         block: Option<BlockIndex>,
         key: EmbedKey,
@@ -70,19 +48,13 @@ impl Row {
     }
 }
 
-/// What a layout was built from. A layout whose key differs from the current inputs is
-/// rebuilt by `Viewer::refresh`, so the rows never disagree with the document, the width,
-/// or the embed sizes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutKey {
     pub content_hash: String,
     pub width: u16,
-    /// Bumped by every `EmbedSized` that changed a size.
     pub sizes: u64,
 }
 
-/// The first row on screen as a block and the rows into it. Rows above that block can grow
-/// or shrink without moving what the reader sees.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Top {
     pub block: BlockIndex,
@@ -99,11 +71,9 @@ pub struct DocLayout {
     /// The lines the cursor stops on and the margin numbers, each as the first block drawn on it:
     /// the cells of a table row are one line, and a block without rows is none.
     pub stops: Vec<BlockIndex>,
-    /// Columns of the widest row that scrolls sideways.
     pub scroll_columns: u16,
 }
 
-/// Rows a labelled box takes when an embed draws as text: a border, the label, a border.
 pub const BOX_ROWS: u32 = 3;
 
 impl DocLayout {
@@ -126,11 +96,6 @@ impl DocLayout {
         }
     }
 
-    /// A markdown document as its polished source: each source line wrapped at
-    /// `width` by display width with a hanging indent from its indent and its list or quote
-    /// marker. Table rows have their cells padded so the columns line up; they and code lines
-    /// stay one row each and scroll sideways. A diagram shows its fence as text until it is
-    /// sized as a raster; an image or a `task-artifact` fence takes a labelled box until then.
     pub fn markdown(
         key: LayoutKey,
         markdown: &Markdown,
@@ -171,8 +136,6 @@ impl DocLayout {
                 block_rows.push(taken.cloned().unwrap_or(len(&rows)..len(&rows)));
                 continue;
             }
-            // Blank lines are kept as written, and so is a table's delimiter row; other lines
-            // without a block, such as frontmatter, are syntax the reader does not need.
             rows.extend(lines(text, at..start).filter_map(|line| {
                 if text[line.clone()].trim().is_empty() {
                     Some(Row::Blank)
@@ -219,7 +182,6 @@ impl DocLayout {
             block_rows.push(first..len(&rows));
             at = (line_end(text, block.source.end) + 1).min(text.len());
         }
-        // A table with no body rows ends in its delimiter row.
         rows.extend(lines(text, at..text.len()).filter_map(|line| table_row(None, line.start)));
         let scroll_columns = rows
             .iter()
@@ -237,8 +199,6 @@ impl DocLayout {
         Self::new(key, rows, block_rows, scroll_columns)
     }
 
-    /// An HTML page or an image opened on its own: one embed, scrolled like text, or a
-    /// labelled box until it is sized as a raster.
     pub fn single(key: LayoutKey, embed: &EmbedKey, size: Option<EmbedSize>) -> Self {
         let rows: Vec<Row> = match size {
             Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
@@ -248,7 +208,6 @@ impl DocLayout {
         Self::new(key, rows, vec![whole], 0)
     }
 
-    /// Any other text file: its lines wrapped as one block, which takes no comments.
     pub fn plain(key: LayoutKey, text: &str) -> Self {
         let width = usize::from(key.width).max(1);
         let rows: Vec<Row> = lines(text, 0..text.len())
@@ -258,7 +217,6 @@ impl DocLayout {
         Self::new(key, rows, vec![whole], 0)
     }
 
-    /// How far `left` can scroll: until the widest table row or code line ends at the edge.
     pub fn max_left(&self) -> u16 {
         self.scroll_columns.saturating_sub(self.key.width)
     }
@@ -271,7 +229,6 @@ impl DocLayout {
         self.rows.is_empty()
     }
 
-    /// The absolute row `top` names in this layout, clamped to its end.
     pub fn row_of(&self, top: Top) -> u32 {
         let Some(rows) = self.block_rows.get(top.block) else {
             return self.len().saturating_sub(1);
@@ -279,7 +236,6 @@ impl DocLayout {
         let row = rows.start + top.row;
         let next = self.block_rows.get(top.block + 1);
         let row = if next.is_some_and(|next| row < next.start) {
-            // The blank row after a block counts as its own, as `top_of` names it.
             row
         } else {
             row.min(rows.end.max(rows.start + 1) - 1)
@@ -287,7 +243,6 @@ impl DocLayout {
         row.min(self.len().saturating_sub(1))
     }
 
-    /// The `Top` of an absolute row: the block it falls in and the rows into it.
     pub fn top_of(&self, row: u32) -> Top {
         let block = self
             .block_rows
@@ -300,7 +255,6 @@ impl DocLayout {
         }
     }
 
-    /// The block whose rows include `row`, for the cursor after a scroll.
     pub fn block_at(&self, row: u32) -> Option<BlockIndex> {
         let block = self
             .block_rows
@@ -324,7 +278,6 @@ impl DocLayout {
         start..alone.end + after.take_while(|other| *other == rows).count()
     }
 
-    /// How many lines `blocks` cover, as the reader counts them.
     pub fn lines_in(&self, blocks: &std::ops::RangeInclusive<BlockIndex>) -> usize {
         self.stops
             .iter()
@@ -339,8 +292,6 @@ impl DocLayout {
             .saturating_sub(1)
     }
 
-    /// The row of `block` that shows source byte `at`, and its column in a row that scrolls
-    /// sideways. A byte no row shows, such as one under a picture, is on the block's first row.
     pub fn place_of(&self, text: &str, block: BlockIndex, at: usize) -> (u32, Option<usize>) {
         let rows = self.block_rows.get(block).cloned().unwrap_or(0..0);
         for row in rows.clone() {
@@ -369,8 +320,6 @@ impl DocLayout {
         (self.block_rows.get(block)?.start == row).then(|| self.line(block))
     }
 
-    /// The rows of each embed between `rows`, one entry per embed with the range of its own
-    /// rows that falls inside: what the pixel demand asks for.
     pub fn embeds_in(&self, rows: Range<u32>) -> Vec<(EmbedKey, Range<u32>)> {
         let mut embeds: Vec<(EmbedKey, Range<u32>)> = Vec::new();
         let start = usize::try_from(rows.start).unwrap_or(usize::MAX);
@@ -403,7 +352,6 @@ fn embed_rows(
     })
 }
 
-/// A raster's rows, under its static-preview row and a blank one when it has one.
 fn sized_rows(
     block: Option<BlockIndex>,
     key: &EmbedKey,
@@ -446,7 +394,6 @@ fn line_end(text: &str, at: usize) -> usize {
         .map_or(text.len(), |newline| at + newline)
 }
 
-/// The lines of `text` in `range`, without their line breaks; a final break starts no line.
 fn lines(text: &str, range: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
     let mut at = range.start;
     text[range].split_inclusive('\n').map(move |line| {
@@ -456,7 +403,6 @@ fn lines(text: &str, range: Range<usize>) -> impl Iterator<Item = Range<usize>> 
     })
 }
 
-/// The link destinations too long to show, in source order.
 fn long_destinations(markdown: &Markdown) -> Vec<Range<usize>> {
     let long = |range: &&Range<usize>| {
         markdown.text[(*range).clone()]
@@ -475,7 +421,6 @@ fn long_destinations(markdown: &Markdown) -> Vec<Range<usize>> {
     elided
 }
 
-/// Columns `pieces` take on screen.
 fn columns(text: &str, pieces: &[Piece]) -> usize {
     pieces
         .iter()
@@ -527,7 +472,6 @@ pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<
                     }
                     let at = range.start + at;
                     match kept.last_mut() {
-                        // A wide character only half inside leaves its column blank.
                         _ if start < shown.start || column > shown.end => {
                             kept.push(Piece::Fill(' ', 1));
                         }
@@ -541,15 +485,12 @@ pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<
     (cut_left, kept, cut_right)
 }
 
-/// One source line as it reads on screen, tabs expanded and long link destinations cut to `…`,
-/// with the piece each part of it comes from.
 struct Shown {
     text: String,
     runs: Vec<(Range<usize>, Piece)>,
 }
 
 impl Shown {
-    /// `elided` holds the link destinations to cut, in source order.
     fn of(text: &str, elided: &[Range<usize>], line: Range<usize>) -> Self {
         let mut shown = Self {
             text: String::with_capacity(line.len()),
@@ -594,7 +535,6 @@ impl Shown {
         self.runs.into_iter().map(|(_, piece)| piece).collect()
     }
 
-    /// The pieces of bytes `range` of the shown text.
     fn cut(&self, range: &Range<usize>) -> impl Iterator<Item = Piece> {
         self.runs.iter().filter_map(move |(run, piece)| {
             let (start, end) = (run.start.max(range.start), run.end.min(range.end));
@@ -611,8 +551,6 @@ impl Shown {
         })
     }
 
-    /// The line's rows at `width`, wrapped at words, its continuation rows indented under the
-    /// text after its indent and list or quote marker.
     fn wrapped(&self, width: usize, block: BlockIndex) -> Vec<Row> {
         let hang = hanging_indent(&self.text).min(width / 2);
         let body = self.text.len() - self.text.trim_start_matches(' ').len();
@@ -637,8 +575,6 @@ impl Shown {
     }
 }
 
-/// Every table line of `markdown` by the byte it starts at, its cells padded so the columns
-/// line up, the delimiter row included.
 fn aligned_tables(
     markdown: &Markdown,
     shown: impl Fn(Range<usize>) -> Shown,
@@ -688,7 +624,6 @@ impl TableRow {
         shown: &impl Fn(Range<usize>) -> Shown,
     ) -> Self {
         let text = markdown.text.as_str();
-        // A pipe is a column edge unless it is escaped or inside code, which makes it text.
         let edges = line
             .clone()
             .filter(|&at| text.as_bytes()[at] == b'|' && markdown.markup.bytes[at].marker);
@@ -744,7 +679,6 @@ impl TableRow {
             }
             let missing = width - cell.columns;
             if self.delimiter {
-                // Its last character is an alignment colon or a dash, and stays at the end.
                 let last = cell.source.end - 1;
                 out.extend([
                     Piece::Source(cell.source.start..last),
@@ -764,8 +698,6 @@ impl TableRow {
     }
 }
 
-/// Columns a wrapped line's continuation rows start at: its leading spaces, then the quote,
-/// list, and task markers it opens with.
 fn hanging_indent(line: &str) -> usize {
     let mut rest = line.trim_start_matches(' ');
     let mut indent = line.len() - rest.len();
@@ -821,8 +753,6 @@ mod tests {
         (doc, layout)
     }
 
-    /// Each row as the view would print it: text rows as their source after their indent,
-    /// embed rows by key and row, blank rows empty.
     fn printed(doc: &Markdown, layout: &DocLayout) -> Vec<String> {
         layout
             .rows
@@ -1052,7 +982,6 @@ mod tests {
         // Given a row inside the second block, then its top names that block and the offset
         assert_eq!(layout.top_of(3), Top { block: 1, row: 1 });
         assert_eq!(layout.row_of(Top { block: 1, row: 1 }), 3);
-        // A blank row belongs to no block; an offset past a block clamps to its last row
         assert_eq!(layout.block_at(5), None);
         assert_eq!(layout.block_at(6), Some(2));
         assert_eq!(layout.row_of(Top { block: 1, row: 9 }), 4);

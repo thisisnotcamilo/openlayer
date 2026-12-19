@@ -1,21 +1,3 @@
-//! Pixels at the loop's edge: the one owner of everything between "the screen needs this
-//! embed" and "its placeholder cells are drawn".
-//!
-//! The app states a `PixelDemand` after every update; [`Pixels::want`] diffs it against the
-//! slices it holds, sends the render worker what is missing, tells it to drop queued work
-//! nobody wants, and deletes images not shown lately from the terminal. Replies come back as a wake source
-//! of the loop ([`Pixels::next`]). Sizes go back to the app as `Msg::EmbedSized`; nothing else
-//! does. Kitty image ids, upload progress, compressed bytes, faults, and retry timers live
-//! here and nowhere else, so the app crate cannot hold transport state.
-//!
-//! Every raster is a stack of slices of [`SLICE_ROWS`] terminal rows, each its own kitty
-//! image. One mechanism covers tall images and pages. A slice is shown, dropped from
-//! the terminal, and sent again on its own.
-//!
-//! The compressed slices are the only raster cache. They are 20 to 50 times smaller than
-//! RGBA for mockups and diagrams, they are what the terminal needs again after an eviction,
-//! and they survive the worker's restart.
-
 #![expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
@@ -27,7 +9,6 @@ mod kitty;
 pub mod samples;
 pub mod worker;
 
-/// The hidden first argument that makes this binary the render worker.
 pub const RENDER_WORKER: &str = "render-worker";
 
 use std::cmp::Reverse;
@@ -60,28 +41,19 @@ const SLICE_ROWS: u32 = 64;
 /// The fewest raster pixels per CSS px: a terminal that reports 8x16 cells on a Retina screen
 /// still gets a sharp picture.
 const MIN_SCALE: f32 = 2.0;
-/// A cell is near this many CSS px tall, so an image's text reads at the terminal's size.
 const CELL_HEIGHT_CSS: f32 = 16.0;
-/// Compressed bytes kept for slices not on screen, least recently shown first out.
 const CACHE_BYTES: usize = 48 * 1024 * 1024;
-/// Pixels the terminal keeps for slices not on screen, as RGBA bytes, least recently shown first
-/// out: four full slices of a page, so going back or opening an artifact again sends nothing.
 /// kitty holds 320 MB per screen.
 const TERMINAL_BYTES: usize = 48 * 1024 * 1024;
-/// A render that has not answered this long after it started is hung: the worker is killed.
 const PICTURE_DEADLINE: Duration = Duration::from_secs(5);
 const PAGE_SLICE_DEADLINE: Duration = Duration::from_secs(10);
-/// With nothing wanted this long, the worker exits and returns its memory.
 const IDLE_EXIT: Duration = Duration::from_secs(60);
 /// Crashes an in-flight job may be part of before it is failed for good.
 const CRASH_STRIKES: u8 = 2;
-/// Render faults kept per content key, oldest out first.
 const FAULT_TABLE: usize = 256;
 
-/// One embed as this module knows it.
 struct Embed {
     state: State,
-    /// The size the app was told; each size is reported once.
     reported: Option<EmbedSize>,
     /// The embed's rows the last demand wanted at any urgency, those it wanted soon, and those
     /// on screen.
@@ -90,13 +62,11 @@ struct Embed {
     visible: Option<Range<u32>>,
     /// Worker deaths this embed's jobs were part of.
     strikes: u8,
-    /// Renderer panics on this embed's jobs.
     panics: u8,
 }
 
 enum State {
     New,
-    /// A picture or a page measure asked of the worker.
     Asked,
     Sized {
         /// A page: slices are asked for by the rows on screen. A picture holds them all.
@@ -105,8 +75,6 @@ enum State {
         rows: u32,
         slices: Vec<Slice>,
     },
-    /// Drawn as text: its render failed for good, the worker crashed on it, or the terminal
-    /// refused it. A render fault also stays in the fault table for its content.
     Failed,
 }
 
@@ -116,7 +84,6 @@ enum Slice {
     Held(Held),
 }
 
-/// One slice's compressed bytes, in the terminal or not.
 struct Held {
     zlib_rgba: Arc<[u8]>,
     size_px: (u32, u32),
@@ -134,8 +101,6 @@ struct Pending {
     deadline: Duration,
 }
 
-/// Render faults by content key. An input fault is a property of the content, so it is never
-/// asked again until a new version (a new key) or `:reload`.
 #[derive(Default)]
 struct Faults {
     table: HashMap<String, RenderFault>,
@@ -215,9 +180,7 @@ pub struct Pixels {
     faults: Faults,
     worker: WorkerLink,
     kitty: Kitty,
-    /// The demand's `retry` last seen; a new value clears the faults of demanded keys.
     retry: u32,
-    /// Since when nothing was wanted soon, for the idle exit.
     idle_since: Option<Instant>,
     /// Bumped by every `want`, so the cache evicts what was wanted longest ago.
     clock: u64,
@@ -228,8 +191,6 @@ pub struct Pixels {
 }
 
 impl Pixels {
-    /// No process is started: the worker starts on the first demand that needs it, after the
-    /// first frame.
     pub fn new(capabilities: &Capabilities) -> Self {
         Self::with_launch(capabilities, worker::this_binary)
     }
@@ -279,9 +240,6 @@ impl Pixels {
         }
     }
 
-    /// Forgets what the terminal holds, after the guard deleted every image from it; the next
-    /// `want` uploads again from the compressed slices. Returns whether there were any, whose
-    /// replies the terminal may still owe.
     pub fn forget_terminal_images(&mut self, inside_tmux: bool) -> bool {
         let mut held_any = false;
         for embed in self.embeds.values_mut() {
@@ -309,7 +267,6 @@ impl Pixels {
         self.density().max(MIN_SCALE)
     }
 
-    /// `columns` cells in CSS px, and `rows`.
     fn width_css(&self, columns: u16) -> u32 {
         (f32::from(columns) * f32::from(self.cell.0) / self.density()) as u32
     }
@@ -334,7 +291,6 @@ impl Pixels {
         }
     }
 
-    /// The job that sizes an embed: a whole picture, or a page's measure.
     fn sizing_job(&self, key: &EmbedKey, source: &EmbedSource<'_>) -> Job {
         let width_css = self.width_css(key.cols);
         let picture = |source| Job::Picture {
@@ -368,9 +324,6 @@ impl Pixels {
         }
     }
 
-    /// Restates what the screen needs. Idempotent: the same demand twice sends nothing the
-    /// second time. Returns the sizes the app has not been told: at once for what needs no
-    /// render (every embed is `Text` without kitty graphics), later through `apply`.
     pub fn want(&mut self, demand: &PixelDemand<'_>, now: Instant) -> Vec<(EmbedKey, EmbedSize)> {
         let mut sizes = Vec::new();
         if !self.graphics {
@@ -447,7 +400,6 @@ impl Pixels {
         sizes
     }
 
-    /// Asks the worker for what an urgently wanted embed is missing.
     fn request(
         &mut self,
         key: &EmbedKey,
@@ -526,7 +478,6 @@ impl Pixels {
         }
     }
 
-    /// Cancels queued jobs of embeds, and slices of pages, the demand no longer names.
     fn drop_unwanted_jobs(&mut self) {
         let dropped: Vec<JobId> = self
             .jobs
@@ -557,7 +508,6 @@ impl Pixels {
         self.worker.retain(self.jobs.keys().copied().collect());
     }
 
-    /// Puts a job's embed or slice back to be asked again.
     fn reset(&mut self, pending: &Pending) {
         let Some(embed) = self.embeds.get_mut(&pending.key) else {
             return;
@@ -573,9 +523,6 @@ impl Pixels {
         }
     }
 
-    /// Uploads held slices the demand wants, those on screen first, drops the unfinished uploads
-    /// of the others, evicts what was wanted longest ago past the terminal's budget and the
-    /// cache's, and forgets embeds that hold nothing and are not wanted.
     fn settle(&mut self, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
         let Self {
             embeds,
@@ -715,14 +662,10 @@ impl Pixels {
         }
     }
 
-    /// The next worker reply or exit, for the loop's `select!`. Pending forever while no
-    /// worker runs.
     pub async fn next(&mut self) -> WorkerEvent {
         self.worker.next().await
     }
 
-    /// Applies a worker event: slices are held and queued for upload, a measured page gets
-    /// its row count, a fault is recorded per the retry policy. Returns sizes for the app.
     pub fn apply(&mut self, event: WorkerEvent, now: Instant) -> Vec<(EmbedKey, EmbedSize)> {
         let mut sizes = Vec::new();
         match event {
@@ -866,7 +809,6 @@ impl Pixels {
         }
     }
 
-    /// The earliest watchdog deadline, restart backoff, or idle exit, for the loop's sleep.
     pub fn next_deadline(&self) -> Option<Instant> {
         let watchdog = self
             .jobs
@@ -885,8 +827,6 @@ impl Pixels {
         watchdog.chain(restart).chain(idle).min()
     }
 
-    /// Timers: fails a hung job and kills its worker, and stops a worker idle for a minute.
-    /// A worker due to restart starts at the next `want`.
     pub fn tick(&mut self, now: Instant) -> Vec<(EmbedKey, EmbedSize)> {
         let mut sizes = Vec::new();
         let hung: Vec<JobId> = self
@@ -915,14 +855,10 @@ impl Pixels {
         sizes
     }
 
-    /// Sends queued upload chunks between frames, at most `byte_budget` per call (one
-    /// upload inside a frame broke the keypress budget in tmux). Returns whether work remains.
     pub fn pump(&mut self, out: &mut dyn io::Write, byte_budget: usize) -> io::Result<bool> {
         self.kitty.pump(out, byte_budget)
     }
 
-    /// Takes the terminal's kitty replies out of the input stream; `true` when `event` was
-    /// part of one and must not become a key.
     pub fn intercept(&mut self, event: &crossterm::event::Event) -> bool {
         self.kitty.intercept(event)
     }
@@ -942,7 +878,6 @@ impl Pixels {
         placed.is_some()
     }
 
-    /// `place`, returning the indices of the slices drawn.
     fn place_slices(
         &mut self,
         key: &EmbedKey,
@@ -999,19 +934,15 @@ impl Pixels {
         Some(drawn)
     }
 
-    /// Closes the frame just drawn for the raster budgets: the samples it ends, and whether
-    /// every raster it placed was resident.
     pub fn frame_drawn(&mut self) -> samples::Frame {
         self.samples.frame()
     }
 
-    /// Whether an upload finished since the last frame, so one is drawn now.
     pub fn take_redraw(&mut self) -> bool {
         self.kitty.take_uploaded()
     }
 }
 
-/// Diagrams follow the dark terminal most reviewers run, as Rex and kitty default to.
 // shortcut: no terminal background query; ask OSC 11 if light-theme users report it.
 const THEME: Theme = Theme::Dark;
 
@@ -1026,7 +957,6 @@ fn overlaps(a: &Range<u32>, b: &Range<u32>) -> bool {
     a.start < b.end && b.start < a.end
 }
 
-/// The slices that hold any of `rows` of a page `total` rows tall.
 fn slice_range(rows: &Range<u32>, total: u32) -> Range<u32> {
     let end = rows.end.min(total);
     if rows.start >= end {

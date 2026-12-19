@@ -1,6 +1,3 @@
-//! Snapshots of each panel on ratatui's `TestBackend`, built from the core's public row types.
-//! Whole screens drawn through `View::draw` over a fixture-built client are in `composed`.
-
 use std::time::{Instant, UNIX_EPOCH};
 
 use ratatui::Frame;
@@ -56,7 +53,6 @@ fn task_row(n: u32, name: &str, slug: &str, sessions: usize, active_minutes_ago:
             worktree_timing: None,
             auto_advance: AutoAdvanceFlags::default(),
         },
-        // A task with no sessions has no session activity, as `board` derives it.
         latest_session_activity_ms: (sessions > 0).then(|| NOW_MS - active_minutes_ago * MINUTE_MS),
         session_count: sessions,
         status: None,
@@ -387,7 +383,6 @@ fn session_list_shows_the_approval_waiting_on_the_session_under_the_cursor() {
     ));
 }
 
-/// The header's health text and the style of its first cell.
 fn header(health: &HealthLine, live: Option<&LiveStatus>) -> (String, Buffer) {
     let terminal = render(100, 1, |frame| {
         draw_header(

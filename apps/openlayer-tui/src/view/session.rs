@@ -31,16 +31,10 @@ use super::found::{self, Found};
 use super::message_box::MessageBox;
 use super::{markdown, number, side_bar, side_title, text, tone_style};
 
-/// Lines of a tool's input or result shown when it is expanded.
 const EXPANDED_LINES: usize = 30;
-/// The cursor bar and a blank column. With the line numbers on, the transcript and the queue put
-/// them between the two.
 const GUTTER: usize = 2;
-/// Lines of each note above the composer (why it failed, its host); the rest is cut.
 const NOTE_LINES: usize = 3;
-/// Queued messages shown above the composer; the web's pane fits about three before it scrolls.
 const QUEUED_ROWS: usize = 3;
-/// Slash commands the menu shows before it scrolls to the chosen one.
 const MENU_ROWS: usize = 6;
 
 /// What a call with no result says. The web decides it for an agent group from the session
@@ -68,13 +62,10 @@ impl Unfinished {
     }
 }
 
-/// How much of a tool call or a thinking block shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Detail {
     Collapsed,
-    /// A tool's input and result up to `EXPANDED_LINES` each.
     Expanded,
-    /// All of it, while a search is on a match inside.
     Whole,
 }
 
@@ -103,7 +94,6 @@ pub(super) struct Written<'a> {
 }
 
 impl Written<'_> {
-    /// The file name `ga` opens from `call`, if any.
     fn of(&self, call: &ToolCall) -> Option<&str> {
         let id = written_artifact(call, self.slug?, self.artifacts)?;
         self.artifacts
@@ -125,7 +115,6 @@ impl Written<'_> {
 
 struct CachedTurn {
     _turn: Arc<Turn>,
-    /// Per item: how much of it was wrapped, and its lines.
     items: Vec<Option<(Detail, Vec<Line<'static>>)>>,
 }
 
@@ -213,7 +202,6 @@ pub(super) fn draw(
     };
     let approvals = view.pending_approvals();
     let queued = &stops.queue;
-    // Why it failed, then whether its host can take a message: what a send now would meet.
     let notes: Vec<(String, Tone)> = view
         .session()
         .and_then(|session| copy::session_error(&session, view.host(now_ms)))
@@ -343,8 +331,6 @@ fn draw_transcript(
     Some(shown)
 }
 
-/// A place in the transcript's flat order: the compacted turns as one row, each item of the
-/// open turns, then the live blocks and pending writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pos {
     Compacted,
@@ -352,20 +338,15 @@ enum Pos {
     Tail(usize),
 }
 
-/// What the columns left of the transcript and the queue show.
 #[derive(Clone, Copy)]
 pub(super) struct Gutter {
     pub(super) numbers: Numbers,
-    /// The line numbers' columns, 0 with them off.
     pub(super) columns: u16,
-    /// The stop the cursor is on.
     pub(super) cursor: usize,
-    /// The transcript's side has the keys. Without them the bar is a thin mark.
     pub(super) focused: bool,
 }
 
 impl Gutter {
-    /// The gutter of a row: the cursor's bar, and the number of the `stop` that starts there.
     fn spans(self, stop: Option<usize>, bar: bool) -> [Span<'static>; 3] {
         [
             side_bar(bar, self.focused),
@@ -374,8 +355,6 @@ impl Gutter {
         ]
     }
 
-    /// Puts the gutter left of a block whose first row starts `stop`. The bar runs along its
-    /// rows that have text.
     fn around(
         self,
         block: Vec<Line<'static>>,
@@ -402,7 +381,6 @@ struct Walker<'a> {
     /// What is searched for, folded, and the match gone to last.
     found: Option<(String, Option<(&'a ItemKey, usize)>)>,
     written: &'a Written<'a>,
-    /// The current turn within the last turn.
     current: CurrentTurn,
 }
 
@@ -462,8 +440,6 @@ impl Walker<'_> {
         })
     }
 
-    /// The stop at `pos`. The live blocks and pending writes are one, at the last of them, where
-    /// the tail's cursor bar is.
     fn stop(&self, pos: Pos) -> Option<usize> {
         match pos {
             Pos::Compacted => Some(0),
@@ -504,7 +480,6 @@ impl Walker<'_> {
         }
     }
 
-    /// Which of the matches in the item at `pos` the search went to last.
     fn match_at(&self, pos: Pos) -> Option<usize> {
         let Pos::Item(t, i) = pos else {
             return None;
@@ -513,7 +488,6 @@ impl Walker<'_> {
         (self.turns[t].keys[i] == *key).then_some(nth)
     }
 
-    /// The matches in the rows of the item at `pos`.
     fn matches(&self, pos: Pos, lines: &[Line<'static>]) -> Vec<Found> {
         let (Some((query, _)), Pos::Item(t, i)) = (&self.found, pos) else {
             return Vec::new();
@@ -542,8 +516,6 @@ impl Walker<'_> {
         found::find(lines, self.width, read, query)
     }
 
-    /// Lines from `from` walking with `step` until at least `limit` are collected, in walk
-    /// order.
     fn collect(
         &mut self,
         from: Option<Pos>,
@@ -564,7 +536,6 @@ impl Walker<'_> {
         blocks
     }
 
-    /// The blocks' lines behind their gutters, with the bar on the one at `marked`.
     fn with_gutter(
         &self,
         blocks: Vec<(Pos, Vec<Line<'static>>)>,
@@ -579,10 +550,6 @@ impl Walker<'_> {
             .collect()
     }
 
-    /// The `height` lines to show, and which stops they are of. On the tail they end at the
-    /// bottom; on an item, the item sits a third of the way down, or lower when there is too
-    /// little below it, or on the row the reader scrolled it to, or so that the match the search
-    /// is on shows.
     fn window(
         &mut self,
         screen: &SessionScreen,
@@ -590,7 +557,6 @@ impl Walker<'_> {
     ) -> (Vec<Line<'static>>, TranscriptFrame) {
         let (anchor, marked) = match &screen.cursor {
             TranscriptCursor::Entering | TranscriptCursor::Queued(_) => (None, None),
-            // Scrolled, the live text stays where the reader put it.
             TranscriptCursor::Tail if screen.place.is_some() && !self.tail.is_empty() => {
                 (Some(Pos::Tail(0)), self.last())
             }
@@ -645,7 +611,6 @@ impl Walker<'_> {
         self.cut(blocks, top, height, marked)
     }
 
-    /// The `height` rows of `blocks` from row `top`, behind their gutters.
     fn cut(
         &self,
         blocks: Vec<(Pos, Vec<Line<'static>>)>,
@@ -661,7 +626,6 @@ impl Walker<'_> {
             if end > top && row < top + height {
                 let from = signed(row) - signed(top);
                 match *pos {
-                    // The live blocks are one stop, some of which may not be in `blocks`.
                     Pos::Tail(k) => {
                         let before: usize = self.tail[..k].iter().map(Vec::len).sum();
                         let live = self.stops.live();
@@ -750,7 +714,6 @@ fn thinking_lines(text: &str, width: usize, expanded: bool) -> Vec<Line<'static>
     }
 }
 
-/// A call's one-line card. `opens` is the artifact `ga` opens from it, drawn as a marker.
 fn tool_head(
     call: &ToolCall,
     width: usize,
@@ -877,7 +840,6 @@ fn live_lines(block: &LiveBlock, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// A write not yet confirmed by its row: what was sent, then where it stands.
 fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     let (status, tone) = copy::write_status(row.status);
     let sent = row.text.lines().next().unwrap_or("");
@@ -895,7 +857,6 @@ fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// The oldest waiting approval; the bottom line names the keys that answer it.
 pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[Approval]) {
     let Some(first) = approvals.first() else {
         return;
@@ -914,8 +875,6 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
     frame.render_widget(Paragraph::new(line), area);
 }
 
-/// Pending queued messages, oldest first, docked on the composer as the web docks its pane.
-/// With the cursor on one, the rows scroll to keep it in view and the title names its keys.
 pub(super) fn draw_queued(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -961,8 +920,6 @@ pub(super) fn draw_queued(
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-/// The slash commands the typed `/` word matches, docked on the composer as the web's menu
-/// opens over it, with the chosen one marked.
 fn draw_menu(frame: &mut Frame<'_>, area: Rect, commands: &[SlashCommand], chosen: usize) {
     if commands.is_empty() {
         return;

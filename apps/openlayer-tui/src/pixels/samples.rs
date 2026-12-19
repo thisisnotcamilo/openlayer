@@ -1,11 +1,3 @@
-//! The raster budgets' clocks (ADR 0018), kept beside the slices they time.
-//!
-//! A first raster runs from the demand that first asks the worker for an embed the reader
-//! sees to the frame that places it. An embed first asked while only ahead of the screen is
-//! no sample: by the time it shows, its render is done or under way, so the reader never waits
-//! for all of it. A cached raster runs from the demand that brings back slices placed before
-//! to the frame that places them again.
-
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::time::Instant;
@@ -17,13 +9,10 @@ use crate::timing::Budget;
 
 #[derive(Default)]
 pub(super) struct Samples {
-    /// Every embed asked of the worker once; a later ask is a re-render, never a first.
     asked: HashSet<EmbedKey>,
     /// First rasters waiting for their frame: the budget and when the reader first wanted it.
     first: HashMap<EmbedKey, (Budget, Instant)>,
-    /// The slices of each embed placed in any frame drawn so far.
     shown: HashMap<EmbedKey, HashSet<u32>>,
-    /// Embeds whose visible slices were all shown before, wanted again since then.
     returning: HashMap<EmbedKey, Instant>,
     /// The frame being drawn: slices placed per embed, places tried, and any that drew nothing.
     placed: HashMap<EmbedKey, Vec<u32>>,
@@ -33,16 +22,13 @@ pub(super) struct Samples {
     previous: HashSet<EmbedKey>,
 }
 
-/// What one frame closed.
 pub struct Frame {
     /// Each sample's budget and start; it ends at the frame.
     pub samples: Vec<(Budget, Instant)>,
-    /// The frame placed at least one raster and every raster it tried.
     pub resident: bool,
 }
 
 impl Samples {
-    /// The worker was asked to size `key`. Only its first ask, while visible, starts a clock.
     pub(super) fn asked(
         &mut self,
         key: &EmbedKey,
@@ -58,8 +44,6 @@ impl Samples {
         }
     }
 
-    /// The demand's visible embeds with the slices under the screen. One shown before but not
-    /// placed in the last frame is coming back, from now.
     pub(super) fn visible<'a>(
         &mut self,
         visible: impl Iterator<Item = (&'a EmbedKey, Range<u32>)>,
@@ -80,8 +64,6 @@ impl Samples {
         self.returning.retain(|key, _| keep.contains(key));
     }
 
-    /// One `place` of the frame being drawn: the slices it drew, or `None` when it drew
-    /// nothing because a visible slice was not in the terminal yet.
     pub(super) fn placed(&mut self, key: &EmbedKey, slices: Option<&[u32]>) {
         self.tried += 1;
         match slices {

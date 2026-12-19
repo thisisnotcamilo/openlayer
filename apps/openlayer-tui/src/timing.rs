@@ -1,8 +1,3 @@
-//! Budget samples (ADR 0005, ADR 0018), written as JSON lines when `OPENLAYER_TUI_TIMING_LOG`
-//! is set. Each line is `{"kind":"<budget>","ms":<elapsed>}`, so the
-//! budget check reads it and exits non-zero when a percentile exceeds its budget. A process's
-//! peak memory is `{"kind":"peak_rss_<process>","mb":<peak>}`, written once as it ends.
-
 use std::fs::File;
 use std::io::Write;
 use std::time::Instant;
@@ -11,27 +6,14 @@ pub const TIMING_LOG_VARIABLE: &str = "OPENLAYER_TUI_TIMING_LOG";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Budget {
-    /// Process start to the first frame: 150 ms.
     ColdStart,
-    /// A key read to the frame that shows its effect: 16 ms.
     KeyToFrame,
-    /// An input's bytes arriving (`Input::received_at`) to the frame that shows it: 100 ms.
     LiveToFrame,
-    /// Opening a session to the first frame showing its loaded tail: 500 ms on a p90 session.
     SessionReadable,
-    /// `Enter` on the artifact list to the first frame whose pane has a layout and draws its
-    /// text, rasters excluded: 500 ms.
     OpenArtifact,
-    /// A key that moves the document, every visible raster resident, to its frame: 8 ms.
     ScrollFrame,
-    /// The demand that first asks for a visible Mermaid diagram to the frame that places it:
-    /// 100 ms.
     FirstMermaidRaster,
-    /// The same for a page: its first visible slice placed, 300 ms.
     FirstMockupRaster,
-    /// A key that brings back slices shown before to the frame that places them, whether the
-    /// terminal still held them or the compressed cache sent them again: 16 ms, or 150 ms for a
-    /// page slice sent again (ADR 0020).
     CachedRaster,
 }
 
@@ -51,14 +33,12 @@ impl Budget {
     }
 }
 
-/// The two processes the memory budget sums (ADR 0018).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Process {
     Tui,
     RenderWorker,
 }
 
-/// Unset, nothing is measured or written.
 pub struct Timing<W: Write = File> {
     log: Option<W>,
 }
@@ -85,8 +65,6 @@ impl<W: Write> Timing<W> {
         self.write(&line);
     }
 
-    /// This process's peak resident set size so far, from `getrusage`, so the check sums
-    /// the peaks of both processes without sampling either.
     pub fn record_peak_memory(&mut self, process: Process) {
         if self.log.is_none() {
             return;

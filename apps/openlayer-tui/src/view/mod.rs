@@ -1,10 +1,3 @@
-//! Drawing. Reads `&App` only; never mutates it, never calls the network.
-//!
-//! A frame costs what the screen shows: the session pane wraps only the items in view, and
-//! caches them per turn by its `Arc` pointer and the width, so an unchanged item is never
-//! wrapped again (keypress to frame 16 ms on a 1,500-event session). That cache
-//! is the only state here, which is why drawing goes through a [`View`].
-
 mod artifact;
 mod copy;
 mod found;
@@ -38,28 +31,21 @@ use self::copy::Tone;
 
 pub use self::artifact::EmbedPlacement;
 
-/// The view's memory between frames: wrapped transcript turns.
 #[derive(Default)]
 pub struct View {
     turns: session::TurnCache,
-    /// The first row shown of a message taller than its box, and of a comment.
     message_top: usize,
     comment_top: usize,
     /// The box that has the keys takes typed text, so the cursor is a bar; `None` without one.
     pub inserting: Option<bool>,
     /// `$NO_COLOR` is set. crossterm then drops colors, and with them the modifiers of their cell.
     pub no_color: bool,
-    /// What the last frame showed of the transcript, for the app's keys that move by screens.
     transcript: Option<TranscriptFrame>,
     help_scroll_max: usize,
     /// The TUI runs inside tmux, where a copy reaches the clipboard only with `set-clipboard`.
     pub inside_tmux: bool,
-    /// Where the web app is, once the driver knows; with `hyperlinks`, a page drawn as a
-    /// static preview links to its artifact there.
     pub app_origin: Option<String>,
-    /// The terminal draws OSC 8 links.
     pub hyperlinks: bool,
-    /// Where the last frame drew each embed's rows, for the loop's `Pixels::place`.
     pub placements: Vec<EmbedPlacement>,
     /// The wall clock for ages; snapshot tests fix it so ages read the same on every run.
     pub fixed_now_ms: Option<i64>,
@@ -80,8 +66,6 @@ impl View {
                     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
                 })
         });
-        // The blank row under the header separates it from the first block, as a blank row
-        // separates blocks in the transcript.
         let [header, _, body, status] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
@@ -227,8 +211,6 @@ impl View {
     }
 }
 
-/// Draws the artifact pane of a screen and returns where the screen's own side goes, if it
-/// shows.
 fn with_pane(
     frame: &mut Frame<'_>,
     body: Rect,
@@ -246,8 +228,6 @@ fn with_pane(
     main
 }
 
-/// The title of a side of the screen, its facts after it. The side with the keys has its name in a
-/// filled label, so it reads apart without color too.
 fn side_title(
     title: &str,
     facts: Option<(&str, Tone)>,
@@ -271,7 +251,6 @@ fn side_title(
     Line::from_iter([Some(name), facts].into_iter().flatten())
 }
 
-/// What color alone told, a search match or a selected block, is in reverse video instead.
 fn without_color(buffer: &mut ratatui::buffer::Buffer) {
     for cell in &mut buffer.content {
         if cell.bg != Color::Reset {
@@ -290,7 +269,6 @@ fn tone_style(tone: Tone) -> Style {
     }
 }
 
-/// A status label: quiet reads as plain text, so only warnings and errors take color.
 fn label_style(tone: Tone) -> Style {
     match tone {
         Tone::Quiet => Style::new(),
@@ -298,8 +276,6 @@ fn label_style(tone: Tone) -> Style {
     }
 }
 
-/// `openlayer · <env> · <where> · <status>` on the left, the worst health of the screen on the
-/// right. The status keeps its room when the title is cut.
 fn draw_header(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -313,7 +289,6 @@ fn draw_header(
     let right_width = health.as_ref().map_or(0, |(text, _)| {
         text::width(text).min(usize::from(area.width))
     });
-    // The health text wins the row; the left side gives way with an ellipsis and one space.
     let status = status.map(|(label, tone)| Span::styled(format!(" · {label}"), label_style(tone)));
     let status_width = status.as_ref().map_or(0, |span| text::width(&span.content));
     let mut room = usize::from(area.width)
@@ -351,8 +326,6 @@ fn draw_header(
     }
 }
 
-/// The command line or the search while one is typed, else the last notice, else the layer's
-/// hint.
 fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) {
     let prompt = match &app.overlay {
         Some(Overlay::CommandLine(line)) => Some((':', line)),
@@ -376,10 +349,8 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) 
     frame.render_widget(Paragraph::new(line), area);
 }
 
-/// While a search is on, on either side.
 const SEARCH_HINT: &str = "n next match · N previous match · Esc ends the search · ? keys";
 
-/// The keys of the session list or the artifact list.
 fn list_hint(app: &App, side: &str) -> String {
     let search = match (&app.screen, app.side()) {
         (Screen::Task(screen), PaneFocus::Main) => screen.search.is_some(),
@@ -400,7 +371,6 @@ fn list_hint(app: &App, side: &str) -> String {
     fitted(keys, &["/ search"], app)
 }
 
-/// The keys of a hint line, less the `spare` ones, in order, where it is narrower than all.
 fn fitted<const N: usize>(keys: [Option<&str>; N], spare: &[&str], app: &App) -> String {
     let mut keys: Vec<&str> = keys.into_iter().flatten().collect();
     for spare in spare {
@@ -415,7 +385,6 @@ fn fitted<const N: usize>(keys: [Option<&str>; N], spare: &[&str], app: &App) ->
     keys.join(" · ")
 }
 
-/// What `f` does now, where it does something.
 fn full_screen_hint(app: &App) -> Option<&'static str> {
     let hidden = match &app.screen {
         Screen::Session(screen) => &screen.artifacts,
@@ -465,7 +434,6 @@ fn hint(app: &App) -> String {
     keys.to_owned()
 }
 
-/// What `Enter` does in the box that has the keys.
 fn box_enter(app: &App) -> &'static str {
     match app.side() {
         PaneFocus::Artifact => "Enter posts",
@@ -476,7 +444,6 @@ fn box_enter(app: &App) -> &'static str {
 
 const VISUAL_KEYS: [&str; 4] = ["y copy", "d delete", "c change", "Esc ends"];
 
-/// The mode of the box that has the keys, and the keys that matter in it.
 fn box_hint(app: &App, enter: &str) -> String {
     let newline = if app.reports_shift_enter {
         "shift+Enter new line"
@@ -504,7 +471,6 @@ fn box_hint(app: &App, enter: &str) -> String {
     fitted(keys, &["ctrl-g editor", "? keys"], app)
 }
 
-/// The artifact viewer of the screen on view.
 fn viewer(app: &App) -> Option<&Viewer> {
     match &app.screen {
         Screen::Session(screen) => screen.artifacts.viewer(),
@@ -513,8 +479,6 @@ fn viewer(app: &App) -> Option<&Viewer> {
     }
 }
 
-/// The viewer's keys, fewer of them where the line is narrower than all. `f` is named where the
-/// screen can split, which is where it does something.
 fn document_hint(app: &App) -> String {
     if viewer(app).is_some_and(|viewer| viewer.search.is_some()) {
         return SEARCH_HINT.to_owned();
@@ -547,18 +511,15 @@ fn document_hint(app: &App) -> String {
     fitted(keys, &spare, app)
 }
 
-/// Whether the composer shows the slash command menu.
 fn composer_menu(app: &App) -> bool {
     matches!(&app.screen, Screen::Session(screen)
         if !app.client.session_view(&screen.target).slash_commands(screen.composer.typed()).is_empty())
 }
 
-/// Whether the composer holds a queued message being edited.
 fn composer_edits(app: &App) -> bool {
     matches!(&app.screen, Screen::Session(screen) if screen.composer.editing().is_some())
 }
 
-/// Whether the session under the list cursor waits for approval, as its approval bar shows.
 fn session_list_waits(app: &App) -> bool {
     let Screen::Task(screen) = &app.screen else {
         return false;
@@ -567,9 +528,6 @@ fn session_list_waits(app: &App) -> bool {
         .is_some_and(|session| session.status == SessionStatus::NeedsApproval)
 }
 
-/// The transcript's keys that do something now: the queued message's under the cursor, else
-/// the approval keys while one waits, else the interrupt key while the agent works; and the keys
-/// to the artifacts when the task has any.
 fn transcript_hint(app: &App) -> String {
     let Screen::Session(screen) = &app.screen else {
         return String::new();
@@ -605,8 +563,6 @@ fn transcript_hint(app: &App) -> String {
     fitted(keys, &["f full screen", "/ search"], app)
 }
 
-/// The cursor's bar in one column. Without the keys a side keeps a thin mark where its cursor is,
-/// so the bar shows on one side only.
 fn side_bar(selected: bool, focused: bool) -> Span<'static> {
     match (selected, focused) {
         (true, true) => Span::styled("▌", Style::new().fg(Color::Cyan)),
@@ -615,7 +571,6 @@ fn side_bar(selected: bool, focused: bool) -> Span<'static> {
     }
 }
 
-/// [`cursor_style`] of a list on one side of the screen.
 fn side_cursor_style(selected: bool, focused: bool) -> (Span<'static>, Style) {
     if selected && !focused {
         (Span::styled("▏ ", tone_style(Tone::Quiet)), Style::new())
@@ -624,7 +579,6 @@ fn side_cursor_style(selected: bool, focused: bool) -> (Span<'static>, Style) {
     }
 }
 
-/// The cursor row's marker, so the row under the cursor reads without color too.
 fn cursor_style(selected: bool) -> (Span<'static>, Style) {
     if selected {
         (
@@ -636,8 +590,6 @@ fn cursor_style(selected: bool) -> (Span<'static>, Style) {
     }
 }
 
-/// The number in the margin of a row: that of the line starting there, or blank. The cursor
-/// line's stands out from the rest.
 fn number(numbers: Numbers, line: Option<usize>, cursor: usize, columns: u16) -> Span<'static> {
     match line {
         Some(line) => {

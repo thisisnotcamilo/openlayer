@@ -1,13 +1,3 @@
-//! The kitty transport in Unicode placeholder mode. It has no encoder: the worker sends
-//! deflated RGBA, so this module never touches pixels.
-//!
-//! The byte-stream tests are goldens for image ids from content and size, chunked uploads between frames under a byte budget, tmux passthrough per chunk,
-//! `ENOENT` re-uploads, three refusals then failed, the periodic placement check, and
-//! intercepting replies from the key stream. The transmission (`a=T,U=1,f=32,o=z,s,v,c,r,m`)
-//! is written here from the compressed bytes, base64 one 4 KB chunk at a time in `pump`, and
-//! the placeholder cells too: U+10EEEE with row and column diacritics from kitty's
-//! `rowcolumn-diacritics.txt`, the image id in the 24-bit foreground.
-
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -23,11 +13,8 @@ use crate::terminal::{KittyReply, on_restore_write, tmux_passthrough};
 
 pub type ImageId = u32;
 
-/// A shown image is checked again at most this often, to notice that the terminal evicted it.
 const VERIFY_INTERVAL: Duration = Duration::from_secs(2);
-/// Uploads the terminal refuses this often, other than for `ENOENT`, are given up.
 const MAX_FAILED_UPLOADS: u8 = 3;
-/// The longest kitty reply body kept while reassembling it from key events.
 const MAX_REPLY_LEN: usize = 256;
 /// Kitty takes at most 4096 base64 characters per chunk: 3072 raw bytes.
 const CHUNK_BYTES: usize = 3072;
@@ -79,9 +66,7 @@ enum UploadState {
     Queued,
     /// Every chunk is written; the terminal parses in order, so placeholders can follow.
     Sent,
-    /// The terminal answered `OK` for the transmission.
     Confirmed,
-    /// The terminal refused the image `MAX_FAILED_UPLOADS` times.
     Failed,
 }
 
@@ -105,12 +90,9 @@ impl Image {
 pub struct Kitty {
     inside_tmux: bool,
     images: HashMap<ImageId, Image>,
-    /// An image finished uploading, so a frame drawn now shows it instead of its box.
     uploaded_since_draw: bool,
     queue: VecDeque<ImageId>,
-    /// Small commands sent before upload chunks, such as deletes and placement checks.
     commands: VecDeque<String>,
-    /// A kitty reply being reassembled from key events, after its `Alt+_` start.
     reply: Option<String>,
 }
 
@@ -126,10 +108,6 @@ impl Kitty {
         }
     }
 
-    /// Queues one slice for upload as an image of `cells` (columns, rows). The id comes from
-    /// the content key and pixel size, so the same slice enqueued again costs nothing. Base64
-    /// is made chunk by chunk in `pump`, so a large slice costs no copy and no time on the
-    /// loop thread before its turn.
     pub fn enqueue(
         &mut self,
         content_key: &str,
@@ -194,14 +172,12 @@ impl Kitty {
         }
     }
 
-    /// Whether every chunk of this image is out, so its placeholders can be drawn.
     pub fn ready(&self, image: ImageId) -> bool {
         self.images
             .get(&image)
             .is_some_and(|entry| matches!(entry.state, UploadState::Sent | UploadState::Confirmed))
     }
 
-    /// Whether the terminal refused this image for good.
     pub fn failed(&self, image: ImageId) -> bool {
         self.images
             .get(&image)
@@ -251,8 +227,6 @@ impl Kitty {
         Ok(!self.queue.is_empty())
     }
 
-    /// Takes the terminal's kitty replies out of the input stream.
-    ///
     /// crossterm has no parser for APC replies, so it reports `ESC _ G ... ESC \` as `Alt+_`,
     /// one key per character, then `Alt+\`. Call this first for every crossterm event; it
     /// returns `true` when the event was part of a reply and must not reach the keymap.
@@ -289,7 +263,6 @@ impl Kitty {
         }
     }
 
-    /// Applies one kitty reply body, `Gi=<id>[,p=<placement>];<message>`.
     fn handle_reply(&mut self, body: &str) {
         let Some(KittyReply { id, message }) = KittyReply::parse(body) else {
             return;
@@ -321,8 +294,6 @@ impl Kitty {
         self.queue.push_back(id);
     }
 
-    /// Writes the placeholder cells of the image's rows from `first_row` into `area`, at most
-    /// its own columns and rows. Writes nothing and returns `false` until every chunk is out.
     pub fn place(
         &mut self,
         image: ImageId,
@@ -384,7 +355,6 @@ impl Kitty {
         true
     }
 
-    /// Whether an image finished uploading since the last call, so the screen needs a frame.
     pub fn take_uploaded(&mut self) -> bool {
         std::mem::take(&mut self.uploaded_since_draw)
     }
@@ -464,8 +434,6 @@ mod tests {
         String::from_utf8(bytes).expect("ascii")
     }
 
-    /// Decodes a first-in-row placeholder cell: row, column, and high id byte from its
-    /// diacritics, and the low 24 id bits from its foreground color.
     fn decode(buffer: &Buffer, x: u16, y: u16) -> (usize, usize, usize, u32) {
         let cell = &buffer[(x, y)];
         let mut chars = cell.symbol().chars();
@@ -620,7 +588,6 @@ mod tests {
         assert!(!sent.contains("q=2"));
         assert_eq!(sent.matches("m=1;").count(), 3);
         assert_eq!(sent.matches("m=0;").count(), 1);
-        // The chunks' base64 decodes back to the compressed bytes, in order.
         let decoded: Vec<u8> = sent
             .split("\x1b\\")
             .filter_map(|chunk| chunk.split_once(';'))
@@ -686,7 +653,6 @@ mod tests {
         let mut kitty = Kitty::new(false);
         let j = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
         assert!(!kitty.intercept(&j));
-        // Alt+_ followed by something that is not a kitty reply gives the key back.
         let alt = Event::Key(KeyEvent::new(KeyCode::Char('_'), KeyModifiers::ALT));
         assert!(kitty.intercept(&alt));
         assert!(!kitty.intercept(&j));

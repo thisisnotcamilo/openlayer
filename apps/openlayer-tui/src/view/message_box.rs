@@ -1,6 +1,3 @@
-//! The box text is written in, drawn alike for the message and for a comment: a rule above and
-//! below, a prompt, the cursor, and the selection.
-
 use std::ops::Range;
 
 use ratatui::Frame;
@@ -18,7 +15,6 @@ use super::{found, text, tone_style};
 pub(super) struct MessageBox<'a> {
     pub(super) editor: &'a Editor,
     pub(super) title: &'a str,
-    /// Shown in an empty box without the keys.
     pub(super) placeholder: &'a str,
     pub(super) focused: bool,
     /// Key help lies over the box, so the cursor must not show through it.
@@ -26,8 +22,6 @@ pub(super) struct MessageBox<'a> {
 }
 
 impl MessageBox<'_> {
-    /// `top` is the first row shown of a text taller than the box, kept between frames so the
-    /// text scrolls only when the cursor leaves it.
     pub(super) fn draw(&self, frame: &mut Frame<'_>, area: Rect, top: &mut usize) {
         let rule = u16::from(area.height > 2 && has_rules(frame.area().height));
         let [above, body, below] = Layout::vertical([
@@ -111,7 +105,6 @@ impl MessageBox<'_> {
     }
 }
 
-/// A rule with the box's title in it, and how many rows are hidden past it.
 fn ruled(title: &str, arrow: char, hidden: usize, width: u16, style: Style) -> Line<'static> {
     let width = usize::from(width);
     let more = if hidden > 0 {

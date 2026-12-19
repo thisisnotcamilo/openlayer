@@ -1,11 +1,7 @@
-//! What the sessions' side shares with the artifacts': search, screens at a time, `f`, and the
-//! artifact list that opens by itself.
-
 use super::*;
 use crate::TranscriptFrame;
 use crate::artifact::Shown;
 
-/// Session "main" of its own world, as `fill` makes it, beside the task's artifacts.
 fn world_with(fill: impl FnOnce(&mut ClientFixture, &TaskId, &SessionId)) -> (App, ClientFixture) {
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
     let task = fixture.task("Fix login", "fix-login");

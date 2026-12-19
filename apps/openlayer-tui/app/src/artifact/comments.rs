@@ -1,6 +1,3 @@
-//! Where an artifact's threads show: beside the document's rows, and in the comments column.
-//! Both read the core's one projection, in its order (ADR 0016).
-
 use std::ops::Range;
 
 use openlayer_client::view::{AnchorPlacement, Block, BlockIndex, Edge};
@@ -8,18 +5,13 @@ use openlayer_client::view::{AnchorPlacement, Block, BlockIndex, Edge};
 use super::layout::DocLayout;
 use super::outline::{headings, section_index};
 
-/// What the margin shows beside one document row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mark {
-    /// The first row a thread covers.
     Start,
-    /// A further row a thread covers.
     Covered,
-    /// Where an outdated thread's text was, by a neighbor that survived: a hint, not a place.
     Approximate,
 }
 
-/// The rows every thread marks in one layout.
 #[derive(Debug, Default)]
 pub struct Marks {
     covered: Vec<Range<u32>>,
@@ -27,7 +19,6 @@ pub struct Marks {
 }
 
 impl Marks {
-    /// The rows marked by threads placed at `placements`.
     pub fn of<'a>(
         layout: &DocLayout,
         placements: impl IntoIterator<Item = &'a AnchorPlacement>,
@@ -58,8 +49,6 @@ impl Marks {
         marks
     }
 
-    /// The mark beside `row`. Threads that overlap share it: a start shows over another
-    /// thread's bar.
     pub fn at(&self, row: u32) -> Option<Mark> {
         if self.covered.iter().any(|rows| rows.start == row) {
             Some(Mark::Start)
@@ -73,8 +62,7 @@ impl Marks {
     }
 }
 
-/// The last block a thread from block `start` to offset `end.1` of block `end.0` covers. A
-/// selection that ends before a block's first character, as a triple click on the web leaves,
+/// A selection that ends before a block's first character, as a triple click on the web leaves,
 /// covers none of that block.
 fn last_covered(start: BlockIndex, end: (BlockIndex, u32)) -> BlockIndex {
     match end {
@@ -83,20 +71,13 @@ fn last_covered(start: BlockIndex, end: (BlockIndex, u32)) -> BlockIndex {
     }
 }
 
-/// What a group of threads in the comments column is titled with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Section<'a> {
-    /// The heading over the blocks the threads start in.
     Heading(&'a str),
-    /// The threads start above the first heading.
     Top,
-    /// The threads' text is gone from this version.
     Outdated,
 }
 
-/// The runs of threads that share a section, in the order given. The projection's order puts
-/// threads that have a place first, by place, so each section is one run and the outdated ones
-/// come last.
 pub fn sections<'a>(
     placements: impl IntoIterator<Item = &'a AnchorPlacement>,
     blocks: &'a [Block],
@@ -104,7 +85,6 @@ pub fn sections<'a>(
     let headings = headings(blocks);
     let mut runs: Vec<(Option<Option<usize>>, Range<usize>)> = Vec::new();
     for (index, placement) in placements.into_iter().enumerate() {
-        // The heading by its index, as two sections may read alike.
         let section = match placement {
             AnchorPlacement::Exact { start, .. } => Some(section_index(&headings, start.0)),
             AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
@@ -153,7 +133,6 @@ mod tests {
         }
     }
 
-    /// The margin's column, one character per row.
     fn column(layout: &DocLayout, placements: &[AnchorPlacement]) -> String {
         let marks = Marks::of(layout, placements);
         (0..layout.len())
@@ -166,7 +145,6 @@ mod tests {
             .collect()
     }
 
-    /// Rows: a heading, blank, a paragraph of two rows, blank, two items, blank, a paragraph.
     const PLAN: &str = "# Plan\n\nA paragraph that wraps once.\n\n- one\n- two\n\nEnd.\n";
 
     #[test]

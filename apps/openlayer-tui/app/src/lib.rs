@@ -1,12 +1,3 @@
-//! The TUI's state and its pure update (ADR 0012).
-//!
-//! `update` takes the state, one message, and the time, and does no I/O. It cannot: this
-//! crate depends on neither tokio nor a terminal crate. Core effects go to the client's
-//! outbox; the loop drains it into the driver. The shell's own effects are the [`Flow`] it
-//! returns. After every message, `update` restates the focus from the screen
-//! ([`focus_of`]), so the screen is the only place a session identity lives: the client's
-//! running readers are derived from it, and every write takes its target from it.
-
 pub mod artifact;
 pub mod editor;
 mod home;
@@ -43,8 +34,6 @@ pub use session::{
 pub use task::TaskScreen;
 pub use transcript_search::{TranscriptSearch, input_summary};
 
-/// What the user is on. One variant at a time; each carries what that screen needs and
-/// nothing about another screen.
 #[derive(Debug)]
 pub enum Screen {
     Home,
@@ -52,53 +41,35 @@ pub enum Screen {
     Session(SessionScreen),
 }
 
-/// Whether the loop has a driver. A server's origins come from its discovery document after
-/// the first frame (ADR 0014); until then the client's commands wait in its outbox.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Connection {
-    /// Discovery runs, or is about to: the loop starts it whenever it sees this without a
-    /// driver.
     Connecting,
     Connected,
     Failed(DiscoveryError),
 }
 
-/// Everything the TUI knows.
 pub struct App {
     pub client: Client,
     pub connection: Connection,
     pub screen: Screen,
-    /// Home's scope, cursor, and filter survive visits to a task.
     pub home: HomeState,
     pub overlay: Option<Overlay>,
     pub keys: KeySeq,
-    /// The artifact pane of each session left in this run, restored when it opens again.
     pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
-    /// The message left unsent in each session left in this run.
     drafts: std::collections::HashMap<openlayer_client::SessionId, Composer>,
     comment_drafts: artifact::drafts::CommentDrafts,
-    /// The tasks whose artifact list was closed with `q` on the session list, so it stays closed
-    /// for the run. A session's own pane remembers the same of itself.
     closed_lists: std::collections::HashSet<TaskId>,
-    /// What the last frame showed of the transcript, for the keys that move by screens.
     pub transcript_frame: Option<TranscriptFrame>,
-    /// `t`: the comments column, hidden at start at every width; the choice holds for
-    /// the run.
     pub comments_shown: bool,
-    /// `o`: the outline, hidden at start; the choice holds for the run.
     pub outline_shown: bool,
-    /// `:set nu` and its forms: the line numbers of the artifact and the transcript, for the run.
     pub numbers: Numbers,
     /// The embed sizes the shell reported. They live as long as the shell's renders, which
     /// reports each size once, so a viewer opened again lays its embeds out at once.
     embed_sizes: artifact::pixels::EmbedSizes,
-    /// Bumped by `:reload`, so the shell tries the open artifact's failed renders again.
     render_retry: u32,
-    /// The bottom line: what the last action did, or why it did nothing, until it expires.
     notice: Option<(Notice, Instant)>,
     pub now: Instant,
     pub size: (u16, u16),
-    /// The screen changed since the last frame.
     pub dirty: bool,
     /// How far the key help on screen scrolls, in rows; set from each frame, which wraps it.
     pub help_scroll_max: usize,
@@ -110,44 +81,38 @@ pub struct App {
 /// One message into `update`. No `Debug`: a core input may carry a new session.
 pub enum Msg {
     Key(Key),
-    /// A bracketed paste, delivered whole to an editor layer and dropped elsewhere.
     Paste(String),
     Resize(u16, u16),
     Core(Input),
-    /// A deadline passed: a write timer, or the one-second tick while relative ages show.
     Tick,
-    /// The shell learned how tall an embed is (slice B): its raster's rows, or that it draws
-    /// as text. Layout data only; nothing about how the pixels reach the terminal.
     EmbedSized {
         key: EmbedKey,
         size: EmbedSize,
     },
-    /// The answer to [`Flow::EditExternally`]: the text as the user left it.
     Edited(Result<String, EditorFault>),
     /// The server is open, but could not be saved as the one a bare start opens.
     ServerNotSaved,
-    /// The answer to [`Flow::ReadClipboard`], before any later key: `None` when there is no
-    /// text on the clipboard or no way to read it.
     Clipboard(Option<String>),
 }
 
-/// Why the user's editor returned no text. The text it was given is unchanged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditorFault {
-    /// The text could not be saved to a file for the editor.
     Unwritable,
-    /// The command in `$VISUAL` or `$EDITOR` was not found or cannot run.
-    NotStarted { command: String },
+    NotStarted {
+        command: String,
+    },
     /// The editor returned at once and left the text as it was: it opened a window of its own,
     /// whose edits cannot come back.
-    Detached { command: String },
-    /// The editor ended with an error; `code` is `None` when a signal ended it, such as ctrl-c.
-    Failed { command: String, code: Option<i32> },
-    /// The file is gone or is no longer UTF-8 text.
+    Detached {
+        command: String,
+    },
+    Failed {
+        command: String,
+        code: Option<i32>,
+    },
     Unreadable,
 }
 
-/// What the loop does after an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Flow {
     Continue,
@@ -155,38 +120,26 @@ pub enum Flow {
     /// Put this text on the terminal's clipboard (OSC 52): feedback where no session can take
     /// it.
     CopyToClipboard(String),
-    /// Open this text in the user's editor, then answer with [`Msg::Edited`].
     EditExternally(String),
     /// Put this text on the system clipboard, with no notice.
     SetClipboard(String),
-    /// Answer with [`Msg::Clipboard`].
     ReadClipboard,
 }
 
-/// How long a notice covers the key hints: sonner's default toast lifetime
-/// (`TOAST_LIFETIME = 4000`), which the web's comparable toasts use, such as "Could not remove
-/// queued message" (SessionQueuedMessages.tsx:64) and "Could not approve the tool call"
-/// (useEventRowApprovalHandlers.ts:25).
 pub const NOTICE_LIFETIME: Duration = Duration::from_secs(4);
 
-/// The bottom line's content. Typed, so the copy lives in one view module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
-    /// A key bound nowhere in this layer.
     Unbound {
         key: Key,
         layer: Layer,
     },
     Settled(Settled),
-    /// An unknown `:` command.
     UnknownCommand(String),
-    /// A submit or an answer the client refused, with why.
     Refused(Refused),
-    /// `n` or `N` went past the last match, or the first, and on from the other end.
     SearchWrapped {
         forward: bool,
     },
-    /// Feedback was copied because no session can take it, with why.
     Copied(openlayer_client::CopyReason),
     ServerNotSaved,
     /// `reopened`: the comment is back in the editor, not only kept for its blocks.
@@ -196,71 +149,40 @@ pub enum Notice {
     },
 }
 
-/// Why an action did nothing, for the copy module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
     Submit(openlayer_client::SubmitRefused),
     Answer(openlayer_client::AnswerRefused),
-    /// `y`, `n`, or `Y` with no approval waiting.
     NothingWaits,
     ApprovalsLoading,
-    /// A remove or send-now of a message that is no longer queued.
     Queued(openlayer_client::QueuedRefused),
-    /// `dd` with the cursor off the queue.
     NoQueuedMessage,
-    /// `I` while the agent is not working.
     NothingToInterrupt,
-    /// `Enter` on an empty artifact list.
     NoArtifact,
     Comment(openlayer_client::CommentRefused),
     Deliver(openlayer_client::DeliverRefused),
     Resolve(openlayer_client::ResolveRefused),
-    /// `Enter` in the viewer on a block that embeds no task artifact.
     NothingToOpen,
-    /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
-    /// `f` with the artifact pane closed, where the sessions already fill the screen.
     AlreadyFullScreen,
-    /// `f` where the artifact already fills the screen: too few columns to split at all, or with
-    /// the columns shown beside the document.
-    TooNarrowToSplit {
-        outline: bool,
-        comments: bool,
-    },
-    /// `o` where the screen has no room for the outline beside the comments.
+    TooNarrowToSplit { outline: bool, comments: bool },
     TooNarrowForOutline,
-    /// `t` or `gc` on an artifact other than markdown.
     NoComments,
-    /// `o` or `go` on an artifact other than markdown.
     NoOutline,
-    /// A search on Home.
     NothingToSearch,
-    /// `/`, `n`, or `N` before the artifact's body has loaded.
     ArtifactLoading,
-    /// `/`, `n`, or `N` on a page or an image.
     NotSearchable,
-    /// `n` outside the artifact during a search, where it would deny a tool call.
     SearchActive,
-    /// `n` or `N` with nothing searched for.
     NoSearch,
     NoMatch(String),
-    /// `p` with more on the clipboard than a message can be.
     ClipboardTooLong,
-    /// `ctrl-g` got no text back. The draft is as it was.
     ExternalEditor(EditorFault),
-    /// Only turns folded by a compaction match.
     OnlyFoldedMatch(String),
-    /// A session command with no session open.
     NoSessionOpen,
-    /// A session command before the session's row has loaded.
     SessionLoading,
-    /// `:rename` with no title after it.
     NoTitle,
-    /// `:set` with a word that names no option, or with none.
     UnknownOption(String),
-    /// `:12` on a screen without line numbers.
     NoLineNumbers,
-    /// `e` with the cursor off the queue.
     NoQueuedMessageToEdit,
 }
 
@@ -296,12 +218,10 @@ impl App {
         self.notice.as_ref().map(|(notice, _)| notice)
     }
 
-    /// Shows `notice` on the bottom line for [`NOTICE_LIFETIME`], over the key hints.
     fn notify(&mut self, notice: Notice) {
         self.notice = Some((notice, self.now + NOTICE_LIFETIME));
     }
 
-    /// The one layer that receives keys, derived from state on every key. Never stored.
     pub fn layer(&self) -> Layer {
         if matches!(self.connection, Connection::Failed(_)) {
             return Layer::Disconnected;
@@ -340,8 +260,6 @@ impl App {
     }
 }
 
-/// The single update. Pure: the time comes in, effects go out through the client's outbox
-/// and the returned `Flow`.
 pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
     app.now = now;
     if app.notice.as_ref().is_some_and(|(_, until)| now >= *until) {
@@ -393,7 +311,6 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
     flow
 }
 
-/// The focus the screen implies. The only caller of `Client::focus`.
 pub fn focus_of(app: &App) -> Focus {
     match &app.screen {
         Screen::Home => Focus::Home(app.home.scope.clone()),
@@ -410,18 +327,11 @@ pub fn focus_of(app: &App) -> Focus {
 }
 
 impl App {
-    /// What the screen needs as pixels; the loop hands it to the shell's `Pixels` after every
-    /// update, beside `client.focus`.
     pub fn pixel_demand(&self) -> PixelDemand<'_> {
         artifact::demand_of(self)
     }
 }
 
-/// One key to exactly one handler: the mode layer for `Esc`, `ctrl-c`, and `:`, else the
-/// current layer's own table.
-///
-/// Each arm pairs one layer with its own table and its own handler; the compiler checks the
-/// match is exhaustive over `Layer`, and each handler is exhaustive over its action enum.
 fn route_key(app: &mut App, key: Key) -> Flow {
     app.dirty = true;
     // What the last key did says nothing of this one. The server's answers stay their time.
@@ -503,11 +413,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
     }
 }
 
-/// The mode layer: what `Esc`, `ctrl-c`, and `:` do in each layer. `None` hands the key to
-/// the layer's table, which only an editor's `:` needs (it is text there).
 fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
-    // `Esc` cancels and never navigates; `ctrl-c` quits from a non-editor layer and leaves an
-    // editor; `:` opens the command line from a non-editor layer and is text in an editor.
     let done = Some(Flow::Continue);
     match (layer, mode) {
         (
@@ -576,8 +482,6 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             message_box::mode_key(app, mode);
             done
         }
-        // `Esc` cancels the selection, or the keys of the outline or the comments column; it
-        // never pops the back stack.
         (Layer::Selecting | Layer::Threads | Layer::Outline, ModeKey::Escape)
         | (Layer::Selecting, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);
@@ -669,8 +573,6 @@ fn sign_in(app: &mut App, action: SignInAction) -> Flow {
     }
 }
 
-/// Reacts to writes that settled: a refused send gives its text back to the composer of its
-/// own target when that composer is empty; everything else is a notice.
 fn on_settled(app: &mut App, settled: Vec<Settled>) {
     for event in settled {
         if let Settled::SendRefused { target, text, .. } = &event {
@@ -688,8 +590,6 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
         if let Settled::Confirmed { write } = &event {
             app.comment_drafts.settle(*write);
         }
-        // The web shows no toast when a message is sent or an approval answered; the
-        // transcript shows it.
         if !matches!(event, Settled::Confirmed { .. }) {
             app.notify(Notice::Settled(event));
         }
@@ -721,15 +621,12 @@ fn follow_entry(app: &mut App) {
     }
 }
 
-/// A task named on the command line or by the working directory's `.openlayer/tasks/<slug>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenArg {
     Task(TaskId),
     Slug(String),
 }
 
-/// The first screen. Never waits on the network: a slug resolves when the tasks shape
-/// delivers it (no `tasks.list` paging, no `latest_session` call before the first frame).
 pub fn first_screen(open: Option<OpenArg>) -> (Screen, HomeState) {
     let mut home = HomeState::new(TaskScope {
         mode: ScopeMode::Mine,

@@ -1,6 +1,3 @@
-//! The message box in the app: what its keys may reach, the clipboard, the user's own editor,
-//! and the new line where the terminal cannot tell shift+enter.
-
 use super::*;
 use crate::EditorFault;
 use crate::editor::Mode;

@@ -11,7 +11,6 @@ use openlayer_tui_app::matches::folded;
 
 use super::markdown;
 
-/// One match: the rows it covers, and its bytes in each.
 pub(super) type Found = Vec<(usize, Range<usize>)>;
 
 struct Letter {
@@ -80,7 +79,6 @@ fn letters_start(letters: &[Letter], row: usize) -> bool {
     letters.last().is_none_or(|last| last.row != row)
 }
 
-/// The end of the match that starts at `from`, if one does.
 fn end_of_match(letters: &[Letter], filled: &[bool], from: usize, query: &[char]) -> Option<usize> {
     let mut at = from;
     let mut wanted = query.iter();
@@ -124,7 +122,6 @@ pub(super) fn match_style(style: Style, current: bool) -> Style {
     style.fg(Color::Black).bg(back)
 }
 
-/// Colors each match, the `current` one apart from the rest.
 pub(super) fn mark(lines: &mut [Line<'static>], found: &[Found], current: Option<usize>) {
     for (index, rows) in found.iter().enumerate() {
         for (row, bytes) in rows {
@@ -135,7 +132,6 @@ pub(super) fn mark(lines: &mut [Line<'static>], found: &[Found], current: Option
     }
 }
 
-/// A list row's `name`, with what `query` matches in it colored.
 pub(super) fn named(
     name: String,
     style: Style,
@@ -153,7 +149,6 @@ pub(super) fn named(
     line.spans
 }
 
-/// Restyles the `bytes` of a line, splitting the spans they cut.
 pub(super) fn restyle(
     line: &mut Line<'static>,
     bytes: &Range<usize>,

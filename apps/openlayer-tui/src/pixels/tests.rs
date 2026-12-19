@@ -1,6 +1,3 @@
-//! `Pixels` against a stand-in worker that takes jobs and never answers: each test plays the
-//! worker's replies itself, so every policy runs without rendering.
-
 use std::process::Command;
 
 use openlayer_render::protocol::PageNotes;
@@ -8,7 +5,6 @@ use openlayer_tui_app::artifact::pixels::Demand;
 
 use super::*;
 
-/// Reads jobs until its input closes, and answers none.
 pub(crate) fn stand_in() -> Command {
     let mut command = Command::new("sh");
     command.args(["-c", "exec cat > /dev/null"]);
@@ -164,7 +160,6 @@ fn a_picture_is_asked_once_sized_from_its_reply_and_placed_once_uploaded() {
     );
 }
 
-/// The kitty image ids of the uploads begun in `out`, in order.
 fn begun(out: &[u8]) -> Vec<String> {
     let text = std::str::from_utf8(out).expect("ascii");
     text.split("\x1b_Gi=")
@@ -490,7 +485,6 @@ fn a_crash_asks_again_and_a_second_crash_on_the_same_embed_is_text() {
         pixels.apply(WorkerEvent::Exited { generation }, at)
     };
     assert!(crash(&mut pixels, now).is_empty());
-    // After the backoff the worker starts again and the diagram is asked again
     let later = now + Duration::from_secs(1);
     pixels.want(&demand(vec![diagram(None)]), later);
     assert!(pixels.worker.running());

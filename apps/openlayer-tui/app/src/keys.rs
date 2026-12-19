@@ -1,22 +1,5 @@
-//! Keys to actions, one layer at a time.
-//!
-//! Exactly one [`Layer`] receives a key. It is derived from the app's state by
-//! `App::layer()` and never stored. Each layer has its own action enum and its own
-//! [`KeyTable`]; there is no chain from one table to another, so a key cannot fall through to
-//! another layer's binding. Each layer's handler matches its action enum exhaustively, so no
-//! key is bound where it does nothing: an action that would do nothing in a layer is not a
-//! variant of that layer's enum.
-//!
-//! `Esc`, `ctrl-c`, and `:` belong to the mode layer ([`ModeKey`]) in every layer, and no
-//! table may bind them, so no table can make `Esc` navigate or `ctrl-c` mean something else
-//! (rule 1 of the key rules in `docs/keys.md`).
-//!
-//! The key rules are checked against these tables by the tests at the bottom. The tables
-//! also feed the help overlay.
-
 use crate::editor::{Operator, TextMotion, VimAction};
 
-/// A key as the terminal reported it, normalized by the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Key {
     pub code: KeyCode,
@@ -25,7 +8,6 @@ pub struct Key {
 }
 
 impl Key {
-    /// What the key types, for a command that waits for a character: `r` and Enter break a line.
     pub(crate) fn plain_char(self) -> Option<char> {
         match self.code {
             _ if self.ctrl || self.alt => None,
@@ -55,46 +37,28 @@ pub enum KeyCode {
     PageDown,
 }
 
-/// The one layer that receives keys now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Layer {
-    /// Shown when the server's discovery failed, over whatever screen is beneath.
     Disconnected,
-    /// Shown whenever the client is not signed in, over whatever screen is beneath.
     SignIn,
     HomeList,
-    /// Typing a Home filter after `/`.
     HomeFilter,
     SessionList,
     Transcript,
-    /// Insert mode in the composer.
     Composer,
-    /// Normal mode in the composer or the comment editor.
     BoxNormal,
-    /// Visual mode there.
     BoxVisual,
-    /// After `:`.
     CommandLine,
     Help,
-    /// "A sent message is not confirmed yet. Quit anyway?"
     ConfirmQuit,
-    /// "Interrupt 2 running subagents?" before an interrupt that would stop them.
     ConfirmInterrupt,
-    /// The artifact pane's list, while the pane has the keys (slice B).
     ArtifactList,
-    /// The viewer in normal mode.
     Document,
-    /// `v` in the viewer: whole blocks from where it started to the cursor block.
     Selecting,
-    /// Insert mode in the comment editor.
     CommentEditor,
-    /// `gc`: the comments column has the keys.
     Threads,
-    /// `go`: the outline has the keys.
     Outline,
-    /// Typing what to search the artifact for, after `/`.
     Search,
-    /// `:owners`: whose tasks Home lists in everyone's scope.
     OwnerPicker,
 }
 
@@ -123,7 +87,6 @@ impl Layer {
         Self::OwnerPicker,
     ];
 
-    /// An editor layer takes printable characters as text, `:` included.
     pub fn is_editor(self) -> bool {
         match self {
             Self::HomeFilter
@@ -151,15 +114,10 @@ impl Layer {
     }
 }
 
-/// The keys the mode layer owns in every layer. No table binds them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModeKey {
-    /// `Esc`: cancels a prompt, a mode, a selection, or a filter; never otherwise navigates.
     Escape,
-    /// `ctrl-c`: quits from a non-editor layer (asking once while a write's outcome is
-    /// unknown); leaves an editor like `Esc`.
     Interrupt,
-    /// `:`: opens the command line from a non-editor layer; text in an editor.
     Command,
 }
 
@@ -186,7 +144,6 @@ impl ModeKey {
     }
 }
 
-/// Vim motions shared by every list-like layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
     Down,
@@ -199,27 +156,17 @@ pub enum Motion {
     PageUp,
 }
 
-/// What an action reaches, for the key rules in `docs/keys.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
-    /// Rule 1: movement follows vim, in any case (`j`, `G`).
     Move,
-    /// Enters or leaves a mode, a prompt, or a view, or moves the keys (`i`, `?`, `q`, `gh`).
     Mode,
-    /// Rule 2: a lowercase letter acts on the item under the cursor.
     Item,
-    /// Rule 3: a capital changes the session or talks to the agent.
     Session,
-    /// Rule 7: a single letter may show or hide a view (`o` whose tasks Home lists).
     View,
-    /// Quits the app. Rule 1: never `q`; only the mode layer's `ctrl-c`, `:q`, and the quit
-    /// question's own answer.
     Quit,
-    /// Text typed into an editor.
     Text,
 }
 
-/// A layer's action type.
 pub trait Action: Copy + std::fmt::Debug + 'static {
     fn reach(self) -> Reach;
 }
@@ -244,21 +191,16 @@ pub enum HomeFilterAction {
 pub enum SessionListAction {
     Move(Motion),
     Open,
-    /// `y`, `n`, `Y` on the session under the cursor.
     Approve,
     Deny,
     ApproveAll,
     GoHome,
     Help,
-    /// `Tab`: the keys to the artifact pane, showing its list first if it is hidden.
     Pane,
-    /// `a`: show the task's artifact list (ADR 0019).
     Artifacts,
-    /// `/`: search the sessions' titles.
     Search,
     /// `N`: the previous match. `n` is `Deny`, which goes to the next one while a search is on.
     PreviousMatch,
-    /// `f`: this side alone on the screen, or both again.
     FullScreen,
 }
 
@@ -266,38 +208,26 @@ pub enum SessionListAction {
 pub enum TranscriptAction {
     Move(Motion),
     Insert,
-    /// Expand or collapse a tool call or thinking block.
     Toggle,
-    /// Send the composer's text, queued while the agent works; on a queued message, send it now.
     Send,
-    /// `dd`: take the queued message under the cursor off the queue.
     Remove,
     Queue,
     Interrupt,
-    /// Interrupt the turn and send the composer's text in its place.
     InterruptAndSend,
     Approve,
     Deny,
     ApproveAll,
-    /// Back to the task's session list, the cursor on this session.
     Back,
     GoHome,
     Help,
-    /// `Tab`: the keys to the artifact pane, showing its list first if it is hidden.
     Pane,
-    /// `a`: show the artifact list (ADR 0019).
     Artifacts,
-    /// `/`: search the transcript.
     Search,
     /// `N`: the previous match. `n` is `Deny`, which goes to the next one while a search is on.
     PreviousMatch,
-    /// `f`: this side alone on the screen, or both again.
     FullScreen,
-    /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
     OpenWritten,
-    /// `e` on a queued message: edit its text in the composer.
     EditQueued,
-    /// `A`: turn auto-accept edits on or off (useSessionPermissionControls).
     AutoAccept,
 }
 
@@ -305,61 +235,39 @@ pub enum TranscriptAction {
 pub enum ArtifactListAction {
     Move(Motion),
     Open,
-    /// `q`: close the pane.
     Close,
-    /// `Tab`: the keys back to the transcript or the session list; the list stays.
     Leave,
-    /// `/`: search the artifacts' names.
     Search,
     NextMatch,
     PreviousMatch,
-    /// `f`: this side alone on the screen, or both again.
     FullScreen,
     Help,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocumentAction {
-    /// Blocks, scrolling through a block taller than the screen before leaving it.
     Move(Motion),
-    /// `zl` and `zh`: table rows and code lines wider than the pane, half a screen sideways.
     Right,
     Left,
-    /// `]c` and `[c`: the next or previous block where a thread starts.
     NextThread,
     PreviousThread,
     Select,
-    /// `c`: a whole-block comment on the cursor block.
     Comment,
-    /// `a`: an approval comment on the cursor block, with the web's verdict text.
     Approve,
-    /// `r`: resolve the cursor block's thread; with several, the comments column picks one.
     Resolve,
-    /// `t`: show or hide the comments column. Lowercase, because a capital that neither
-    /// moves nor talks to the agent breaks key rule 3.
     ToggleThreads,
-    /// `f`: the artifact alone on the screen, or beside the conversation again.
     FullScreen,
-    /// `gc`: the keys to the comments column.
     FocusThreads,
-    /// `o`: show or hide the outline.
     ToggleOutline,
-    /// `go`: the keys to the outline, shown for as long as it has them.
     FocusOutline,
-    /// `/`: search the artifact's text.
     Search,
     /// `n` and `N`: the next or previous match. On the transcript `n` denies a tool call, so the
     /// layers must not share a table.
     NextMatch,
     PreviousMatch,
-    /// `Enter` on an embed: open that artifact, pushing this one.
     OpenEmbed,
-    /// `q`: pop the back stack, then the list.
     Back,
-    /// `S`: send the open threads to the agent and resolve them once it has them; copies on
-    /// a task screen.
     SendFeedback,
-    /// `Tab`: the keys back to the transcript or the session list.
     Leave,
     Help,
 }
@@ -367,13 +275,10 @@ pub enum DocumentAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelectingAction {
     Move(Motion),
-    /// `c`: a range comment over the selected blocks.
     Comment,
-    /// `/`: search the artifact's text.
     Search,
 }
 
-/// Insert mode, in the composer and the comment editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InsertAction {
     Type(char),
@@ -383,19 +288,15 @@ pub enum InsertAction {
     Backspace,
     KillLine,
     Move(TextMotion),
-    /// `ctrl-g`: the text in the user's own editor.
     EditExternally,
-    /// Enter: sends the message, or posts the comment.
     Submit,
 }
 
-/// Normal and visual mode, in the composer and the comment editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoxAction {
     Vim(VimAction),
     Submit,
     EditExternally,
-    /// `q`: the keys back to the transcript or the document, keeping the draft.
     Leave,
     Help,
 }
@@ -403,26 +304,18 @@ pub enum BoxAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadsAction {
     Move(Motion),
-    /// `Enter`: the viewer's cursor to the thread's block, the keys back to the viewer.
     Jump,
     Resolve,
-    /// `f`: show open, resolved, or all threads, in the same order
-    /// (`comment-visibility-filter`).
     Filter,
-    /// `q`: the keys back to the viewer.
     Leave,
-    /// `/`: search the artifact's text.
     Search,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutlineAction {
     Move(Motion),
-    /// `Enter`: the heading to the top of the screen, the keys back to the viewer.
     Jump,
-    /// `q`: the keys back to the viewer.
     Leave,
-    /// `/`: search the artifact's text.
     Search,
     Help,
 }
@@ -437,19 +330,15 @@ pub enum SearchAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerPickerAction {
     Move(Motion),
-    /// `Space`: select or clear the owner under the cursor.
     Toggle,
-    /// `Enter`: Home lists the selected owners' tasks; none selected lists everyone's.
     Apply,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComposerAction {
     Edit(InsertAction),
-    /// `ctrl-n` and `ctrl-p`: the next or previous slash command in the menu.
     NextCommand,
     PreviousCommand,
-    /// `ctrl-y`: complete the typed `/` word with the slash command chosen in the menu.
     PickCommand,
 }
 
@@ -462,20 +351,17 @@ pub enum CommandLineAction {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisconnectedAction {
-    /// Enter: read the server's discovery document again.
     Retry,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignInAction {
-    /// Enter: begin the device grant, or show the verification link again.
     Start,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelpAction {
     Close,
-    /// `/`: search the side beneath instead.
     Search,
     Move(Motion),
 }
@@ -492,35 +378,23 @@ pub enum ConfirmInterruptAction {
     Cancel,
 }
 
-/// One binding: a key sequence (`gg`, `gh`) to an action, with its help line.
 pub struct Binding<A: 'static> {
     pub keys: &'static [Key],
     pub action: A,
     pub help: &'static str,
 }
 
-/// One layer's complete bindings. `text` makes the layer an editor: an unbound printable
-/// character becomes that action instead of a notice.
 pub struct KeyTable<A: 'static> {
     pub layer: Layer,
     pub bindings: &'static [Binding<A>],
     pub text: Option<fn(char) -> A>,
-    /// Whether a leading count (`3j`) applies.
     pub counts: bool,
 }
 
-/// What feeding one key produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feed<A> {
-    Act {
-        action: A,
-        /// The count typed before the keys, if any: `G` alone goes to the last row and `5G` to
-        /// the fifth.
-        count: Option<u32>,
-    },
-    /// A prefix of a longer binding (`g` of `gg`); wait for the next key.
+    Act { action: A, count: Option<u32> },
     Pending,
-    /// Bound nowhere in this layer. The notice names the layer; nothing else happens.
     Unbound(Key),
 }
 
@@ -590,14 +464,12 @@ impl KeySeq {
         }
     }
 
-    /// Drops a half-typed sequence, for the mode layer's keys.
     pub fn reset(&mut self) {
         self.count = None;
         self.keys.clear();
     }
 }
 
-/// A digit that extends a count. A leading `0` is not a count (vim's `0` is a motion).
 fn count_digit(key: Key, counting: bool) -> Option<u32> {
     match key {
         Key {
@@ -610,9 +482,6 @@ fn count_digit(key: Key, counting: bool) -> Option<u32> {
 }
 
 impl Motion {
-    /// The row `count` motions from `cursor` in a list of `len` rows, `page` rows on screen. A
-    /// count before `gg` or `G` is the row to go to, from 1. Clamps at both ends; an empty list
-    /// stays at 0.
     pub fn apply(self, cursor: usize, len: usize, count: Option<u32>, page: usize) -> usize {
         let Some(last) = len.checked_sub(1) else {
             return 0;
@@ -659,7 +528,6 @@ const fn code(code: KeyCode) -> Key {
     }
 }
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
     layer: Layer::Transcript,
@@ -702,7 +570,6 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
     layer: Layer::ArtifactList,
@@ -728,7 +595,6 @@ pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
     layer: Layer::Document,
@@ -767,7 +633,6 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
     layer: Layer::Selecting,
@@ -786,7 +651,6 @@ pub const NEWLINE_WITHOUT_SHIFT: Key = ctrl('j');
 const NEWLINE_HELP: &str = "New line, where the terminal does not tell shift+Enter from Enter";
 const EXTERNAL_HELP: &str = "Edit the text in $VISUAL or $EDITOR";
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static COMMENT_EDITOR_KEYS: KeyTable<InsertAction> = KeyTable {
     layer: Layer::CommentEditor,
@@ -806,7 +670,6 @@ pub static COMMENT_EDITOR_KEYS: KeyTable<InsertAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
     layer: Layer::Threads,
@@ -823,7 +686,6 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static OUTLINE_KEYS: KeyTable<OutlineAction> = KeyTable {
     layer: Layer::Outline,
@@ -845,7 +707,6 @@ pub static OUTLINE_KEYS: KeyTable<OutlineAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static SEARCH_KEYS: KeyTable<SearchAction> = KeyTable {
     layer: Layer::Search,
@@ -857,7 +718,6 @@ pub static SEARCH_KEYS: KeyTable<SearchAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
     layer: Layer::OwnerPicker,
@@ -875,7 +735,6 @@ pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
     layer: Layer::Composer,
@@ -919,8 +778,6 @@ const fn find(
     vim(key, VimAction::Find { forward, till }, help)
 }
 
-// One row per binding reads as the keys table it mirrors. The doubled operators (`dd`) and what
-// follows `f`, `r`, and a text object are the editor's grammar, not bindings.
 #[rustfmt::skip]
 pub static BOX_NORMAL_KEYS: KeyTable<BoxAction> = KeyTable {
     layer: Layer::BoxNormal,
@@ -976,7 +833,6 @@ pub static BOX_NORMAL_KEYS: KeyTable<BoxAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static BOX_VISUAL_KEYS: KeyTable<BoxAction> = KeyTable {
     layer: Layer::BoxVisual,
@@ -1019,7 +875,6 @@ pub static BOX_VISUAL_KEYS: KeyTable<BoxAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static HOME_KEYS: KeyTable<HomeAction> = KeyTable {
     layer: Layer::HomeList,
@@ -1041,7 +896,6 @@ pub static HOME_KEYS: KeyTable<HomeAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static HOME_FILTER_KEYS: KeyTable<HomeFilterAction> = KeyTable {
     layer: Layer::HomeFilter,
@@ -1053,7 +907,6 @@ pub static HOME_FILTER_KEYS: KeyTable<HomeFilterAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
     layer: Layer::SessionList,
@@ -1084,7 +937,6 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static COMMAND_LINE_KEYS: KeyTable<CommandLineAction> = KeyTable {
     layer: Layer::CommandLine,
@@ -1096,7 +948,6 @@ pub static COMMAND_LINE_KEYS: KeyTable<CommandLineAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static DISCONNECTED_KEYS: KeyTable<DisconnectedAction> = KeyTable {
     layer: Layer::Disconnected,
@@ -1107,7 +958,6 @@ pub static DISCONNECTED_KEYS: KeyTable<DisconnectedAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static SIGN_IN_KEYS: KeyTable<SignInAction> = KeyTable {
     layer: Layer::SignIn,
@@ -1118,7 +968,6 @@ pub static SIGN_IN_KEYS: KeyTable<SignInAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static HELP_KEYS: KeyTable<HelpAction> = KeyTable {
     layer: Layer::Help,
@@ -1134,7 +983,6 @@ pub static HELP_KEYS: KeyTable<HelpAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static CONFIRM_KEYS: KeyTable<ConfirmAction> = KeyTable {
     layer: Layer::ConfirmQuit,
@@ -1146,7 +994,6 @@ pub static CONFIRM_KEYS: KeyTable<ConfirmAction> = KeyTable {
     ],
 };
 
-// One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
 pub static CONFIRM_INTERRUPT_KEYS: KeyTable<ConfirmInterruptAction> = KeyTable {
     layer: Layer::ConfirmInterrupt,
@@ -1158,36 +1005,22 @@ pub static CONFIRM_INTERRUPT_KEYS: KeyTable<ConfirmInterruptAction> = KeyTable {
     ],
 };
 
-/// A `:` command. Rare or irreversible actions live here, never on a single key (key rule 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Asks once while a write's outcome is unknown.
     Quit,
-    /// Quits without asking.
     ForceQuit,
-    /// Ends the TUI's own session (ADR 0013).
     Logout,
-    /// Sends the open artifact's comments without resolving them (ADR 0019).
     SendComments,
-    /// Loads the open artifact again and forgets its render faults (ADR 0015).
     Reload,
-    /// Turns bypass permissions on or off for the open session; typing it is the web's
-    /// confirmation.
     Bypass,
-    /// Archives or unarchives the open session.
     Archive,
     Unarchive,
-    /// Renames the open session to the rest of the line.
     Rename,
-    /// Picks whose tasks Home lists (ADR 0017).
     Owners,
-    /// Goes to the line of this number, as a count before `G` does.
     Line,
-    /// Turns the line numbers on or off for the run.
     Set,
 }
 
-/// One command with every name that runs it.
 pub struct CommandBinding {
     pub names: &'static [&'static str],
     pub command: Command,
@@ -1284,7 +1117,6 @@ impl Command {
     }
 }
 
-/// One binding as the help overlay and the rule tests read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub keys: &'static [Key],
@@ -1307,7 +1139,6 @@ fn rows<A: Action>(table: &KeyTable<A>) -> Vec<Row> {
         .collect()
 }
 
-/// A layer's bindings. Exhaustive over `Layer`, so a layer without a table does not compile.
 pub fn table_rows(layer: Layer) -> Vec<Row> {
     match layer {
         Layer::Disconnected => rows(&DISCONNECTED_KEYS),
@@ -1566,9 +1397,6 @@ impl Action for ComposerAction {
 
 #[cfg(test)]
 mod tests {
-    //! The key rules of `docs/keys.md` over every layer's table, the key sequencer, and the drift check of
-    //! `docs/keys.md` against the tables. Rule 5 (rare actions are `:` commands only) holds by
-    //! construction: no action enum has a variant for sign-out or quit.
 
     use std::fmt::Write as _;
 
@@ -1580,7 +1408,6 @@ mod tests {
             .flat_map(|layer| table_rows(layer).into_iter().map(move |row| (layer, row)))
     }
 
-    /// Inside a message box letters are vim's, and reach only its text.
     fn rows_outside_the_box() -> impl Iterator<Item = (Layer, Row)> {
         every_row().filter(|(layer, _)| !matches!(layer, Layer::BoxNormal | Layer::BoxVisual))
     }
@@ -1596,7 +1423,6 @@ mod tests {
         }
     }
 
-    /// The binding's one plain character, if it is a single unmodified character key.
     fn single_char(row: &Row) -> Option<char> {
         match row.keys {
             [
@@ -1664,7 +1490,6 @@ mod tests {
 
     #[test]
     fn rule_2_a_lowercase_letter_moves_changes_mode_or_acts_on_the_item() {
-        // The questions are the exception: their `y` answers them.
         for (layer, row) in rows_outside_the_box() {
             if let Some(c) = single_char(&row)
                 && c.is_ascii_lowercase()
@@ -1714,8 +1539,6 @@ mod tests {
 
     #[test]
     fn rule_2_a_doubled_lowercase_letter_acts_on_the_item_under_the_cursor() {
-        // Vim's `dd` acts on the line under the cursor; a doubled letter here does the same.
-        // `gg` is a motion (rule 4).
         for (layer, row) in every_row() {
             if let [first, second] = row.keys
                 && first == second
@@ -1965,7 +1788,6 @@ mod tests {
         assert_eq!(Command::parse("{number}"), None);
     }
 
-    /// A key as `docs/keys.md` writes it.
     fn notation(keys: &[Key]) -> String {
         keys.iter()
             .map(|key| {
@@ -2019,8 +1841,6 @@ mod tests {
         }
     }
 
-    /// A layer's section as the tables say it should read: one row per action, its keys in
-    /// table order.
     fn section(layer: Layer) -> String {
         let mut actions: Vec<(String, Vec<String>, &str)> = Vec::new();
         for row in table_rows(layer) {

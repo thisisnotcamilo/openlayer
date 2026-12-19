@@ -13,28 +13,18 @@ use std::time::{Duration, Instant};
 
 use openlayer_render::protocol::{Job, JobId, Reply, read_reply, write_job};
 
-/// The first wait after a worker could not start or died; doubled up to `MAX_BACKOFF`.
 const MIN_BACKOFF: Duration = Duration::from_millis(500);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
-/// One worker generation's news, for `Pixels::apply`.
 pub enum WorkerEvent {
-    Reply {
-        generation: u64,
-        reply: Reply,
-    },
-    /// The process ended: crashed, killed by the watchdog, or its output closed.
-    Exited {
-        generation: u64,
-    },
+    Reply { generation: u64, reply: Reply },
+    Exited { generation: u64 },
 }
 
-/// What starts a worker. The binary starts itself; tests start a stand-in.
 pub type Launch = fn() -> Command;
 
 pub struct WorkerLink {
     launch: Launch,
-    /// `None` while stopped or backing off.
     child: Option<Running>,
     generation: u64,
     next_job: u64,
@@ -45,13 +35,10 @@ pub struct WorkerLink {
 struct Running {
     child: Child,
     /// Jobs go to a writer thread, so a large source never blocks the loop on a full pipe.
-    /// Dropping it closes the worker's input, which ends it.
     jobs: mpsc::Sender<(JobId, Job)>,
-    /// A reader thread frames replies into this channel, which wakes the loop.
     replies: tokio::sync::mpsc::UnboundedReceiver<WorkerEvent>,
 }
 
-/// `current_exe() render-worker`: this binary as the worker.
 pub fn this_binary() -> Command {
     let program = std::env::current_exe().unwrap_or_else(|_| "openlayer-tui".into());
     let mut command = Command::new(program);
@@ -150,7 +137,6 @@ impl WorkerLink {
         })
     }
 
-    /// Queues a job for the writer thread. `None` when no worker runs.
     pub fn send(&mut self, job: Job) -> Option<JobId> {
         let running = self.child.as_ref()?;
         self.next_job += 1;
@@ -159,7 +145,6 @@ impl WorkerLink {
         Some(id)
     }
 
-    /// Drops the worker's queued jobs that are not in `keep`.
     pub fn retain(&mut self, keep: Vec<JobId>) {
         if let Some(running) = &self.child {
             self.next_job += 1;
@@ -167,7 +152,6 @@ impl WorkerLink {
         }
     }
 
-    /// Kills a hung worker. Its reader then reports `Exited`, which restarts it.
     pub fn kill(&mut self) {
         if let Some(running) = &mut self.child {
             let _ = running.child.kill();
@@ -179,8 +163,6 @@ impl WorkerLink {
         self.backoff = MIN_BACKOFF;
     }
 
-    /// The worker of `generation` ended on its own or was killed: it starts again after the
-    /// backoff, at the next demand that needs it.
     pub fn exited(&mut self, generation: u64, now: Instant) {
         if generation == self.generation && self.child.is_some() {
             self.stop();
@@ -188,8 +170,6 @@ impl WorkerLink {
         }
     }
 
-    /// Closes the worker's input, which ends it, and reaps it off the loop thread. Used when
-    /// nothing was wanted for a while, and when the TUI quits.
     pub fn stop(&mut self) {
         if let Some(Running {
             mut child, jobs, ..
@@ -224,14 +204,11 @@ impl Drop for WorkerLink {
     }
 }
 
-/// What `main` runs for `render-worker`, before any terminal setup: lowers its own CPU
-/// priority, then serves stdin and stdout until the TUI closes the pipe.
 pub fn run() -> std::process::ExitCode {
     // A render must never compete with a key press; failing to lower it costs only that.
     let _ = rustix::process::setpriority_process(None, 10);
     let output = BufWriter::new(io::stdout());
     let served = openlayer_render::worker::serve(io::stdin(), output);
-    // The worker inherits the TUI's environment, so it logs its own peak beside the TUI's.
     crate::timing::Timing::from_env().record_peak_memory(crate::timing::Process::RenderWorker);
     match served {
         Ok(()) => std::process::ExitCode::SUCCESS,

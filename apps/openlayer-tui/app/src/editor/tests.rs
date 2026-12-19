@@ -1,6 +1,3 @@
-//! What the goldens cannot say: the interface around vim's commands, the differences from Neovim
-//! that are meant, and what holds for any input.
-
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{Editor, Effect, InsertEdit, Mode, Operator, TextMotion, VimAction};
@@ -21,7 +18,6 @@ fn vim(editor: &mut Editor, actions: &[VimAction]) -> Vec<Effect> {
         .collect()
 }
 
-/// Normal mode with the cursor on the first character.
 fn normal(text: &str) -> Editor {
     let mut editor = Editor::with_text(text);
     editor.escape();
@@ -130,7 +126,6 @@ fn a_put_takes_its_shape_from_the_register_or_from_other_peoples_text() {
     let _ = editor.vim(PUT, None);
     let _ = editor.finish_put(None);
     assert_eq!(editor.text(), "one\noxne\ny\none\nz\ntwo");
-    // With neither there is nothing to put
     let mut editor = normal("a");
     assert_eq!(editor.vim(PUT, None), Effect::ReadClipboard);
     assert_eq!(editor.finish_put(None), Effect::None);
@@ -167,7 +162,6 @@ fn a_put_on_a_selection_trades_it_for_the_clipboard() {
         Effect::SetClipboard("one".to_owned())
     );
     assert_eq!((editor.text(), editor.mode()), ("1 two", Mode::Normal));
-    // `P` leaves the clipboard alone
     let mut editor = normal("one two");
     vim(&mut editor, &select_word);
     let _ = editor.vim(VimAction::Put { before: true }, None);
@@ -214,7 +208,6 @@ fn a_command_waits_for_its_character_until_esc() {
     assert_eq!(editor.take_char('w'), Effect::None);
     vim(&mut editor, &[VimAction::Move(TextMotion::LineStart)]);
     assert_eq!(editor.text(), "a () c");
-    // Without an operator the same key enters Insert mode
     vim(&mut editor, &[VimAction::InsertBefore]);
     assert!(!editor.awaits_char());
     assert_eq!(editor.mode(), Mode::Insert);
@@ -228,7 +221,6 @@ fn keys_of_the_other_mode_do_nothing() {
     let mut editor = normal("ab");
     editor.insert(InsertEdit::Type('x'));
     assert_eq!(editor.text(), "ab");
-    // `J` and `r` are not built for a selection
     let effects = vim(
         &mut editor,
         &[VimAction::Visual, VimAction::Join, VimAction::Replace],
@@ -269,7 +261,6 @@ fn a_paste_goes_in_at_the_cursor_or_over_the_selection() {
     );
     editor.paste("-");
     assert_eq!((editor.text(), editor.mode()), ("12-", Mode::Normal));
-    // Over whole lines it does not join the next one
     let mut editor = normal("one\ntwo\nthree");
     vim(
         &mut editor,
@@ -291,7 +282,6 @@ fn text_from_an_external_editor_is_one_undo_step() {
     editor.escape();
     vim(&mut editor, &[VimAction::Undo]);
     assert_eq!(editor.text(), "draft!");
-    // In Normal mode the cursor stays on a character; the same text is no step
     editor.replace_all("ab");
     assert_eq!((editor.cursor(), editor.mode()), (1, Mode::Normal));
     editor.replace_all("ab");
@@ -373,12 +363,10 @@ fn the_cursor_is_drawn_where_the_next_character_goes() {
     let place = |text: &str| Editor::with_text(text).cursor_place(5);
     assert_eq!(place(""), (0, 0));
     assert_eq!(place("ab  "), (0, 4));
-    // After a full row, and in spaces past it, one column right of the text
     assert_eq!(place("abcde"), (0, 5));
     assert_eq!(place("abcde   "), (0, 5));
     assert_eq!(place("abcde f"), (1, 1));
     assert_eq!(place("ab\n"), (1, 0));
-    // On a row's first character it is in that row, not at the end of the one before
     let mut editor = Editor::with_text("abcdefg");
     for _ in 0..2 {
         editor.insert(InsertEdit::Move(TextMotion::Left));
@@ -482,7 +470,6 @@ const ACTIONS: [VimAction; 23] = [
     VimAction::VisualLine,
 ];
 
-/// Any call of the interface, in any state.
 fn act(editor: &mut Editor, numbers: &mut Numbers) {
     let count = [None, None, Some(0), Some(2), Some(7), Some(u32::MAX)];
     let count = numbers.pick(&count).filter(|&count| {
@@ -563,7 +550,6 @@ fn no_action_panics_or_leaves_the_cursor_inside_a_character() {
                 assert!(is_boundary(text, selection.start), "{at}, {selection:?}");
                 assert!(is_boundary(text, selection.end), "{at}, {selection:?}");
             }
-            // In Normal mode on one, except in an empty line
             if editor.mode() == Mode::Normal {
                 let after_last = text[cursor..].chars().next().is_none_or(|c| c == '\n');
                 let empty_line = cursor == 0 || text[..cursor].ends_with('\n');

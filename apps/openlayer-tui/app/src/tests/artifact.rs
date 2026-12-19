@@ -1,6 +1,3 @@
-//! The review journey through `update`: the keys a reviewer presses, what the pane shows,
-//! and the writes the client is asked for.
-
 use openlayer_client::view::{ArtifactId, Visibility};
 use openlayer_client::{
     ApiError, ArtifactsFocus, CommentRefused, CopyReason, DeliverRefused, ErrorCode, Refusal,
@@ -58,7 +55,6 @@ fn session_review(status: SessionStatus) -> Review {
     })
 }
 
-/// Syncs the fixture's rows to whatever the client runs now, bodies included.
 fn sync(review: &mut Review) {
     for _ in 0..3 {
         for input in review.fixture.inputs(&review.app.client) {
@@ -91,7 +87,6 @@ fn open_threads(app: &App, plan: &ArtifactId) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The anchor text of the comment a create call posted.
 fn commented(call: &Call) -> Option<String> {
     match call {
         Call::Comment { text, .. } => Some(text.clone()),
@@ -121,7 +116,6 @@ fn a_opens_the_list_and_enter_opens_the_artifact_with_its_threads() {
     );
     assert_eq!(app.layer(), Layer::Document);
     let layout = viewer(app).layout().expect("a layout");
-    // The title, a blank row, two paragraphs with a blank row between, a blank row, two items
     assert_eq!(layout.len(), 8);
     assert_eq!(open_threads(app, &review.plan), ["Say why."]);
 
@@ -665,7 +659,6 @@ fn counts_and_colon_numbers_land_on_the_line_with_that_number() {
     for (keys, number) in [
         ("3j", 4),
         ("2k", 2),
-        // A count passes the tall block in one step; a bare j scrolls through it first
         ("4j", 6),
         (":4<Enter>", 4),
         ("jj", 5),
@@ -861,7 +854,6 @@ impl Review {
     }
 }
 
-/// What `Enter` says after a word typed at `/`.
 type Why = fn(&str) -> Refused;
 
 #[test]
@@ -1067,11 +1059,9 @@ fn the_outline_and_the_comments_share_a_screen_while_the_document_keeps_60_colum
     };
     // (screen columns, outline, comments) to (split, outline's and comments' columns, text)
     for ((width, outline, comments), expected) in [
-        // The outline alone shows at any width, and splits the screen where the text keeps 60
         ((80, true, false), (false, 25, 0, 49)),
         ((180, true, false), (false, 25, 0, 149)),
         ((181, true, false), (true, 25, 0, 60)),
-        // Both show from 128 columns, and split from 255; under 128 the outline hides first
         ((80, true, true), (false, 0, 37, 37)),
         ((127, true, true), (false, 0, 37, 84)),
         ((128, true, true), (false, 25, 37, 60)),
@@ -1097,7 +1087,6 @@ fn the_outline_and_the_comments_share_a_screen_while_the_document_keeps_60_colum
     assert_eq!((g.outline, g.comments, g.text_columns()), (25, 0, 49));
 }
 
-/// The plan open on a 100 by 30 screen, with three sections of twenty paragraphs each.
 fn sections_review() -> Review {
     let mut review = session_review(SessionStatus::ReadyForInput);
     let body = "Body.\n\n".repeat(20);
@@ -1239,7 +1228,6 @@ fn zl_and_zh_scroll_wide_rows_half_a_screen_and_stop_at_both_ends() {
 
 const DIAGRAM: &str = "# Plan\n\n```mermaid\ngraph TD\n  a --> b\n```\n\nAfter.\n";
 
-/// The demand's items as (content, rows, urgency), for comparing two derivations.
 fn demanded(app: &App) -> Vec<(String, Option<std::ops::Range<u32>>, Urgency)> {
     app.pixel_demand()
         .items
@@ -1352,7 +1340,6 @@ fn reload_bumps_the_retry_so_failed_renders_are_tried_again() {
     assert_eq!(app.pixel_demand().retry, 0);
     press(app, ":reload<Enter>");
     assert_eq!(app.pixel_demand().retry, 1);
-    // Home shows no task, so nothing is demanded and the worker is not prewarmed
     app.screen = Screen::Home;
     let home = app.pixel_demand();
     assert!(!home.prewarm && home.items.is_empty());

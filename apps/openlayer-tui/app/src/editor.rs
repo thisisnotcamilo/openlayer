@@ -1,13 +1,3 @@
-//! The modal text buffer behind the message box and the comment editor.
-//!
-//! It takes actions, not keys: the key tables stay in [`crate::keys`] (ADR 0012), and the editor
-//! holds what vim's grammar needs between two actions, which is the pending operator, its count,
-//! and a command that waits for a character. `scripts/check-vim-parity.sh` compares it with
-//! Neovim.
-//!
-//! The text has only `\n` line breaks and no control character but the tab; every way in
-//! cleans what it is given. A cursor is a byte offset where a grapheme starts.
-
 use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -48,18 +38,13 @@ pub enum TextMotion {
     Right,
     Down,
     Up,
-    /// `0`.
     LineStart,
-    /// `^`.
     FirstNonBlank,
-    /// `$`.
     LineEnd,
     WordForward,
     WordBack,
     WordEnd,
-    /// `gg`; a count is the line to go to.
     Top,
-    /// `G`; a count is the line to go to.
     Bottom,
 }
 
@@ -70,81 +55,47 @@ pub enum Operator {
     Yank,
 }
 
-/// What a key of the Normal and Visual tables does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VimAction {
     Move(TextMotion),
-    /// `f`, `F`, `t`, `T`; awaits the character to find.
-    Find {
-        forward: bool,
-        till: bool,
-    },
-    /// `;` and `,`.
-    RepeatFind {
-        reverse: bool,
-    },
-    /// `d`, `c`, `y`: waits for a motion or an object, twice takes whole lines. Acts at once on
-    /// a selection.
+    Find { forward: bool, till: bool },
+    RepeatFind { reverse: bool },
     Operate(Operator),
-    /// `x`.
     DeleteChar,
-    /// `D`.
     DeleteToEnd,
-    /// `C`.
     ChangeToEnd,
-    /// `r`; awaits the new character.
     Replace,
-    /// `J`.
     Join,
-    /// `p` and `P`: answered by [`Effect::ReadClipboard`], finished by [`Editor::finish_put`].
-    Put {
-        before: bool,
-    },
+    Put { before: bool },
     Undo,
     Redo,
-    /// `i`. After an operator and on a selection, the prefix of an inner text object; awaits
-    /// the object's character.
     InsertBefore,
-    /// `a`. After an operator and on a selection, the prefix of a text object with what is
-    /// around it; awaits the object's character.
     InsertAfter,
-    /// `I`.
     InsertLineStart,
-    /// `A`.
     InsertLineEnd,
-    /// `o`.
     OpenBelow,
-    /// `O`.
     OpenAbove,
-    /// `v`.
     Visual,
-    /// `V`.
     VisualLine,
 }
 
-/// What a key does in Insert mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InsertEdit {
     Type(char),
     Newline,
     Backspace,
-    /// `ctrl-u`: deletes back to the line's start.
     KillLine,
     Move(TextMotion),
 }
 
-/// What the app does for the editor, as with Neovim's `clipboard=unnamedplus`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum Effect {
     None,
-    /// The editor yanked or deleted this.
     SetClipboard(String),
-    /// Read the clipboard, then call [`Editor::finish_put`].
     ReadClipboard,
 }
 
-/// A command that waits for its character, with its count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Awaited {
     Find(Search, Option<u32>),
@@ -158,7 +109,6 @@ struct Search {
     till: bool,
 }
 
-/// A put that waits for the clipboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Put {
     before: bool,
@@ -170,7 +120,6 @@ pub struct Editor {
     text: String,
     cursor: usize,
     mode: Mode,
-    /// The selection's other end, in the visual modes.
     anchor: usize,
     /// The display column `j` and `k` aim for, unless stale: then the cursor's own.
     wanted: usize,
@@ -207,7 +156,6 @@ impl Default for Editor {
 }
 
 impl Editor {
-    /// Insert mode, with the cursor at the end.
     pub fn with_text(text: &str) -> Self {
         let text = clean(text);
         Self {
@@ -225,7 +173,6 @@ impl Editor {
         self.text.is_empty()
     }
 
-    /// A byte offset where a grapheme starts. In a visual mode it can be on a line break.
     pub fn cursor(&self) -> usize {
         self.cursor
     }
@@ -234,7 +181,6 @@ impl Editor {
         self.mode
     }
 
-    /// The selected bytes, with the line break of each line selected to its end.
     pub fn selection(&self) -> Option<Range<usize>> {
         let (low, high) = (self.anchor.min(self.cursor), self.anchor.max(self.cursor));
         match self.mode {
@@ -247,7 +193,6 @@ impl Editor {
         }
     }
 
-    /// Does nothing outside Insert mode.
     pub fn insert(&mut self, edit: InsertEdit) {
         if self.mode != Mode::Insert {
             return;
@@ -265,7 +210,6 @@ impl Editor {
         }
     }
 
-    /// Runs a key of Normal or Visual mode. Does nothing in Insert mode.
     pub fn vim(&mut self, action: VimAction, count: Option<u32>) -> Effect {
         if self.mode == Mode::Insert {
             return Effect::None;
@@ -284,13 +228,10 @@ impl Editor {
         effect
     }
 
-    /// The next character typed is for [`Editor::take_char`]: after `f`, `F`, `t`, `T`, `r`, or
-    /// the prefix of a text object.
     pub fn awaits_char(&self) -> bool {
         self.awaited.is_some()
     }
 
-    /// The character an earlier action waits for. `\n` after `r` breaks the line.
     pub fn take_char(&mut self, c: char) -> Effect {
         let Some(awaited) = self.awaited.take() else {
             return Effect::None;
@@ -312,8 +253,6 @@ impl Editor {
         effect
     }
 
-    /// Leaves Insert mode or a selection for Normal mode. In Normal mode it drops a half-typed
-    /// command.
     pub fn escape(&mut self) {
         self.drop_pending();
         match self.mode {
@@ -371,8 +310,6 @@ impl Editor {
         effect
     }
 
-    /// Text pasted into the terminal, as one undo step: at the cursor, or in place of the
-    /// selection, with the cursor after it.
     pub fn paste(&mut self, text: &str) {
         self.drop_pending();
         let text = clean(text);
@@ -399,7 +336,6 @@ impl Editor {
         self.after_edit();
     }
 
-    /// The text back from an external editor, as one undo step, with the cursor at its end.
     pub fn replace_all(&mut self, text: &str) {
         self.drop_pending();
         self.left_at = None;
@@ -414,8 +350,6 @@ impl Editor {
         self.after_edit();
     }
 
-    /// Completes the word typed from `start` to the cursor: `with` takes its place, with the
-    /// cursor after it.
     pub fn replace_before_cursor(&mut self, start: usize, with: &str) {
         self.drop_pending();
         self.left_at = None;
@@ -433,8 +367,6 @@ impl Editor {
         rows::rows(&self.text, columns)
     }
 
-    /// The cursor's row in [`Editor::rows`] and its column, at most `columns`: after a full row,
-    /// and in spaces that reach past it.
     pub fn cursor_place(&self, columns: usize) -> (usize, usize) {
         let rows = self.rows(columns);
         let row = rows
@@ -457,7 +389,6 @@ impl Editor {
         self.put = None;
     }
 
-    /// Ends the undo step, unless an insert session goes on in it.
     fn finish_action(&mut self) {
         if self.mode == Mode::Insert {
             self.cursor = self.snap_forward(self.cursor);
@@ -468,7 +399,6 @@ impl Editor {
         self.settle_wanted();
     }
 
-    /// After an edit that is no vim command: a cursor the mode allows, and no selection.
     fn after_edit(&mut self) {
         self.wanted_is_stale = true;
         if self.mode != Mode::Insert {
@@ -508,13 +438,10 @@ impl Editor {
     }
 }
 
-/// A count as steps: none is one.
 fn times(count: Option<u32>) -> usize {
     usize::try_from(count.unwrap_or(1).max(1)).unwrap_or(usize::MAX)
 }
 
-/// Text from outside, with only what a message can hold: `\n` for every kind of line break, and
-/// no control character but the tab.
 fn clean(text: &str) -> String {
     text.replace("\r\n", "\n")
         .replace('\r', "\n")

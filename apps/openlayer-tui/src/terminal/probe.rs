@@ -1,5 +1,3 @@
-//! One-shot capability probe.
-//!
 //! Round 1 asks DA2 and XTVERSION, so tmux is known before any kitty query is sent: an
 //! unwrapped APC sets the tmux pane title. Round 2 asks the rest. Each round
 //! ends with DA1 as the sentinel. Inside tmux, the kitty, RGB, and version queries and the
@@ -34,18 +32,13 @@ const SYNCHRONIZED_OUTPUT: &str = "\x1b[?2026$p";
 const RGB: &str = "\x1bP+q524742\x1b\\";
 const CELL_SIZE: &str = "\x1b[16t";
 
-/// What the probe found, the keys typed while it ran, and what the user can change.
 #[derive(Debug, Clone, Default)]
 pub struct Probe {
     pub capabilities: Capabilities,
-    /// Keys typed during the probe, to be handled before the first `EventStream` event.
     pub typed_input: Vec<Event>,
-    /// Shown to the user once: the tmux lines that enable images and shift+enter.
     pub notice: Option<String>,
 }
 
-/// One write of every query ending in DA1 as the sentinel; typed input is replayed.
-///
 /// Must run in raw mode and before crossterm's `EventStream` starts, because both read the
 /// same input. Raw mode is enabled for the probe if the guard has not done it yet.
 pub fn probe() -> io::Result<Probe> {
@@ -159,13 +152,11 @@ fn finish(mut capabilities: Capabilities, typed: &[u8], notice: Option<String>) 
     }
 }
 
-/// What decides whether the tmux around this pane can show images and report shift+enter.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Tmux {
     passthrough: bool,
     /// The `TERM` of the attached client when tmux reduces 24-bit color to 256 for it.
     reduces_color_of: Option<String>,
-    /// tmux tells a program that asks which modifiers a key had.
     extended_keys: bool,
     /// It tells them as `CSI u`, the one form crossterm reads. tmux before 3.5 has no such
     /// option and always writes this form.
@@ -202,9 +193,7 @@ impl Tmux {
         self.extended_keys && self.csi_u && self.gets_no_modifiers_from.is_none()
     }
 
-    /// The `~/.tmux.conf` lines that turn on images and shift+enter, or `None` when tmux is not
-    /// what stops them. `drawable` says the terminal around tmux can draw images, which only
-    /// passthrough tells.
+    /// `drawable` says the terminal around tmux can draw images, which only passthrough tells.
     fn advice(&self, drawable: bool) -> Option<String> {
         let mut causes = Vec::new();
         let mut lines = Vec::new();
@@ -288,7 +277,6 @@ pub fn take_owed_replies(out: &mut impl Write, inside_tmux: bool) {
     } else {
         DA1.to_owned()
     };
-    // A terminal that does not answer owes nothing that could be waited for.
     let _ = round(out, io::stdin().as_fd(), &sentinel, &mut Replies::default());
 }
 
@@ -296,8 +284,6 @@ fn colorterm_true_color() -> bool {
     std::env::var("COLORTERM").is_ok_and(|value| value == "truecolor" || value == "24bit")
 }
 
-/// Writes `queries`, then reads until their DA1 sentinel is answered or `PROBE_TIMEOUT`.
-/// Returns whether DA1 came.
 fn round(
     out: &mut impl Write,
     input: BorrowedFd<'_>,
@@ -312,7 +298,6 @@ fn round(
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            // Whatever is left over, including a lone ESC, was typed.
             replies.typed.extend_from_slice(&buffer);
             return Ok(false);
         }
@@ -338,8 +323,6 @@ fn round(
 
 #[cfg(test)]
 mod tests {
-    //! The test runs itself again as a child on a fresh pseudo-terminal and plays the terminal
-    //! on the other side, so the probe and crossterm read real bytes with real timing.
 
     use std::io::Read;
     use std::process::Stdio;
@@ -350,11 +333,8 @@ mod tests {
     use crate::terminal::pty::Pty;
 
     const SCENARIO: &str = "OPENLAYER_TUI_PROBE_SCENARIO";
-    /// Longer than a local terminal takes, as on an SSH link.
     const REPLY_LATENCY: Duration = Duration::from_millis(150);
-    /// The user's first key, sent once the terminal has answered every round.
     const KEY_AT: Duration = Duration::from_millis(900);
-    /// What an xterm-like terminal answers, query by query.
     const ANSWERS: [(&str, &str); 6] = [
         ("\x1b[>c", "\x1b[>1;0;0c"),
         ("\x1b[>q", "\x1bP>|xterm(390)\x1b\\"),
@@ -364,8 +344,6 @@ mod tests {
         ("\x1b[c", "\x1b[?62;22c"),
     ];
 
-    /// In the child: probes, then reads keys the way the event loop does until the first `z`,
-    /// and reports both on stderr. Returns whether this process is the child.
     fn act_as_child() -> bool {
         if std::env::var(SCENARIO).as_deref() != Ok("slow-terminal") {
             return false;
@@ -401,8 +379,6 @@ mod tests {
         true
     }
 
-    /// Runs the child on a pty and answers each probe round `REPLY_LATENCY` after its DA1
-    /// sentinel, then types `z`. Returns the child's report.
     fn run_behind_slow_terminal(test: &str) -> String {
         let mut pty = Pty::open();
         let mut child = pty
@@ -420,7 +396,6 @@ mod tests {
                 "the child hangs"
             );
             let written = pty.read(Duration::from_millis(5));
-            // Each DA1 closes a round: answer its queries in order, late.
             while let Some(end) = find(&written[answered_upto..], b"\x1b[c") {
                 let round = &written[answered_upto..answered_upto + end + 3];
                 let mut reply = Vec::new();
@@ -456,7 +431,6 @@ mod tests {
 
     const TERM: &str = "xterm-256color";
 
-    /// A tmux that stands in the way of nothing.
     fn open_tmux() -> super::Tmux {
         super::Tmux {
             passthrough: true,
@@ -479,7 +453,6 @@ mod tests {
             ("all\nxterm-256color\ntitle,RGB\n", tmux(true, None)),
             ("on\nxterm-256color\nbpaste,title\n", tmux(true, Some(TERM))),
             ("off\ntmux-256color\n\n", tmux(false, Some("tmux-256color"))),
-            // No client is attached, so there is no color to lose
             ("on\n\n\n", tmux(true, None)),
             // Before tmux 3.3 there is no such option, and nothing passes
             ("\nxterm-256color\nRGB\n", tmux(false, None)),
@@ -549,7 +522,6 @@ mod tests {
                  it and attach again."
             )
         );
-        // Nothing is missing, or the terminal around tmux draws no images whatever tmux does
         assert_eq!(advice(true, true, true), None);
         assert_eq!(advice(true, false, false), None);
     }

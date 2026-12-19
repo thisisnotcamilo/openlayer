@@ -1,6 +1,3 @@
-//! The shipped binary as its own render worker: started with `render-worker`, it greets,
-//! renders a Mermaid diagram, and replies with zlib RGBA slices (ADR 0015).
-
 use std::io::{BufReader, Read};
 use std::num::NonZeroU32;
 use std::process::{Command, Stdio};

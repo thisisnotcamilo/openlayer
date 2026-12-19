@@ -1,5 +1,3 @@
-//! The user's own editor on a draft, run the way git runs it.
-//!
 //! The editor gets the terminal the TUI lent ([`crate::terminal::TerminalGuard::suspend`]) and
 //! stays in the TUI's process group, so a ctrl-c typed there reaches it as from a shell. A
 //! thread waits for it, so the loop keeps its session streaming meanwhile.
@@ -24,10 +22,8 @@ const FILE_NAME: &str = "message.md";
 /// An editor that ends sooner, with the file untouched, did not wait for the user: it opened a
 /// window of its own, as `code` without `--wait` does.
 const DETACHED: Duration = Duration::from_secs(1);
-/// How long an editor told to end may take to put the terminal back before it is killed.
 const STOP_TIMEOUT: Duration = Duration::from_millis(500);
 
-/// `$VISUAL`, else `$EDITOR`, else `vi`. An empty variable counts as unset.
 pub fn command(variable: impl Fn(&str) -> Option<String>) -> String {
     ["VISUAL", "EDITOR"]
         .into_iter()
@@ -36,13 +32,11 @@ pub fn command(variable: impl Fn(&str) -> Option<String>) -> String {
         .unwrap_or_else(|| "vi".to_owned())
 }
 
-/// A running editor. Dropping it ends the editor and removes the file.
 pub struct Editing {
     answer: oneshot::Receiver<Result<String, EditorFault>>,
     running: Running,
 }
 
-/// The editor's process and the thread that waits for it, until one caller stops them.
 #[derive(Clone)]
 struct Running(Arc<Mutex<Option<Process>>>);
 
@@ -80,7 +74,6 @@ impl Editing {
                         Ok(text)
                     }
                 });
-                // Removed before the answer: the TUI may quit as soon as it has it.
                 drop(directory);
                 let _ = send.send(edited);
             })
@@ -94,14 +87,12 @@ impl Editing {
         })
     }
 
-    /// The text as the editor left it, once it ends.
     pub async fn finished(&mut self) -> Result<String, EditorFault> {
         (&mut self.answer)
             .await
             .unwrap_or(Err(EditorFault::Unreadable))
     }
 
-    /// Ends the editor and removes the file, for a signal or a panic that ends the TUI.
     pub fn stopper(&self) -> impl FnOnce() + Send + 'static {
         let running = self.running.clone();
         move || running.stop()
@@ -130,7 +121,6 @@ impl Running {
                 let _ = kill_process(pid, Signal::KILL);
             }
         }
-        // The file is gone once the thread has ended.
         let _ = waiter.join();
     }
 }
@@ -181,7 +171,6 @@ fn read_draft(path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// Runs `command` on `text` to its end, as the loop does.
     fn edit(command: &str, text: &str) -> Result<String, EditorFault> {
         let mut editing = Editing::start(command.to_owned(), text)?;
         tokio::runtime::Builder::new_current_thread()
@@ -210,7 +199,6 @@ mod tests {
 
     #[test]
     fn the_text_comes_back_as_the_editor_left_it() {
-        // What is written for the editor reads back as it was, final newlines included
         for draft in [
             "",
             "one line",

@@ -1,7 +1,3 @@
-//! `update` over sequences of messages: what a user's keys and pastes do to the screen, the
-//! focus the client is told, the writes it is asked for, and whether the app quits. Each
-//! class of key bug the first version had has a regression test here.
-
 use std::time::{Duration, Instant};
 
 use openlayer_client::fixtures::{self, Call, ClientFixture, Reply};
@@ -81,7 +77,6 @@ fn target(task: usize, session: usize) -> SessionTarget {
     }
 }
 
-/// An app on `screen` over the world's rows, synced for the focus that screen implies.
 fn app_on(screen: Screen) -> App {
     app_with(&mut world().fixture, screen)
 }
@@ -110,7 +105,6 @@ fn deliver(app: &mut App) {
     }
 }
 
-/// Home over three tasks: alpha, beta, gamma.
 fn home_app() -> App {
     app_on(Screen::Home)
 }
@@ -127,7 +121,6 @@ fn session_app() -> App {
     app
 }
 
-/// The key of the `n`th item of the open session's transcript.
 fn key_at(app: &App, n: usize) -> ItemKey {
     let Screen::Session(screen) = &app.screen else {
         panic!("expected the session screen");
@@ -145,7 +138,6 @@ fn calls(app: &mut App) -> Vec<Call> {
     fixtures::calls(&mut app.client)
 }
 
-/// A send's target session, text, and delivery; its write and id are the client's.
 fn sent(call: &Call) -> Option<(SessionId, String, Delivery)> {
     match call {
         Call::Send {
@@ -185,8 +177,6 @@ fn send(app: &mut App, msg: Msg) -> Flow {
     update(app, msg, now)
 }
 
-/// Types `keys` and returns the last flow. `<Enter>`, `<Esc>`, `<BS>`, `<Down>`, `<Up>`, and
-/// `<C-x>` name special keys; every other character is itself.
 fn press(app: &mut App, keys: &str) -> Flow {
     let mut flow = Flow::Continue;
     let mut rest = keys;
@@ -342,7 +332,6 @@ fn ctrl_c_leaves_an_editor_and_quits_from_every_other_layer() {
     assert_eq!(press(&mut app, "<C-c>"), Flow::Quit);
 }
 
-/// Home with no session file: the sign-in layer has the keys.
 fn signed_out_app() -> App {
     let (screen, home) = first_screen(None);
     let client = Client::new(fixtures::environment(), Ok(None), Focus::Home(scope()));
@@ -722,7 +711,6 @@ fn the_transcript_moves_by_counts_and_g_returns_to_the_following_tail() {
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
 }
 
-/// The number the margin shows beside the cursor, from 1.
 fn line(app: &App) -> usize {
     let screen = session_screen(app);
     Stops::of(&app.client.session_view(&screen.target)).index(&screen.cursor) + 1
@@ -1100,7 +1088,6 @@ fn capital_i_with_an_empty_composer_sends_nothing_even_while_a_subagent_runs() {
     );
 }
 
-/// The ids of the messages queued now, oldest first, as the queue shows them.
 fn queued_ids(app: &App) -> Vec<String> {
     let screen = session_screen(app);
     app.client
@@ -1455,8 +1442,6 @@ fn session_commands_off_a_session_say_to_open_one() {
     );
 }
 
-/// Home over three tasks: alpha and gamma the signed-in user's, beta Ana Diaz's, with both in
-/// the member list.
 fn owners_app() -> App {
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
     fixture.member(fixtures::USER, "Fixture User");

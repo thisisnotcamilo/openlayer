@@ -1,11 +1,8 @@
-//! Replays what Neovim did with the same keys (`scripts/vim-parity/dump-goldens.ts`).
-
 use serde_json::Value;
 
 use super::classes::class;
 use super::{Editor, Effect, InsertEdit, Mode, Operator, TextMotion, VimAction};
 
-/// The clipboard the app owns, for an editor that is given keys as a test writes them.
 struct Session {
     editor: Editor,
     clipboard: String,
@@ -14,7 +11,6 @@ struct Session {
 }
 
 impl Session {
-    /// Normal mode on the first character.
     fn open(text: &str, clipboard: &str) -> Self {
         let mut session = Self {
             editor: Editor::with_text(text),

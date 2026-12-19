@@ -1,33 +1,24 @@
-//! Search in the open artifact's text: `/`, `n`, and `N`. It reads the text as the reader does,
-//! without the markdown syntax, so a phrase is found across `**bold**` and a line break. Upper
-//! and lower case are the same.
-
 use std::ops::Range;
 
 use openlayer_client::view::{BlockIndex, Body, Markdown};
 
 use crate::matches::{From, folded, step};
 
-/// Where the query is in the artifact's source, the syntax inside it included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Match {
     pub block: BlockIndex,
     pub source: Range<usize>,
 }
 
-/// The last search of one viewer, until `Esc`.
 #[derive(Debug)]
 pub struct Search {
     pub(super) query: String,
-    /// The version the matches are in; `refresh` searches again when it changes.
     pub(super) content_hash: String,
-    /// In document order.
     pub(super) matches: Vec<Match>,
     /// The match `n` or `N` went to last.
     pub(super) at: Option<usize>,
 }
 
-/// Text that can be searched.
 #[derive(Clone, Copy)]
 pub(super) enum Text<'a> {
     Markdown(&'a Markdown),
@@ -81,8 +72,6 @@ impl Search {
         search
     }
 
-    /// Adds the matches of `needle` in `range`, of the characters `read` keeps. A line break
-    /// reads as a space.
     fn find(
         &mut self,
         needle: &str,
@@ -112,9 +101,6 @@ impl Search {
             }));
     }
 
-    /// Goes `count` matches on from `cursor`, the cursor's line, or back, and says whether that
-    /// went past an end. From the match last gone to it counts matches, so each of several on one
-    /// line is reached; from another line it starts with the first match past that line.
     pub(super) fn step(
         &mut self,
         forward: bool,
@@ -166,7 +152,6 @@ mod tests {
         }
     }
 
-    /// The source of each match of `query`.
     fn found<'a>(markdown: &'a Markdown, query: &str) -> Vec<&'a str> {
         Search::new(query.to_owned(), String::new(), Text::Markdown(markdown))
             .matches

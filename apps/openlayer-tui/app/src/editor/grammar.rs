@@ -1,5 +1,3 @@
-//! Vim's grammar: from actions to motions, objects, and operators.
-
 use super::history::History;
 use super::lines::{
     after, at_column, at_line_end, first_non_blank, line_end, line_start, lines_down, snap_back,
@@ -26,7 +24,6 @@ impl Editor {
                 Some((first, _)) if first == operator => return self.whole_lines(count),
                 Some(_) => self.operator = None,
             },
-            // Any other command only drops the operator.
             _ if pending => self.operator = None,
             VimAction::Replace => self.awaited = Some(Awaited::Replace(count)),
             VimAction::DeleteChar => {
@@ -149,7 +146,6 @@ impl Editor {
         self.wanted_is_stale = true;
     }
 
-    /// Takes the operator, if any, and the count it makes with the motion's: `2d3w` is six words.
     fn take_operator(&mut self, count: Option<u32>) -> (Option<Operator>, Option<u32>) {
         let Some((operator, first)) = self.operator.take() else {
             return (None, count);
@@ -170,7 +166,6 @@ impl Editor {
         }
     }
 
-    /// `dd`, `cc`, `yy`.
     fn whole_lines(&mut self, count: Option<u32>) -> Effect {
         let (Some(operator), count) = self.take_operator(count) else {
             return Effect::None;
@@ -194,7 +189,6 @@ impl Editor {
         self.operate(operator, self.operated_anchor(), span, self.wanted)
     }
 
-    /// The selection's other end, as an operator takes it.
     pub(super) fn operated_anchor(&self) -> usize {
         if self.mode == Mode::VisualLine {
             line_start(&self.text, self.anchor)

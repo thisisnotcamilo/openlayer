@@ -1,6 +1,3 @@
-//! Search in a session's transcript: `/`, `n`, and `N` on the session's side. It reads what an
-//! item shows once expanded, so a match inside a collapsed tool call is found too.
-
 use std::sync::Arc;
 
 use openlayer_client::view::markdown::{self, Body, Inline};
@@ -8,22 +5,18 @@ use openlayer_client::view::{ItemKey, ToolCall, ToolOutcome, TranscriptItem, Tur
 
 use crate::matches::{From, folded, step};
 
-/// The last search of one transcript, until `Esc`.
 #[derive(Debug)]
 pub struct TranscriptSearch {
     query: String,
-    /// The match `n` or `N` went to last: the item, and which of its matches.
     at: Option<(ItemKey, usize)>,
     /// How often each item of a turn matches. A turn that did not change keeps its `Arc`, so
     /// live text costs the open turn's search, not the session's.
     turns: Vec<(Arc<Turn>, Vec<usize>)>,
 }
 
-/// Why a search went nowhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Nothing {
     Found,
-    /// Only the turns folded by a compaction match, which cannot be opened.
     Folded,
 }
 
@@ -40,13 +33,10 @@ impl TranscriptSearch {
         &self.query
     }
 
-    /// The match gone to last: its item, and which of the item's matches it is, from 0.
     pub fn at(&self) -> Option<(&ItemKey, usize)> {
         self.at.as_ref().map(|(key, nth)| (key, *nth))
     }
 
-    /// Goes `count` matches on from `cursor`, or back, and says whether that went past an end.
-    /// Past the last item, as at the tail, `cursor` is `None`.
     pub(crate) fn step(
         &mut self,
         turns: &[Arc<Turn>],
@@ -123,12 +113,10 @@ impl TranscriptSearch {
     }
 }
 
-/// `text` as it is searched: folded, a line break reading as a space.
 fn line(text: &str) -> String {
     folded(text).replace('\n', " ")
 }
 
-/// The texts of `item` in the order the transcript shows them. No match spans two of them.
 fn searched(item: &TranscriptItem) -> Vec<String> {
     match item {
         TranscriptItem::User { text, .. }

@@ -1,5 +1,3 @@
-//! Home: the task list in the web's order (ADR-0007).
-
 use openlayer_client::view::{ListRow, ScopeMode, TaskScope};
 
 use openlayer_client::TaskId;
@@ -7,17 +5,14 @@ use openlayer_client::TaskId;
 use super::{App, Flow, Overlay, Screen, TaskScreen};
 use crate::keys::{HomeAction, HomeFilterAction, Layer};
 
-/// Home's memory across visits to a task. Not a screen identity: Home has no target.
 #[derive(Debug)]
 pub struct HomeState {
     pub scope: TaskScope,
     cursor: Option<TaskId>,
     /// Where `cursor` was when it was set, for when its task leaves the list.
     row: usize,
-    /// `/` text; `editing` while the filter layer has the keys.
     pub filter: String,
     editing: bool,
-    /// A slug from the command line, opened when the tasks shape delivers it.
     pub open_when_loaded: Option<String>,
 }
 
@@ -37,8 +32,6 @@ impl HomeState {
         self.editing
     }
 
-    /// The rows the list shows: those whose name or slug holds the filter, ignoring case.
-    /// The view draws these and the keys move over the same ones.
     pub fn visible<'a>(&self, rows: &'a [ListRow]) -> Vec<&'a ListRow> {
         let needle = self.filter.to_lowercase();
         rows.iter()
@@ -76,7 +69,6 @@ impl HomeState {
         self.select_first();
     }
 
-    /// `Esc`: drops the filter and leaves it.
     pub(super) fn clear_filter(&mut self) {
         self.filter.clear();
         self.editing = false;
@@ -125,7 +117,6 @@ pub(super) fn filter(app: &mut App, action: HomeFilterAction) -> Flow {
     let home = &mut app.home;
     match action {
         HomeFilterAction::Type(c) => home.type_filter(c.encode_utf8(&mut [0; 4])),
-        // Backspace on an empty filter leaves it, as on an empty `:` line.
         HomeFilterAction::Backspace if home.filter.is_empty() => home.editing = false,
         HomeFilterAction::Backspace => {
             home.filter.pop();

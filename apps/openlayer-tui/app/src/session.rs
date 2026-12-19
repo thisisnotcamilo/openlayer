@@ -1,5 +1,3 @@
-//! The session screen: the transcript in normal mode and the composer in insert mode.
-
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -19,29 +17,20 @@ use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, Transcr
 use crate::message_box;
 use crate::transcript_search::{Nothing, TranscriptSearch};
 
-/// Normal or insert, the only two modes of this screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionMode {
     Normal,
     Insert,
 }
 
-/// Where the transcript cursor is. `Entering` until the session's shapes have loaded, then
-/// the oldest pending approval or the tail (entry-target-pending-approval).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranscriptCursor {
     Entering,
-    /// On the last row; follows new items.
     Tail,
-    /// On one item by its stable key, so it stays put when rows load above it.
     At(ItemKey),
-    /// On a pending queued message, by its id, in the queue below the transcript. A message
-    /// that left the queue reads as the tail.
     Queued(String),
 }
 
-/// The composer's draft. Owned by the screen of the session it is for, so a draft can never
-/// be sent to another session.
 #[derive(Debug, Default)]
 pub struct Composer {
     draft: Box<Editor>,
@@ -70,18 +59,14 @@ impl Composer {
         }
     }
 
-    /// The slash command chosen in the menu.
     pub fn command(&self) -> usize {
         self.command
     }
 
-    /// The text up to the cursor, whose last word may be a slash command being typed.
     pub fn typed(&self) -> &str {
         &self.text()[..self.editor().cursor()]
     }
 
-    /// Completes the `/` word before the cursor with `inserted`, then a space, as picking a
-    /// command in the web's menu does.
     fn complete(&mut self, inserted: &str) {
         let Some((query, _)) = openlayer_client::view::typed_slash_query(self.typed()) else {
             return;
@@ -92,7 +77,6 @@ impl Composer {
         self.command = 0;
     }
 
-    /// The queued message being edited, if any.
     pub fn editing(&self) -> Option<&str> {
         self.edit.as_ref().map(|edit| edit.message.as_str())
     }
@@ -106,7 +90,6 @@ impl Composer {
         self.edit = None;
     }
 
-    /// Moves the draft out for a submit; the composer is empty after.
     pub fn take(&mut self) -> String {
         std::mem::take(&mut self.draft).text().to_owned()
     }
@@ -126,22 +109,15 @@ impl Composer {
 
 #[derive(Debug)]
 pub struct SessionScreen {
-    /// The only session identity in the app. The artifact pane's feedback goes here.
     pub target: SessionTarget,
     pub mode: SessionMode,
     pub cursor: TranscriptCursor,
     pub composer: Composer,
-    /// Tool calls and thinking blocks shown expanded, by their stable key.
     pub expanded: BTreeSet<ItemKey>,
-    /// The task's artifacts beside the transcript (slice B). Remembered per session for the
-    /// run; a new screen starts hidden.
     pub artifacts: ArtifactPane,
     pub pane: PaneFocus,
-    /// What `/` found, until `Esc`.
     pub search: Option<Box<TranscriptSearch>>,
-    /// What the session list was searched for when this opened, for the way back.
     pub(super) list_search: Option<String>,
-    /// Where the reader scrolled the cursor's item to. Otherwise the view places it.
     pub place: Option<Place>,
 }
 
@@ -177,8 +153,6 @@ impl SessionScreen {
         }
     }
 
-    /// `y` and `n`: the tool call under the cursor when it waits for approval, else the
-    /// oldest pending approval of this session. Both read the same approvals shape.
     fn approval_target(&self, client: &Client) -> Option<ApprovalId> {
         let view = client.session_view(&self.target);
         if let TranscriptCursor::At(key) = &self.cursor
@@ -190,7 +164,6 @@ impl SessionScreen {
         view.pending_approvals().first().map(|a| a.id.clone())
     }
 
-    /// The key of the item under the cursor; the tail is the last item.
     fn cursor_key<'a>(&'a self, turns: &'a [Arc<Turn>]) -> Option<&'a ItemKey> {
         match &self.cursor {
             TranscriptCursor::At(key) => Some(key),
@@ -199,7 +172,6 @@ impl SessionScreen {
         }
     }
 
-    /// The queued message under the cursor, while it is still in the queue.
     fn queued_target(&self, client: &Client) -> Option<String> {
         let TranscriptCursor::Queued(id) = &self.cursor else {
             return None;
@@ -219,7 +191,6 @@ fn item_at<'a>(turns: &'a [Arc<Turn>], key: &ItemKey) -> Option<&'a TranscriptIt
     })
 }
 
-/// Where the tool call that waits on `approval` sits, for the entry cursor.
 pub(super) fn key_of_approval(turns: &[Arc<Turn>], approval: &ApprovalId) -> Option<ItemKey> {
     turns.iter().find_map(|turn| {
         turn.items.iter().zip(&turn.keys).find_map(|(item, key)| match item {
@@ -233,15 +204,11 @@ pub(super) fn key_of_approval(turns: &[Arc<Turn>], approval: &ApprovalId) -> Opt
     })
 }
 
-/// The rows `j` and `k` stop on, in order, which the line numbers count: the compacted turns
-/// as the one row that stands for them, each item of the open turns, the text still streaming
-/// and the sends not yet confirmed as one, then each queued message.
 pub struct Stops<'a> {
     turns: &'a [Arc<Turn>],
     /// Turns before this one are compacted (they are always a prefix).
     pub first_open: usize,
     live: bool,
-    /// The pending queued messages, oldest first.
     pub queue: Vec<Cow<'a, QueuedMessage>>,
 }
 
@@ -267,7 +234,6 @@ impl<'a> Stops<'a> {
         self.len() == 0
     }
 
-    /// The stop of item `item` of open turn `turn`.
     pub fn item(&self, turn: usize, item: usize) -> usize {
         let before = self.turns.get(self.first_open..turn).unwrap_or_default();
         usize::from(self.first_open > 0)
@@ -275,23 +241,18 @@ impl<'a> Stops<'a> {
             + item
     }
 
-    /// The stop after the last item, where the live text and the unconfirmed sends are.
     pub fn live(&self) -> usize {
         self.item(self.turns.len(), 0)
     }
 
-    /// The stop of queued message `index`.
     pub fn queued(&self, index: usize) -> usize {
         self.transcript() + index
     }
 
-    /// Stops above the queue.
     fn transcript(&self) -> usize {
         self.live() + usize::from(self.live)
     }
 
-    /// The stop `cursor` is on. A key that left the transcript stands at the next item after it,
-    /// and a message that left the queue at the tail.
     pub fn index(&self, cursor: &TranscriptCursor) -> usize {
         let tail = self.tail();
         match cursor {
@@ -316,7 +277,6 @@ impl<'a> Stops<'a> {
         }
     }
 
-    /// The last stop above the queue, which follows new items.
     fn tail(&self) -> usize {
         self.transcript().saturating_sub(1)
     }
@@ -327,7 +287,6 @@ impl<'a> Stops<'a> {
             .map_or_else(|| self.cursor(0), |key| TranscriptCursor::At(key.clone()))
     }
 
-    /// The item at stop `index`; `None` for the live text and a queued message.
     fn item_at_stop(&self, index: usize) -> Option<&'a ItemKey> {
         let folded = usize::from(self.first_open > 0);
         match index.checked_sub(folded) {
@@ -360,12 +319,9 @@ impl<'a> Stops<'a> {
     }
 }
 
-/// Where an item starts on the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
-    /// Negative above the screen.
     row: isize,
-    /// The rows it had, at the width it had them.
     rows: usize,
     width: usize,
 }
@@ -382,11 +338,8 @@ impl Place {
     }
 }
 
-/// What a frame showed of the transcript. Only the view wraps items, so `ctrl-f` and its kin move
-/// by the rows it reports here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TranscriptFrame {
-    /// The columns the items were wrapped to.
     pub width: usize,
     pub height: usize,
     /// Each stop on screen: its first row, negative when that is above the screen, and how many
@@ -424,7 +377,6 @@ fn turn_page(app: &mut App, motion: Motion, count: Option<u32>) {
     let (stop, row) = if matches!(motion, Motion::HalfDown | Motion::PageDown) {
         let tail = stops.tail();
         if at > tail {
-            // On a queued message, which is below the transcript already.
             return;
         }
         let at_end =
@@ -458,9 +410,7 @@ fn turn_page(app: &mut App, motion: Motion, count: Option<u32>) {
     });
 }
 
-/// `Enter` after `/` on the transcript.
 pub(super) fn run_search(app: &mut App, query: String) {
-    // From the key help of the composer, whose keys go to the match.
     leave_composer(app);
     if let Screen::Session(screen) = &mut app.screen {
         screen.search = Some(Box::new(TranscriptSearch::new(query)));
@@ -468,7 +418,6 @@ pub(super) fn run_search(app: &mut App, query: String) {
     go_to_match(app, true, None);
 }
 
-/// `n` and `N` in the transcript. A collapsed item opens to show its match.
 fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
@@ -504,7 +453,6 @@ fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
     app.notify(notice);
 }
 
-/// Normal mode.
 pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let Screen::Session(screen) = &mut app.screen else {
@@ -601,7 +549,6 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
     Flow::Continue
 }
 
-/// `e`: the queued message under the cursor into the composer, the draft put aside.
 fn edit_queued(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
@@ -622,8 +569,6 @@ fn edit_queued(app: &mut App) {
     screen.mode = SessionMode::Insert;
 }
 
-/// `A`, as the web's toggle: any mode but auto-accept edits reads as off
-/// (handleAutoAcceptToggle).
 fn toggle_auto_accept(app: &mut App) {
     update_session(app, |session| {
         let mode = if session.permissions_mode == PermissionsMode::AcceptEdits {
@@ -638,8 +583,6 @@ fn toggle_auto_accept(app: &mut App) {
     });
 }
 
-/// Changes the open session's fields in the patch `change` builds from its row, as the web's
-/// session actions do one field at a time (`session-mutations-optimistic`).
 fn update_session(app: &mut App, change: impl FnOnce(&Session) -> Option<SessionPatch>) {
     let Screen::Session(screen) = &app.screen else {
         app.notify(Notice::Refused(Refused::NoSessionOpen));
@@ -655,7 +598,6 @@ fn update_session(app: &mut App, change: impl FnOnce(&Session) -> Option<Session
     }
 }
 
-/// `:bypass`: off when it is on, else on. Typing the command is the web's confirmation.
 pub(super) fn toggle_bypass(app: &mut App) {
     update_session(app, |session| {
         let mode = if session.permissions_mode == PermissionsMode::Bypass {
@@ -670,7 +612,6 @@ pub(super) fn toggle_bypass(app: &mut App) {
     });
 }
 
-/// `:archive` and `:unarchive`.
 pub(super) fn set_archived(app: &mut App, archived: bool) {
     update_session(app, |_| {
         Some(SessionPatch {
@@ -680,7 +621,6 @@ pub(super) fn set_archived(app: &mut App, archived: bool) {
     });
 }
 
-/// `:rename <title>`.
 pub(super) fn rename(app: &mut App, title: &str) {
     if title.is_empty() {
         app.notify(Notice::Refused(Refused::NoTitle));
@@ -694,8 +634,6 @@ pub(super) fn rename(app: &mut App, title: &str) {
     });
 }
 
-/// Keeps the artifact pane and the draft of the session being left, so opening the session again
-/// in this run shows the same artifact where the reader was (ADR 0019), and loses no text.
 fn remember_screen(app: &mut App) {
     if let Screen::Session(screen) = &mut app.screen {
         let session = &screen.target.session;
@@ -708,8 +646,6 @@ fn remember_screen(app: &mut App) {
     }
 }
 
-/// `ga`: opens the artifact the tool card under the cursor wrote, matched exactly by its path
-/// against the task's artifacts (ADR 0019).
 fn open_written(app: &mut App) {
     let Screen::Session(screen) = &app.screen else {
         return;
@@ -737,8 +673,6 @@ fn open_written(app: &mut App) {
     }
 }
 
-/// The one live artifact of the task whose path the call wrote or edited:
-/// `.openlayer/tasks/<slug>/<file name>`, relative or under any directory.
 pub fn written_artifact(
     call: &ToolCall,
     slug: &str,
@@ -753,9 +687,6 @@ pub fn written_artifact(
     matches.next().is_none().then(|| artifact.id.clone())
 }
 
-/// `I`, as useSessionSendControls does it: only while the agent works, as the web offers it
-/// only then (ContinueSessionInput `canInterruptAndSend`); a draft that would interrupt
-/// running subagents asks first; an empty draft falls through to the submit's own refusal.
 fn interrupt_and_send(app: &mut App) {
     let Screen::Session(screen) = &app.screen else {
         return;
@@ -782,7 +713,6 @@ fn interrupt_and_send(app: &mut App) {
     }
 }
 
-/// The interrupt question. Yes sends what it held: the draft as it is now, or the queued message.
 pub(super) fn confirm_interrupt(app: &mut App, action: ConfirmInterruptAction) -> Flow {
     let Some(Overlay::ConfirmInterrupt { then, .. }) = app.overlay.take() else {
         return Flow::Continue;
@@ -799,8 +729,6 @@ pub(super) fn confirm_interrupt(app: &mut App, action: ConfirmInterruptAction) -
     Flow::Continue
 }
 
-/// `S` on a queued message. While subagents run it asks first, as the web's send-now does
-/// (useSessionSendControls `queued_send_now`), because delivering it interrupts the turn.
 fn send_queued_now(app: &mut App, queued: String) {
     let Screen::Session(screen) = &app.screen else {
         return;
@@ -827,8 +755,6 @@ fn deliver_queued_now(app: &mut App, queued: &str) {
     }
 }
 
-/// Where the cursor goes when `queued` leaves the queue: the next message, else the one
-/// before, else the tail.
 fn past_queued(client: &Client, target: &SessionTarget, queued: &str) -> TranscriptCursor {
     let view = client.session_view(target);
     let messages = view.queued();
@@ -843,7 +769,6 @@ fn past_queued(client: &Client, target: &SessionTarget, queued: &str) -> Transcr
         })
 }
 
-/// Insert mode. `ctrl-n`, `ctrl-p`, and `ctrl-y` are the slash menu's; the rest is the box's.
 pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
     let Screen::Session(screen) = &mut app.screen else {
         return Flow::Continue;
@@ -895,7 +820,6 @@ pub(super) fn submit_composer(app: &mut App) {
     }
 }
 
-/// `q` in the composer. Leaving an edit drops it and brings the draft back; a draft is kept.
 pub(super) fn leave_composer(app: &mut App) {
     if let Screen::Session(screen) = &mut app.screen {
         screen.mode = SessionMode::Normal;
@@ -926,8 +850,6 @@ fn save_edit(app: &mut App) {
     }
 }
 
-/// Whether the client took the draft. The send path: the draft moves into the client, which decides send, queue, or deny-with-
-/// feedback, mints the one id, and shows the write as a pending row until its row syncs.
 fn submit(app: &mut App, delivery: Delivery) -> bool {
     let Screen::Session(screen) = &mut app.screen else {
         return false;
@@ -951,8 +873,6 @@ fn submit(app: &mut App, delivery: Delivery) -> bool {
     true
 }
 
-/// `Y`: answers every approval waiting now. The bottom line has room for one notice, so it
-/// names the first refusal.
 pub(super) fn approve_all(app: &mut App, target: SessionTarget) {
     let results = app.client.approve_all(target);
     if results.is_empty() {

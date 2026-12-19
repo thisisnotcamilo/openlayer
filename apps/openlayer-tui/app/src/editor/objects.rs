@@ -12,7 +12,6 @@ use super::lines::{
 };
 use super::words::{word_back, word_end, word_end_back, word_forward};
 
-/// What an object reads and sets.
 #[derive(Debug)]
 pub(super) struct Target<'a> {
     pub(super) text: &'a str,
@@ -25,8 +24,6 @@ pub(super) struct Target<'a> {
 }
 
 impl Target<'_> {
-    /// Extends over the object that `name` stands for after `i` or `a`. `false` when there is
-    /// none here.
     pub(super) fn select(&mut self, name: char, around: bool, count: usize) -> bool {
         match name {
             'w' => self.word(around, count),
@@ -39,7 +36,6 @@ impl Target<'_> {
         }
     }
 
-    /// A selection of more than one character, which an object extends instead of replacing.
     fn extends(&self) -> bool {
         self.visual && self.cursor != self.anchor
     }
@@ -124,7 +120,6 @@ impl Target<'_> {
         true
     }
 
-    /// Back to where the word or the blanks under the cursor start in this line.
     fn run_start(&mut self) {
         let class = class_at(self.text, self.cursor);
         while !at_line_start(self.text, self.cursor) {
@@ -158,7 +153,6 @@ impl Target<'_> {
             high = self.anchor;
         }
 
-        // Outward from inside a pair; from outside one, on to the next.
         // Neovim reads quotes only where it looks for the other end of a pair it has.
         let inside = pair
             .opens_around(text, self.cursor, Quoted::Counts)
@@ -199,15 +193,11 @@ impl Target<'_> {
         } else if start <= end {
             self.inclusive = true;
         } else {
-            // Nothing stands between the pair.
             self.cursor = start;
         }
         true
     }
 
-    /// What stands between the brackets at `start` and `end`, without the indent of a closing
-    /// one, and whether that one is the first in its line. A selection that already holds all of
-    /// it grows to the pair around.
     fn inside(
         &mut self,
         pair: Pair,
@@ -256,7 +246,6 @@ impl Target<'_> {
         let single = !self.extends();
         let ends_at_cursor = self.visual && anchor < cursor;
         let (low, high) = (anchor.min(cursor), anchor.max(cursor));
-        // The selection is what `i` and this quote selected before.
         let inner_selected = !single && low > 0 && quotes.at(low - 1) && quotes.at(high + 1);
         let holds_quote = !single
             && quotes.line[low..]
@@ -308,7 +297,6 @@ impl Target<'_> {
     }
 }
 
-/// One line, read for one kind of quote. Offsets are bytes in the line.
 #[derive(Debug, Clone, Copy)]
 struct Quotes<'a> {
     line: &'a str,
@@ -320,7 +308,6 @@ impl Quotes<'_> {
         self.line.as_bytes().get(at) == Some(&(self.quote as u8))
     }
 
-    /// The first quote from `from` on; with `escapes`, not one behind a backslash.
     fn next(self, from: usize, escapes: bool) -> Option<usize> {
         let mut chars = self.line.get(from..)?.char_indices();
         while let Some((at, c)) = chars.next() {
@@ -333,8 +320,6 @@ impl Quotes<'_> {
         None
     }
 
-    /// The last quote before `from`, or the one at the line's start from there; with `escapes`,
-    /// not one behind a backslash.
     fn previous(self, from: usize, escapes: bool) -> Option<usize> {
         if from == 0 {
             return self.at(0).then_some(0);
@@ -350,10 +335,8 @@ impl Quotes<'_> {
             })
     }
 
-    /// The quotes an object takes: around the cursor, else the next ones in the line.
     fn pair(self, cursor: usize, single: bool, ends_at_cursor: bool) -> Option<(usize, usize)> {
         if !single && self.at(cursor) {
-            // A selection that ends on a quote goes on to the next quoted text.
             return if ends_at_cursor {
                 let open = self.next(cursor + 1, false)?;
                 Some(
@@ -369,7 +352,6 @@ impl Quotes<'_> {
             };
         }
         if self.at(cursor) || !single {
-            // An opening quote or a closing one: only counting from the line's start tells.
             let first = if single {
                 cursor
             } else if ends_at_cursor {

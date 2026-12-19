@@ -1,5 +1,3 @@
-//! The system clipboard, through the platform's own tools as Neovim does.
-//!
 //! One thread runs the tools in order, so a read sees the copy made just before it and a copy
 //! costs the loop no process start.
 
@@ -14,7 +12,6 @@ const READ_TIMEOUT: Duration = Duration::from_millis(500);
 /// A copy that takes longer is given up, so quitting never waits on a hung tool for long.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// The commands that write the clipboard from stdin and read it to stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tool {
     copy: &'static [&'static str],
@@ -39,7 +36,6 @@ const XSEL: Tool = Tool {
 };
 
 impl Tool {
-    /// The tool that reaches the clipboard of the screen the user sits at, if there is one.
     pub fn find(
         variable: impl Fn(&str) -> Option<String>,
         installed: impl Fn(&str) -> bool,
@@ -61,7 +57,6 @@ impl Tool {
     }
 }
 
-/// Whether `program` is in a directory of `PATH`.
 pub fn installed(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|path| {
         std::env::split_paths(&path).any(|directory| directory.join(program).is_file())
@@ -76,14 +71,12 @@ enum Job {
     },
 }
 
-/// The clipboard behind one [`Tool`]. Dropping it waits for the copies already asked for.
 pub struct Clipboard {
     jobs: Option<mpsc::Sender<Job>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Clipboard {
-    /// `None` when no thread can run the tool.
     pub fn new(tool: Tool) -> Option<Self> {
         let (jobs, queued) = mpsc::channel();
         let thread = std::thread::Builder::new()
@@ -119,7 +112,6 @@ impl Clipboard {
         })
     }
 
-    /// Puts `text` on the clipboard, off this thread.
     pub fn copy(&self, text: String) {
         if let Some(jobs) = &self.jobs {
             let _ = jobs.send(Job::Copy(text));
@@ -148,8 +140,6 @@ impl Drop for Clipboard {
     }
 }
 
-/// Runs one tool with `input` on its stdin and returns what it printed, or `None` when it fails
-/// or has not ended by `until`, when it is killed.
 fn run(command: &[&str], input: Option<String>, until: Instant) -> Option<Vec<u8>> {
     let pipe_if = |wanted: bool| {
         if wanted {
@@ -217,7 +207,6 @@ mod tests {
             Some(XCLIP)
         );
         assert_eq!(find(&[], &every), None);
-        // Over SSH every tool would reach the far machine
         let with_mac = ["pbcopy", "pbpaste", "xclip"];
         assert_eq!(find(&["SSH_TTY", "DISPLAY"], &with_mac), None);
         assert_eq!(find(&["SSH_CONNECTION", "DISPLAY"], &with_mac), None);

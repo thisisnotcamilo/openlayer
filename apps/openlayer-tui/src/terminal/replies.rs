@@ -1,22 +1,19 @@
-//! Pure parsing of terminal replies and of keys typed while the probe ran.
-
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
-/// One control sequence or one run of typed input, in arrival order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Token<'a> {
     /// `ESC [` parameters (with any `?` or `>` prefix), intermediates, and the final byte.
-    Csi { params: &'a str, final_byte: u8 },
+    Csi {
+        params: &'a str,
+        final_byte: u8,
+    },
     /// `ESC P ... ESC \` body.
     Dcs(&'a str),
     /// `ESC _ ... ESC \` body; kitty graphics replies start with `G`.
     Apc(&'a str),
-    /// Bytes that belong to no reply: what the user typed.
     Input(&'a [u8]),
 }
 
-/// Splits `bytes` into tokens. A sequence cut off at the end is returned as `rest`, so the
-/// caller can wait for the remaining bytes.
 pub(crate) fn tokenize(bytes: &[u8]) -> (Vec<Token<'_>>, &[u8]) {
     let mut tokens = Vec::new();
     let mut index = 0;
@@ -68,21 +65,18 @@ fn push_input<'a>(tokens: &mut Vec<Token<'a>>, bytes: &'a [u8]) {
     }
 }
 
-/// Returns the parameter text, the final byte, and the bytes consumed after `ESC [`.
 fn parse_csi(bytes: &[u8]) -> Option<(&str, u8, usize)> {
     let end = bytes.iter().position(|b| (0x40..=0x7e).contains(b))?;
     let params = std::str::from_utf8(&bytes[..end]).ok()?;
     Some((params, bytes[end], end + 1))
 }
 
-/// Returns the body up to the `ESC \` terminator and the bytes consumed.
 fn parse_string(bytes: &[u8]) -> Option<(&str, usize)> {
     let end = bytes.windows(2).position(|w| w == b"\x1b\\")?;
     let body = std::str::from_utf8(&bytes[..end]).ok()?;
     Some((body, end + 2))
 }
 
-/// What a set of probe replies says, before tmux and environment rules are applied.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Replies {
     pub primary_attributes: bool,
@@ -153,7 +147,6 @@ impl Replies {
                 }
             }
             _ => {
-                // Any other CSI is a key the user typed, such as an arrow.
                 self.typed.extend_from_slice(b"\x1b[");
                 self.typed.extend_from_slice(params.as_bytes());
                 self.typed.push(final_byte);
@@ -181,8 +174,6 @@ impl<'a> KittyReply<'a> {
     }
 }
 
-/// Turns bytes typed during the probe into crossterm events, so the event loop handles them
-/// like any other key.
 // shortcut: decodes printable text, Enter, Tab, Backspace, Escape, Ctrl and Alt letters,
 // arrows, and Page Up/Down; other keys typed while the probe runs are dropped. Upgrade
 // if users report lost keys at startup.

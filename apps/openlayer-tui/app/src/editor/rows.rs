@@ -1,5 +1,3 @@
-//! The editor's text as display rows.
-
 use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;

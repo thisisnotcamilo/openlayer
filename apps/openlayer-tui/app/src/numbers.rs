@@ -1,8 +1,3 @@
-//! Line numbers: what `:set` chooses and what a margin shows. A number counts
-//! the stops `j` and `k` move by, so `5j` lands on the row that reads 5.
-
-/// Vim's `number` and `relativenumber`. Both on, as at start, is its hybrid: the cursor line's
-/// own number, and the distance to the cursor elsewhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Numbers {
     pub absolute: bool,
@@ -19,8 +14,6 @@ impl Default for Numbers {
 }
 
 impl Numbers {
-    /// The numbers after `:set words`, or the first word that names no option. `no` before an
-    /// option turns it off, and `!` after one flips it, as in vim.
     pub fn set(mut self, words: &str) -> Result<Self, String> {
         for word in words.split_whitespace() {
             let (name, value): (_, fn(bool) -> bool) = if let Some(name) = word.strip_suffix('!') {
@@ -44,14 +37,11 @@ impl Numbers {
         self.absolute || self.relative
     }
 
-    /// Columns that hold the numbers of `count` lines: three, or as many as the last one needs.
     pub fn columns(count: usize) -> u16 {
         let digits = count.checked_ilog10().map_or(1, |log| log + 1);
         u16::try_from(digits.max(3)).unwrap_or(u16::MAX)
     }
 
-    /// The number of line `index`, from 0, with the cursor on line `cursor`, in `columns`. In
-    /// hybrid mode the cursor line's number sits on the left, so it reads apart from the rest.
     pub fn label(self, index: usize, cursor: usize, columns: u16) -> String {
         let columns = usize::from(columns);
         match (self.absolute, self.relative) {

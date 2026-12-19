@@ -1,6 +1,3 @@
-//! Whole screens through `View::draw(&App)`: header, body, and status line over a client whose
-//! rows went through the real store and fold (`openlayer_client::fixtures`).
-
 use std::time::{Duration, Instant};
 
 use ratatui::Terminal;
@@ -45,7 +42,6 @@ fn mine() -> TaskScope {
     }
 }
 
-/// The app on `screen` with every shape its focus wants synced from `fixture`.
 fn app_on(fixture: &mut ClientFixture, screen: Screen) -> App {
     let (_, home) = first_screen(None);
     let blank = Client::new(fixtures::environment(), Ok(None), Focus::Home(mine()));
@@ -56,7 +52,6 @@ fn app_on(fixture: &mut ClientFixture, screen: Screen) -> App {
     app
 }
 
-/// Task "Fix login" with one running session of `messages` messages, opened on its tail.
 fn session_world(messages: usize) -> (ClientFixture, SessionTarget) {
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
     let task = fixture.task("Fix login", "fix-login");
@@ -261,7 +256,6 @@ fn sent_comments_keep_the_indent_that_lines_up_the_quoted_text() {
     insta::assert_snapshot!(draw(&mut View::default(), &app, 60, 21));
 }
 
-/// The Bash row's line in a 72-column session screen of `fixture`.
 fn bash_row(fixture: &mut ClientFixture, target: &SessionTarget) -> String {
     let screen = draw(
         &mut View::default(),
@@ -626,7 +620,6 @@ fn home_rows_show_each_tasks_sessions_rolled_up_as_the_web_ranks_them() {
         ..View::default()
     };
     let screen = draw(&mut view, &app, 72, 7);
-    // The snapshot keeps the names and labels only.
     let rows: Vec<&str> = screen
         .lines()
         .map(|line| line.split(" · ").next().unwrap_or(line))
@@ -947,7 +940,6 @@ fn minutes_ago(minutes: i64) -> i64 {
     i64::try_from(now.as_millis()).expect("ms fit i64") - minutes * 60_000
 }
 
-/// The column where `needle` last starts on each list row that holds it.
 fn columns_of(screen: &str, needle: &str) -> Vec<usize> {
     screen
         .lines()
@@ -1140,7 +1132,6 @@ fn paging_shows_every_row_of_a_tall_item_and_never_loses_the_cursor() {
     let mut view = View::default();
     for (way, other) in [(CTRL_B, CTRL_F), (CTRL_F, CTRL_B)] {
         let mut seen = std::collections::BTreeSet::new();
-        // The screen before the first key counts too
         for keys in std::iter::once("").chain([way; 12]) {
             let screen = drive(&mut app, &mut view, keys);
             assert!(!selected_rows(&screen).is_empty(), "no cursor on\n{screen}");

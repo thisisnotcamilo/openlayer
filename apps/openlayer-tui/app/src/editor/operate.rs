@@ -1,5 +1,3 @@
-//! Operators and puts.
-
 use super::lines::{
     after, at_column, at_line_end, at_line_start, before, column, first_non_blank, in_indent,
     is_blank, line_end, line_start, on_empty_line,
@@ -9,7 +7,6 @@ use super::{Editor, Effect, Mode, Operator};
 /// More than any message needs. A count typed by mistake must not fill the memory.
 const MAX_PUT: usize = 1 << 20;
 
-/// What the last yank or delete took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Register {
     /// Ends with `\n` when `linewise`.
@@ -17,11 +14,9 @@ pub(super) struct Register {
     pub(super) linewise: bool,
 }
 
-/// How a motion's text is taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Span {
     pub(super) linewise: bool,
-    /// The character at the far end belongs to it.
     pub(super) inclusive: bool,
 }
 
@@ -40,7 +35,6 @@ impl Span {
     };
 }
 
-/// Where put text goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PutAt {
     Cursor,
@@ -146,7 +140,6 @@ impl Editor {
         effect
     }
 
-    /// Puts text in the register, and so on the clipboard.
     fn keep(&mut self, start: usize, end: usize, linewise: bool) -> Effect {
         let text = if linewise {
             let lines = &self.text[line_start(&self.text, start)..line_end(&self.text, end)];
@@ -161,7 +154,6 @@ impl Editor {
         Effect::SetClipboard(text)
     }
 
-    /// Removes whole lines; the cursor goes to the start of the line in their place.
     fn delete_lines(&mut self, start: usize, end: usize) {
         let (first, last) = (line_start(&self.text, start), line_end(&self.text, end));
         if last < self.text.len() {
@@ -173,13 +165,11 @@ impl Editor {
         }
     }
 
-    /// `p` or `P` in normal mode.
     pub(super) fn put(&mut self, register: &Register, before: bool, count: usize) {
         self.history.open(&self.text, self.cursor);
         self.put_at(register, before, count, PutAt::Cursor);
     }
 
-    /// `p` or `P` on a selection. `P` keeps the register.
     pub(super) fn put_over_selection(
         &mut self,
         register: &Register,
@@ -264,7 +254,6 @@ impl Editor {
         self.cursor = first_non_blank(&self.text, at, false);
     }
 
-    /// `J`: the cursor's line and `count - 1` more, at least two in all.
     pub(super) fn join(&mut self, count: usize) {
         let start = line_start(&self.text, self.cursor);
         let mut end = line_end(&self.text, self.cursor);
@@ -294,7 +283,6 @@ impl Editor {
         self.wanted_is_stale = true;
     }
 
-    /// `r` with `c`: over `count` characters, or not at all where the line has fewer.
     pub(super) fn replace(&mut self, c: char, count: usize) {
         let mut end = self.cursor;
         for _ in 0..count {
@@ -316,7 +304,6 @@ impl Editor {
         }
     }
 
-    /// `at`, or the last character of its line where `at` is after it.
     pub(super) fn on_text(&self, at: usize) -> usize {
         if at_line_end(&self.text, at) && !at_line_start(&self.text, at) {
             before(&self.text, at)

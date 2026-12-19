@@ -1,6 +1,3 @@
-//! A fresh pseudo-terminal for tests: the child under test gets one end and the test plays the
-//! terminal on the other, so nothing touches the terminal that runs the tests.
-
 use std::fs::File;
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::{Child, Command, Stdio};
@@ -35,7 +32,6 @@ impl Pty {
         }
     }
 
-    /// Tells programs on it that it is `columns` by `rows`; a fresh one has no size.
     pub fn resize(&self, columns: u16, rows: u16) {
         let size = Winsize {
             ws_row: rows,
@@ -50,8 +46,6 @@ impl Pty {
         Stdio::from(OwnedFd::from(self.slave.try_clone().expect("a dup")))
     }
 
-    /// Runs `test` of this test binary again as a child on the pty, with `variable` set to
-    /// `scenario` so it knows to act as one.
     pub fn run_test(&self, test: &str, variable: &str, scenario: &str) -> Command {
         let mut command = Command::new(std::env::current_exe().expect("the test binary"));
         command
@@ -63,7 +57,6 @@ impl Pty {
         command
     }
 
-    /// Line editing and echo are on, as a shell expects.
     pub fn canonical(&self) -> bool {
         tcgetattr(&self.slave)
             .expect("termios")
@@ -95,7 +88,6 @@ impl Pty {
         String::from_utf8_lossy(self.read(Duration::from_millis(200))).into_owned()
     }
 
-    /// Waits until the child wrote `text`.
     pub fn wait_for(&mut self, text: &str) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while !String::from_utf8_lossy(self.read(Duration::from_millis(5))).contains(text) {

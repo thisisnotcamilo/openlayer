@@ -1,5 +1,3 @@
-//! Layers drawn over a screen: the command line, the search prompt, help, and the questions.
-
 use openlayer_client::view::{Member, ScopeMode};
 
 use super::{App, Flow, Notice, Refused, Screen, artifact};
@@ -11,33 +9,25 @@ use crate::keys::{
 #[derive(Debug)]
 pub enum Overlay {
     CommandLine(String),
-    /// What to search the open artifact for, after `/`.
     Search(String),
-    /// The keys of the layer that was active when `?` was pressed, and the scroll offset.
     Help {
         layer: Layer,
         scroll: usize,
     },
     ConfirmQuit,
-    /// An interrupt that would stop these running subagents, held until the user says yes.
-    /// The draft stays in the composer meanwhile.
     ConfirmInterrupt {
         subagents: Vec<openlayer_client::view::RunningSubagent>,
         then: Interrupting,
     },
-    /// `:owners`: the people selected so far and the cursor over [`owner_rows`].
     OwnerPicker {
         cursor: usize,
         selected: Vec<String>,
     },
 }
 
-/// What a yes to the interrupt question sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Interrupting {
-    /// The composer's draft as it is then.
     SendDraft,
-    /// A queued message, by its id.
     SendQueued(String),
 }
 
@@ -46,7 +36,6 @@ impl Overlay {
         Self::CommandLine(String::new())
     }
 
-    /// The keys of `layer`, from the top.
     pub fn help(layer: Layer) -> Self {
         Self::Help { layer, scroll: 0 }
     }
@@ -63,8 +52,6 @@ impl Overlay {
     }
 }
 
-/// The people the owner picker lists: the signed-in user first, then everyone else by name,
-/// as the web's owner filter orders them. Empty until the members load.
 pub fn owner_rows(app: &App) -> Vec<&Member> {
     let me = app.client.user_id();
     let mut rows: Vec<&Member> = app.client.members().unwrap_or_default().iter().collect();
@@ -76,8 +63,6 @@ pub fn owner_rows(app: &App) -> Vec<&Member> {
     rows
 }
 
-/// The owner picker. `Enter` shows Home in everyone's scope narrowed to the selected people,
-/// which `board::matches_scope` reads (`task-scope-match`).
 pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let rows: Vec<String> = owner_rows(app).iter().map(|m| m.id.clone()).collect();
@@ -106,8 +91,6 @@ pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Opti
     Flow::Continue
 }
 
-/// `ctrl-c` and `:q`. Asks once while a write's outcome is unknown; any kind of
-/// write counts, because the question reads the client's one ledger.
 pub(super) fn request_quit(app: &mut App) -> Flow {
     if app.client.quit_risk().is_some() && !matches!(app.overlay, Some(Overlay::ConfirmQuit)) {
         app.overlay = Some(Overlay::ConfirmQuit);
@@ -159,14 +142,12 @@ fn go_to_line(app: &mut App, number: &str) -> Flow {
     }
 }
 
-/// The `:` line. Its commands are the `COMMANDS` table; an unknown one is a notice.
 pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
     let Some(Overlay::CommandLine(line)) = &mut app.overlay else {
         return Flow::Continue;
     };
     match action {
         CommandLineAction::Type(c) => line.push(c),
-        // Backspace on an empty line leaves it, as in vim.
         CommandLineAction::Backspace if line.is_empty() => app.overlay = None,
         CommandLineAction::Backspace => {
             line.pop();

@@ -15,8 +15,6 @@ use openlayer_client::{
 use openlayer_tui_app::keys::{Key, KeyCode, Layer};
 use openlayer_tui_app::{EditorFault, Notice, Refused};
 
-/// How loud a line is. The health line draws `Error` apart from `Warn`, so a stopped shape
-/// never looks like one that is reconnecting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Tone {
     Quiet,
@@ -24,12 +22,10 @@ pub(super) enum Tone {
     Error,
 }
 
-/// `1 row`, `2 rows`; zero is a word, so callers say `No rows` themselves.
 pub(super) fn plural(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-/// The screen's worst health, its skipped rows, and on a session the live text's state.
 pub(super) fn health_line(
     screen: &HealthLine,
     live: Option<&LiveStatus>,
@@ -152,7 +148,6 @@ pub(super) fn session_label(status: SessionStatus, host: Option<HostView<'_>>) -
     }
 }
 
-/// A permission mode other than the default, as the session header names it.
 pub(super) fn permissions_mode(mode: PermissionsMode) -> Option<&'static str> {
     match mode {
         PermissionsMode::Default => None,
@@ -184,8 +179,6 @@ pub(super) fn host_note(host: HostView<'_>) -> Option<(String, Tone)> {
     }
 }
 
-/// What went wrong with a failed or stalled session, from the web's
-/// `getSessionErrorDisplayMessage`; `None` for any other status or when nothing was saved.
 pub(super) fn session_error(
     session: &Session,
     host: Option<HostView<'_>>,
@@ -217,8 +210,6 @@ pub(super) fn session_error(
     Some((text, tone))
 }
 
-/// A task's sessions rolled up, in the words the session list uses; the web draws the same
-/// aggregate as an icon (renderTaskStatusIndicator).
 pub(super) fn task_status(status: TaskStatus) -> (&'static str, Tone) {
     match status {
         TaskStatus::NeedsApproval => ("Needs approval", Tone::Warn),
@@ -231,8 +222,6 @@ pub(super) fn task_status(status: TaskStatus) -> (&'static str, Tone) {
     }
 }
 
-/// A pending write's row label. `Unresolved` says what the user must check, because the
-/// message may have arrived.
 pub(super) fn write_status(status: WriteStatus) -> (&'static str, Tone) {
     match status {
         WriteStatus::Posting => ("Sending…", Tone::Quiet),
@@ -262,7 +251,6 @@ pub(super) fn interrupt_question(subagents: usize) -> (String, &'static str) {
     )
 }
 
-/// The sign-in panel: what is true, then what to do.
 pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
     let enter = "Press Enter to sign in with a browser. ctrl-c quits.".to_owned();
     match state {
@@ -287,7 +275,6 @@ pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
     }
 }
 
-/// Why the server cannot be used, and what to do, for the unreachable-server panel.
 pub(super) fn disconnected(error: &DiscoveryError, server: &str) -> Vec<String> {
     let not_openlayer = format!(
         "{server} does not answer like an openlayer server. Check the address you passed to --server."
@@ -380,8 +367,6 @@ fn refusal(why: &Refusal) -> String {
     }
 }
 
-/// The bottom line for a typed notice.
-/// A key that does nothing. In an editor `?` is text, not the key help.
 fn unbound(key: Key, layer: Layer) -> String {
     let key = key_name(key);
     if layer.is_editor() {
@@ -506,7 +491,6 @@ fn comment_not_posted(why: &Refusal, reopened: bool) -> (String, Tone) {
     )
 }
 
-/// Why an action did nothing.
 fn refused(refused: &Refused) -> String {
     match refused {
         Refused::Submit(why) => submit_refused(why).to_owned(),
@@ -651,7 +635,6 @@ fn deliver_refused(why: DeliverRefused) -> &'static str {
     }
 }
 
-/// The notice after feedback was copied instead of sent.
 fn copied(reason: CopyReason) -> &'static str {
     match reason {
         CopyReason::NoSession => {
@@ -691,7 +674,6 @@ fn answer_refused(why: AnswerRefused) -> &'static str {
     }
 }
 
-/// A key as `docs/keys.md` writes it: `j`, `G`, `ctrl-d`, `Enter`.
 pub(super) fn key_name(key: Key) -> String {
     let name = match key.code {
         KeyCode::Char(' ') => "Space".to_owned(),
@@ -751,7 +733,6 @@ pub(super) fn fetch_fault(fault: &FetchFault) -> String {
     }
 }
 
-/// `now`, `5 min ago`, `3 h ago`, `yesterday`, `4 days ago`: relative, as lists show time.
 pub(super) fn age(now_ms: i64, then_ms: i64) -> String {
     let minutes = (now_ms - then_ms).max(0) / 60_000;
     match minutes {
@@ -763,8 +744,6 @@ pub(super) fn age(now_ms: i64, then_ms: i64) -> String {
     }
 }
 
-/// The agent's identity label, never the raw `coding_agent` value. An agent this build does
-/// not know keeps its value, the only text there is for it.
 pub(super) fn coding_agent(value: &str) -> &str {
     match value {
         "claude" | "claude-code" => "Claude Code",

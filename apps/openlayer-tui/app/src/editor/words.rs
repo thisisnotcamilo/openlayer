@@ -8,7 +8,6 @@
 use super::classes::BLANK;
 use super::lines::{Step, back, class_at, forward, on_empty_line};
 
-/// `w`. With `stop_at_line_end` the last word does not reach into the next line.
 pub(super) fn word_forward(
     text: &str,
     at: &mut usize,
@@ -109,7 +108,6 @@ pub(super) fn word_end(
     true
 }
 
-/// `ge`, not past the line's start: the end of the word before.
 pub(super) fn word_end_back(text: &str, at: &mut usize) -> bool {
     let class = class_at(text, *at);
     match back(text, at) {

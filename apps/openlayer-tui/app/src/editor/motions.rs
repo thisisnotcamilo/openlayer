@@ -1,5 +1,3 @@
-//! Motions: where the cursor goes, and what an operator takes on the way.
-
 use super::lines::{
     after, at_column, at_line_end, at_line_start, before, char_at, first_non_blank, is_blank,
     line_end, line_start, lines_down, lines_up,
@@ -12,8 +10,6 @@ use super::{Editor, Mode, Operator, Search, TextMotion, times};
 const LAST_COLUMN: usize = usize::MAX;
 
 impl Editor {
-    /// Moves the cursor, and says how an operator takes the way there. `None` is a motion that
-    /// failed, which also drops the operator.
     pub(super) fn travel(
         &mut self,
         motion: TextMotion,
@@ -23,7 +19,6 @@ impl Editor {
         let text = self.text.as_str();
         let given = count;
         let count = times(count);
-        // Insert and Visual mode have a place after a line's last character.
         let past_end = self.mode != Mode::Normal;
         let line = line_start(text, self.cursor);
         match motion {
@@ -111,7 +106,6 @@ impl Editor {
         Some(span)
     }
 
-    /// Where `f`, `F`, `t`, or `T` stops; `None` with too few of `c` in the line.
     pub(super) fn find_from(
         &self,
         search: Search,

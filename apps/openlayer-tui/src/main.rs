@@ -1,10 +1,3 @@
-//! openlayer-tui, the terminal client.
-//!
-//! Startup to the first frame does no network I/O (cold start 150 ms): parse the arguments,
-//! resolve the environment from variables, the TUI's state file, and at most one
-//! `.devstack.json`, read the TUI's own session file, enter the terminal, and draw. The probe,
-//! the runtime, discovery, the driver, and every shape start after that frame.
-
 mod clipboard;
 mod event_loop;
 mod external_editor;
@@ -26,7 +19,6 @@ use crate::timing::{Budget, Timing};
 const USAGE: &str =
     "Usage: openlayer-tui [--server <url> | --env devstack[:<stack>]] [<task-id-or-slug>]";
 
-/// `openlayer-tui [--server <url> | --env devstack[:<stack>]] [<task-id-or-slug>]`
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     env: EnvChoice,
@@ -62,8 +54,6 @@ impl fmt::Display for ArgsError {
     }
 }
 
-/// Three arguments do not need a parser crate. With no task named, the working directory's single
-/// `.openlayer/tasks/<slug>` link names it.
 fn parse_args(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Args, ArgsError> {
     let mut env = None;
     let mut server = None;
@@ -194,9 +184,7 @@ fn main() -> ExitCode {
         typed_input: probe.typed_input,
         capabilities: probe.capabilities,
     };
-    // The loop restores the terminal as it ends.
     let result = runtime.block_on(event_loop::run(start));
-    // Printed on the restored screen, where it stays readable after the TUI is gone.
     if let Some(notice) = probe.notice {
         eprintln!("{notice}");
     }

@@ -1,5 +1,3 @@
-//! A task's session list.
-
 use openlayer_client::view::{Decision, SessionStatus};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
@@ -11,12 +9,9 @@ use crate::matches::step_rows;
 #[derive(Debug)]
 pub struct TaskScreen {
     pub task: TaskId,
-    /// The session under the cursor, by id, so a reorder keeps it; `None` puts it on the first.
     pub cursor: Option<SessionId>,
-    /// The task's artifacts beside the list. No session: its `S` copies.
     pub artifacts: ArtifactPane,
     pub pane: PaneFocus,
-    /// What `/` looked for in the titles, until `Esc`.
     pub search: Option<String>,
 }
 
@@ -45,7 +40,6 @@ impl TaskScreen {
         }
     }
 
-    /// The session under the cursor, resolved against the current order.
     fn cursor_session(&self, client: &Client) -> Option<SessionId> {
         let view = client.task_view(&self.task);
         match &self.cursor {
@@ -54,8 +48,6 @@ impl TaskScreen {
         }
     }
 
-    /// Feeds `Focus::Task::approvals_of`: the approvals shape of the session under the cursor
-    /// is wanted only while that session needs approval.
     pub fn cursor_session_needing_approval(&self, client: &Client) -> Option<SessionId> {
         let session = self.cursor_session(client)?;
         client
@@ -104,7 +96,6 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
                 task: screen.task.clone(),
                 session: session.clone(),
             };
-            // One source: the session's approvals shape, wanted while the cursor is here.
             let approval = app
                 .client
                 .pending_approvals_of(&session)
@@ -169,7 +160,6 @@ fn no_approval(screen: &TaskScreen, client: &Client) -> Refused {
     }
 }
 
-/// `Enter` after `/` on the session list.
 pub(super) fn run_search(app: &mut App, query: String) {
     if let Screen::Task(screen) = &mut app.screen {
         screen.search = Some(query);
@@ -177,7 +167,6 @@ pub(super) fn run_search(app: &mut App, query: String) {
     go_to_match(app, true, None);
 }
 
-/// `n` and `N` over the sessions' titles.
 fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
     let Screen::Task(screen) = &mut app.screen else {
         return;

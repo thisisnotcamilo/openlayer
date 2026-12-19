@@ -1,5 +1,3 @@
-//! Undo and redo: each step is the one range of bytes it changed.
-
 use super::lines::{line_start, snap_back};
 
 /// Vim's default `undolevels`.
@@ -21,7 +19,6 @@ struct Step {
     cursor: Place,
 }
 
-/// A change that may still grow: an insert session, or an operator and the text typed after it.
 #[derive(Debug)]
 struct Open {
     before: String,
@@ -31,7 +28,6 @@ struct Open {
 #[derive(Debug, Default)]
 pub(super) struct History {
     steps: Vec<Step>,
-    /// How many of `steps` are done; the rest were undone.
     done: usize,
     open: Option<Open>,
 }
@@ -42,7 +38,6 @@ impl History {
         self.open_below(text, cursor, 0);
     }
 
-    /// [`History::open`] with the cursor put `lines` further down.
     pub(super) fn open_below(&mut self, text: &str, cursor: usize, lines: usize) {
         self.open.get_or_insert_with(|| Open {
             before: text.to_owned(),
@@ -85,7 +80,6 @@ impl History {
         self.done = self.steps.len();
     }
 
-    /// Takes one step back, and returns the cursor for it; `None` with nothing to undo.
     pub(super) fn undo(&mut self, text: &mut String) -> Option<usize> {
         let step = &self.steps[self.done.checked_sub(1)?];
         text.replace_range(step.at..step.at + step.inserted.len(), &step.removed);
@@ -93,7 +87,6 @@ impl History {
         Some(step.cursor.offset(text))
     }
 
-    /// Takes one undone step again, and returns the cursor for it.
     pub(super) fn redo(&mut self, text: &mut String) -> Option<usize> {
         let step = self.steps.get(self.done)?;
         text.replace_range(step.at..step.at + step.removed.len(), &step.inserted);
@@ -103,8 +96,6 @@ impl History {
 }
 
 impl Place {
-    /// The place in `text`: its line's end if the line is shorter now, the last line's start if
-    /// the line is gone.
     fn offset(self, text: &str) -> usize {
         let mut lines = text.split('\n');
         let start: usize = lines

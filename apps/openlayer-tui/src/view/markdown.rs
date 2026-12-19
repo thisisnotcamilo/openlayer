@@ -1,6 +1,3 @@
-//! Message text drawn from the core's markdown blocks: inline styles, list markers with a
-//! hanging indent, quote bars, code blocks, rules, and tables, wrapped by display width.
-
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
@@ -10,13 +7,9 @@ use openlayer_client::view::markdown::{self, Align, Body, Cell, InlineStyle, Mar
 use super::copy::Tone;
 use super::{text, tone_style};
 
-/// Inline code and code blocks. Green is the one base color no other part of the screen uses.
 const CODE: Color = Color::Green;
 const CODE_INDENT: &str = "  ";
-/// How much further in a nested list starts than its parent item's text, as the web's
-/// nested `padding-left` does.
 const NESTED_LIST_INDENT: &str = "  ";
-/// Between table columns, where the web pads each cell.
 const COLUMN_GAP: &str = "  ";
 
 /// A list marker or a quote bar before a row's text. It draws as quiet text does; removing a
@@ -25,7 +18,6 @@ pub(super) fn lead_style() -> Style {
     tone_style(Tone::Quiet).remove_modifier(Modifier::HIDDEN)
 }
 
-/// `source`'s lines at `width` columns, each styled over `base`.
 pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static>> {
     let quiet = tone_style(Tone::Quiet);
     let mut out = Vec::new();
@@ -96,9 +88,6 @@ pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static
     out
 }
 
-/// A table as the web lays it out: each column as wide as its widest cell, the widest
-/// narrowed first until the table fits `room`, cells wrapped inside their column, a bold
-/// header over a rule, and, once a row takes more than one line, a dotted rule between rows.
 // shortcut: below one column per cell plus the gaps, rows run past `room` and the pane clips
 // them; upgrade to dropping columns if agents send tables that wide.
 fn table_rows(table: &Table, room: usize, base: Style) -> Vec<Vec<Span<'static>>> {
