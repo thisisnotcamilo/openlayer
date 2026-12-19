@@ -385,7 +385,7 @@ Hand-listed; the script checks each function is still exported from its file. "P
 
 ## 4. Not built yet
 
-Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink. Gate 3 runs `bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts --gate A`, which fails while slice A lists anything.
+Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink.
 
 ### Slice A: 0 planned
 

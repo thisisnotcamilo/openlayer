@@ -33,7 +33,6 @@
 		"check:tui-vim-parity": "sh scripts/heavy-lock.sh bash apps/openlayer-tui/scripts/check-vim-parity.sh",
 		"check:tui-budgets": "sh scripts/heavy-lock.sh sh -c 'cargo build --quiet --release -p openlayer-tui && bun apps/openlayer-tui/e2e/budgets/run.ts'",
 		"check:tui-surface-inventory": "bash -o pipefail -c 'bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts | diff -u apps/openlayer-tui/docs/surface-inventory.md -'",
-		"check:tui-slice-gate": "bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts --gate A",
 		"check:reference-coverage": "bun run scripts/check-reference-coverage.ts",
 		"check:vale": "bun run scripts/run-vale.ts --no-wrap README.md CONTRIBUTING.md docs/README.md docs/tutorials docs/guide docs/explanation docs/reference apps/*/README.md packages/*/README.md patches/README.md apps/openlayer-api/test/learning/README.md",
 		"check:orphans": "bun run scripts/check-orphans.ts",

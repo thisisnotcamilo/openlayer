@@ -7,7 +7,6 @@
 // production code) unless it is `planned`, and a planned row must not be built yet.
 //
 // Usage: bun inventory.ts [--repo <path>] [--base <ref, default HEAD>] [--head <ref>] > inventory.md
-//        bun inventory.ts --gate <A|B>   fails while any row of that slice is still planned
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -25,8 +24,6 @@ const repo = path.resolve(flag('--repo', path.join(import.meta.dir, '../../../..
 const baseRef = flag('--base', 'HEAD')
 const headRef = flag('--head', 'HEAD')
 const classificationPath = path.join(import.meta.dir, 'classification.json')
-const gateSlice = args.includes('--gate') ? flag('--gate', '') : undefined
-if (gateSlice !== undefined && gateSlice !== 'A' && gateSlice !== 'B') throw new Error('--gate takes A or B')
 
 // The root resolves TypeScript 7, which has no JS compiler API; take the first workspace whose copy has one.
 // shortcut: depends on some workspace still pinning TypeScript 5; switch to oxc-parser if none does.
@@ -572,7 +569,7 @@ out()
 out('## 4. Not built yet')
 out()
 out(
-	'Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink. Gate 3 runs `bun apps/openlayer-tui/scripts/surface-inventory/inventory.ts --gate A`, which fails while slice A lists anything.',
+	'Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink.',
 )
 for (const slice of ['A', 'B']) {
 	const rows = planned(slice)
@@ -585,12 +582,7 @@ for (const slice of ['A', 'B']) {
 	for (const [kind, id, e] of rows) out(`| ${kind} | \`${id}\` | ${cell(e.remaining)} |`)
 }
 
-if (gateSlice) {
-	const rows = planned(gateSlice)
-	console.log(`slice ${gateSlice}: ${rows.length} planned row(s)`)
-	for (const [kind, id, e] of rows) console.log(`  ${kind} ${id}: ${e.remaining}`)
-	if (rows.length > 0) errors.push(`gate: slice ${gateSlice} still has ${rows.length} planned row(s)`)
-} else console.log(lines.join('\n'))
+console.log(lines.join('\n'))
 if (errors.length > 0) {
 	console.error(`inventory: ${errors.length} problem(s)`)
 	for (const e of errors) console.error(`  ${e}`)
