@@ -127,7 +127,7 @@ These keys mean the same on both sides: the motions, `ctrl-d`, `ctrl-u`, `ctrl-f
 | `N` | Previous match |
 | `f` | Show the sessions full screen, or split the screen again |
 
-A task opens on its sessions, most recently active first, archived last (ADR-58). `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.
+A task opens on its sessions, most recently active first, archived last. `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.
 
 ## Session transcript
 
