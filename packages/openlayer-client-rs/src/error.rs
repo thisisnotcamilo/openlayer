@@ -110,7 +110,7 @@ pub enum ApiError {
     /// 401, or a 403 without data: the credential is not accepted.
     #[error("the credential was refused")]
     Unauthorized,
-    /// A 4xx with a code, or a 403 with data (ADR-26): the server refused, nothing committed.
+    /// A 4xx with a code, or a 403 with data: the server refused, nothing committed.
     #[error("the API refused the request: {code:?}")]
     Refused {
         status: u16,

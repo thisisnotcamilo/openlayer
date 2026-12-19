@@ -1,9 +1,9 @@
 //! The transcript fold against goldens the web's own `useSessionEvents` and artifact
-//! classification produced (ADR-44, criterion 4). Regenerate them with
+//! classification produced. Regenerate them with
 //! `apps/openlayer-tui/scripts/check-transcript-parity.sh --write`.
 //!
 //! Real sessions captured with `--capture` are checked too when
-//! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory; they stay out of git (ADR-12).
+//! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory; they stay out of git.
 
 #![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
 

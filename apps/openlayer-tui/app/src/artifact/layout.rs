@@ -3,12 +3,10 @@
 //! The layout lives here, not in the shell, because scrolling needs rows: `ctrl-d` through a
 //! 350-row mockup, `j` through a block taller than the screen, and keeping the cursor block
 //! on screen when an embed's height arrives are all row arithmetic the update must do without
-//! a terminal crate. The view only styles the rows this module decided (prototype defect:
-//! a layout of ratatui `Line`s that the update scrolled by, which this crate cannot hold).
+//! a terminal crate. The view only styles the rows this module decided.
 //!
 //! A row never holds styled text, only byte ranges of the source, the columns put between them,
-//! and the block they belong to; the view styles each range from the core's `SourceMarkup`
-//! (ADR-25).
+//! and the block they belong to; the view styles each range from the core's `SourceMarkup`.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -18,7 +16,7 @@ use unicode_width::UnicodeWidthChar;
 
 use super::pixels::{EmbedKey, EmbedSize, EmbedSizes};
 
-/// Links whose destination is longer than this many characters show it as `…` (ADR-25).
+/// Links whose destination is longer than this many characters show it as `…`.
 const LINK_DESTINATION_MAX_CHARS: usize = 24;
 /// Columns a tab takes.
 const TAB_COLUMNS: u16 = 4;
@@ -128,7 +126,7 @@ impl DocLayout {
         }
     }
 
-    /// A markdown document as its polished source (ADR-25): each source line wrapped at
+    /// A markdown document as its polished source: each source line wrapped at
     /// `width` by display width with a hanging indent from its indent and its list or quote
     /// marker. Table rows have their cells padded so the columns line up; they and code lines
     /// stay one row each and scroll sideways. A diagram shows its fence as text until it is
@@ -314,7 +312,7 @@ impl DocLayout {
     }
 
     /// The blocks drawn on the same rows as `block`: every cell of a table row, else `block`
-    /// alone. A selection takes whole lines (ADR-53).
+    /// alone. A selection takes whole lines.
     pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
         let alone = block..block + 1;
         let Some(rows) = self.block_rows.get(block).filter(|rows| !rows.is_empty()) else {

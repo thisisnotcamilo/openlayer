@@ -1,7 +1,7 @@
 //! The artifact document model, identical in block structure to the web viewer.
 //!
-//! Blocks are the web's after-mount `collectAnchorBlocks` output for the same markdown
-//! (ADR-07). The parser is pulldown-cmark plus a layer that reproduces marked 17.0.6 and
+//! Blocks are the web's after-mount `collectAnchorBlocks` output for the same markdown.
+//! The parser is pulldown-cmark plus a layer that reproduces marked 17.0.6 and
 //! Tiptap 3.22.5 behavior; goldens dumped from the web's own code keep them in lockstep.
 
 mod anchor;

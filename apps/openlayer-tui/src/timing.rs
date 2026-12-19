@@ -1,5 +1,5 @@
 //! Budget samples (ADR 0005, ADR 0018), written as JSON lines when `OPENLAYER_TUI_TIMING_LOG`
-//! is set. Each line is `{"kind":"<budget>","ms":<elapsed>}`, the prototype's format, so the
+//! is set. Each line is `{"kind":"<budget>","ms":<elapsed>}`, so the
 //! budget check reads it and exits non-zero when a percentile exceeds its budget. A process's
 //! peak memory is `{"kind":"peak_rss_<process>","mb":<peak>}`, written once as it ends.
 

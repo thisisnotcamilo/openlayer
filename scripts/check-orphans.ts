@@ -17,7 +17,7 @@ const REACHABILITY_ROOTS = [
 	'openlayer-e2e',
 	// The Rust terminal client; cargo builds it, so no package.json edge reaches it.
 	'openlayer-tui',
-	// Slice B's render crate for the terminal client; no crate links it until slice B's shell does.
+	// The terminal client's render crate; cargo links it, so no package.json edge reaches it.
 	'openlayer-render-rs',
 ].map((name) => `@openlayer/${name}`)
 

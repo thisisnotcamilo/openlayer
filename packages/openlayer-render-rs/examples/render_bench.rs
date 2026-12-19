@@ -33,7 +33,7 @@ const WIDTH_CSS: u32 = 1200;
 /// 64 rows of the TUI's fallback 16 CSS px cell, at the device scale.
 const SLICE_CSS: f32 = 64.0 * 16.0;
 
-/// Mockups keep their full height inline, as in the TUI (ADR-28).
+/// Mockups keep their full height inline, as in the TUI.
 fn max_height_css(source: &RenderSource) -> Option<u32> {
     if matches!(source, RenderSource::Html { .. }) {
         return None;

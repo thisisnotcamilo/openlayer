@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Slash command parity check: the Rust commands module against the web's own code (ADR-48).
+# Slash command parity check: the Rust commands module against the web's own code.
 #
 # 1. Re-dumps the fallback lists and the goldens with the web code and byte-compares them with
 #    the committed ones. A difference means the web changed its lists or rules: regenerate with

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Model parity check: the Rust models module against the web's own code (ADR-54 pattern).
+# Model parity check: the Rust models module against the web's own code.
 #
 # 1. Re-dumps the bundled model tables and the goldens with the web code and byte-compares
 #    them with the committed ones. A difference means the web changed its models or rules:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Auto-advance parity check: the Rust auto_advance module against the web's own code (ADR-54 pattern).
+# Auto-advance parity check: the Rust auto_advance module against the web's own code.
 #
 # 1. Re-dumps the goldens with the web code and byte-compares them with the committed ones. A
 #    difference means the web changed its switches or rules: regenerate with `--write`, then make

@@ -9,9 +9,9 @@
 //!
 //! `Esc`, `ctrl-c`, and `:` belong to the mode layer ([`ModeKey`]) in every layer, and no
 //! table may bind them, so no table can make `Esc` navigate or `ctrl-c` mean something else
-//! (ADR-59 rule 1).
+//! (rule 1 of the key rules in `docs/keys.md`).
 //!
-//! ADR-59's rules are checked against these tables by the tests at the bottom. The tables
+//! The key rules are checked against these tables by the tests at the bottom. The tables
 //! also feed the help overlay.
 
 use crate::editor::{Operator, TextMotion, VimAction};
@@ -199,7 +199,7 @@ pub enum Motion {
     PageUp,
 }
 
-/// What an action reaches, for ADR-59's rules.
+/// What an action reaches, for the key rules in `docs/keys.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
     /// Rule 1: movement follows vim, in any case (`j`, `G`).
@@ -244,7 +244,7 @@ pub enum HomeFilterAction {
 pub enum SessionListAction {
     Move(Motion),
     Open,
-    /// `y`, `n`, `Y` on the session under the cursor (ADR-59).
+    /// `y`, `n`, `Y` on the session under the cursor.
     Approve,
     Deny,
     ApproveAll,
@@ -279,7 +279,7 @@ pub enum TranscriptAction {
     Approve,
     Deny,
     ApproveAll,
-    /// Back to the task's session list, the cursor on this session (ADR-58).
+    /// Back to the task's session list, the cursor on this session.
     Back,
     GoHome,
     Help,
@@ -335,14 +335,14 @@ pub enum DocumentAction {
     Approve,
     /// `r`: resolve the cursor block's thread; with several, the comments column picks one.
     Resolve,
-    /// `t`: show or hide the comments column (ADR-47). Lowercase, because a capital that neither
+    /// `t`: show or hide the comments column. Lowercase, because a capital that neither
     /// moves nor talks to the agent breaks key rule 3.
     ToggleThreads,
-    /// `f`: the artifact alone on the screen, or beside the conversation again (ADR-57).
+    /// `f`: the artifact alone on the screen, or beside the conversation again.
     FullScreen,
     /// `gc`: the keys to the comments column.
     FocusThreads,
-    /// `o`: show or hide the outline (ADR-24).
+    /// `o`: show or hide the outline.
     ToggleOutline,
     /// `go`: the keys to the outline, shown for as long as it has them.
     FocusOutline,
@@ -352,7 +352,7 @@ pub enum DocumentAction {
     /// layers must not share a table.
     NextMatch,
     PreviousMatch,
-    /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
+    /// `Enter` on an embed: open that artifact, pushing this one.
     OpenEmbed,
     /// `q`: pop the back stack, then the list.
     Back,
@@ -1158,10 +1158,10 @@ pub static CONFIRM_INTERRUPT_KEYS: KeyTable<ConfirmInterruptAction> = KeyTable {
     ],
 };
 
-/// A `:` command. Rare or irreversible actions live here, never on a single key (ADR-59 rule 5).
+/// A `:` command. Rare or irreversible actions live here, never on a single key (key rule 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Asks once while a write's outcome is unknown (ADR-41).
+    /// Asks once while a write's outcome is unknown.
     Quit,
     /// Quits without asking.
     ForceQuit,
@@ -1183,7 +1183,7 @@ pub enum Command {
     Owners,
     /// Goes to the line of this number, as a count before `G` does.
     Line,
-    /// Turns the line numbers on or off for the run (prototype ADR-53).
+    /// Turns the line numbers on or off for the run.
     Set,
 }
 
@@ -1566,7 +1566,7 @@ impl Action for ComposerAction {
 
 #[cfg(test)]
 mod tests {
-    //! ADR-59's key rules over every layer's table, the key sequencer, and the drift check of
+    //! The key rules of `docs/keys.md` over every layer's table, the key sequencer, and the drift check of
     //! `docs/keys.md` against the tables. Rule 5 (rare actions are `:` commands only) holds by
     //! construction: no action enum has a variant for sign-out or quit.
 

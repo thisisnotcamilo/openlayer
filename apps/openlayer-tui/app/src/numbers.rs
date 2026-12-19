@@ -1,4 +1,4 @@
-//! Line numbers: what `:set` chooses and what a margin shows (prototype ADR-53). A number counts
+//! Line numbers: what `:set` chooses and what a margin shows. A number counts
 //! the stops `j` and `k` move by, so `5j` lands on the row that reads 5.
 
 /// Vim's `number` and `relativenumber`. Both on, as at start, is its hybrid: the cursor line's

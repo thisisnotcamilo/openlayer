@@ -1,7 +1,7 @@
-//! Terminal setup, restore, and capability detection, carried from the prototype (ADR 0012).
+//! Terminal setup, restore, and capability detection (ADR 0012).
 //!
 //! Rex reports `TERM=xterm-256color`, so capabilities come from query replies, never
-//! from `TERM` (ADR-08). The probe never changes the user's tmux settings; it reports
+//! from `TERM`. The probe never changes the user's tmux settings; it reports
 //! what is missing instead.
 
 mod guard;

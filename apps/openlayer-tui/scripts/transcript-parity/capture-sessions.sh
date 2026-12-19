@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Captures every session in the local dev DB as a transcript parity fixture: its events, its
-# approvals, and its task's artifacts. Real task data, so it stays out of git (ADR-12).
+# approvals, and its task's artifacts. Real task data, so it stays out of git.
 # Usage: capture-sessions.sh [OUT_DIR]
 # Default OUT_DIR: ${OPENLAYER_TUI_CORPUS:-$HOME/.openlayer/tui-corpus}/transcripts.
 # Set OPENLAYER_TUI_PG_CONTAINER to read a devstack's Postgres container instead of this

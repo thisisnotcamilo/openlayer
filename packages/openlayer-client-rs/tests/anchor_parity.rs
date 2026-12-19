@@ -19,20 +19,28 @@ use openlayer_client::parity::feedback::{ExportMode, Placements, project};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// Fixtures that exercise a documented mismatch class (see apps/openlayer-tui/docs/prototype/spikes/S3-anchor-parity.md);
+/// Fixtures that exercise a mismatch class of `KNOWN_DIVERGENT_CLASSES`;
 /// they are reported, not asserted.
 const KNOWN_DIVERGENT_FIXTURES: &[&str] = &["stress-edge", "stress-math-html"];
 
 /// Mismatch classes the parser does not model, each proven by a probe in `fixtures/classes`.
 /// The list must change when the web's block model or the parser changes.
 const KNOWN_DIVERGENT_CLASSES: &[&str] = &[
+    // Tiptap's `:::` block syntax.
     "details-colon-fence",
+    // marked's empty list item rule.
     "empty-bullet-item",
+    // HTML blocks go through the DOM and the schema's `parseHTML` rules.
     "html-details",
+    // Tiptap parses an inline tag pair with the DOM, which decodes every HTML5 entity...
     "inline-html-entities",
+    // ...and leaves the markdown inside the pair as text.
     "inline-html-wraps-markdown",
+    // marked cuts a paragraph at any `$$`, where a math block could start.
     "math-dollars-split-paragraph",
+    // Tiptap's mention shortcode.
     "mention-shortcode",
+    // Tiptap's ordered list reads a fence on the marker line as paragraph text.
     "ordered-code-first-block",
 ];
 

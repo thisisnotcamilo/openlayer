@@ -1,4 +1,4 @@
-//! A task's session list (ADR-58).
+//! A task's session list.
 
 use openlayer_client::view::{Decision, SessionStatus};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
@@ -13,7 +13,7 @@ pub struct TaskScreen {
     pub task: TaskId,
     /// The session under the cursor, by id, so a reorder keeps it; `None` puts it on the first.
     pub cursor: Option<SessionId>,
-    /// The task's artifacts beside the list (S9 section 4). No session: its `S` copies.
+    /// The task's artifacts beside the list. No session: its `S` copies.
     pub artifacts: ArtifactPane,
     pub pane: PaneFocus,
     /// What `/` looked for in the titles, until `Esc`.

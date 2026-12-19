@@ -1,7 +1,7 @@
 //! The transcript, folded one turn at a time so a change costs the size of its turn, not the
 //! session (live update 100 ms on a 1,500-event session, ADR 0005).
 //!
-//! The carried-over `transcript::fold` stays the reference: each turn is folded by calling it
+//! `transcript::fold` stays the reference: each turn is folded by calling it
 //! on that turn's contiguous slice of events. A differential test folds every corpus session
 //! whole and by turns and expects equal items, so the parity goldens keep checking both.
 
@@ -148,7 +148,7 @@ pub(crate) struct TranscriptCache {
     /// Pending approvals, oldest first. An approval can wait with no event linked to it (a
     /// subagent's call is saved only when it finishes), so this list is apart from the turns.
     pending_approvals: Vec<Approval>,
-    /// Pending queued rows without a saved event of the same id (S8 section 3), oldest first.
+    /// Pending queued rows without a saved event of the same id, oldest first.
     queued: Vec<QueuedMessage>,
 }
 
@@ -295,7 +295,7 @@ impl TranscriptCache {
     }
 }
 
-/// Folds one turn's rows with the carried fold. Returns the turn, its `compacted` flag still
+/// Folds one turn's rows with the pure fold. Returns the turn, its `compacted` flag still
 /// unset, and whether it holds a compaction boundary.
 fn fold_turn(rows: &[ConversationEvent], approvals: &[Approval]) -> (Turn, bool) {
     let items = transcript::fold(

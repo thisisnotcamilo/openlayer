@@ -107,7 +107,7 @@ pub struct Compressed {
 }
 
 /// What a page does that a static render cannot show, for the "static preview" label and
-/// its link to the browser (prototype ADR-10).
+/// its link to the browser.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageNotes {
     pub scripts: bool,

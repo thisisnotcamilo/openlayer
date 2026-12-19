@@ -51,8 +51,8 @@ pub enum Focus {
     /// Home's list, with whose tasks it shows. The home journey.
     Home(TaskScope),
     /// A task's session list. `approvals_of` is the session under the cursor when it needs
-    /// approval, so `y`, `n`, and `Y` there answer from that session's approvals shape
-    /// (ADR-59). Declared here, not subscribed by a side effect of moving the cursor. The
+    /// approval, so `y`, `n`, and `Y` there answer from that session's approvals shape.
+    /// Declared here, not subscribed by a side effect of moving the cursor. The
     /// home journey; `artifacts` is the artifacts journey's half (slice B).
     Task {
         task: TaskId,
@@ -499,7 +499,7 @@ impl Client {
         Ok(self.open(target, kind))
     }
 
-    /// `Y`: approves every approval pending now in `target`'s session (ADR-45). Later ones
+    /// `Y`: approves every approval pending now in `target`'s session. Later ones
     /// still wait.
     #[expect(
         clippy::needless_pass_by_value,
@@ -599,7 +599,7 @@ impl Client {
         Ok(self.open_artifact_write(target, write))
     }
 
-    /// Delivers the open threads of `artifact` (S9 D1, D2). The export comes from the core's
+    /// Delivers the open threads of `artifact`. The export comes from the core's
     /// own review, so no caller can choose the comments, and `route` comes from the screen, so
     /// the target is its one session identity. A send when the session is idle, a queue while
     /// it works, never the deny of a pending approval. With `ExportMode::SendAndResolve` the

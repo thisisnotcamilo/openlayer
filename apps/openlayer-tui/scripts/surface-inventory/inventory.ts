@@ -1,4 +1,4 @@
-// Client surface inventory for openlayer-tui (gate 1).
+// Client surface inventory for openlayer-tui.
 // Enumerates Electric proxy routes and UI-side oRPC procedures from source, joins them and the
 // hand-listed web rules against classification.json, and prints the inventory as markdown.
 // Exits 1 when a surface is unclassified, a classified surface no longer exists, an entry is
@@ -435,7 +435,7 @@ for (const [id, rule] of Object.entries(classification.rules)) {
 }
 for (const op of rustOperations)
 	if (classification.procedures[op]?.status === 'web-only')
-		errors.push(`procedure ${op}: the prototype's Rust client calls it, yet it is classified web-only`)
+		errors.push(`procedure ${op}: the Rust client calls it, yet it is classified web-only`)
 
 // A call from a fn production code never reaches is not a call the client makes.
 const called = new Set<string>()
@@ -507,14 +507,14 @@ out()
 out('## 1. Electric shapes and streams')
 out()
 out(
-	`Client-readable routes mounted in \`${PROXY}/server.ts\`. "Base" means the route exists on \`${baseRef}\`; a route only on \`${headRef}\` is prototype-only. "Web reads" means an openlayer-ui collection or \`\${SYNC_ORIGIN}\` URL reads it (a blank can still be read through a constant or a computed path; the reason says so); "Rust" means \`Route::path\` (shapes) or \`stream_path\` (streams) in \`${CLIENT}\` follows it. A covered route must be followed unless it is planned.`,
+	`Client-readable routes mounted in \`${PROXY}/server.ts\`. "Base" means the route exists on \`${baseRef}\`; a route only on \`${headRef}\` is not on the base yet. "Web reads" means an openlayer-ui collection or \`\${SYNC_ORIGIN}\` URL reads it (a blank can still be read through a constant or a computed path; the reason says so); "Rust" means \`Route::path\` (shapes) or \`stream_path\` (streams) in \`${CLIENT}\` follows it. A covered route must be followed unless it is planned.`,
 )
 out()
 out('| Route | Kind | Table | Audience | Base | Web reads | Rust | Status | Reason |')
 out('|---|---|---|---|---|---|---|---|---|')
 for (const r of clientRoutes) {
 	const e = classification.shapes[r.id]
-	const base = baseIds.has(r.id) ? (headIds.has(r.id) ? 'yes' : 'removed on head') : 'prototype-only, not on main'
+	const base = baseIds.has(r.id) ? (headIds.has(r.id) ? 'yes' : 'removed on head') : 'no, new on head'
 	out(
 		`| \`${r.id}\` | ${r.kind}${r.columnSubset ? ' (column subset)' : ''} | ${r.table ?? ''} | ${r.audience} | ${base} | ${webReads(r.id) ? 'yes' : ''} | ${rustFollows(r.id) ? 'yes' : ''} | ${statusCell(e)} | ${cell(e?.reason)} |`,
 	)

@@ -895,7 +895,7 @@ fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// The oldest waiting approval (ADR-40); the bottom line names the keys that answer it.
+/// The oldest waiting approval; the bottom line names the keys that answer it.
 pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[Approval]) {
     let Some(first) = approvals.first() else {
         return;

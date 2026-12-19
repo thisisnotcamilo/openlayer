@@ -1,8 +1,8 @@
-//! The home journey: Home's task list and a task's session list (ADR-0007, ADR-58).
+//! The home journey: Home's task list and a task's session list (ADR 0007).
 //!
 //! It owns the `Tasks`, `Sessions`, and `TaskSessions` tables, the `Focus::Home` and
-//! `Focus::Task` variants, and Home's list in the web's order. It has no writes in slice A
-//! (archive and rename are `:` commands of a later slice).
+//! `Focus::Task` variants, and Home's list in the web's order. It has no writes
+//! yet: archive and rename are in `apps/openlayer-tui/TODO.md`.
 
 use std::collections::HashMap;
 
@@ -32,7 +32,7 @@ pub(crate) fn wanted_for_home() -> Vec<Want> {
 }
 
 /// `Focus::Task`: the task's scoped sessions, plus the approvals of the session under the
-/// cursor while it needs approval (ADR-59), from the sessions journey's table.
+/// cursor while it needs approval, from the sessions journey's table.
 pub(crate) fn wanted_for_task(task: &TaskId, approvals_of: Option<&SessionId>) -> Vec<Want> {
     let mut wants = vec![Want::Shape(Route::TaskSessions(task.clone()))];
     wants.extend(approvals_of.map(|session| Want::Shape(Route::SessionApprovals(session.clone()))));
@@ -111,7 +111,7 @@ impl HomeTables {
     }
 
     /// A task's sessions, most recently active first, archived last
-    /// (compareSessionsByActivityMinute, ADR-58). From the task's scoped shape once it has
+    /// (compareSessionsByActivityMinute). From the task's scoped shape once it has
     /// loaded, else from Home's, so opening a task shows its sessions at once.
     pub(crate) fn sessions_of(&self, task: &TaskId) -> Vec<&Session> {
         let scoped = self

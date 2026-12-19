@@ -25,8 +25,8 @@ use crate::domain::{
 use crate::error::{DecodeError, StopCause, SyncFault};
 
 /// Every shape the client follows: the single list. The path, the row type ([`Rows`]), and
-/// the store table are derived from the variant by exhaustive matches, so a route added for
-/// slice B (artifacts, comments) fails to compile until each is handled.
+/// the store table are derived from the variant by exhaustive matches, so a new route
+/// fails to compile until each is handled.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Route {
     /// Every task the user can see, for Home (ADR-0007).

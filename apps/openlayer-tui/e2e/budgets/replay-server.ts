@@ -1,7 +1,7 @@
 /**
  * A local stand-in for the API, Electric, and the durable stream, so the budget checks need no
  * devstack. It answers only what openlayer-tui asks on Home, a task's session list, and a
- * followed session, the way the devstack spike measured the real servers answer:
+ * followed session, the way the real servers were measured to answer on a devstack:
  *
  * - `/.well-known/openlayer` names this server as every origin, with the contract hash the
  *   binary was built from, so the binary reaches it through `--server` as it reaches a real one.
@@ -157,7 +157,7 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 		add(`/v2/sessions/${id}/approvals`, 'approvals', [])
 	}
 	// Encoded and compressed once, before the first request, so no sample pays for it; devstack's
-	// Electric spent about 65 ms on the large snapshot (spike q2), which is server time, not the TUI's.
+	// Electric spent about 65 ms on the large snapshot (ADR 0010), which is server time, not the TUI's.
 	const snapshots = new Map(
 		[...shapes].map(([path, shape]) => {
 			const plain = new TextEncoder().encode(JSON.stringify(shapeMessages(shape)))

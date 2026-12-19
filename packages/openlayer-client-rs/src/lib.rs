@@ -10,10 +10,11 @@
 //!   [`Client::apply`].
 //!
 //! The internals are split by journey: `home` (the task list and a task's sessions),
-//! `sessions` (one followed session and its writes), and `auth` (sign-in and the session
-//! file). Each journey owns its tables, its write kinds, and its [`Focus`] variant; the client
-//! only dispatches. Slice B adds an artifacts journey and new variants of the closed `Route`,
-//! `WriteKind`, and `Focus` enums, whose exhaustive matches show every place it must reach.
+//! `sessions` (one followed session and its writes), `artifacts` (a task's artifacts and their
+//! review), and `auth` (sign-in and the session file). Each journey owns its
+//! tables, its write kinds, and its [`Focus`] variant; the client only dispatches. A new
+//! journey adds variants to the closed `Route`, `WriteKind`, and `Focus` enums, whose
+//! exhaustive matches show every place it must reach.
 //!
 //! Views ([`view`]) borrow the client's rows, so nothing is copied per change. Wire types
 //! (Electric messages, generated API types, durable-stream values) never cross this surface.
@@ -23,22 +24,16 @@
 mod api;
 mod artifacts;
 mod auth;
-// The carried pure modules. The parity goldens reach them through the `parity` feature; the
-// journeys reach them as they are filled in.
+// Pure modules, some ahead of the features that will call them (`apps/openlayer-tui/TODO.md`).
+// The parity goldens reach them through the `parity` feature.
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "carried rules the home journey reads once filled in"
-    )
+    expect(dead_code, reason = "auto-advance is not built yet")
 )]
 mod auto_advance;
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "carried rules the home journey reads once filled in"
-    )
+    expect(dead_code, reason = "Home's board and drafts are not built yet")
 )]
 mod board;
 mod client;
@@ -46,7 +41,7 @@ mod client;
     not(feature = "parity"),
     expect(
         dead_code,
-        reason = "carried slash-command rules for slice B's composer"
+        reason = "the launch prompt's slash commands wait for launch"
     )
 )]
 mod commands;
@@ -62,7 +57,7 @@ pub mod fixtures;
 mod home;
 #[cfg_attr(
     not(feature = "parity"),
-    expect(dead_code, reason = "carried model rules for the launch slice")
+    expect(dead_code, reason = "model display and choice wait for launch")
 )]
 mod models;
 mod sessions;

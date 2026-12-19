@@ -185,7 +185,7 @@ impl Projection {
     pub fn export(&self, artifact_file_name: &str, mode: ExportMode) -> ExportedFeedback {
         let threads: Vec<&Thread> = self.visible(Visibility::Open).collect();
         // The web keeps one name lookup for all threads and the last write wins, so a user's
-        // root comment can show the name from that user's reply in another thread (S3 web bug,
+        // root comment can show the name from that user's reply in another thread (a web bug,
         // kept for parity).
         let mut names: HashMap<&str, &str> = HashMap::new();
         for thread in &threads {

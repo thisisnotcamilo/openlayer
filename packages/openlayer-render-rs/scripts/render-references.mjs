@@ -1,6 +1,5 @@
 // Web reference renders for the render module's pixel-score tests, made with headless
-// Chrome. Tooling only: the TUI never runs a browser. Method follows S5
-// (apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md).
+// Chrome. Tooling only: the TUI never runs a browser.
 //
 // Usage, from the repo root:
 //   bun packages/openlayer-render-rs/scripts/render-references.mjs <mmd-dir> <html-dir> <out-dir>

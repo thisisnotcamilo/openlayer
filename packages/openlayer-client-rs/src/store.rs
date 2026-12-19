@@ -21,7 +21,7 @@ use crate::sessions::turns::EventLog;
 use crate::sessions::{Followed, Live, SessionTables};
 use crate::sync::{Delta, DeltaKind, Route, RowRejection, SyncState, TxWindow};
 
-/// Rows of one id-keyed table, unordered, as a slice so the carried-over pure rules
+/// Rows of one id-keyed table, unordered, as a slice so the pure rules
 /// (`board::task_list`, the fold) read them in place.
 #[derive(Debug)]
 pub(crate) struct Table<R> {

@@ -14,7 +14,7 @@ describe('fixture', () => {
 	const rootUserMessages = (rows: typeof large) =>
 		rows.filter((row) => row.event_type === 'message' && row.role === 'user').length
 
-	test('the large session is the production p90 of ADR 0005, with the spike size spread', () => {
+	test('the large session is the production p90 of ADR 0005, with its size spread', () => {
 		// Given the seeded fixture, then the large session has 1,500 events and about 4 MB
 		expect(large).toHaveLength(EVENTS_PER_SESSION)
 		expect(payloadBytes(large)).toBeGreaterThan(3_500_000)

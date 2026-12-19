@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Transcript parity check: the Rust session fold against the web's own code (ADR-44, criterion 4).
+# Transcript parity check: the Rust session fold against the web's own code.
 #
 # 1. Re-dumps every committed fixture with the web code into a temp dir and byte-compares the
 #    result with the committed goldens. A difference means the web's conversation rules changed:

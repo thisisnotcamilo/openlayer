@@ -1,8 +1,8 @@
 //! The Electric 1.x shape log protocol for one shape: request position and materialized rows.
 //!
-//! Ported from the S1 spike. Protocol sources: `@electric-sql/client` 1.5.28 and, for tags and
+//! Protocol sources: `@electric-sql/client` 1.5.28 and, for tags and
 //! move events, `@tanstack/electric-db-collection` 0.4.10 (`src/tag-index.ts`, `src/electric.ts`).
-//! Only the full log is followed: per-task routes need no subsets (ADR-03).
+//! Only the full log is followed: per-task routes need no subsets.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -110,7 +110,7 @@ impl Shape {
     /// Applies a response body. A `must-refetch` resets the shape and drops the rest of the body.
     #[allow(
         clippy::too_many_lines,
-        reason = "one pass over Electric's message kinds in protocol order, carried as is"
+        reason = "one pass over Electric's message kinds in protocol order"
     )]
     pub fn apply_messages(&mut self, messages: Vec<Value>, next_handle: Option<String>) -> Batch {
         let mut batch = Batch::default();

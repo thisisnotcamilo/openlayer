@@ -56,7 +56,7 @@
 		},
 		"/v2/hosts": {
 			"status": "excluded",
-			"reason": "Kept for released clients; /v3/hosts superseded it. The prototype still reads v2 for launch defaults and should move to v3."
+			"reason": "Kept for released clients; /v3/hosts superseded it."
 		},
 		"/v2/queued-messages": {
 			"status": "excluded",
@@ -64,7 +64,7 @@
 		},
 		"/v2/task-organization-acls": {
 			"status": "deferred",
-			"reason": "Sharing grants that feed the web's permission gates up front. Until then the TUI shows the API's 403 reason (ADR-26)."
+			"reason": "Sharing grants that feed the web's permission gates up front. Until then the TUI shows the API's 403 reason."
 		},
 		"/v2/task-user-acls": {
 			"status": "deferred",
@@ -72,7 +72,7 @@
 		},
 		"/v2/task-user-settings": {
 			"status": "deferred",
-			"reason": "A non-owner's auto-advance switches (ADR-58). Auto-advance comes after A+B."
+			"reason": "A non-owner's auto-advance switches. Auto-advance comes after A+B."
 		},
 		"/v2/task-workspace-setup-for-host": {
 			"status": "deferred",
@@ -98,7 +98,7 @@
 		"/v3/session-hosts": {
 			"status": "covered",
 			"slice": "A",
-			"reason": "Online state of the followed session's host, as the web's session host status shows it. The prototype does not read it yet."
+			"reason": "Online state of the followed session's host, as the web's session host status shows it."
 		},
 		"/v3/agent-slash-commands": {
 			"status": "covered",
@@ -283,7 +283,7 @@
 		},
 		"auth.user.settings.get": {
 			"status": "deferred",
-			"reason": "Launch defaults (model, effort, agent). The prototype calls it for launch, which comes after A+B."
+			"reason": "Launch defaults (model, effort, agent). Launch comes after A+B."
 		},
 		"auth.user.settings.update": {
 			"status": "web-only",
@@ -355,11 +355,11 @@
 		},
 		"auth.login.begin": {
 			"status": "excluded",
-			"reason": "Browser sign-in flow in auth-client. The TUI reuses the CLI login (ADR-04)."
+			"reason": "Browser sign-in flow in auth-client. The TUI signs in with a device grant instead (ADR 0001)."
 		},
 		"auth.login.complete": {
 			"status": "excluded",
-			"reason": "Browser sign-in flow in auth-client. The TUI reuses the CLI login (ADR-04)."
+			"reason": "Browser sign-in flow in auth-client. The TUI signs in with a device grant instead (ADR 0001)."
 		},
 		"auth.device.begin": {
 			"status": "covered",
@@ -391,7 +391,7 @@
 		},
 		"sessions.fork": {
 			"status": "deferred",
-			"reason": "Fork, after A+B. The prototype calls v1; the web's main path (useSessionActions) moved to sessions.v2.fork, so the TUI should too."
+			"reason": "Fork, after A+B. The web's main path (useSessionActions) moved to sessions.v2.fork, so the TUI should too."
 		},
 		"sessions.handoff": {
 			"status": "deferred",
@@ -412,7 +412,7 @@
 		},
 		"sessions.launch": {
 			"status": "deferred",
-			"reason": "Launch a session on a host, after A+B. The prototype calls it."
+			"reason": "Launch a session on a host, after A+B."
 		},
 		"sessions.update": {
 			"status": "covered",
@@ -464,7 +464,7 @@
 		},
 		"tasks.launchDraft": {
 			"status": "deferred",
-			"reason": "Launch a draft, after A+B. The prototype calls it."
+			"reason": "Launch a draft, after A+B."
 		},
 		"tasks.saveDraft": {
 			"status": "web-only",
@@ -472,7 +472,7 @@
 		},
 		"tasks.update": {
 			"status": "deferred",
-			"reason": "Rename and auto-advance switches, after A+B. The prototype calls it."
+			"reason": "Rename and auto-advance switches, after A+B."
 		},
 		"tasks.reassignOwner": {
 			"status": "web-only",
@@ -480,7 +480,7 @@
 		},
 		"tasks.archive": {
 			"status": "deferred",
-			"reason": "Archive from Home, after A+B. The prototype calls it."
+			"reason": "Archive from Home, after A+B."
 		},
 		"tasks.list": {
 			"status": "excluded",
@@ -596,7 +596,7 @@
 		},
 		"comments.delete": {
 			"status": "deferred",
-			"reason": "Delete a comment, after A+B. The prototype calls it."
+			"reason": "Delete a comment, after A+B."
 		},
 		"comments.edit": {
 			"status": "deferred",
@@ -632,11 +632,11 @@
 		},
 		"artifacts.list": {
 			"status": "excluded",
-			"reason": "No client calls it (only a TUI spike did); artifacts come from shapes."
+			"reason": "No client calls it; artifacts come from shapes."
 		},
 		"artifacts.get": {
 			"status": "excluded",
-			"reason": "No client calls it (only a TUI spike did); artifacts come from shapes."
+			"reason": "No client calls it; artifacts come from shapes."
 		},
 		"artifacts.versions.list": {
 			"status": "deferred",
@@ -923,7 +923,7 @@
 			"file": "apps/openlayer-ui/src/lib/kanban/columnEngine.ts",
 			"what": "A task's column is the highest-ranked rpi label on its winning session; no label goes to todo.",
 			"status": "deferred",
-			"reason": "Home's board view; slice A ships Home's list view. The prototype already has board parity."
+			"reason": "Home's board view; slice A ships Home's list view."
 		},
 		"kanban-columns-build": {
 			"fn": "buildKanbanColumns",
@@ -1302,7 +1302,7 @@
 			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionPermissionControls.ts",
 			"what": "Bypass off applies at once with rollback; bypass on needs a confirmation.",
 			"status": "deferred",
-			"reason": "Turning bypass on or off, after A+B. The prototype has :bypass."
+			"reason": "Turning bypass on or off, after A+B."
 		},
 		"send-interrupt-controls": {
 			"fn": "useSessionSendControls",

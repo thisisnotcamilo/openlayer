@@ -106,7 +106,7 @@ pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Opti
     Flow::Continue
 }
 
-/// `ctrl-c` and `:q`. Asks once while a write's outcome is unknown (ADR-41); any kind of
+/// `ctrl-c` and `:q`. Asks once while a write's outcome is unknown; any kind of
 /// write counts, because the question reads the client's one ledger.
 pub(super) fn request_quit(app: &mut App) -> Flow {
     if app.client.quit_risk().is_some() && !matches!(app.overlay, Some(Overlay::ConfirmQuit)) {

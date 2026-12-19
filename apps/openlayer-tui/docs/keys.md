@@ -10,8 +10,6 @@ A paste is text, never keys. In the composer and the comment editor it keeps its
 
 ## Key rules
 
-From prototype ADR-59.
-
 1. Movement, modes, `q`, and `Esc` follow vim. `q` goes back one level and never quits; `:q` and `ctrl-c` quit. `Esc` cancels a prompt, a mode, or a filter, and never otherwise navigates.
 2. A lowercase letter acts on the item under the cursor and stays local: `y`, `n`. A doubled one does too, as vim's `dd` does.
 3. A capital changes the session or talks to the agent: `S`, `Q`, `X`, `I`, `Y`.
@@ -23,8 +21,6 @@ From prototype ADR-59.
 Inside a message box letters are vim's, so rules 2 and 3 do not hold there. None of them reaches the agent.
 
 ## Line numbers
-
-From prototype ADR-53.
 
 The artifact and the transcript number the rows that `j` and `k` stop on, so `5j` lands on the row that reads 5, and `12G` or `:12` on row 12. The number is on a row's first line. In the artifact a row is a block, and all cells of a table row are one. In the transcript it is an item, the folded turns before a compaction, the text still streaming with the messages not yet confirmed, or a queued message.
 

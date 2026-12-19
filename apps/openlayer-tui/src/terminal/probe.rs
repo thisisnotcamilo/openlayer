@@ -1,11 +1,11 @@
-//! One-shot capability probe (S4 recommendation 2, S6 "adopt with a lower timeout").
+//! One-shot capability probe.
 //!
 //! Round 1 asks DA2 and XTVERSION, so tmux is known before any kitty query is sent: an
-//! unwrapped APC sets the tmux pane title (S4 defect 1). Round 2 asks the rest. Each round
+//! unwrapped APC sets the tmux pane title. Round 2 asks the rest. Each round
 //! ends with DA1 as the sentinel. Inside tmux, the kitty, RGB, and version queries and the
 //! sentinel go through passthrough to the outer terminal, while synchronized output and the
 //! cell size are asked of tmux itself, because tmux owns the pane and XTWINOPS through
-//! passthrough describes the outer window (S4 defect 4).
+//! passthrough describes the outer window.
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -104,7 +104,7 @@ fn run() -> io::Result<Probe> {
         // Keys reach the app through tmux, which does not speak the kitty keyboard protocol.
         capabilities.kitty_keyboard = false;
         capabilities.shift_enter = tmux.as_ref().is_some_and(Tmux::reports_shift_enter);
-        // tmux drops OSC 8 unless its `terminal-features` include `hyperlinks` (S4 defect 5).
+        // tmux drops OSC 8 unless its `terminal-features` include `hyperlinks`.
         capabilities.hyperlinks = false;
     } else {
         let queries = [
@@ -121,7 +121,7 @@ fn run() -> io::Result<Probe> {
         capabilities.kitty_keyboard = second.kitty_keyboard;
         capabilities.shift_enter = second.kitty_keyboard;
         // shortcut: no query exists for OSC 8, so any terminal that answers XTVERSION is assumed
-        // to support it, as S4 found for Rex. Upgrade with a per-terminal list if links misrender.
+        // to support it, as Rex does. Upgrade with a per-terminal list if links misrender.
         capabilities.hyperlinks = first.version.is_some();
     }
     capabilities.kitty_graphics = second.kitty_ok(KITTY_QUERY_ID);

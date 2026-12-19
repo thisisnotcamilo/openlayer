@@ -1,7 +1,7 @@
 //! Splits a streamed JSON array into its top-level elements as bytes arrive.
 //!
 //! Electric answers with one JSON array per response. Buffering the whole body before
-//! parsing (the prototype) puts the transfer and the decode in series; splitting lets the
+//! parsing puts the transfer and the decode in series; splitting lets the
 //! follower decode element N while element N+1 is still on the wire, and flush partial
 //! deltas during a first load (session readable 500 ms, ADR 0005).
 
@@ -112,7 +112,7 @@ mod tests {
         Ok(elements)
     }
 
-    /// A body in the shape the devstack spike recorded: inserts with tags and txids, a
+    /// A body in the shape a devstack recorded: inserts with tags and txids, a
     /// snapshot-end with an xip list, then up-to-date, with strings that hold every byte the
     /// scanner treats specially.
     fn electric_body() -> String {

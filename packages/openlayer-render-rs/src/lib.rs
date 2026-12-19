@@ -1,4 +1,4 @@
-//! Pixels for content a terminal cannot draw as text, fully in Rust (ADR-09).
+//! Pixels for content a terminal cannot draw as text, fully in Rust.
 //!
 //! Only the render worker runs this crate (ADR 0015): the TUI binary links it for its
 //! `render-worker` process and speaks to that process through [`protocol`]. The pool below
@@ -15,7 +15,7 @@
 #![allow(
     clippy::needless_pass_by_value,
     clippy::format_collect,
-    reason = "moved as is from the prototype (ADR 0009); slice B owns this crate and triages them"
+    reason = "kept as first written; not yet worth a rewrite"
 )]
 
 pub mod protocol;
@@ -160,7 +160,7 @@ pub enum Rendered {
 }
 
 /// Two threads: rendering is CPU-bound, the viewer requests only the visible screen plus
-/// one ahead (a few embeds), and a large mockup peaks near 100 MB while it renders (S5), so
+/// one ahead (a few embeds), and a large mockup peaks near 100 MB while it renders, so
 /// each extra thread adds that much to peak memory against the 400 MB budget. Two lets a
 /// diagram render beside a slow mockup without doubling that peak again.
 const WORKERS: usize = 2;

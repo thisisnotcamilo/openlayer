@@ -639,7 +639,7 @@ fn deliver_refused(why: DeliverRefused) -> &'static str {
     }
 }
 
-/// The notice after feedback was copied instead of sent (S9 D2).
+/// The notice after feedback was copied instead of sent.
 fn copied(reason: CopyReason) -> &'static str {
     match reason {
         CopyReason::NoSession => {

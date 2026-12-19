@@ -1,19 +1,19 @@
 //! The sessions journey: following one session and writing to it (ADR 0011).
 //!
 //! It owns, per followed session, the events, queued-messages, and approvals tables, the live
-//! text, and the turn-segmented transcript over the carried-over fold. It owns the
+//! text, and the turn-segmented transcript over the pure fold. It owns the
 //! `Focus::Session` variant and the session write kinds (send, answer, interrupt); the
 //! ledger in `crate::writes` tracks them. The read view over it is in `crate::view`.
 
 pub(crate) mod access;
 #[cfg_attr(
     not(feature = "parity"),
-    expect(dead_code, reason = "carried fork rules for a later slice")
+    expect(dead_code, reason = "fork is not built yet")
 )]
 pub(crate) mod fork;
 #[cfg_attr(
     not(feature = "parity"),
-    expect(dead_code, reason = "carried launch rules for the launch slice")
+    expect(dead_code, reason = "launch is not built yet")
 )]
 pub(crate) mod launch;
 pub(crate) mod live;
@@ -117,7 +117,7 @@ pub(crate) struct Live {
 }
 
 /// `Focus::Session`: the task's scoped sessions and the session's three shapes first, then
-/// the live reader once the events shape is live (ADR-44: hydrating in parallel halves the
+/// the live reader once the events shape is live (hydrating in parallel halves the
 /// bandwidth of both). "Live" is the first `up-to-date`, not the current state, so a shape
 /// that starts retrying later does not stop the reader.
 pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {

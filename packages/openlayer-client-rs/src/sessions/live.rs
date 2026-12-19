@@ -1,8 +1,8 @@
-//! In-progress text from the session's durable stream (ADR-37, stage two): the pure block
+//! In-progress text from the session's durable stream: the pure block
 //! state. The reader that feeds it is `driver::read_live`.
 //!
 //! The stream is best effort: it expires after an hour, stops at the daemon's first failed
-//! append, and is refilled through the API (S8 section 2). Nothing here is the source of truth.
+//! append, and is refilled through the API. Nothing here is the source of truth.
 //!
 //! Growth is bounded: a block leaves when its saved row arrives on
 //! the events shape (`handoff`) or when a newer saved row passes it (`suppress_passed`), the
@@ -38,7 +38,7 @@ pub(crate) fn stream_path(session: &SessionId) -> String {
 /// The reader's state as the session's health line shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveStatus {
-    /// Waiting for the events shape to be live first (ADR-44: hydrating in parallel halves the
+    /// Waiting for the events shape to be live first (hydrating in parallel halves the
     /// bandwidth of both).
     Waiting,
     Hydrating,

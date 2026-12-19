@@ -4,7 +4,7 @@
  * bytes.
  *
  * The session-readable session is the production p90 of ADR 0005 (1,500 events, about 4 MB),
- * with the size spread of the devstack spike's seed (`q2-seed-events.ts`): 40 B user messages to
+ * with the size spread measured on a devstack: 40 B user messages to
  * 40 KB tool results. The one-turn session holds the same bytes with every user message but the
  * first spoken by the assistant, so all 1,500 events are one turn: ADR 0009's worst case for the
  * per-turn fold. The budget task also holds the slice B review corpus (`review-corpus.ts`), so the
@@ -162,7 +162,7 @@ function sessionEvents(rng: ReturnType<typeof random>, sessionId: string, startM
 	return rows
 }
 
-/** Payload bytes as the spike counted them: text, tool results, and tool inputs. */
+/** Payload bytes as ADR 0005 counts them: text, tool results, and tool inputs. */
 export function payloadBytes(rows: Row[]): number {
 	const length = (value: string | null | undefined) => Buffer.byteLength(value ?? '')
 	return rows.reduce(

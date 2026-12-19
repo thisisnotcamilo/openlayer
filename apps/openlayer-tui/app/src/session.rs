@@ -131,7 +131,7 @@ pub struct SessionScreen {
     /// Tool calls and thinking blocks shown expanded, by their stable key.
     pub expanded: BTreeSet<ItemKey>,
     /// The task's artifacts beside the transcript (slice B). Remembered per session for the
-    /// run (S9 S1); a new screen starts hidden.
+    /// run; a new screen starts hidden.
     pub artifacts: ArtifactPane,
     pub pane: PaneFocus,
     /// What `/` found, until `Esc`.

@@ -63,7 +63,7 @@ impl fmt::Display for ArgsError {
 }
 
 /// Three arguments do not need a parser crate. With no task named, the working directory's single
-/// `.openlayer/tasks/<slug>` link names it (ADR-20).
+/// `.openlayer/tasks/<slug>` link names it.
 fn parse_args(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Args, ArgsError> {
     let mut env = None;
     let mut server = None;

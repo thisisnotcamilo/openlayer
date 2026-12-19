@@ -1,6 +1,6 @@
 //! The artifact pane: the task's artifact list, the viewer over the app's `DocLayout`, the
 //! comment editor, and the comments column. The layout decided every row; this module only
-//! styles them, each text row from the core's `SourceMarkup` (ADR-25).
+//! styles them, each text row from the core's `SourceMarkup`.
 
 use std::num::NonZeroU16;
 use std::ops::Range;

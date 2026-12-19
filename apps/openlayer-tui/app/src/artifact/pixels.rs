@@ -19,7 +19,7 @@ pub struct EmbedKey {
     pub content: String,
     /// The column width the raster is laid out at (HTML) or fitted to (diagrams, images).
     pub cols: u16,
-    /// Diagrams and images inside a document fit one screen (ADR-28); `None` keeps the full
+    /// Diagrams and images inside a document fit one screen; `None` keeps the full
     /// height, as pages and artifacts opened on their own do.
     pub max_rows: Option<u16>,
 }

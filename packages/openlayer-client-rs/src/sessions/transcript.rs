@@ -1,7 +1,7 @@
 //! The pure fold from synced rows to what the session pane shows.
 //!
-//! The fold must match the web's for every event kind on the replay corpus (ADR-44,
-//! criterion 4); a golden produced by the web's own code checks it.
+//! The fold must match the web's for every event kind on the replay corpus; a golden
+//! produced by the web's own code checks it.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -22,7 +22,7 @@ pub struct FoldInput<'a> {
     pub events: &'a [ConversationEvent],
     pub queued: &'a [QueuedMessage],
     pub approvals: &'a [Approval],
-    /// The task's artifacts, to link tool calls by `tool_input_json.file_path` (ADR-42).
+    /// The task's artifacts, to link tool calls by `tool_input_json.file_path`.
     pub artifacts: &'a [Artifact],
     /// In-progress blocks from the stream; a block whose saved row exists is dropped.
     pub live: Option<&'a LiveText>,
@@ -31,16 +31,13 @@ pub struct FoldInput<'a> {
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "only the parity goldens read every field")
 )]
 pub struct Transcript {
     pub status: Option<SessionStatus>,
     /// In display order: `created_at`, then id.
     pub items: Vec<TranscriptItem>,
-    /// Pending queued messages, without those whose event already exists (S8 section 3).
+    /// Pending queued messages, without those whose event already exists.
     pub queued: Vec<QueuedMessage>,
     /// Every approval still waiting, oldest first. An approval can wait with no event linked to it
     /// (a subagent's call is saved only when it finishes), so the shell cannot rely on `items`.
@@ -137,14 +134,11 @@ pub enum ArtifactChange {
     Read,
 }
 
-/// The web's grouping of a task's artifacts beside one session (S9).
+/// The web's grouping of a task's artifacts beside one session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "the grouped artifact list is not built yet")
 )]
 pub struct ArtifactGroups {
     pub created: Vec<ArtifactId>,
@@ -248,13 +242,10 @@ pub fn fold(input: FoldInput<'_>, revision: u64) -> Transcript {
 }
 
 /// Classes the task's live artifacts by this transcript's file operations, newest first in
-/// each group, as the session's artifact list does (S9 section 4).
+/// each group, as the session's artifact list does.
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "the grouped artifact list is not built yet")
 )]
 pub fn artifact_groups(transcript: &Transcript, artifacts: &[Artifact]) -> ArtifactGroups {
     fn collect(call: &ToolCall, ops: &mut HashMap<String, Vec<Operation>>) {
@@ -386,7 +377,7 @@ impl<'a> Folder<'a> {
         }
     }
 
-    /// The first task artifact the call's operations name, matched by file name (ADR-42).
+    /// The first task artifact the call's operations name, matched by file name.
     fn artifact_ref(&self, name: &str, input: &Value) -> Option<ArtifactRef> {
         let mut first_op: Vec<(String, Operation)> = Vec::new();
         for (key, op) in operations(name, input) {
@@ -635,10 +626,7 @@ fn normalize_spaces(s: &str) -> String {
 #[derive(Debug, Default, PartialEq, Eq)]
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "the grouped artifact list is not built yet")
 )]
 struct Categories {
     new: bool,
@@ -650,10 +638,7 @@ struct Categories {
 /// read and edited when it was changed.
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "the grouped artifact list is not built yet")
 )]
 fn categorize(ops: &[Operation]) -> Categories {
     let Some(&first) = ops.first() else {

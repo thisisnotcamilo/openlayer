@@ -1,9 +1,7 @@
-//! The kitty transport in Unicode placeholder mode, carried from the prototype's
-//! `graphics/mod.rs` minus its encoder: the worker sends deflated RGBA, so this module never
-//! touches pixels.
+//! The kitty transport in Unicode placeholder mode. It has no encoder: the worker sends
+//! deflated RGBA, so this module never touches pixels.
 //!
-//! Kept from the import, with its byte-stream tests as goldens: image ids from content and
-//! size, chunked uploads between frames under a byte budget, tmux passthrough per chunk,
+//! The byte-stream tests are goldens for image ids from content and size, chunked uploads between frames under a byte budget, tmux passthrough per chunk,
 //! `ENOENT` re-uploads, three refusals then failed, the periodic placement check, and
 //! intercepting replies from the key stream. The transmission (`a=T,U=1,f=32,o=z,s,v,c,r,m`)
 //! is written here from the compressed bytes, base64 one 4 KB chunk at a time in `pump`, and

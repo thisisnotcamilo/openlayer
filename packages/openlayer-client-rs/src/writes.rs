@@ -164,8 +164,8 @@ pub(crate) enum Posted {
 }
 
 /// Every kind of write, closed. Each variant belongs to one journey, which builds it;
-/// slice B adds its feedback writes here, and the exhaustive matches in [`confirmation`] and
-/// `Ledger::posted` show every place a new kind must be handled.
+/// the exhaustive matches in [`confirmation`] and `Ledger::posted` show every place
+/// a new kind must be handled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum WriteKind {
     /// Send, queue, or interrupt-and-send. The sessions journey builds it from the composer,
@@ -734,7 +734,7 @@ pub(crate) enum ArtifactWrite {
 
 /// A write the ledger opens when another is known to have committed. Send-and-resolve is a
 /// send with this follow-up: the threads are resolved only after the server accepted the
-/// message (S9 D1), and exactly once, because `Entry::then` is taken, never cloned.
+/// message, and exactly once, because `Entry::then` is taken, never cloned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FollowUp {
     pub(crate) target: ArtifactTarget,
@@ -1094,7 +1094,7 @@ pub enum WriteStatus {
 }
 
 /// Writes whose outcome is unknown or not yet posted. `Some` makes quitting ask once
-/// (ADR-41, rule 1 of keys).
+/// (key rule 1 in `apps/openlayer-tui/docs/keys.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuitRisk {
     pub unknown_outcome: usize,

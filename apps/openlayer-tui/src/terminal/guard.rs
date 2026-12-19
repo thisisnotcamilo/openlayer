@@ -1,4 +1,4 @@
-//! Restore-once terminal guard (S6: herdr's `TerminalGuard`, adopted).
+//! Restore-once terminal guard (adopted from herdr's `TerminalGuard`).
 //!
 //! The guard is the one owner of every mode the TUI sets. It can also hand the terminal to
 //! another program and take it back: [`TerminalGuard::suspend`] and [`TerminalGuard::resume`].

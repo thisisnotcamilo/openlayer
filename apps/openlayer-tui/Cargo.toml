@@ -18,7 +18,7 @@ base64 = "0.23"
 openlayer-client.workspace = true
 openlayer-tui-app.workspace = true
 # Run only by the `render-worker` process (pixels/worker.rs); the TUI process speaks to it
-# through `openlayer_render::protocol` and never calls a renderer (ADR 0015, proposed).
+# through `openlayer_render::protocol` and never calls a renderer (ADR 0015).
 openlayer-render.workspace = true
 crossterm = { version = "0.29", features = ["event-stream"] }
 futures-util = { version = "0.3", default-features = false }

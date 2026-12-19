@@ -1,4 +1,4 @@
-//! Starting tasks and sessions from the client (ADR-38, ADR-39).
+//! Starting tasks and sessions from the client.
 
 use std::path::PathBuf;
 
@@ -9,13 +9,13 @@ use crate::error::DecodeError;
 
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
-/// No launch procedure checks it, so the client does (S11).
+/// No launch procedure checks it, so the client does.
 pub const DAEMON_VERSION_FLOOR: &str = "0.41.0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Workflow {
     Freeform,
-    /// The web's "RPI" choice, stored as `outline_only` (ADR-51).
+    /// The web's "RPI" choice, stored as `outline_only`.
     Rpi {
         auto_advance: bool,
     },
@@ -30,7 +30,7 @@ pub enum Workflow {
 /// checks it against the web's own function.
 #[expect(
     clippy::disallowed_macros,
-    reason = "carried launch body; becomes a generated type when the launch slice moves launches onto the client"
+    reason = "becomes a generated type when launches move onto the client"
 )]
 pub fn auto_advance_flags(workflow: Workflow) -> Value {
     let (auto_advance, guided) = match workflow {
@@ -125,21 +125,9 @@ pub fn first_session(workflow: Workflow, slug: &str, prompt: &str) -> FirstSessi
 }
 
 const TASK_SLUG_MAX_LENGTH: usize = 100;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
+#[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 const SLUG_SUFFIX_LENGTH: usize = 6;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
+#[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 const SLUG_SUFFIX_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
 /// The web's task slug for a title. Pure; checked by the same golden.
@@ -168,13 +156,7 @@ fn is_js_space(c: char) -> bool {
 }
 
 /// The web launcher's slug: the task slug cut to leave room for `-<suffix>`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
+#[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 fn launcher_slug(title: &str, suffix: &str) -> String {
     let base = task_slug(title);
     let prefix = base[..base
@@ -190,13 +172,7 @@ fn launcher_slug(title: &str, suffix: &str) -> String {
 
 /// The web's `generateLauncherSlugSuffix`. The bytes come from std's randomly keyed `SipHash`, so
 /// the crate needs no random-number dependency; a `UUIDv7`'s tail holds a counter, not randomness.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
+#[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 fn slug_suffix() -> String {
     use std::hash::{BuildHasher, RandomState};
     let mut suffix = String::new();
@@ -216,13 +192,7 @@ fn slug_suffix() -> String {
 
 /// shortcut: the first line of the prompt, where the web asks `ai.generateTitle`; upgrade when
 /// the TUI generates titles or the server titles launches.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
+#[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 fn task_title(prompt: &str) -> String {
     const MAX_CHARS: usize = 80;
     let line = prompt
@@ -299,8 +269,8 @@ fn cli_version(version: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(found)
 }
 
-// TODO(launch slice): the three async launches move onto `Client` as writes in the ledger,
-// confirmed by row presence like a send; they are out of slices A and B.
+// TODO: launches move onto `Client` as writes in the ledger, confirmed by row presence like a
+// send (`apps/openlayer-tui/TODO.md`).
 
 #[cfg(test)]
 mod tests {

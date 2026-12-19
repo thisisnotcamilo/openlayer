@@ -202,7 +202,7 @@ impl ShapeRow for Comment {
             .get("kind")
             .and_then(|kind| serde_json::from_value(kind.clone()).ok())
             .unwrap_or(CommentKind::Comment);
-        // An anchor that does not parse is shown like a legacy thread, never rewritten (ADR-07).
+        // An anchor that does not parse is shown like a legacy thread, never rewritten.
         let anchor = row
             .get("anchor_json")
             .filter(|anchor| !anchor.is_null())
@@ -546,7 +546,7 @@ mod tests {
 
     #[test]
     fn content_json_decodes_from_null_an_object_or_json_stored_as_a_string() {
-        // Given the three shapes S7 found in OD-97: null, an object, and JSON text inside a jsonb string
+        // Given the three shapes found in real rows: null, an object, and JSON text inside a jsonb string
         let schema = parse_schema(COMMENTS_SCHEMA).unwrap();
         let cases = [
             (Value::Null, Value::Null),

@@ -1,6 +1,6 @@
 /**
  * Dumps the slash command parity files for `openlayer_client::commands` by running the web's
- * own code (ADR-48, ADR-44 criterion 5):
+ * own code:
  *
  * - `<fallbacks.json>`: the composer's and the launcher's fallback lists and the `/bro` prompt,
  *   which the Rust crate compiles in, so there is no hand-copied list to drift.

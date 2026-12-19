@@ -1,4 +1,4 @@
-//! A task's session list, with the approval waiting on the session under the cursor (ADR-58).
+//! A task's session list, with the approval waiting on the session under the cursor.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};

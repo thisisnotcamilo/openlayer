@@ -1,4 +1,4 @@
-//! Home's board, list, and drafts (ADR-54): pure functions over the global task and session
+//! Home's board, list, and drafts: pure functions over the global task and session
 //! shapes, ported from the web's `buildKanbanColumns`, `aggregateTaskStatus`, `tasksByRecency`,
 //! and drafts query. `check-board-parity.sh` compares them with the web's own functions, and
 //! generates `rpi.json`, the label ranking and columns compiled in here.

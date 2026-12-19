@@ -73,7 +73,7 @@ pub struct HomeView<'a> {
 
 pub struct TaskView<'a> {
     pub task: Option<&'a Task>,
-    /// Most recently active first, archived last (compareSessionsByActivityMinute, ADR-58).
+    /// Most recently active first, archived last (compareSessionsByActivityMinute).
     pub sessions: Vec<Cow<'a, Session>>,
     pub health: HealthLine,
 }
@@ -190,7 +190,7 @@ impl<'a> SessionView<'a> {
         running
     }
 
-    /// Oldest first; the composer bar shows the first (ADR-40).
+    /// Oldest first; the composer bar shows the first.
     pub fn pending_approvals(&self) -> &'a [Approval] {
         self.client
             .store()
@@ -389,7 +389,7 @@ pub use crate::domain::{
 pub use crate::feedback::{Projection, Thread, Visibility};
 
 /// A task's artifact list as the pane draws it: live artifacts newest first, deleted ones
-/// apart (S9 A2, A4).
+/// apart.
 pub struct ArtifactListView<'a> {
     pub rows: Vec<ArtifactRow<'a>>,
     pub health: HealthLine,

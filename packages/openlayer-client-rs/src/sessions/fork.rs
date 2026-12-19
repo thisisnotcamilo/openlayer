@@ -1,5 +1,5 @@
-//! Which transcript items a session can fork from, as the web's `useSessionForkMode` decides
-//! (ADR-52). The server checks again; this keeps the key from offering a fork it refuses.
+//! Which transcript items a session can fork from, as the web's `useSessionForkMode` decides.
+//! The server checks again; this keeps the key from offering a fork it refuses.
 
 use crate::domain::EventId;
 use crate::sessions::transcript::is_injected_user_text;

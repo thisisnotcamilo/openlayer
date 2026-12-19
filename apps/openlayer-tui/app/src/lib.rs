@@ -81,7 +81,7 @@ pub struct App {
     closed_lists: std::collections::HashSet<TaskId>,
     /// What the last frame showed of the transcript, for the keys that move by screens.
     pub transcript_frame: Option<TranscriptFrame>,
-    /// `t`: the comments column, hidden at start at every width (ADR-47); the choice holds for
+    /// `t`: the comments column, hidden at start at every width; the choice holds for
     /// the run.
     pub comments_shown: bool,
     /// `o`: the outline, hidden at start; the choice holds for the run.
@@ -148,7 +148,7 @@ pub enum Flow {
     Continue,
     Quit,
     /// Put this text on the terminal's clipboard (OSC 52): feedback where no session can take
-    /// it (S9 D2).
+    /// it.
     CopyToClipboard(String),
     /// Open this text in the user's editor, then answer with [`Msg::Edited`].
     EditExternally(String),
@@ -181,7 +181,7 @@ pub enum Notice {
     SearchWrapped {
         forward: bool,
     },
-    /// Feedback was copied because no session can take it (S9 D2), with why.
+    /// Feedback was copied because no session can take it, with why.
     Copied(openlayer_client::CopyReason),
 }
 
@@ -558,7 +558,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             done
         }
         // `Esc` cancels the selection, or the keys of the outline or the comments column; it
-        // never pops the back stack (ADR-59).
+        // never pops the back stack.
         (Layer::Selecting | Layer::Threads | Layer::Outline, ModeKey::Escape)
         | (Layer::Selecting, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);
@@ -592,7 +592,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
 }
 
 /// A bracketed paste is text for the editor that has the keys, never keys: a newline in it
-/// cannot submit, and the rest cannot run as normal-mode keys (prototype 9b89f0f). Line
+/// cannot submit, and the rest cannot run as normal-mode keys. Line
 /// breaks stay in the composer and become spaces on a one-line editor; elsewhere it is
 /// dropped.
 fn paste(app: &mut App, text: &str) {

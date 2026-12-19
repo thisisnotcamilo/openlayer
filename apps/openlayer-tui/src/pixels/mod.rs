@@ -9,9 +9,8 @@
 //! here and nowhere else, so the app crate cannot hold transport state.
 //!
 //! Every raster is a stack of slices of [`SLICE_ROWS`] terminal rows, each its own kitty
-//! image. One mechanism covers what the prototype did twice: 297-row tiles for tall images
-//! and 64-row bands for pages. A slice is shown, dropped from the terminal, and sent again on
-//! its own.
+//! image. One mechanism covers tall images and pages. A slice is shown, dropped from
+//! the terminal, and sent again on its own.
 //!
 //! The compressed slices are the only raster cache. They are 20 to 50 times smaller than
 //! RGBA for mockups and diagrams, they are what the terminal needs again after an eviction,
@@ -904,7 +903,7 @@ impl Pixels {
         sizes
     }
 
-    /// Sends queued upload chunks between frames, at most `byte_budget` per call (S4: one
+    /// Sends queued upload chunks between frames, at most `byte_budget` per call (one
     /// upload inside a frame broke the keypress budget in tmux). Returns whether work remains.
     pub fn pump(&mut self, out: &mut dyn io::Write, byte_budget: usize) -> io::Result<bool> {
         self.kitty.pump(out, byte_budget)

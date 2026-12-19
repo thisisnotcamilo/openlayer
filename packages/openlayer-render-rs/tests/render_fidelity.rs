@@ -1,5 +1,5 @@
-//! Pixel scores of the render module against web references, with the S5 metric and bands
-//! (apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md).
+//! Pixel scores of the render module against web references, with the metric and bands of S5, the
+//! study that chose these renderers. Its scores are the floors here.
 //!
 //! - Synthetic fixtures (`apps/openlayer-tui/corpus/local`) against committed Chrome
 //!   references in `tests/render-references`, made by `scripts/render-references.mjs`.
@@ -216,7 +216,9 @@ fn assert_bands(scores: &[(String, Score)], floors: &[(&str, usize, usize)]) {
 // Recorded bands per fixture: (stem, ssim band, banded band), 0 = >=0.90 ... 3 = <0.70.
 // Each is the band first measured, one lower when the score sat within 0.005 of its edge.
 // Known low scores: gantt takes the container width in the browser (1200 px here) but
-// 800 px in merman; state is S5 M3; table-sticky is S5 H2 (`border-collapse: collapse`).
+// 800 px in merman; merman keeps state nodes at a minimum width and wraps notes
+// narrower; Blitz paints no cell borders in table-sticky (`border-collapse: collapse` with a
+// per-cell border).
 
 const MERMAID_DARK_BANDS: &[(&str, usize, usize)] = &[
     ("class", 2, 2),
@@ -331,7 +333,7 @@ fn od97_scores_do_not_regress_from_s5() {
         scores.iter().map(|(_, s)| f(s)).collect()
     };
     // References come from scripts/render-references.mjs. Unlike S5's, they use the web's
-    // fixed nodeBorder (ADR-17), so nodes have borders, and they clip short pages to the
+    // fixed nodeBorder, so nodes have borders, and they clip short pages to the
     // document height instead of padding them to the 800 px viewport.
     let refs = corpus.join("render-references");
     let mermaid = score_all(&diagrams, &refs.join("mermaid-dark"), Theme::Dark);
@@ -341,7 +343,7 @@ fn od97_scores_do_not_regress_from_s5() {
     }
     // Floors are S5's table (merman SSIM 0/7/4/3, median 0.799; banded 0/7/3/4, 0.799;
     // Blitz SSIM 0/6/9/17, 0.691; banded 3/20/9/0, 0.859) as cumulative counts, except
-    // Mermaid: with node borders drawn, merman's node-size differences (S5 M3, M4) cost
+    // Mermaid: with node borders drawn, merman's node-size differences cost
     // SSIM, so its floors are the first measurement with bordered references.
     let problems = [
         shortfall(

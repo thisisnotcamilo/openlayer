@@ -2,7 +2,7 @@
 //!
 //! A separate process because the render stack takes artifact input an agent wrote: a hung
 //! layout cannot be interrupted inside a thread, an abort or a stack overflow would take the
-//! terminal down with it, and the allocator keeps what a render freed (ADR-31's 130 MB on
+//! terminal down with it, and the allocator keeps what a render freed (130 MB on
 //! macOS). Here a hung job is killed, a crash is a restart, and an idle exit returns the
 //! memory. The binary links the render stack, but this process is the only one that runs it.
 

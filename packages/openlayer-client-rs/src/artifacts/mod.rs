@@ -121,7 +121,7 @@ pub enum DeliveryRoute {
     Copy(CopyReason),
 }
 
-/// Why feedback goes to the clipboard instead (S9 D2).
+/// Why feedback goes to the clipboard instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyReason {
     /// A task-level pane: there is no session on screen.

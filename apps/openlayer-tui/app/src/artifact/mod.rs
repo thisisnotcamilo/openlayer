@@ -1,9 +1,9 @@
 //! The artifact pane: a task's artifact list and the viewer, beside the transcript on a
-//! session screen and beside the session list on a task screen (S9: the web's right pane).
+//! session screen and beside the session list on a task screen (the web's right pane).
 //!
 //! The pane has no session identity of its own. Feedback goes to the `FeedbackRoute` of the
 //! screen it sits in, read by the handler at the moment of the key: `Session(target)` from
-//! `SessionScreen.target`, `Task` on a task screen, which copies (S9 D2). No delivery target
+//! `SessionScreen.target`, `Task` on a task screen, which copies. No delivery target
 //! can be stale or inferred.
 
 pub mod comments;
@@ -38,7 +38,7 @@ use crate::matches::step_rows;
 use crate::message_box;
 
 /// From this many columns the pane sits beside the transcript; below, it replaces it and
-/// `Tab` swaps the two (ADR 0019). The threshold is a guess gate 3's recording checks.
+/// `Tab` swaps the two (ADR 0019).
 pub const SPLIT_COLUMNS: u16 = 120;
 /// What the margin left of every document row holds beside the line numbers: the cursor bar, the
 /// thread mark, and a blank column after the numbers.
@@ -159,7 +159,7 @@ pub struct ArtifactPane {
     pub search: Option<String>,
     /// The comments left unposted on each artifact whose viewer closed.
     drafts: HashMap<ArtifactId, Vec<CommentDraft>>,
-    /// ADR-29: `Enter` on an embed pushes the viewer on screen; `q` pops it back with its
+    /// `Enter` on an embed pushes the viewer on screen; `q` pops it back with its
     /// cursor and scroll exactly as they were, skipping artifacts deleted since.
     back: Vec<Viewer>,
 }
@@ -277,8 +277,8 @@ impl ArtifactPane {
         }
     }
 
-    /// Opens `artifact` from the list: the back stack is cleared (ADR-29). One open action
-    /// for every entry point (S9 O1).
+    /// Opens `artifact` from the list: the back stack is cleared. One open action
+    /// for every entry point.
     pub fn open(&mut self, artifact: ArtifactId) {
         for viewer in std::mem::take(&mut self.back) {
             self.keep_drafts(viewer);
@@ -814,7 +814,7 @@ fn viewer_on(screen: &mut Screen) -> Option<(&mut Viewer, &openlayer_client::Tas
 
 /// After every message: rebuilds the layout of the viewer on screen when its key changed
 /// (a new body version, a new width, a new embed size), keeping the cursor block on screen
-/// at the same row (ADR-30). Pure; costs nothing when the key is unchanged.
+/// at the same row. Pure; costs nothing when the key is unchanged.
 pub(super) fn refresh(app: &mut App) {
     let geometry = app.pane_geometry();
     let App {

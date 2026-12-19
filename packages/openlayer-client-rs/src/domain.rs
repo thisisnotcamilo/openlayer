@@ -210,9 +210,9 @@ pub struct Session {
     pub error_reason: Option<SessionErrorReason>,
     pub created_at_ms: i64,
     pub last_activity_at_ms: Option<i64>,
-    /// Where the agent runs on its host, for the slash commands reported there (ADR-48).
+    /// Where the agent runs on its host, for the slash commands reported there.
     pub working_directory: Option<String>,
-    /// The RPI phases the session worked in, which place its task on the board (ADR-54).
+    /// The RPI phases the session worked in, which place its task on the board.
     pub labels: Vec<SessionLabel>,
     pub archived: bool,
     pub created_by: String,
@@ -309,7 +309,7 @@ impl SessionLabel {
     }
 }
 
-/// One `tasks` row the user can see, with the columns Home reads (ADR-54).
+/// One `tasks` row the user can see, with the columns Home reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
     pub id: TaskId,
@@ -366,14 +366,11 @@ pub enum Role {
     System,
 }
 
-/// One saved `conversation_events` row: a whole content block (S8 section 2).
+/// One saved `conversation_events` row: a whole content block.
 #[derive(Debug, Clone)]
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "only the parity goldens read every field")
 )]
 pub struct ConversationEvent {
     pub id: EventId,
@@ -511,10 +508,7 @@ pub struct Member {
 #[derive(Debug, Clone)]
 #[cfg_attr(
     not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
+    expect(dead_code, reason = "hosts are read once launch is built")
 )]
 pub struct Host {
     pub host_id: HostId,

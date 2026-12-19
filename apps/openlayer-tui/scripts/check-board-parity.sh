@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Board parity check: the Rust board module against the web's own code (ADR-54).
+# Board parity check: the Rust board module against the web's own code.
 #
 # 1. Re-dumps the RPI ranking and columns and the goldens with the web code and byte-compares
 #    them with the committed ones. A difference means the web changed its labels or rules:

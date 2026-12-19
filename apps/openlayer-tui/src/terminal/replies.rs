@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn rex_direct_replies_from_s4() {
-        // Given the raw replies Rex 0.1.0-preview.23 sent in S4, concatenated,
+        // Given the raw replies Rex 0.1.0-preview.23 sent, concatenated,
         // when they are parsed,
         // then every capability Rex reported is recognized and nothing is typed input.
         let replies = absorb(

@@ -1,6 +1,5 @@
 /**
- * Dumps the board parity files for `openlayer_client::board` by running the web's own code
- * (ADR-54, ADR-44 criterion 5):
+ * Dumps the board parity files for `openlayer_client::board` by running the web's own code:
  *
  * - `<rpi.json>`: `RPI_LABELS`, `KANBAN_COLUMN_DEFS`, and `LABEL_TO_COLUMN`, which the Rust crate
  *   compiles in, so there is no hand-copied ranking to drift.

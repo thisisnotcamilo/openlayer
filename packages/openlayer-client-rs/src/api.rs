@@ -1,8 +1,8 @@
 //! The API procedures the client calls, typed on both sides. Private: only the driver calls
 //! them, and only with requests the write ledger built.
 //!
-//! A leaf module: it imports domain types and errors, never the ledger or the store, so the
-//! prototype's api <-> sessions cycle cannot come back. Every body is
+//! A leaf module: it imports domain types and errors, never the ledger or the store, so no
+//! api <-> sessions cycle can form. Every body is
 //! a generated progenitor type; no `serde_json::json!` request bodies (clippy.toml).
 
 #[allow(
@@ -608,7 +608,7 @@ pub(crate) fn hydration_delay(retries: u32) -> Duration {
 }
 
 /// The boundary's typed error for a failed call. A 401, or a 403 without data, means the
-/// credential is refused; a 403 with data is a domain refusal, never a sign-out (ADR-26).
+/// credential is refused; a 403 with data is a domain refusal, never a sign-out.
 fn api_error(error: generated::Error<generated::types::OrpcError>) -> ApiError {
     use generated::Error as E;
     let refusal = matches!(&error, E::ErrorResponse(response)

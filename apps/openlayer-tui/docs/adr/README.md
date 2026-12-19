@@ -1,6 +1,6 @@
 # openlayer-tui decisions
 
-Each file records one decision for the production TUI. Each one names the prototype ADR it carries over, revises, or replaces. The prototype log is frozen in [../prototype/decisions.md](../prototype/decisions.md), and its triage is in [../triage/prototype-adrs.md](../triage/prototype-adrs.md).
+Each file records one decision for the production TUI. Each one names the prototype ADR it carries over, revises, or replaces. The prototype's own ADRs (two digits, such as ADR-59) are no longer in the tree; read them with `git show f98e881:apps/openlayer-tui/docs/prototype/decisions.md`. Work that is planned and not built is in [../../TODO.md](../../TODO.md).
 
 Changing a budget number requires a new ADR.
 

@@ -1,6 +1,6 @@
 //! `update` over sequences of messages: what a user's keys and pastes do to the screen, the
 //! focus the client is told, the writes it is asked for, and whether the app quits. Each
-//! prototype key-bug class has a regression test here.
+//! class of key bug the first version had has a regression test here.
 
 use std::time::{Duration, Instant};
 

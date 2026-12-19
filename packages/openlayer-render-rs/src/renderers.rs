@@ -1,5 +1,4 @@
-//! The renderers behind `RenderService`, ported from the S5 spike
-//! (`apps/openlayer-tui/docs/prototype/spikes/S5-render-fidelity.md`).
+//! The renderers behind `RenderService`.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -100,7 +99,7 @@ const SANS_SERIF: [&str; 4] = [
 static HTML_FONTS: LazyLock<Mutex<blitz_dom::FontContext>> =
     LazyLock::new(|| Mutex::new(blitz_dom::FontContext::default()));
 
-/// Scans system fonts for both text stacks; the first scan costs about 230 ms (S5).
+/// Scans system fonts for both text stacks; the first scan costs about 230 ms.
 pub(super) fn preload_fonts() {
     let resolvers = svg_resolvers();
     // A text node forces the lazy font database to load.
@@ -400,7 +399,7 @@ struct Palette {
 
 fn palette(theme: Theme) -> Palette {
     match theme {
-        // The component's fallback values, which S5 scored against.
+        // The component's fallback values, which the fidelity floors were scored against.
         Theme::Dark => Palette {
             bg: Rgb(0x00, 0x2b, 0x36),
             bg_alt: Rgb(0x07, 0x36, 0x42),
@@ -600,7 +599,7 @@ fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, Rend
     let full_cap = (MAX_RASTER_HEIGHT_CSS as f32 * target.scale).max(1.0) as u32;
     let height = page.height_px().min(full_cap);
     // Paint at the layout's scale only: text is shaped at that scale, so painting smaller
-    // moves glyph runs without shrinking them and labels overlap their values (ADR-28).
+    // moves glyph runs without shrinking them and labels overlap their values.
     // shortcut: a fitted page is cut at the full-height cap before it is shrunk, so a page
     // taller than MAX_RASTER_HEIGHT_CSS loses its bottom when fitted; shrink slice by slice if
     // fitted mockups that tall appear.
@@ -785,8 +784,8 @@ impl<S: anyrender::PaintScene> anyrender::PaintScene for Shifted<'_, S> {
     }
 }
 
-/// Mockups are self-contained, so the only fetches are `data:` URLs (CSS background SVGs,
-/// S5 H8). Anything else is refused: rendering never touches the network or the filesystem,
+/// Mockups are self-contained, so the only fetches are `data:` URLs (CSS background
+/// SVGs). Anything else is refused: rendering never touches the network or the filesystem,
 /// and the page is noted as needing a browser.
 struct DataUrlOnly {
     refused: Arc<AtomicBool>,
@@ -813,7 +812,7 @@ impl blitz_traits::net::NetProvider for DataUrlOnly {
 }
 
 /// Blitz renders each inline `<svg>` as its own document, so `<use href="#id">` cannot reach
-/// a `<symbol>` defined in another `<svg>` (the icon-sprite pattern, S5 H1). Copy each
+/// a `<symbol>` defined in another `<svg>` (the icon-sprite pattern). Copy each
 /// referenced symbol into the `<svg>` that uses it, where usvg can resolve it.
 /// shortcut: string-level rewrite that assumes `<symbol>` does not nest; move to a DOM pass
 /// if mockups start nesting symbols.

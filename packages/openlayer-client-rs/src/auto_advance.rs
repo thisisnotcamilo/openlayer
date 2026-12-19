@@ -63,8 +63,8 @@ fn skips_deferred_worktree(worktree_timing: Option<&str>) -> bool {
 /// show; the rest follow `getVisibleAutoAdvanceToggles`.
 pub fn visible_steps(workflow_type: Option<&str>, worktree_timing: Option<&str>) -> Vec<Step> {
     let mut steps = vec![Step::QuestionsToResearch, Step::ResearchToDesign];
-    // The web checks the legacy `rpi` value; RPI tasks launched today store `outline_only`
-    // (ADR-51), so they do not show this switch on the web either.
+    // The web checks the legacy `rpi` value; RPI tasks launched today store `outline_only`, so
+    // they do not show this switch on the web either.
     if workflow_type == Some("rpi") {
         steps.push(Step::AfterPlan);
     }

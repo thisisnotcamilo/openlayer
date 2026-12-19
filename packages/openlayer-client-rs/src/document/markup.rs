@@ -1,5 +1,5 @@
 //! Inline markup of markdown source, for viewers that show the source as written and style
-//! it (the TUI's polished source view, ADR-25). Pure text analysis: no terminal types.
+//! it (the TUI's polished source view). Pure text analysis: no terminal types.
 
 use std::ops::Range;
 

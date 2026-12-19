@@ -1,4 +1,4 @@
-//! Slash commands for the composer and the launch prompt (ADR-48): the skills and commands a
+//! Slash commands for the composer and the launch prompt: the skills and commands a
 //! daemon reported for a host and workspace, the web's fallback lists, its matcher, and its
 //! rewrite of picked skills into prose. `check-slash-command-parity.sh` compares every rule
 //! with the web's own code, and the fallback lists are generated from it, not copied.
