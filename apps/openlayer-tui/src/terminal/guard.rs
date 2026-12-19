@@ -449,7 +449,6 @@ mod tests {
         if act_as_child() {
             return;
         }
-        // Given the guard installed on a pty, when it is dropped
         let run = run_on_pty("dropping_the_guard_restores_the_terminal", "drop");
         // Then the child exits cleanly and the pty is back as it was
         assert!(run.status.success(), "the child failed:\n{}", run.output);
@@ -478,13 +477,10 @@ mod tests {
         if act_as_child() {
             return;
         }
-        // Given the guard installed on a pty, when the code holding it panics
         let run = run_on_pty(
             "a_panic_restores_the_terminal_before_the_message_prints",
             "panic",
         );
-        // Then the child fails, the pty is restored, and the panic message lands after the
-        // restore, on the normal screen where the user can read it
         assert!(!run.status.success(), "the scenario panics");
         assert_restored(&run);
         assert_kitty_keys_popped(&run);
@@ -518,7 +514,6 @@ mod tests {
         if act_as_child() {
             return;
         }
-        // Given every mode on, when the terminal is lent
         let test = "terminal::guard::tests::\
                     a_lent_terminal_is_as_the_user_had_it_and_comes_back_as_the_tui_had_it";
         let mut pty = Pty::open();
@@ -527,15 +522,12 @@ mod tests {
             .spawn()
             .expect("the child runs");
         pty.wait_for("<lent>");
-        // Then line editing is on for the other program
         assert!(pty.canonical(), "raw mode is off while lent");
         let status = pty.wait(&mut child);
         assert!(status.success());
         let output = pty.output();
         let (before, rest) = output.split_once("<lent>").expect("lent");
         let (taken, rest) = rest.split_once("<back>").expect("back");
-        // And every mode went off in the alternate screen before it was left, the replies owed
-        // being read in between
         let (off_again, left) = before.split_once("<settled>").expect("settled");
         for off in [
             DELETE_IMAGES,
@@ -546,7 +538,6 @@ mod tests {
             assert!(off_again.contains(off), "{off:?} before the other program");
         }
         assert!(left.contains(SHOW_CURSOR) && left.contains(LEAVE_ALTERNATE_SCREEN));
-        // And all are on again after it
         for on in [
             ENTER_ALTERNATE_SCREEN,
             BRACKETED_PASTE_ON,
@@ -555,7 +546,6 @@ mod tests {
         ] {
             assert!(taken.contains(on), "{on:?} after the other program");
         }
-        // And the guard still restores, deleting no image twice
         assert!(rest.contains(KITTY_KEYS_OFF) && rest.contains(LEAVE_ALTERNATE_SCREEN));
         assert!(!rest.contains(DELETE_IMAGES));
         assert!(pty.canonical());

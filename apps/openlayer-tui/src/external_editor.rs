@@ -227,7 +227,6 @@ mod tests {
             command: "true".to_owned(),
         };
         assert_eq!(edit("true", "draft"), Err(detached));
-        // Given an editor that stayed open, then leaving it without a save is no fault
         assert_eq!(edit("sleep 1.1; true", "draft").as_deref(), Ok("draft"));
     }
 
@@ -263,7 +262,6 @@ mod tests {
 
     #[test]
     fn only_the_user_can_read_the_draft_and_it_is_gone_afterwards() {
-        // Given an editor that notes what it was given
         let notes = tempfile::tempdir().expect("a temp dir");
         let note = notes.path().join("note");
         let look = format!(
@@ -276,7 +274,6 @@ mod tests {
             let [directory, file, path] = seen.lines().collect::<Vec<_>>()[..] else {
                 panic!("unexpected note {seen:?}");
             };
-            // Then the directory is 0700 and the file 0600, and both are removed
             assert_eq!((directory, file), ("drwx------", "-rw-------"));
             let path = Path::new(path);
             assert_eq!(
@@ -290,7 +287,6 @@ mod tests {
     #[test]
     fn stopping_ends_the_editor_and_removes_its_file_even_if_it_ignores_the_request() {
         for trap in ["", "trap \"\" TERM; "] {
-            // Given an editor that still runs, when the TUI must exit
             let notes = tempfile::tempdir().expect("a temp dir");
             let note = notes.path().join("note");
             let command = format!(
@@ -310,7 +306,6 @@ mod tests {
             assert!(Path::new(&path).exists());
             let stop = editing.stopper();
             stop();
-            // Then the file is gone before the process ends, and a second stop does nothing
             assert!(!Path::new(&path).exists());
             drop(editing);
         }

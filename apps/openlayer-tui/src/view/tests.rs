@@ -189,8 +189,6 @@ fn help_scrolls_the_transcript_keys() {
 
 #[test]
 fn help_text_keeps_a_column_clear_inside_each_border() {
-    // Given the session list's key help at every pane width from 30 to 90 columns, then no
-    // key or description touches the box's left or right border.
     for width in 30..=90 {
         let terminal = render(width, 30, |frame| {
             overlay::help(frame, frame.area(), Layer::SessionList, 0);
@@ -506,7 +504,6 @@ fn the_message_box_scrolls_with_its_cursor_and_says_how_much_is_hidden() {
 
 #[test]
 fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
-    // Given four queued messages, the second from Alex
     let queued: Vec<QueuedMessage> = [
         "Run the login tests",
         "Then the e2e suite",
@@ -549,10 +546,6 @@ mod composed;
 
 #[test]
 fn home_rows_keep_the_whole_status_and_facts_and_cut_the_title() {
-    // Given tasks with the longest status and facts and a title longer than any terminal,
-    // plain, broken over lines, and led by an emoji, when Home is drawn at 60, 80, 120, and
-    // 200 columns, then each row ends with its whole status and facts at the right edge, and
-    // the title takes the rest, cut with an ellipsis and on one line.
     let long = "Port the desktop shell from a webview wrapper to a native GPU app that draws \
                 every pane itself, keeps the keyboard model, and ships on all three platforms \
                 in one release";

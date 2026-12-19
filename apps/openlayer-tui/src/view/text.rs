@@ -179,7 +179,6 @@ mod tests {
         assert_eq!(truncate("a longer title", 8), "a longe…");
         // Given a cut right after a word, then the space before the ellipsis goes too
         assert_eq!(truncate("app that", 5), "app…");
-        // Given no room at all, then nothing is drawn, not even the ellipsis
         assert_eq!(truncate("a longer title", 0), "");
         // Given an emoji with its presentation selector, then it counts two columns
         assert_eq!(truncate("⚠\u{fe0f} alert", 3), "⚠\u{fe0f}…");

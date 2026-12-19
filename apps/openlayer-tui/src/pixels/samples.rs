@@ -113,19 +113,16 @@ mod tests {
 
     #[test]
     fn a_diagram_first_asked_on_screen_is_timed_to_the_frame_that_places_it() {
-        // Given a diagram asked for while visible, and another first asked while ahead
         let t0 = Instant::now();
         let mut samples = Samples::default();
         let mermaid = Some(Budget::FirstMermaidRaster);
         samples.asked(&key("seen"), mermaid, Urgency::Visible, t0);
         samples.asked(&key("ahead"), mermaid, Urgency::Ahead, t0);
-        // When a frame misses the first, then a frame places both
         samples.placed(&key("seen"), None);
         let missed = samples.frame();
         samples.placed(&key("seen"), Some(&[0]));
         samples.placed(&key("ahead"), Some(&[0]));
         let placed = samples.frame();
-        // Then only the visible one is a sample, from its ask, and only once
         assert!(missed.samples.is_empty() && !missed.resident);
         assert_eq!(placed.samples, [(Budget::FirstMermaidRaster, t0)]);
         assert!(placed.resident);
@@ -139,14 +136,12 @@ mod tests {
 
     #[test]
     fn slices_shown_before_are_timed_from_the_demand_that_brings_them_back() {
-        // Given a diagram placed once, then a frame without it
         let t0 = Instant::now();
         let back = t0 + Duration::from_millis(500);
         let mut samples = Samples::default();
         samples.placed(&key("diagram"), Some(&[0]));
         samples.frame();
         assert!(!samples.frame().resident, "a frame that placed nothing");
-        // When a demand wants it on screen again and a later frame places it
         samples.visible([(&key("diagram"), 0..1)].into_iter(), back);
         samples.visible(
             [(&key("diagram"), 0..1)].into_iter(),
@@ -155,7 +150,6 @@ mod tests {
         samples.frame();
         samples.placed(&key("diagram"), Some(&[0]));
         let returned = samples.frame();
-        // Then one cached sample runs from the first of those demands
         assert_eq!(returned.samples, [(Budget::CachedRaster, back)]);
         // And while it stays on screen, nothing more is timed
         samples.visible([(&key("diagram"), 0..1)].into_iter(), back);

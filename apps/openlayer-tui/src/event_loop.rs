@@ -712,8 +712,6 @@ mod tests {
 
     #[test]
     fn a_copy_is_one_osc_52_sequence_with_the_text_in_base64() {
-        // Given the exported comments, when they are copied, then the terminal gets one OSC 52
-        // to the clipboard selection, terminated by BEL
         let mut out = Vec::new();
         copy_to_clipboard(&mut out, "<comments>hi</comments>").expect("written");
         assert_eq!(
@@ -858,7 +856,6 @@ mod tests {
             app_input(test, join(|case| case.1, "").as_bytes()),
             expected
         );
-        // And shift+enter is its own key, escape and ctrl-[ are Esc, and cmd+j types no j
         assert_eq!(
             app_input(test, b"\x1b[13;2u\x1b[27u\x1b[91;5u\x1b[106;9u"),
             "ShiftEnter Esc Esc nothing"
@@ -894,7 +891,6 @@ mod tests {
                 press(C::Char('j'), none),
                 Some(Seen::Key(app_key(KeyCode::Char('j'), false, false))),
             ),
-            // Given a terminal that reports shift with a lowercase letter, then it is the capital
             (
                 press(C::Char('g'), shift),
                 Some(Seen::Key(app_key(KeyCode::Char('G'), false, false))),

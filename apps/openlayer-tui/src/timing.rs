@@ -113,7 +113,6 @@ mod tests {
 
     #[test]
     fn each_budget_is_one_json_line_in_milliseconds() {
-        // Given a log, when every budget is recorded once, with one clock running backwards
         let t0 = Instant::now();
         let mut timing = Timing {
             log: Some(Vec::new()),
@@ -136,7 +135,6 @@ mod tests {
         );
         timing.record(Budget::CachedRaster, t0, t0 + Duration::from_millis(2));
         timing.record(Budget::KeyToFrame, t0 + Duration::from_millis(1), t0);
-        // Then each is a line the budget check parses, and a reversed pair reads as zero
         let log = String::from_utf8(timing.log.take().expect("a log")).expect("utf-8");
         assert_eq!(
             log.lines().collect::<Vec<_>>(),
@@ -157,7 +155,6 @@ mod tests {
 
     #[test]
     fn a_peak_is_one_json_line_in_mebibytes_per_process() {
-        // Given a log, when each process records the peak getrusage reported
         let mut timing = Timing {
             log: Some(Vec::new()),
         };
@@ -177,7 +174,6 @@ mod tests {
 
     #[test]
     fn this_process_peak_is_measured() {
-        // Given a log, when the test process records its own peak, then it is a real number
         let mut timing = Timing {
             log: Some(Vec::new()),
         };

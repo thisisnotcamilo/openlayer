@@ -229,7 +229,6 @@ mod tests {
             paste: leak(format!("cat {}", file.display())),
         })
         .expect("a thread");
-        // When text larger than a pipe holds is copied twice and read at once
         let large = "caf\u{e9}\n".repeat(50_000);
         clipboard.copy("first".to_owned());
         let asked = Instant::now();
@@ -238,12 +237,10 @@ mod tests {
             asked.elapsed() < Duration::from_millis(5),
             "a copy never waits"
         );
-        // Then the read gives the last text whole
         assert!(
             clipboard.paste() == Some(large),
             "the copies and the read keep their order"
         );
-        // And quitting right after a copy still makes it
         clipboard.copy("last".to_owned());
         drop(clipboard);
         assert_eq!(std::fs::read_to_string(&file).expect("the file"), "last");
@@ -261,7 +258,6 @@ mod tests {
         assert_eq!(paste(&["sh", "-c", "printf hi; exit 1"]), None);
         assert_eq!(paste(&["sh", "-c", "printf '\\377'"]), None);
         assert_eq!(paste(&["/nonexistent/pbpaste"]), None);
-        // Given a tool that never answers, then the loop waits half a second and no more
         let asked = Instant::now();
         assert_eq!(paste(&["sleep", "30"]), None);
         assert!(asked.elapsed() < Duration::from_secs(2));

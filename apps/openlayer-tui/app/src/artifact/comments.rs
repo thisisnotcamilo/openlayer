@@ -154,13 +154,11 @@ mod tests {
         assert_eq!(column(&layout, &[exact(0, (0, 4))]), "●........");
         assert_eq!(column(&layout, &[exact(1, (1, 4))]), "..●│.....");
         assert_eq!(column(&layout, &[exact(1, (3, 3))]), "..●││││..");
-        // Given a selection that stops before the last block's first character
         assert_eq!(column(&layout, &[exact(2, (4, 0))]), ".....●│..");
     }
 
     #[test]
     fn threads_group_under_the_heading_above_them_in_the_order_given() {
-        // Given two sections with the same title, and a thread above the first heading
         let document = Document::parse("Intro.\n\n# Steps\n\none\n\ntwo\n\n# Steps\n\nthree\n");
         let placements = [
             exact(0, (0, 1)),

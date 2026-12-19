@@ -135,8 +135,6 @@ fn a_range_comment_has_a_bar_from_its_dot_to_its_last_block() {
 
 #[test]
 fn a_selection_is_highlighted_and_the_editor_names_its_blocks() {
-    // Given two blocks selected, when the user starts a comment and types, then both blocks
-    // stay highlighted and the editor shows the draft
     let mut pane = session_pane((80, 24));
     keys(&mut pane, "a<Enter>jvjcMerge these two");
     insta::assert_snapshot!(draw(&pane.app));
@@ -180,7 +178,6 @@ fn the_comments_column_groups_threads_by_section_at_every_width() {
         let mut pane = reviewed_plan(size);
         keys(&mut pane, "t");
         insta::assert_snapshot!(format!("comments_{}", size.0), draw(&pane.app));
-        // And hidden, the document takes the pane's width
         keys(&mut pane, "t");
         insta::assert_snapshot!(format!("no_comments_{}", size.0), draw(&pane.app));
     }
@@ -205,7 +202,6 @@ fn the_outline_marks_the_cursors_section_beside_the_document_at_every_width() {
 
 #[test]
 fn the_outline_indents_by_level_cuts_long_headings_and_scrolls_to_its_cursor() {
-    // Given headings of every level, one longer than the column, and more than the screen's rows
     let levels: Vec<String> = (1..=6)
         .map(|level| format!("{} Level {level}\n\n", "#".repeat(level)))
         .collect();
@@ -286,7 +282,6 @@ fn drawn_in(app: &App, back: ratatui::style::Color) -> Vec<String> {
 #[test]
 fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
     use ratatui::style::Color;
-    // Given the plan, when the user types a search, then the bottom line holds it
     let mut pane = session_pane((80, 16));
     keys(&mut pane, "a<Enter>/the");
     insta::assert_snapshot!("search_typed_80", draw(&pane.app));
@@ -317,7 +312,6 @@ fn reversed(app: &App) -> String {
 #[test]
 fn only_the_side_with_the_keys_has_the_filled_title_and_the_bar() {
     for on_list in [false, true] {
-        // Given both sides on screen
         let mut pane = pane((140, 24), |target| {
             if on_list {
                 Screen::Task(openlayer_tui_app::TaskScreen::new(target.task))
@@ -327,7 +321,6 @@ fn only_the_side_with_the_keys_has_the_filled_title_and_the_bar() {
         });
         keys(&mut pane, "a<Tab>");
         let main = if on_list { " Sessions " } else { " Session 1 " };
-        // Then one title is filled and one bar shows, and Tab moves both
         for title in [main, " Artifacts "] {
             assert_eq!(reversed(&pane.app), title);
             let bars = draw(&pane.app)
@@ -350,7 +343,6 @@ fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
     let screen = draw(&pane.app);
     assert!(screen.contains("Outdated"), "{screen}");
     insta::assert_snapshot!("column_cursor_last", screen);
-    // When the keys go back to the document's end, then the column shows its last thread there
     keys(&mut pane, "qG");
     insta::assert_snapshot!("column_follows_document", draw(&pane.app));
 }
@@ -375,11 +367,9 @@ fn plan_of(app: &App) -> openlayer_client::ArtifactId {
 
 #[test]
 fn a_wide_table_lines_up_is_cut_at_the_edge_and_scrolls_sideways_with_code() {
-    // Given a table and a code line wider than 60 columns, and a link with a long destination
     let mut pane = session_pane((60, 18));
     let content = "# States\n\n| State | Who moves it | What happens next |\n|---|:-:|--:|\n| Draft | The person ordering | Submit it, or discard it and start again |\n| Delivered | Worker | Billing starts |\n\n```rust\nfn main() { println!(\"a code line that is longer than the pane\"); }\n```\n\nSee [the rollout board](https://example.com/boards/rollout/2026) for dates.\n";
     open_plan(&mut pane, content);
-    // Then each row is cut with a mark at the right edge, its columns lined up
     insta::assert_snapshot!("table_cut", draw(&pane.app));
     // When the user scrolls sideways, then both edges are marked and the prose stays
     keys(&mut pane, "zl");
@@ -441,7 +431,6 @@ fn compressed(width_px: u32, height_px: u32) -> openlayer_render::protocol::Comp
 #[test]
 fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
     use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, Reply};
-    // Given the plan open at 80 columns in a kitty terminal, its diagram asked of the worker
     let mut pane = session_pane((80, 30));
     keys(&mut pane, "a<Enter>");
     let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
@@ -470,7 +459,6 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
         "before_upload",
         draw_with(&pane.app, &mut view, &mut pixels)
     );
-    // And once it is pumped, its four rows are kitty placeholder cells in place of the fence
     while pixels
         .pump(&mut std::io::sink(), usize::MAX)
         .expect("written")
@@ -489,12 +477,10 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
 #[test]
 fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
     use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, PageNotes, Reply};
-    // Given the mockup open on its own in a kitty terminal that draws links
     let mut pane = session_pane((80, 12));
     keys(&mut pane, "aj<Enter>");
     let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
     settle(&mut pane.app, &mut pixels, Vec::new());
-    // When the worker measures it 48 CSS px tall, with a script
     crate::pixels::play(
         &mut pixels,
         Reply::Hello {
@@ -520,7 +506,6 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
     };
     // Then a row above its three rows says it is a static preview, and its box says it renders
     insta::assert_snapshot!(draw_with(&pane.app, &mut view, &mut pixels));
-    // And where the terminal draws links, that row is an OSC 8 link to the artifact on the web
     view.hyperlinks = true;
     let mut terminal = Terminal::new(TestBackend::new(80, 12)).expect("a test terminal");
     terminal
@@ -604,9 +589,6 @@ fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
 
 #[test]
 fn no_document_ends_the_client_at_any_size() {
-    // Given documents put together from parts that break lines, columns, tables, and fences in
-    // every order, when the reader opens one, searches it, shows the columns beside it, scrolls,
-    // and comments on it, then every frame draws
     #[rustfmt::skip]
     const PARTS: &[&str] = &[
         "a", "word ", " ", "\n", "\n\n", "\r\n", "\r\n\r\n", "\r", "\t", "\0", "\u{1b}[31m",

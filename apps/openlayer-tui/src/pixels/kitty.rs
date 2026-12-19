@@ -466,11 +466,8 @@ mod tests {
 
     #[test]
     fn a_small_slice_is_one_exact_transmission_with_its_size_and_cells() {
-        // Given three compressed bytes of a 1x1 px slice that covers one cell
         let mut kitty = Kitty::new(false);
         let id = kitty.enqueue("hash-a#0", (1, 1), Arc::from(&[1u8, 2, 3][..]), (1, 1));
-        // When it is pumped, then the terminal gets exactly one APC with every key and the
-        // bytes in base64, asking for a reply
         assert_eq!(
             text(upload(&mut kitty)),
             format!("\x1b_Gi={id},a=T,U=1,f=32,o=z,s=1,v=1,c=1,r=1,m=0;AQID\x1b\\")
@@ -516,7 +513,6 @@ mod tests {
         let area = Rect::new(0, 0, 4, 4);
         let mut buffer = Buffer::empty(area);
         assert!(kitty.place(id, area, 1, &mut buffer));
-        // Then only its last two rows and two columns are drawn
         assert_eq!(decode(&buffer, 0, 1).0, 2);
         assert_eq!(buffer[(0, 2)].symbol(), " ");
         assert_eq!(buffer[(2, 0)].symbol(), " ");
@@ -538,9 +534,6 @@ mod tests {
 
     #[test]
     fn placement_waits_for_the_last_chunk() {
-        // Given a slice large enough for several chunks,
-        // when only part of it has been pumped, then nothing is drawn;
-        // once every chunk is out, it is shown and asks for a frame once.
         let mut kitty = Kitty::new(false);
         let id = kitty.enqueue("hash-b", (64, 256), noise(4 * CHUNK_BYTES), (8, 16));
         let area = Rect::new(0, 0, 8, 4);
@@ -621,8 +614,6 @@ mod tests {
 
     #[test]
     fn enoent_resends_and_other_errors_retry_then_give_up() {
-        // Given a confirmed image the terminal later evicted,
-        // when it answers ENOENT to the placement check, then the whole upload is queued again.
         let mut kitty = Kitty::new(false);
         let id = kitty.enqueue("hash-f", (16, 16), noise(10), (2, 1));
         let first = upload(&mut kitty);
@@ -637,7 +628,6 @@ mod tests {
         reply(&mut kitty, &format!("Gi={id},p=1;ENOENT:no such image"));
         assert_eq!(upload(&mut kitty), first);
 
-        // When the terminal refuses the data, then it is resent until the attempts run out.
         for _ in 1..MAX_FAILED_UPLOADS {
             reply(&mut kitty, &format!("Gi={id};EINVAL:decompression failed"));
             assert_eq!(upload(&mut kitty), first);

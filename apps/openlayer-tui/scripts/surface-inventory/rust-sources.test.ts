@@ -18,11 +18,8 @@ const MAIN = `fn main() {\n    core::run();\n}\n`
 
 describe('lex', () => {
 	test('blanks comments and string contents but keeps offsets, lifetimes, and char literals', () => {
-		// Given code with a comment, a string, a raw string, a char literal, and a lifetime
 		const source = `fn a<'x>(s: &'x str) -> char { // call b()\n  let t = "b()"; let r = r#"b()"#; '{' }`
-		// When it is lexed
 		const { code, literal } = lex(source)
-		// Then both views keep every offset, and only real code survives in `code`
 		expect(code.length).toBe(source.length)
 		expect(literal.length).toBe(source.length)
 		expect(code).not.toContain('b()')
@@ -50,8 +47,6 @@ describe('loadRustSources', () => {
 			'core/src/lib_tests.rs': 'fn t() { crate::helper(); }',
 			'core/tests/integration.rs': 'fn t() { core::helper(); }',
 		})
-		// When the production sources are read
-		// Then the test files are gone and `helper` has no production caller
 		expect([...sources.keys()].sort()).toEqual(['bin/src/main.rs', 'core/src/lib.rs'])
 		expect(symbolProblem(sources, 'core/src/lib.rs:helper')).toContain('is not reached')
 		expect(symbolProblem(sources, 'core/src/lib.rs:run')).toBeUndefined()
@@ -60,7 +55,6 @@ describe('loadRustSources', () => {
 
 describe('pathLiterals', () => {
 	test("reads Route::path's literals with params blanked, not another fn named path", () => {
-		// Given a Route enum after an unrelated `path` fn
 		const sources = crate({
 			'bin/src/main.rs': MAIN,
 			'core/src/lib.rs': `fn path() -> &'static str { "not/a/route" }
@@ -74,16 +68,13 @@ impl Route {
     }
 }`,
 		})
-		// When the paths are read from the Route impl
 		const paths = pathLiterals(sources.get('core/src/lib.rs')!, 'path', /\bimpl\s+Route\b/)
-		// Then they are the route paths only, in the inventory's blanked form
 		expect(paths).toEqual(['/v2/tasks', '/v2/tasks/:/sessions'])
 	})
 })
 
 describe('clientCalls', () => {
 	test('names each generated operation with its caller and whether production reaches it', () => {
-		// Given an api module where one wrapper is called and one is not
 		const sources = crate({
 			'bin/src/main.rs': MAIN,
 			'core/src/lib.rs': 'pub fn run() { Api::new().interrupt(); }',
@@ -96,8 +87,6 @@ describe('clientCalls', () => {
     }
 }`,
 		})
-		// When the calls are read
-		// Then the unused wrapper's call is reported unreachable
 		expect(clientCalls(sources, 'core/src/api.rs')).toEqual([
 			{ operation: 'sessions_interrupt', caller: 'interrupt', reachable: true },
 			{ operation: 'sessions_update', caller: 'rename', reachable: false },

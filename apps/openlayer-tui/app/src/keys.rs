@@ -1443,9 +1443,7 @@ mod tests {
 
     #[test]
     fn rule_1_no_table_binds_a_key_the_mode_layer_owns() {
-        // Given every binding of every layer
         for (layer, row) in every_row() {
-            // Then no sequence starts with Esc, ctrl-c, or `:`
             assert_eq!(
                 ModeKey::of(row.keys[0]),
                 None,

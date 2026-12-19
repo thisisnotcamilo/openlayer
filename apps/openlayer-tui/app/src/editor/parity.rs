@@ -154,12 +154,10 @@ fn keys_do_what_they_do_in_neovim() {
     let cases = goldens["cases"].as_array().expect("cases");
     let mut failures = Vec::new();
     for case in cases {
-        // Given a text and a clipboard, when the keys are typed
         let string = |of: &Value, key: &str| of[key].as_str().expect(key).to_owned();
         let keys = string(case, "keys");
         let mut session = Session::open(&string(case, "text"), &string(case, "register"));
         session.type_keys(&keys);
-        // Then the text, the cursor, the mode, the selection, and the register are Neovim's
         let editor = &session.editor;
         let after = &case["after"];
         let mode = match editor.mode() {

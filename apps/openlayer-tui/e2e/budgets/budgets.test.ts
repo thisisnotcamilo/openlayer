@@ -15,11 +15,9 @@ describe('fixture', () => {
 		rows.filter((row) => row.event_type === 'message' && row.role === 'user').length
 
 	test('the large session is the production p90 of ADR 0005, with its size spread', () => {
-		// Given the seeded fixture, then the large session has 1,500 events and about 4 MB
 		expect(large).toHaveLength(EVENTS_PER_SESSION)
 		expect(payloadBytes(large)).toBeGreaterThan(3_500_000)
 		expect(payloadBytes(large)).toBeLessThan(4_500_000)
-		// And its events run from tens of bytes to tens of kilobytes, over many turns
 		const sizes = large.map((row) => payloadBytes([row]))
 		expect(Math.min(...sizes)).toBeLessThan(100)
 		expect(Math.max(...sizes)).toBeGreaterThan(30_000)
@@ -125,7 +123,6 @@ describe('kitty terminal', () => {
 		// Then only the upload is answered, and it verifies as a real raster
 		expect(replies).toEqual(['\u001b_Gi=9;OK\u001b\\'])
 		expect(kitty.verify()).toMatchObject({ uploads: 1, verified: 1, placementChecks: 1, failures: [] })
-		// And a flat raster of the wrong size is not one
 		screen.feed(`\u001b_Gi=10,a=T,f=32,o=z,s=2,v=2;${deflateSync(Buffer.alloc(8)).toString('base64')}\u001b\\`)
 		expect(kitty.verify().failures).toEqual(['image 10: 8 bytes for 2x2'])
 	})
@@ -137,10 +134,8 @@ describe('screen', () => {
 		const screen = new Screen(40, 4)
 		screen.feed('\u001b[?1049h\u001b[1;1H\u001b[1mopenlayer\u001b[22m\u001b[3;3HLoading sessions…\u001b[4;1H? keys')
 		screen.feed('\u001b[3;3H\u001b[39;49mRunning\u001b[3;11H One-tur')
-		// When the diff's escape is split across two reads
 		screen.feed('n\u001b[3;')
 		screen.feed('21Hsession  ')
-		// Then the screen shows the new row whole
 		expect(screen.text().split('\n')).toEqual(['openlayer', '', '  Running  One-turn session', '? keys'])
 	})
 
@@ -150,7 +145,6 @@ describe('screen', () => {
 		const screen = new Screen(20, 1, (control) => controls.push(control))
 		screen.feed('\u001b]8;;https://x\u001b\\link\u001b]8;;\u001b\\ \u001b_Gm=1;AAAA')
 		screen.feed('AAAA\u001b\\\u{10EEEE}\u0305\u0305|\u001b[c')
-		// Then only the text and the placeholder are on the screen, and each control is reported
 		expect(screen.text()).toBe('link \u{10EEEE}|')
 		expect(controls.map((control) => control.kind)).toEqual(['osc', 'osc', 'apc', 'csi'])
 		expect(controls[2]).toEqual({ kind: 'apc', body: 'Gm=1;AAAAAAAA' })

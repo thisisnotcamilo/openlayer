@@ -528,7 +528,6 @@ mod tests {
 
     #[test]
     fn the_tmux_advice_joins_shift_enter_with_images_in_one_message() {
-        // Given tmux's defaults in Rex, then both causes and the three lines are named
         let defaults = super::Tmux::default();
         assert_eq!(
             defaults.advice(false).as_deref(),
@@ -539,7 +538,6 @@ mod tests {
                  ~/.tmux.conf, then reload it."
             )
         );
-        // Given images that work, then only the keys are named
         let images = super::Tmux {
             passthrough: true,
             ..super::Tmux::default()
@@ -552,7 +550,6 @@ mod tests {
                  ~/.tmux.conf, then reload it."
             )
         );
-        // Given a terminal tmux must ask for both, then one line names both features
         let plain = super::Tmux {
             reduces_color_of: Some(TERM.to_owned()),
             gets_no_modifiers_from: Some(TERM.to_owned()),
@@ -583,7 +580,6 @@ mod tests {
         let report = run_behind_slow_terminal(
             "terminal::probe::tests::replies_slower_than_a_local_terminal_never_reach_the_keys",
         );
-        // Then the late replies are read as replies, and the only key the app gets is z
         let report = report.lines().last().unwrap_or_default();
         assert_eq!(
             report, "synchronized=true keys=Char('z')+KeyModifiers(0x0)",

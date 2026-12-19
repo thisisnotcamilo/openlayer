@@ -112,9 +112,6 @@ mod tests {
 
     #[test]
     fn passthrough_doubles_every_escape_and_terminates_once() {
-        // Given a kitty APC with an ESC at both ends,
-        // when it is wrapped for tmux,
-        // then every inner ESC is doubled and the DCS ends with one bare ST.
         let wrapped = tmux_passthrough("\x1b_Ga=d,d=I,i=7,q=2\x1b\\");
         assert_eq!(
             wrapped,
@@ -126,7 +123,6 @@ mod tests {
 
     #[test]
     fn blanking_the_screen_asks_the_terminal_nothing() {
-        // Given a terminal that never answers a question
         if std::env::var_os(SCENARIO).is_some() {
             let mut terminal =
                 Terminal::new(CrosstermBackend::new(io::stdout())).expect("a terminal");
@@ -145,7 +141,6 @@ mod tests {
             .run_test(test, SCENARIO, "blank")
             .spawn()
             .expect("a child");
-        // When the screen is blanked between two frames, then both are drawn in full
         assert!(pty.wait(&mut child).success(), "{}", pty.output());
         let output = pty.output();
         assert_eq!(output.matches("<drawn>").count(), 2, "{output:?}");

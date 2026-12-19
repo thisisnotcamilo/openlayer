@@ -209,7 +209,6 @@ mod tests {
         assert_eq!(found(&["to day"], 6, "today"), none);
         // And no match spans the empty row between two blocks
         assert_eq!(found(&["one", "", "two"], 6, "one two"), none);
-        // And matches do not overlap
         assert_eq!(found(&["aaaa"], 6, "aa").len(), 2);
     }
 

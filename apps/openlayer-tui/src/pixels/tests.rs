@@ -97,13 +97,11 @@ fn without_kitty_graphics_no_worker_starts_and_every_embed_is_text() {
 
 #[test]
 fn a_picture_is_asked_once_sized_from_its_reply_and_placed_once_uploaded() {
-    // Given a diagram on screen
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     let now = Instant::now();
     assert!(pixels.want(&demand(vec![diagram(None)]), now).is_empty());
     assert!(pixels.worker.running());
     assert_eq!(sent(&pixels), [JobId(1)]);
-    // When the same demand is stated again, then nothing more is asked
     pixels.want(&demand(vec![diagram(None)]), now);
     assert_eq!(sent(&pixels), [JobId(1)]);
 
@@ -124,7 +122,6 @@ fn a_picture_is_asked_once_sized_from_its_reply_and_placed_once_uploaded() {
             slices: vec![slice(2048), slice(160)],
         },
     );
-    // Then the app learns it takes 69 rows, and nothing is asked again
     assert_eq!(sizes, [(key("mermaid:1"), raster(69))]);
     assert!(
         pixels
@@ -133,7 +130,6 @@ fn a_picture_is_asked_once_sized_from_its_reply_and_placed_once_uploaded() {
     );
     assert!(sent(&pixels).is_empty());
 
-    // When rows 60..69 are on screen, then only the slices under them are drawn once pumped
     let area = Rect::new(0, 0, 40, 9);
     let mut buffer = Buffer::empty(area);
     assert!(!pixels.place(&key("mermaid:1"), area, 60, &mut buffer));
@@ -184,7 +180,6 @@ fn a_raster_on_screen_is_sent_before_those_around_it_and_owed_a_frame_at_once() 
         demand(items.collect())
     };
     for on_screen in 0..8 {
-        // Given eight diagrams rendered ahead of the screen and waiting to be sent
         let mut pixels = Pixels::with_launch(&graphics(), stand_in);
         pixels.want(&diagrams(None), now);
         for id in sent(&pixels) {
@@ -273,13 +268,11 @@ fn rasters_shown_lately_come_back_without_an_upload_and_the_oldest_are_deleted()
         String::from_utf8(out).expect("ascii")
     };
     let uploaded: Vec<String> = (0..6).map(|n| shown(&mut pixels, n)).collect();
-    // Then the sixth pushes the first out of the terminal, and nothing before it did
     let deletes = |out: &String| out.matches("a=d").count();
     assert_eq!(
         uploaded.iter().map(deletes).collect::<Vec<_>>(),
         [0, 0, 0, 0, 0, 1]
     );
-    // When the reader goes back to the second, then it is placed with nothing sent
     assert_eq!(shown(&mut pixels, 1), "");
     let area = Rect::new(0, 0, 40, 10);
     assert!(pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area)));
@@ -292,7 +285,6 @@ fn rasters_shown_lately_come_back_without_an_upload_and_the_oldest_are_deleted()
 
 #[test]
 fn an_upload_not_finished_when_its_raster_is_left_is_dropped() {
-    // Given a diagram half sent when the reader leaves it
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     let now = Instant::now();
     pixels.want(&demand(vec![diagram(None)]), now);
@@ -309,7 +301,6 @@ fn an_upload_not_finished_when_its_raster_is_left_is_dropped() {
     );
     pixels.pump(&mut Vec::new(), 1).expect("written");
     pixels.want(&demand(vec![]), now);
-    // Then the terminal is told to delete it, and the rest is never sent
     let mut out = Vec::new();
     assert!(!pixels.pump(&mut out, usize::MAX).expect("written"));
     let out = String::from_utf8(out).expect("ascii");
@@ -319,7 +310,6 @@ fn an_upload_not_finished_when_its_raster_is_left_is_dropped() {
 
 #[test]
 fn a_raster_comes_back_after_another_program_had_the_terminal_without_a_render() {
-    // Given a diagram the terminal shows
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     let now = Instant::now();
     pixels.want(&demand(vec![diagram(None)]), now);
@@ -332,13 +322,11 @@ fn a_raster_comes_back_after_another_program_had_the_terminal_without_a_render()
     );
     let mut before = Vec::new();
     pixels.pump(&mut before, usize::MAX).expect("written");
-    // When the guard deleted the terminal's images, then the diagram is not drawn from one
     assert!(pixels.forget_terminal_images(false));
     let area = Rect::new(0, 0, 40, 5);
     let place =
         |pixels: &mut Pixels| pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area));
     assert!(!place(&mut pixels));
-    // And the next demand sends the same image again, and asks the worker for nothing
     pixels.want(&demand(vec![diagram(None)]), now);
     assert!(sent(&pixels).is_empty());
     let mut after = Vec::new();
@@ -370,8 +358,6 @@ fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
     pixels.set_cell((8, 16));
     pixels.want(&demand(vec![diagram(Some(0..10))]), now);
     assert!(sent(&pixels).is_empty());
-    // When the app shows the pane and the cells are 17x33, then the terminal's copy is deleted
-    // and the diagram is asked again, for slices padded to the new cells
     pixels.set_cell((17, 33));
     let slicing = pixels.slicing();
     assert_eq!((slicing.cell_px.0.get(), slicing.cell_px.1.get()), (17, 33));
@@ -382,7 +368,6 @@ fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
     let mut out = Vec::new();
     pixels.pump(&mut out, usize::MAX).expect("written");
     assert!(String::from_utf8(out).expect("ascii").contains("a=d,d=I"));
-    // And its new rows are reported
     assert_eq!(
         reply(&mut pixels, picture(jobs[0])),
         [(key("mermaid:1"), raster(10))]
@@ -424,10 +409,8 @@ fn an_input_fault_is_text_for_good_until_reload() {
         },
     );
     assert_eq!(sizes, [(key("mermaid:1"), EmbedSize::Text)]);
-    // Then the same content is not asked again
     pixels.want(&demand(vec![diagram(None)]), Instant::now());
     assert!(sent(&pixels).is_empty());
-    // When the reviewer reloads, then it is asked again
     let reloaded = PixelDemand {
         retry: 1,
         ..demand(vec![diagram(None)])
@@ -455,17 +438,14 @@ fn a_panic_is_retried_once_and_a_second_is_text() {
 
 #[test]
 fn a_hung_job_is_text_and_its_worker_killed_and_restarted_after_backoff() {
-    // Given a picture the worker started 5 s ago
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     let now = Instant::now();
     pixels.want(&demand(vec![diagram(None)]), now);
     reply(&mut pixels, Reply::Started(JobId(1)));
     let started = pixels.jobs[&JobId(1)].started.expect("started");
     assert_eq!(pixels.next_deadline(), Some(started + PICTURE_DEADLINE));
-    // When the watchdog fires, then the embed is text
     let sizes = pixels.tick(started + PICTURE_DEADLINE);
     assert_eq!(sizes, [(key("mermaid:1"), EmbedSize::Text)]);
-    // And the killed worker's exit backs its restart off
     let generation = pixels.worker.generation();
     pixels.apply(WorkerEvent::Exited { generation }, now);
     assert!(!pixels.worker.running());
@@ -511,13 +491,11 @@ fn a_page_is_measured_then_asked_by_the_slices_on_screen() {
             },
         },
     );
-    // Then it reserves its rows and the static-preview row
     let size = EmbedSize::Raster {
         rows: 188,
         static_preview: true,
     };
     assert_eq!(sizes, [(key("page"), size)]);
-    // When rows 60..70 are on screen, then slices 0 and 1 are asked
     pixels.want(&demand(vec![page(Some(60..70))]), Instant::now());
     let slices = |pixels: &Pixels| {
         let mut slices: Vec<u32> = pixels
@@ -532,7 +510,6 @@ fn a_page_is_measured_then_asked_by_the_slices_on_screen() {
         slices
     };
     assert_eq!(slices(&pixels), [0, 1]);
-    // When the reader scrolls to rows 130..140, then slice 0 is dropped and slice 2 asked
     pixels.want(&demand(vec![page(Some(130..140))]), Instant::now());
     assert_eq!(slices(&pixels), [2]);
 }

@@ -276,7 +276,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn task_slug_comes_from_the_single_task_symlink_in_an_ancestor() {
-        // Given a checkout with an empty .openlayer/tasks and a shell two levels down
         let root = tempfile::tempdir().expect("a temp dir");
         let tasks = root.path().join(".openlayer").join("tasks");
         std::fs::create_dir_all(&tasks).expect("tasks dir");
@@ -284,7 +283,6 @@ mod tests {
         std::fs::create_dir_all(&nested).expect("nested dir");
         assert_eq!(task_slug_from_directory(&nested), None);
 
-        // When one task link and a dotfile sit there, then the link names the task
         std::os::unix::fs::symlink(root.path(), tasks.join("fix-login-a1b2c3")).expect("link");
         std::fs::write(tasks.join(".DS_Store"), "").expect("dotfile");
         assert_eq!(
@@ -298,7 +296,6 @@ mod tests {
             Some(OpenArg::Slug("fix-login-a1b2c3".to_owned()))
         );
 
-        // Given a shared checkout with two task links, then the task is ambiguous
         std::os::unix::fs::symlink(root.path(), tasks.join("other-task-d4e5f6")).expect("link");
         assert_eq!(task_slug_from_directory(&nested), None);
     }

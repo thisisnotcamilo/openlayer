@@ -44,7 +44,6 @@ fn shows_list(app: &App) -> bool {
 
 #[test]
 fn slash_searches_the_transcript_and_opens_the_collapsed_call_a_match_is_in() {
-    // Given "cookie" twice in the first message and once in a collapsed call's input
     let (mut app, _) = world_with(|fixture, _, session| {
         fixture.user_message(session, "The **cookie** and the COOKIE path");
         fixture.agent_message(session, "On it");
@@ -56,7 +55,6 @@ fn slash_searches_the_transcript_and_opens_the_collapsed_call_a_match_is_in() {
     press(&mut app, "/cookie<Enter>");
     assert_eq!((app.layer(), cursor_line(&app)), (Layer::Transcript, 3));
     assert!(session_screen(&app).expanded.contains(&key_at(&app, 2)));
-    // When n, then it goes on from the top, to each of the two matches there in turn
     let nth = |app: &App| {
         session_screen(app)
             .search
@@ -93,7 +91,6 @@ fn a_match_only_in_folded_turns_is_not_reported_as_no_match() {
 #[test]
 fn n_denies_only_once_esc_ended_the_search() {
     for on_list in [false, true] {
-        // Given a call waiting for approval, and a search on that found something or did not
         for query in ["make", "zebra"] {
             let mut approval = None;
             let (mut app, mut fixture) = world_with(|fixture, task, session| {
@@ -111,7 +108,6 @@ fn n_denies_only_once_esc_ended_the_search() {
             }
             press(&mut app, &format!("/{query}<Enter>nnN"));
             assert!(calls(&mut app).iter().all(|call| answered(call).is_none()));
-            // When Esc ends it, then n denies
             press(&mut app, "<Esc>n");
             let answers: Vec<_> = calls(&mut app).iter().filter_map(answered).collect();
             assert_eq!(answers, [(approval.expect("one"), Decision::Deny)]);
@@ -121,7 +117,6 @@ fn n_denies_only_once_esc_ended_the_search() {
 
 #[test]
 fn lists_search_their_names_and_page_alike_on_both_sides() {
-    // Given three sessions and three artifacts
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
     let task = fixture.task("Fix login", "fix-login");
     for title in ["Login copy", "Tests", "Fix login"] {
@@ -163,13 +158,11 @@ fn lists_search_their_names_and_page_alike_on_both_sides() {
         row.map(|row| row.artifact.file_name.clone())
     };
 
-    // When the sessions' side is searched, then only its cursor moves
     press(&mut app, "/LOGIN<Enter>");
     assert_eq!(session(&app).as_deref(), Some("Login copy"));
     press(&mut app, "n");
     assert_eq!(session(&app).as_deref(), Some("Fix login"));
     assert_eq!(artifact(&app), None);
-    // When the artifacts' side is, then the same keys do the same there
     press(&mut app, "<Tab>gg/plan<Enter>");
     let first = artifact(&app);
     press(&mut app, "n");
@@ -182,7 +175,6 @@ fn lists_search_their_names_and_page_alike_on_both_sides() {
             .all(|name| name.contains("plan"))
     );
     assert_eq!(session(&app).as_deref(), Some("Fix login"));
-    // And ctrl-f and ctrl-b reach the ends of both lists
     press(&mut app, "<Esc><C-b>");
     let top = artifact(&app);
     press(&mut app, "<C-f>");
@@ -195,18 +187,15 @@ fn lists_search_their_names_and_page_alike_on_both_sides() {
 
 #[test]
 fn the_artifact_list_opens_by_itself_once_and_stays_closed_after_q() {
-    // Given a session of a task without artifacts, then it has the whole screen
     let (mut app, mut fixture) = world_with(|_, _, _| {});
     assert!(!shows_list(&app));
     assert_eq!(app.side(), PaneFocus::Main);
-    // When the agent writes the first artifact, then the list shows and the keys stay
     let target = session_screen(&app).target.clone();
     fixture.artifact(&target.task, "plan.md", "# Plan\n");
     sync(&mut app, &mut fixture);
     assert!(shows_list(&app));
     assert_eq!(app.layer(), Layer::Transcript);
 
-    // When q closes it, then it stays closed, also after leaving and coming back
     press(&mut app, "<Tab>q");
     assert_eq!((shows_list(&app), app.layer()), (false, Layer::Transcript));
     press(&mut app, "q");
@@ -215,12 +204,10 @@ fn the_artifact_list_opens_by_itself_once_and_stays_closed_after_q() {
     press(&mut app, "<Enter>");
     sync(&mut app, &mut fixture);
     assert!(!shows_list(&app));
-    // When a, then it is back for good
     press(&mut app, "a<Tab>q<Enter>");
     sync(&mut app, &mut fixture);
     assert!(shows_list(&app));
 
-    // Given the list closed on the task's screen, then that stays too
     press(&mut app, "q<Tab>qgh");
     press(&mut app, "<Enter>");
     sync(&mut app, &mut fixture);
@@ -245,7 +232,6 @@ fn f_fills_the_screen_with_the_side_that_has_the_keys() {
         (app.pane_geometry().split, app.side()),
         (false, PaneFocus::Artifact)
     );
-    // When f on the other side, then both show again
     press(&mut app, "f");
     assert!(app.pane_geometry().split);
     // Given the list closed, then the session already has the screen, and f says so
@@ -289,14 +275,12 @@ fn a_page_in_the_transcript_scrolls_by_rows_through_a_tall_item() {
         )
     };
     assert_eq!(at(&app), (first.clone(), Some(-18)));
-    // When ctrl-u, then half a screen more; and at the top, the first item without a place
     app.transcript_frame = frame(&[(0, -18, 50)]);
     press(&mut app, "<C-u>");
     assert_eq!(at(&app), (first.clone(), Some(-8)));
     app.transcript_frame = frame(&[(0, 0, 50)]);
     press(&mut app, "<C-b>");
     assert_eq!(at(&app), (first.clone(), None));
-    // When ctrl-f, then down the same item, and on the last screen to the tail that follows
     press(&mut app, "<C-f>");
     assert_eq!(at(&app), (first, Some(-18)));
     app.transcript_frame = frame(&[(0, -36, 50), (1, 14, 3), (2, 17, 3)]);
@@ -315,10 +299,8 @@ fn n_denies_nothing_beside_a_search_of_the_list_or_after_coming_back_to_one() {
         });
         approval = Some(fixture.pending_bash_approval(session, "make"));
     });
-    // Given a search on in the artifact list, when n is pressed on the session's side
     press(&mut app, "<Tab>/plan<Enter>n<Tab>n");
     assert_eq!(app.notice(), Some(&Notice::Refused(Refused::SearchActive)));
-    // Given one on in the session list, when a session is opened and left again, then it is on
     press(&mut app, "<Tab><Esc><Tab>q");
     sync(&mut app, &mut fixture);
     press(&mut app, "/login<Enter><Enter>");
@@ -327,7 +309,6 @@ fn n_denies_nothing_beside_a_search_of_the_list_or_after_coming_back_to_one() {
     sync(&mut app, &mut fixture);
     press(&mut app, "n");
     assert!(calls(&mut app).iter().all(|call| answered(call).is_none()));
-    // And Esc still ends it
     press(&mut app, "<Esc>n");
     let answers: Vec<_> = calls(&mut app).iter().filter_map(answered).collect();
     assert_eq!(answers, [(approval.expect("one"), Decision::Deny)]);
@@ -361,7 +342,6 @@ fn a_draft_outlives_its_screen() {
 fn a_search_from_the_key_help_of_an_edit_ends_the_edit_and_keeps_the_draft() {
     let mut app = queue_app(false, &["queued one", "queued two"]);
     press(&mut app, "imy draft<Esc>qG");
-    // Given a queued message open in the box, when the help's / is used, then q would do the same
     press(&mut app, "e<Esc>?/zebra<Enter>");
     assert_eq!(app.layer(), Layer::Transcript);
     assert_eq!(session_screen(&app).composer.editing(), None);
@@ -383,7 +363,6 @@ fn a_page_keeps_the_cursor_on_an_item_that_shows() {
         stops: stops(&[(0, 0, 3), (1, 3, 3), (2, 6, 3), (3, 9, 3)]),
     });
     press(&mut app, "<C-d>");
-    // Then the cursor is on the third
     assert_eq!(
         (
             cursor_line(&app),
@@ -408,7 +387,6 @@ fn a_page_down_at_the_end_follows_the_tail_above_the_queue() {
     app.transcript_frame = frame(&app);
     press(&mut app, "<C-f>");
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
-    // Given the cursor on the queued message, then it stays there
     press(&mut app, "G");
     let queued = session_screen(&app).cursor.clone();
     assert!(matches!(queued, TranscriptCursor::Queued(_)));
@@ -418,13 +396,11 @@ fn a_page_down_at_the_end_follows_the_tail_above_the_queue() {
 
 #[test]
 fn enter_on_an_empty_box_keeps_the_keys_there() {
-    // Given an empty box, in both modes, and one with only blanks
     for typed in ["", "<Esc>", "  "] {
         let mut app = session_app();
         press(&mut app, &format!("i{typed}"));
         let layer = app.layer();
         press(&mut app, "<Enter>");
-        // Then nothing is sent and what is typed next is text
         assert_eq!(app.layer(), layer);
         let empty = Refused::Submit(openlayer_client::SubmitRefused::Empty);
         assert_eq!(app.notice(), Some(&Notice::Refused(empty)));

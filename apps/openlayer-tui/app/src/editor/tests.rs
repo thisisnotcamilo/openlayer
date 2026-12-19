@@ -39,7 +39,6 @@ const PUT: VimAction = VimAction::Put { before: false };
 
 #[test]
 fn an_insert_session_is_one_undo_step_whatever_moves_in_it() {
-    // Given text typed around an arrow key, then left
     let mut editor = Editor::default();
     typed(&mut editor, "ac");
     editor.insert(InsertEdit::Move(TextMotion::Left));
@@ -47,7 +46,6 @@ fn an_insert_session_is_one_undo_step_whatever_moves_in_it() {
     editor.insert(InsertEdit::Newline);
     assert_eq!(editor.text(), "ab\nc");
     editor.escape();
-    // When undone and done again, then all of it goes and comes back
     vim(&mut editor, &[VimAction::Undo]);
     assert_eq!((editor.text(), editor.mode()), ("", Mode::Normal));
     vim(&mut editor, &[VimAction::Redo]);
@@ -70,11 +68,9 @@ fn the_box_gets_the_keys_back_where_typing_stopped() {
     typed(&mut editor, "hello");
     editor.escape();
     assert_eq!(editor.cursor(), 4);
-    // When the box is focused again, then typing goes on after that character
     editor.start_insert();
     typed(&mut editor, " you");
     assert_eq!(editor.text(), "hello you");
-    // Given the cursor moved in between, then it stays where it was put
     editor.escape();
     vim(&mut editor, &[VimAction::Move(TextMotion::LineStart)]);
     editor.start_insert();
@@ -97,7 +93,6 @@ fn one_step_is_one_character_as_drawn() {
         Effect::SetClipboard(FAMILY.to_owned())
     );
     assert_eq!(editor.text(), "a");
-    // Given one typed code point by code point, then backspace takes it whole
     let mut editor = Editor::default();
     typed(&mut editor, FAMILY);
     editor.insert(InsertEdit::Backspace);
@@ -115,14 +110,12 @@ fn a_put_takes_its_shape_from_the_register_or_from_other_peoples_text() {
     assert_eq!(editor.vim(PUT, None), Effect::ReadClipboard);
     assert_eq!(editor.finish_put(Some("one\n".to_owned())), Effect::None);
     assert_eq!(editor.text(), "one\none\ntwo");
-    // When another program wrote to the clipboard, then a last line break makes it lines
     let _ = editor.vim(PUT, None);
     let _ = editor.finish_put(Some("x".to_owned()));
     assert_eq!(editor.text(), "one\noxne\ntwo");
     let _ = editor.vim(PUT, None);
     let _ = editor.finish_put(Some("y\r\nz\r\n".to_owned()));
     assert_eq!(editor.text(), "one\noxne\ny\nz\ntwo");
-    // When the clipboard cannot be read, then the register is put
     let _ = editor.vim(PUT, None);
     let _ = editor.finish_put(None);
     assert_eq!(editor.text(), "one\noxne\ny\none\nz\ntwo");
@@ -201,7 +194,6 @@ fn a_command_waits_for_its_character_until_esc() {
     assert!(editor.awaits_char());
     assert_eq!(editor.take_char('('), Effect::SetClipboard("b".to_owned()));
     assert_eq!((editor.text(), editor.awaits_char()), ("a () c", false));
-    // When Esc comes instead, then neither the character nor the operator is left
     vim(&mut editor, &inner);
     editor.escape();
     assert!(!editor.awaits_char());
@@ -231,7 +223,6 @@ fn keys_of_the_other_mode_do_nothing() {
 
 #[test]
 fn a_paste_is_one_undo_step_and_only_text() {
-    // Given an insert session, when text with foreign line breaks and an escape is pasted
     let mut editor = Editor::default();
     typed(&mut editor, "ab");
     editor.insert(InsertEdit::Move(TextMotion::Left));
@@ -240,7 +231,6 @@ fn a_paste_is_one_undo_step_and_only_text() {
     assert_eq!((editor.mode(), editor.cursor()), (Mode::Insert, 7));
     typed(&mut editor, "c");
     editor.escape();
-    // Then what was typed after it, the paste, and what was typed before it go one by one
     let mut left = Vec::new();
     for _ in 0..3 {
         vim(&mut editor, &[VimAction::Undo]);
@@ -350,7 +340,6 @@ fn rows_break_after_spaces_and_keep_every_one() {
     assert_eq!(rows("a abcdef", 4), ["a ", "abcd", "ef"]);
     assert_eq!(rows("one\n\ntwo\n", 10), ["one", "", "two", ""]);
     assert_eq!(rows("", 10), [""]);
-    // Given characters two columns wide, then columns are counted
     assert_eq!(
         rows("\u{65e5}\u{672c}\u{8a9e}", 5),
         ["\u{65e5}\u{672c}", "\u{8a9e}"]
@@ -536,13 +525,10 @@ fn is_boundary(text: &str, at: usize) -> bool {
 #[test]
 fn no_action_panics_or_leaves_the_cursor_inside_a_character() {
     for seed in 0..3000 {
-        // Given any text with any characters
         let mut numbers = Numbers(seed);
         let mut editor = Editor::with_text(&numbers.text(12));
         for step in 0..40 {
-            // When anything happens to it
             act(&mut editor, &mut numbers);
-            // Then the cursor and the selection are where a character starts
             let (text, cursor) = (editor.text(), editor.cursor());
             let at = format!("seed {seed}, step {step}: {cursor} in {text:?}");
             assert!(is_boundary(text, cursor), "{at}");
@@ -595,7 +581,6 @@ fn rows_hold_every_byte_within_the_width() {
         let text = editor.text();
         let columns = 2 + numbers.below(12);
         let rows = editor.rows(columns);
-        // Then the rows follow each other, with only a line break between two
         let mut end = 0;
         for (index, row) in rows.iter().enumerate() {
             let gap = &text[end..row.start];

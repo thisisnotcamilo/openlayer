@@ -233,9 +233,7 @@ fn task_cursor(app: &App) -> Option<SessionId> {
 
 #[test]
 fn home_moves_with_counts_and_clamps_then_opens_the_task_under_the_cursor() {
-    // Given Home over three tasks
     let mut app = home_app();
-    // When the user moves past both ends and back
     press(&mut app, "5j");
     assert_eq!(home_cursor(&app), 2, "5j clamps at the last row");
     press(&mut app, "gg");
@@ -247,7 +245,6 @@ fn home_moves_with_counts_and_clamps_then_opens_the_task_under_the_cursor() {
         "2k from the last of three is the first"
     );
     press(&mut app, "j<Enter>");
-    // Then the second task opens and the client is told to follow it alone
     assert!(matches!(&app.screen, Screen::Task(screen) if screen.task == task_id(2)));
     assert_eq!(
         fixtures::focus(&app.client),
@@ -261,27 +258,22 @@ fn home_moves_with_counts_and_clamps_then_opens_the_task_under_the_cursor() {
 
 #[test]
 fn the_filter_narrows_home_and_enter_keeps_it_while_esc_clears_it() {
-    // Given Home over alpha, beta, gamma
     let mut app = home_app();
     assert_eq!(home_names(&app), ["alpha", "beta", "gamma"]);
-    // When the user filters by "MM"
     press(&mut app, "/MM");
     assert_eq!(app.layer(), Layer::HomeFilter);
-    // Then only gamma shows, and keys typed while filtering are text, not moves
     assert_eq!(home_names(&app), ["gamma"]);
     press(&mut app, "<Enter>");
     assert_eq!(app.layer(), Layer::HomeList);
     assert_eq!(app.home.filter, "MM", "Enter keeps the filter");
     press(&mut app, "<Enter>");
     assert!(matches!(&app.screen, Screen::Task(screen) if screen.task == task_id(3)));
-    // And Esc on Home clears it
     press(&mut app, "gh<Esc>");
     assert_eq!(home_names(&app), ["alpha", "beta", "gamma"]);
 }
 
 #[test]
 fn esc_leaves_a_one_line_editor_and_q_the_composer_with_its_draft() {
-    // Given the filter, the command line, and the composer, each holding text
     let mut app = home_app();
     press(&mut app, "/al<Esc>");
     assert_eq!(app.layer(), Layer::HomeList);
@@ -300,13 +292,11 @@ fn esc_leaves_a_one_line_editor_and_q_the_composer_with_its_draft() {
     press(&mut app, "q");
     assert_eq!(app.layer(), Layer::Transcript);
     assert_eq!(session_screen(&app).composer.text(), "draft");
-    // Then nothing was sent from any of them
     assert_eq!(calls(&mut app), []);
 }
 
 #[test]
 fn ctrl_c_leaves_an_editor_and_quits_from_every_other_layer() {
-    // Given each editor layer
     let mut app = home_app();
     assert_eq!(press(&mut app, "/a<C-c>"), Flow::Continue);
     assert_eq!(app.layer(), Layer::HomeList);
@@ -317,11 +307,9 @@ fn ctrl_c_leaves_an_editor_and_quits_from_every_other_layer() {
     assert_eq!(app.layer(), Layer::BoxNormal);
     assert_eq!(press(&mut app, "<C-c>"), Flow::Continue);
     assert_eq!(app.layer(), Layer::Transcript);
-    // And each non-editor layer, with nothing at risk
     for setup in ["", "?"] {
         for mut app in [home_app(), task_app(), session_app()] {
             press(&mut app, setup);
-            // Then ctrl-c quits
             assert_eq!(
                 press(&mut app, "<C-c>"),
                 Flow::Quit,
@@ -343,10 +331,8 @@ fn signed_out_app() -> App {
 
 #[test]
 fn esc_never_navigates() {
-    // Given the session list and the transcript
     let mut app = task_app();
     press(&mut app, "j<Esc>");
-    // Then Esc keeps the screen and its cursor
     assert_eq!(task_cursor(&app), Some(session_id(2)));
     let mut app = session_app();
     press(&mut app, "k<Esc><Esc>");
@@ -358,9 +344,7 @@ fn esc_never_navigates() {
 
 #[test]
 fn colon_q_from_home_quits_and_q_alone_never_does() {
-    // Given Home with nothing at risk
     let mut app = home_app();
-    // Then q is unbound there, and `:q` quits
     assert_eq!(press(&mut app, "q"), Flow::Continue);
     assert_eq!(
         app.notice().cloned(),
@@ -370,7 +354,6 @@ fn colon_q_from_home_quits_and_q_alone_never_does() {
         })
     );
     assert_eq!(press(&mut app, ":q<Enter>"), Flow::Quit);
-    // And `:quit` in any case quits as well
     let mut app = home_app();
     assert_eq!(press(&mut app, ":QUIT<Enter>"), Flow::Quit);
     // And q on the session list is unbound as well, so key help does not list it
@@ -394,16 +377,13 @@ fn quitting_asks_once_while_a_write_is_unconfirmed() {
         app.client.quit_risk(),
         Some(QuitRisk { unknown_outcome: 1 })
     );
-    // When the user types :q, the app asks instead of quitting
     assert_eq!(press(&mut app, ":q<Enter>"), Flow::Continue);
     assert_eq!(app.layer(), Layer::ConfirmQuit);
-    // And n or Esc stays
     assert_eq!(press(&mut app, "n"), Flow::Continue);
     assert!(app.overlay.is_none());
     press(&mut app, "<C-c>");
     assert_eq!(press(&mut app, "<Esc>"), Flow::Continue);
     assert!(app.overlay.is_none());
-    // And y, a second ctrl-c, or :q! quits
     press(&mut app, "<C-c>");
     assert_eq!(press(&mut app, "y"), Flow::Quit);
     let mut app = session_app();
@@ -428,19 +408,15 @@ fn logout_signs_out_and_an_unknown_command_says_so() {
         app.notice().cloned(),
         Some(Notice::UnknownCommand("delete".to_owned()))
     );
-    // And Backspace on an empty line leaves it
     press(&mut app, ":x<BS><BS>");
     assert!(app.overlay.is_none());
 }
 
 #[test]
 fn a_paste_with_a_newline_into_the_composer_stays_text() {
-    // Given the composer
     let mut app = session_app();
     press(&mut app, "i");
-    // When a multi-line paste holding normal-mode keys arrives
     send(&mut app, Msg::Paste("line one\r\nS\njjq".to_owned()));
-    // Then it is all draft: nothing submitted, still in insert mode
     assert_eq!(session_screen(&app).composer.text(), "line one\nS\njjq");
     assert_eq!(app.layer(), Layer::Composer);
     assert_eq!(calls(&mut app), []);
@@ -459,12 +435,9 @@ fn a_paste_with_a_newline_into_the_composer_stays_text() {
 
 #[test]
 fn a_paste_outside_an_editor_runs_no_keys() {
-    // Given the transcript in normal mode
     let mut app = session_app();
     press(&mut app, "gg");
-    // When text with S, X, and q is pasted
     send(&mut app, Msg::Paste("S\nX\nq".to_owned()));
-    // Then nothing is sent, the screen and cursor stay, and the draft is empty
     assert_eq!(calls(&mut app), []);
     assert_eq!(
         session_screen(&app).cursor,
@@ -475,16 +448,13 @@ fn a_paste_outside_an_editor_runs_no_keys() {
 
 #[test]
 fn a_paste_into_a_one_line_editor_turns_line_breaks_into_spaces() {
-    // Given the command line
     let mut app = home_app();
     press(&mut app, ":");
-    // When "q\n" is pasted, the newline does not run it
     assert_eq!(
         send(&mut app, Msg::Paste("q\nx".to_owned())),
         Flow::Continue
     );
     assert!(matches!(&app.overlay, Some(Overlay::CommandLine(line)) if line == "q x"));
-    // And the filter takes a paste the same way
     press(&mut app, "<Esc>/");
     send(&mut app, Msg::Paste("al\npha".to_owned()));
     assert_eq!(app.home.filter, "al pha");
@@ -505,14 +475,10 @@ fn y_n_and_capital_y_on_the_session_list_act_on_the_cursors_session() {
             artifacts: openlayer_client::ArtifactsFocus::Hidden,
         }
     );
-    // And its approvals shape has loaded
     deliver(&mut app);
-    // When the user presses y
     press(&mut app, "y");
-    // Then it answers session 3's approval, never session 2's
     let answers: Vec<_> = calls(&mut app).iter().filter_map(answered).collect();
     assert_eq!(answers, [(approval_id(3), Decision::Approve)]);
-    // And n and Y while that answer is open post nothing (approval-resolve-once)
     press(&mut app, "n");
     assert_eq!(
         app.notice().cloned(),
@@ -621,7 +587,6 @@ fn a_send_refused_while_a_queued_message_is_edited_comes_back_as_the_draft() {
 
 #[test]
 fn a_chord_does_not_leak_across_a_layer_change() {
-    // Given Home waiting for a task named on the command line, and `g` typed
     let (screen, home) = first_screen(Some(OpenArg::Slug("beta-2".to_owned())));
     let client = ClientFixture::signed_in(Focus::Home(scope())).build(fixtures::environment());
     let mut app = App::new(client, screen, home, Instant::now());
@@ -643,10 +608,8 @@ fn a_chord_does_not_leak_across_a_layer_change() {
 
 #[test]
 fn a_count_is_dropped_with_a_mode_key() {
-    // Given a count typed in the transcript, then Esc
     let mut app = session_app();
     press(&mut app, "gg3<Esc>j");
-    // Then j moves one item, not three
     assert_eq!(
         session_screen(&app).cursor,
         TranscriptCursor::At(key_at(&app, 1))
@@ -655,12 +618,10 @@ fn a_count_is_dropped_with_a_mode_key() {
 
 #[test]
 fn focus_names_exactly_the_session_on_screen_after_every_screen_change() {
-    // Given Home, then the user walks into a session and back out
     let mut app = home_app();
     let mut seen = Vec::new();
     for keys in ["<Enter>", "jj", "<Enter>", "q", "k", "<Enter>", "gh"] {
         press(&mut app, keys);
-        // Then the client's focus is always the one the screen implies
         assert_eq!(
             fixtures::focus(&app.client),
             &focus_of(&app),
@@ -700,7 +661,6 @@ fn focus_names_exactly_the_session_on_screen_after_every_screen_change() {
 
 #[test]
 fn the_transcript_moves_by_counts_and_g_returns_to_the_following_tail() {
-    // Given a loaded session of five items, entered at the tail
     let mut app = session_app();
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
     press(&mut app, "gg3j");
@@ -755,7 +715,6 @@ fn a_count_before_g_and_a_colon_number_go_to_that_transcript_row() {
 
 #[test]
 fn compacted_turns_are_one_row_for_the_cursor_as_on_screen() {
-    // Given a session compacted after its first two turns, then two messages
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
     let task = fixture.task("alpha", "alpha-1");
     let session = fixture.session(&task, SessionStatus::ReadyForInput, 4);
@@ -772,7 +731,6 @@ fn compacted_turns_are_one_row_for_the_cursor_as_on_screen() {
     fixture.focus(focus_of(&app));
     app.client = fixture.build(fixtures::environment());
     send(&mut app, Msg::Tick);
-    // Then the folded row and the two messages are three rows, and each j moves the cursor on
     assert_eq!(line(&app), 3);
     press(&mut app, "gg");
     assert_eq!(line(&app), 1);
@@ -809,7 +767,6 @@ fn the_text_still_streaming_is_a_row_below_the_last_item() {
 
 #[test]
 fn set_changes_the_line_numbers_for_the_run_from_any_screen() {
-    // Given hybrid numbers at start, when the user sets them on Home, then both options change
     let mut app = home_app();
     assert_eq!(app.numbers, Numbers::default());
     press(&mut app, ":set nonu rnu!<Enter>");
@@ -833,9 +790,7 @@ fn a_session_opens_on_its_oldest_pending_approval_once_loaded() {
     let mut app = task_app();
     press(&mut app, "j<Enter>");
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Entering);
-    // When its shapes load
     deliver(&mut app);
-    // Then the cursor is on that call, and y approves it
     let waiting = ToolOutcome::NeedsApproval {
         approval: approval_id(2),
         status: openlayer_client::view::ApprovalStatus::Pending,
@@ -925,16 +880,13 @@ fn an_unreachable_server_holds_the_keys_until_enter_tries_again() {
     let mut app = signed_out_app();
     app.connection = Connection::Failed(openlayer_client::DiscoveryError::Unreachable);
     assert_eq!(app.layer(), Layer::Disconnected);
-    // When Esc and : are pressed, then nothing happens and no sign-in begins
     press(&mut app, "<Esc>:");
     assert!(app.overlay.is_none());
     assert_eq!(calls(&mut app), []);
-    // When Enter is pressed, then discovery runs again and sign-in has the keys
     assert_eq!(press(&mut app, "<Enter>"), Flow::Continue);
     assert_eq!(app.connection, Connection::Connecting);
     assert_eq!(app.layer(), Layer::SignIn);
     assert_eq!(calls(&mut app), []);
-    // And ctrl-c quits from the panel
     app.connection = Connection::Failed(openlayer_client::DiscoveryError::Unreachable);
     assert_eq!(press(&mut app, "<C-c>"), Flow::Quit);
 }
@@ -949,7 +901,6 @@ fn sign_in_starts_on_enter_and_esc_cancels_it() {
     assert!(matches!(app.client.auth(), AuthState::SigningIn(_)));
     press(&mut app, "<Esc>");
     assert_eq!(calls(&mut app), [Call::CancelSignIn]);
-    // And Esc with no grant running asks for nothing
     press(&mut app, "<Esc>");
     assert_eq!(calls(&mut app), []);
 }
@@ -969,7 +920,6 @@ fn the_loop_wakes_each_second_only_while_ages_show() {
     );
     let repost = app.now + Duration::from_millis(500);
     assert_eq!(app.next_deadline(), Some(repost));
-    // Then Home wakes for it before its one-second tick
     press(&mut app, "gh");
     assert_eq!(app.next_deadline(), Some(repost));
 }
@@ -1012,10 +962,8 @@ fn working_app(status: SessionStatus, subagent: bool, queued: &[&str]) -> App {
 
 #[test]
 fn capital_i_interrupts_and_sends_the_draft_at_once_when_no_subagent_runs() {
-    // Given a running session with no subagent and a draft
     let mut app = interrupt_app(false);
     press(&mut app, "istop and fix the test first<Esc>q");
-    // When the user presses I
     press(&mut app, "I");
     // Then the draft goes out as an interrupt-and-send, with no question
     assert!(app.overlay.is_none());
@@ -1033,7 +981,6 @@ fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
     // Given a running session whose subagent still works, and a draft
     let mut app = interrupt_app(true);
     press(&mut app, "istop<Esc>q");
-    // When the user presses I, then the interrupt question names the subagent and nothing posts
     press(&mut app, "I");
     let Some(Overlay::ConfirmInterrupt { subagents, then }) = &app.overlay else {
         panic!("the interrupt question is open");
@@ -1042,16 +989,13 @@ fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
     assert_eq!(*then, Interrupting::SendDraft);
     assert_eq!(app.layer(), Layer::ConfirmInterrupt);
     assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
-    // When the user answers n, then nothing posts and the draft stays
     press(&mut app, "n");
     assert!(app.overlay.is_none());
     assert!(calls(&mut app).iter().all(|call| sent(call).is_none()));
     assert_eq!(session_screen(&app).composer.text(), "stop");
-    // When the user asks again and Esc cancels, then the same holds
     press(&mut app, "I<Esc>");
     assert!(app.overlay.is_none());
     assert!(calls(&mut app).is_empty());
-    // When the user asks again and answers y, then the draft interrupts and sends
     press(&mut app, "Iy");
     let sends: Vec<_> = calls(&mut app).iter().filter_map(sent).collect();
     assert_eq!(
@@ -1070,8 +1014,6 @@ fn capital_i_while_the_agent_is_not_working_sends_nothing_and_asks_nothing() {
     for status in [SessionStatus::NeedsApproval, SessionStatus::ReadyForInput] {
         let mut app = working_app(status, true, &[]);
         press(&mut app, "istop<Esc>q");
-        // When the user presses I, then nothing asks, nothing posts (no deny with the draft as
-        // feedback), the draft stays, and the bottom line says why
         press(&mut app, "I");
         assert!(app.overlay.is_none(), "{status:?}");
         assert_eq!(calls(&mut app), [], "{status:?}");
@@ -1109,11 +1051,9 @@ fn queued_ids(app: &App) -> Vec<String> {
 
 #[test]
 fn the_cursor_moves_from_the_last_item_into_the_queue_and_back() {
-    // Given a running session with two queued messages, the cursor on the last item
     let mut app = queue_app(false, &["first", "second"]);
     let ids = queued_ids(&app);
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
-    // When the user presses j, then the cursor is on the oldest queued message
     press(&mut app, "j");
     assert_eq!(
         session_screen(&app).cursor,
@@ -1131,14 +1071,10 @@ fn the_cursor_moves_from_the_last_item_into_the_queue_and_back() {
 
 #[test]
 fn dd_removes_the_queued_message_under_the_cursor_at_once() {
-    // Given the cursor on the oldest of two queued messages
     let mut app = queue_app(false, &["first", "second"]);
     let ids = queued_ids(&app);
     press(&mut app, "j");
-    // When the user presses dd
     press(&mut app, "dd");
-    // Then a remove of that message posts, it leaves the queue at once, and the cursor moves
-    // to the next one
     assert!(matches!(
         calls(&mut app).as_slice(),
         [Call::RemoveQueued { queued, .. }] if *queued == ids[0]
@@ -1164,13 +1100,10 @@ fn dd_off_the_queue_removes_nothing_and_says_where_it_works() {
 
 #[test]
 fn capital_s_on_a_queued_message_sends_that_message_now_not_the_draft() {
-    // Given a draft and the cursor on a queued message, no subagent running
     let mut app = queue_app(false, &["run the tests"]);
     let ids = queued_ids(&app);
     press(&mut app, "ia draft<Esc>qj");
-    // When the user presses S
     press(&mut app, "S");
-    // Then that message is sent now, the draft stays, and the queue is empty
     assert!(matches!(
         calls(&mut app).as_slice(),
         [Call::SendQueuedNow { queued, .. }] if *queued == ids[0]
@@ -1182,19 +1115,15 @@ fn capital_s_on_a_queued_message_sends_that_message_now_not_the_draft() {
 
 #[test]
 fn capital_s_on_a_queued_message_asks_first_while_a_subagent_runs() {
-    // Given a working subagent and the cursor on a queued message
     let mut app = queue_app(true, &["run the tests"]);
     let ids = queued_ids(&app);
     press(&mut app, "j");
-    // When the user presses S, then the interrupt question shows and nothing posts
     press(&mut app, "S");
     assert_eq!(app.layer(), Layer::ConfirmInterrupt);
     assert_eq!(calls(&mut app), []);
-    // When the user answers n, then nothing posts and the message stays queued
     press(&mut app, "n");
     assert_eq!(calls(&mut app), []);
     assert_eq!(queued_ids(&app), ids);
-    // When the user asks again and answers y, then that message is sent now
     press(&mut app, "Sy");
     assert!(matches!(
         calls(&mut app).as_slice(),
@@ -1204,13 +1133,10 @@ fn capital_s_on_a_queued_message_asks_first_while_a_subagent_runs() {
 
 #[test]
 fn a_queued_message_already_being_taken_cannot_be_taken_again() {
-    // Given a remove of the one queued message, not yet confirmed
     let mut app = queue_app(false, &["first"]);
     let ids = queued_ids(&app);
     let target = session_screen(&app).target.clone();
     assert!(app.client.remove_queued(target.clone(), &ids[0]).is_ok());
-    // When a second remove or a send-now of it comes in, then both are refused and only the
-    // first posts
     assert_eq!(
         app.client.remove_queued(target.clone(), &ids[0]),
         Err(openlayer_client::QueuedRefused::NotPending)
@@ -1224,7 +1150,6 @@ fn a_queued_message_already_being_taken_cannot_be_taken_again() {
 
 #[test]
 fn a_confirmed_write_shows_no_notice() {
-    // Given a session with a send posted
     let mut app = session_app();
     press(&mut app, "ihello<Enter>");
     let Some(Call::Send { write, .. }) = calls(&mut app).into_iter().next() else {
@@ -1238,17 +1163,13 @@ fn a_confirmed_write_shows_no_notice() {
 
 #[test]
 fn a_notice_clears_itself_after_the_web_toast_lifetime() {
-    // Given a session with nothing pending, and a key bound nowhere
     let mut app = session_app();
     let shown = app.now;
     press(&mut app, "z");
     assert!(app.notice().is_some());
-    // Then the loop wakes when the notice is due to go
     assert_eq!(app.next_deadline(), Some(shown + Duration::from_secs(4)));
-    // When a tick comes just before that, the notice stays
     update(&mut app, Msg::Tick, shown + Duration::from_millis(3_999));
     assert!(app.notice().is_some());
-    // And when the four seconds have passed, it is gone and the hints show again
     update(&mut app, Msg::Tick, shown + Duration::from_secs(4));
     assert_eq!(app.notice(), None);
     assert_eq!(app.next_deadline(), None);
@@ -1285,21 +1206,17 @@ fn task_under_cursor(app: &App) -> String {
 
 #[test]
 fn changing_scope_keeps_the_cursor_on_its_task() {
-    // Given everyone's tasks with the cursor on the user's own task, third in that list and
-    // first in the user's
     let mut app = home_with_owners(&[("mine", true), ("theirs-a", false), ("theirs-b", false)]);
     press(&mut app, "o");
     assert_eq!(app.home.scope.mode, ScopeMode::Everything);
     assert_eq!(home_names(&app), ["theirs-b", "theirs-a", "mine"]);
     press(&mut app, "G");
-    // When the scope changes to the user's, then the cursor stays on that task
     press(&mut app, "o");
     assert_eq!(app.home.scope.mode, ScopeMode::Mine);
     assert_eq!(
         (home_cursor(&app), task_under_cursor(&app).as_str()),
         (0, "mine")
     );
-    // And when it changes back, then it is on that task's row again
     press(&mut app, "o");
     assert_eq!(
         (home_cursor(&app), task_under_cursor(&app).as_str()),
@@ -1309,11 +1226,9 @@ fn changing_scope_keeps_the_cursor_on_its_task() {
 
 #[test]
 fn changing_scope_off_a_task_the_new_list_lacks_clamps_the_cursor() {
-    // Given everyone's tasks with the cursor on the last, another user's task
     let mut app = home_with_owners(&[("theirs", false), ("mine-a", true), ("mine-b", true)]);
     press(&mut app, "oG");
     assert_eq!(task_under_cursor(&app), "theirs");
-    // When the scope changes to the user's two tasks, then the cursor is on the last of them
     press(&mut app, "o");
     assert_eq!(
         (home_cursor(&app), task_under_cursor(&app).as_str()),
@@ -1323,7 +1238,6 @@ fn changing_scope_off_a_task_the_new_list_lacks_clamps_the_cursor() {
 
 #[test]
 fn e_edits_a_queued_message_in_the_composer_and_puts_the_draft_back() {
-    // Given a draft and the cursor on the oldest queued message
     let mut app = queue_app(false, &["Then lint", "Then test"]);
     let ids = queued_ids(&app);
     press(&mut app, "ikeep this<Esc>qj");
@@ -1337,15 +1251,12 @@ fn e_edits_a_queued_message_in_the_composer_and_puts_the_draft_back() {
         Some(ids[0].as_str())
     );
 
-    // When the user leaves it with q, then nothing posts and the draft is back
     press(&mut app, "<Esc>q");
     assert!(calls(&mut app).is_empty());
     assert_eq!(session_screen(&app).composer.text(), "keep this");
 
-    // When the user edits it again and saves with Enter
     press(&mut app, "e and test<Enter>");
 
-    // Then the edit of that message posts, the queue reads it at once, and the draft is back
     assert!(matches!(
         calls(&mut app).as_slice(),
         [Call::EditQueued { queued, text, .. }] if *queued == ids[0] && text == "Then lint and test"
@@ -1388,7 +1299,6 @@ fn updates(app: &mut App) -> Vec<SessionPatch> {
 
 #[test]
 fn session_keys_and_commands_update_the_open_session_as_the_web_does() {
-    // Given an idle session in the default permission mode
     let mut app = working_app(SessionStatus::ReadyForInput, false, &[]);
     let mode = SessionPatch {
         permissions_mode: Some(PermissionsMode::AcceptEdits),
@@ -1408,7 +1318,6 @@ fn session_keys_and_commands_update_the_open_session_as_the_web_does() {
         }]
     );
 
-    // When the user types :bypass, :rename with a title, and :archive
     press(
         &mut app,
         ":bypass<Enter>:rename  Fix the cookie <Enter>:archive<Enter>",
@@ -1431,7 +1340,6 @@ fn session_keys_and_commands_update_the_open_session_as_the_web_does() {
         ]
     );
 
-    // When :rename has no title, then nothing posts and the notice says what to type
     press(&mut app, ":rename<Enter>");
     assert!(updates(&mut app).is_empty());
     assert_eq!(
@@ -1476,11 +1384,9 @@ fn owners_app() -> App {
 
 #[test]
 fn owners_narrows_everyones_tasks_to_the_people_picked() {
-    // Given Home on the user's own tasks
     let mut app = owners_app();
     assert_eq!(home_names(&app), ["gamma", "alpha"]);
 
-    // When the user opens the owner picker, then the user is listed first, then by name
     press(&mut app, ":owners<Enter>");
     assert_eq!(app.layer(), Layer::OwnerPicker);
     let listed: Vec<String> = owner_rows(&app).iter().map(|m| m.name.clone()).collect();
@@ -1491,15 +1397,12 @@ fn owners_narrows_everyones_tasks_to_the_people_picked() {
     assert!(app.overlay.is_none());
     assert_eq!(app.home.scope.mode, ScopeMode::Mine);
 
-    // When the user selects Ana and applies
     press(&mut app, ":owners<Enter>j <Enter>");
 
-    // Then Home lists everyone's tasks owned by Ana only
     assert_eq!(app.home.scope.mode, ScopeMode::Everything);
     assert_eq!(app.home.scope.selected_user_ids, ["user-ana"]);
     assert_eq!(home_names(&app), ["beta"]);
 
-    // When the picker opens again, then Ana is still selected, and clearing her lists everyone
     press(&mut app, ":owners<Enter>");
     assert!(matches!(
         &app.overlay,
@@ -1545,15 +1448,12 @@ fn a_slash_word_opens_the_menu_and_ctrl_y_completes_the_chosen_command() {
             .collect()
     };
 
-    // When the user types "/de", then the menu offers both, the host's order first
     press(&mut app, "ifix it then /de");
     assert_eq!(&menu(&app)[..2], ["/deploy", "/dev-server"]);
     assert_eq!(session_screen(&app).composer.command(), 0);
 
-    // When the user chooses the next one and completes it
     press(&mut app, "<C-n><C-y>");
 
-    // Then the word is replaced by the command and a space, and the menu closes
     assert_eq!(
         session_screen(&app).composer.text(),
         "fix it then /dev-server "

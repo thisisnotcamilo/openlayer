@@ -286,8 +286,6 @@ mod tests {
 
     #[test]
     fn unsupported_and_failed_replies() {
-        // Given a DECRPM "not recognized", an XTGETTCAP miss, and a kitty error,
-        // then none of them is read as support.
         let replies = absorb(b"\x1b[?2026;0$y\x1bP0+r524742\x1b\\\x1b_Gi=31;ENOTSUPPORTED:x\x1b\\");
         assert!(!replies.synchronized_output);
         assert!(!replies.rgb);
@@ -297,8 +295,6 @@ mod tests {
 
     #[test]
     fn typed_keys_between_replies_are_kept_in_order() {
-        // Given the user typed "j", Down, and "q" while replies arrived,
-        // then the keys come back as events and the replies are still parsed.
         let replies = absorb(b"j\x1b[>1;0;0c\x1b[Bq\x1b[?62;22c");
         assert_eq!(replies.secondary_type, Some(1));
         assert_eq!(replies.typed, b"j\x1b[Bq");
@@ -315,7 +311,6 @@ mod tests {
 
     #[test]
     fn a_reply_cut_off_mid_sequence_is_held_back() {
-        // Given a read that ends inside the DA1 reply, then it is not yet complete.
         let (tokens, rest) = tokenize(b"\x1b[>1;0;0c\x1b[?62;2");
         assert_eq!(tokens.len(), 1);
         assert_eq!(rest, b"\x1b[?62;2");

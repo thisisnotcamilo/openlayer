@@ -66,7 +66,6 @@ impl WorkerLink {
         self.generation
     }
 
-    /// When a stopped worker may start again, while it backs off.
     pub fn restart_at(&self) -> Option<Instant> {
         self.restart_at.filter(|_| self.child.is_none())
     }

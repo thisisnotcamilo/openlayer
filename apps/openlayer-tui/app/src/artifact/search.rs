@@ -165,14 +165,12 @@ mod tests {
         let doc = markdown(
             "---\nowner: cookie\n---\n# Cookie plan\n\nThe **session** cookie ends\nfirst, see [the board](https://x.dev/cookie).\n\n| A | COOKIE |\n|---|---|\n| b | c |\n\n```rust\nlet cookie = 1;\n```\n",
         );
-        // Then frontmatter, a link's address, and a fence's language are no text
         assert_eq!(
             found(&doc, "cookie"),
             ["Cookie", "cookie", "COOKIE", "cookie"]
         );
         assert_eq!(found(&doc, "x.dev"), Vec::<&str>::new());
         assert_eq!(found(&doc, "rust"), Vec::<&str>::new());
-        // And a phrase is found across markup and a line break
         assert_eq!(found(&doc, "session COOKIE"), ["session** cookie"]);
         assert_eq!(found(&doc, "ends first"), ["ends\nfirst"]);
         // And a query of letters that grow in lower case still maps to its source
@@ -193,7 +191,6 @@ mod tests {
 
     #[test]
     fn n_counts_matches_from_the_last_one_and_lines_from_anywhere_else() {
-        // Given matches on lines 1, 1, 4, and 6, each block a line of its own
         let at = |block, start| Match {
             block,
             source: start..start + 1,
@@ -215,15 +212,12 @@ mod tests {
                 .expect("one of them");
             (index, wrapped)
         };
-        // Then from line 0 n reaches both matches of line 1, then the next line's
         assert_eq!(go(true, 1, 0), (0, false));
         assert_eq!(go(true, 1, 1), (1, false));
         assert_eq!(go(true, 1, 1), (2, false));
-        // And a count passes as many, and wraps at the end
         assert_eq!(go(true, 2, 4), (0, true));
         assert_eq!(go(false, 1, 1), (3, true));
         assert_eq!(go(false, 2, 6), (1, false));
-        // And from a line the cursor moved to, both directions start past that line
         assert_eq!(go(true, 1, 5), (3, false));
         assert_eq!(go(false, 1, 4), (1, false));
         assert_eq!(go(true, 9, 0), (0, true));

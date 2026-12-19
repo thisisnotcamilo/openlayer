@@ -274,10 +274,6 @@ fn bash_row(fixture: &mut ClientFixture, target: &SessionTarget) -> String {
 
 #[test]
 fn an_unfinished_call_shows_running_only_while_its_turn_runs() {
-    // Given a Bash call that never got a result, when the session runs and the call is in
-    // its current turn, then the row says running; when the session was interrupted in that
-    // turn, then it says interrupted; when the session went idle, or a later prompt started a
-    // new turn, then it says neither (the web's agent group rule, AgentGroupEventRow.tsx).
     let world = |status: SessionStatus, later_turn: bool| {
         let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
         let task = fixture.task("Fix login", "fix-login");
@@ -335,8 +331,6 @@ fn session_header_shows_the_status_label_and_follows_the_row() {
 
 #[test]
 fn a_long_title_gives_way_to_the_status_label() {
-    // Given a session title longer than the header, when it is drawn narrow, then the
-    // title is cut and the status label stays whole.
     let (mut fixture, target) = session_world(0);
     fixture.edit_session(&target.session, |session| {
         session.title = Some("Investigate why the login cookie expires before the token".into());
@@ -449,7 +443,6 @@ fn a_failed_session_without_a_message_shows_no_error_line() {
         60,
         9,
     );
-    // Then only the header's label differs from an idle session
     assert_eq!(
         failed.lines().skip(1).collect::<Vec<_>>(),
         idle.lines().skip(1).collect::<Vec<_>>()
@@ -508,9 +501,6 @@ fn a_queued_session_names_its_host_and_an_offline_host_blocks_the_send() {
 
 #[test]
 fn the_turn_cache_draws_what_a_fresh_view_draws_and_lets_go_off_the_session() {
-    // Given one view drawing a session, when the width changes, new rows arrive, and the
-    // screen leaves the session, then every frame equals a fresh view's frame, and off the
-    // session the view holds no turn.
     let (mut fixture, target) = session_world(6);
     let mut app = app_on(&mut fixture, session_screen(&target));
     let mut view = View::default();
@@ -757,9 +747,6 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
 
 #[test]
 fn every_key_shows_once_on_the_screen_that_takes_it() {
-    // Given a session in each state, one with no messages yet, and the session list on a session waiting for
-    // approval, when each is drawn, then every key hint appears exactly once: in the bottom
-    // line, never again in the approval bar or above the composer.
     let screens = |status: SessionStatus, approval: bool, events: usize| {
         let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
         let task = fixture.task("Fix login", "fix-login");
@@ -794,7 +781,6 @@ fn every_key_shows_once_on_the_screen_that_takes_it() {
         assert_eq!(count(screen, "i write"), 1, "{screen}");
         assert_eq!(count(screen, "Press i"), 0, "{screen}");
     }
-    // And the approval bar still names what waits
     assert_eq!(count(&approval, "Waiting for approval: Bash cargo test"), 1);
     assert_eq!(
         count(&list, "Waiting for approval: Bash cargo test"),
@@ -805,9 +791,6 @@ fn every_key_shows_once_on_the_screen_that_takes_it() {
 
 #[test]
 fn a_blank_row_separates_the_header_from_the_first_block_on_every_screen() {
-    // Given a task with a session of two messages, when Home, the session list, and the
-    // session are drawn, then the row under the header is blank and the first block starts
-    // on the row after it, as blocks are separated everywhere else.
     let (mut fixture, target) = session_world(2);
     let home = app_on(&mut fixture, Screen::Home);
     let list = app_on(
@@ -972,8 +955,6 @@ fn session_list_facts_sit_in_fixed_columns() {
 
 #[test]
 fn home_facts_sit_in_fixed_columns() {
-    // Given tasks with one session now, two sessions 5 minutes ago, and none, when Home is
-    // drawn, then the session counts and the ages start in the same column on every row.
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
     let one = fixture.task("One", "one");
     let session = fixture.session(&one, SessionStatus::ReadyForInput, 0);
@@ -1122,7 +1103,6 @@ const CTRL_F: &str = "\u{6}";
 
 #[test]
 fn paging_shows_every_row_of_a_tall_item_and_never_loses_the_cursor() {
-    // Given a message, one of 70 rows, and one more, on a screen of 24 rows
     let (mut fixture, target) = session_world(1);
     let rows: Vec<String> = (1..=70).map(|n| format!("- row {n};")).collect();
     fixture.agent_message(&target.session, &rows.join("\n"));
@@ -1158,7 +1138,6 @@ fn the_cursors_item_stays_on_screen_when_it_collapses_or_the_window_widens() {
         let screen = drive(&mut app, &mut view, keys);
         assert!(!selected_rows(&screen).is_empty(), "{keys:?}\n{screen}");
     }
-    // Given a message scrolled to its end, when the window is wider, then it has fewer rows
     drive(&mut app, &mut view, "ggjj\u{6}\u{6}");
     app.size = (160, 24);
     let screen = drive(&mut app, &mut view, "");
@@ -1189,12 +1168,10 @@ fn a_search_marks_the_match_the_app_is_on() {
         let row = (3..20).find(marked).expect("the current match on screen");
         (0..60).map(|x| buffer[(x, row)].symbol()).collect()
     };
-    // When n goes from match to match, then the row marked is the match's own
     drive(&mut app, &mut view, "gg/cargo\n");
     assert!(current(&app, &mut view).contains("command"));
     drive(&mut app, &mut view, "n");
     assert!(current(&app, &mut view).contains("then cargo ended"));
-    // And an address that starts a row is text like any other
     drive(&mut app, &mut view, "/auth\n");
     assert!(current(&app, &mut view).contains("guide/auth"));
     drive(&mut app, &mut view, "n");

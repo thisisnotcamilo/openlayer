@@ -783,13 +783,10 @@ mod tests {
 
     #[test]
     fn a_document_lays_out_as_polished_source_with_hanging_indents() {
-        // Given frontmatter, a heading, a long list item, and a mermaid fence at 16 columns
         let text =
             "---\ntitle: x\n---\n# Plan\n\n- a list item that wraps\n\n```mermaid\ngraph TD\n```\n";
         let (doc, layout) = layout(text, 16, &EmbedSizes::default());
 
-        // Then frontmatter is dropped, blank lines stay, a wrapped item hangs under its text,
-        // and the diagram shows its source until it is sized
         assert_eq!(
             printed(&doc, &layout),
             [
@@ -809,11 +806,8 @@ mod tests {
 
     #[test]
     fn table_cells_are_padded_so_their_columns_line_up_the_delimiter_row_included() {
-        // Given a table with an empty cell, an escaped pipe in code and outside it, wide
-        // characters, and a centered column
         let text = "| State | Who |\n|---|:-:|\n| | `a\\|b` |\n| 完了 | x \\| y |\n\nEnd.\n";
         let (doc, layout) = layout(text, 12, &EmbedSizes::default());
-        // Then every row is one row, wider than the pane, its pipes in the same columns
         assert_eq!(
             printed(&doc, &layout),
             [
@@ -836,8 +830,6 @@ mod tests {
     fn a_table_row_is_one_line_whose_cells_share_its_row() {
         let text = "Intro.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
         let (_, layout) = layout(text, 40, &EmbedSizes::default());
-        // Given a paragraph, two header cells, and two body cells, then the cells of a row
-        // share it, and the delimiter row belongs to no block
         assert_eq!(layout.block_rows, [0..1, 2..3, 2..3, 4..5, 4..5]);
         assert_eq!(layout.block_at(2), Some(1));
         assert_eq!(layout.block_at(3), None);
@@ -853,7 +845,6 @@ mod tests {
         assert_eq!(layout.line_of(2), 1..3);
         assert_eq!(layout.line_of(0), 0..1);
         assert_eq!(layout.lines_in(&(0..=4)), 3);
-        // Given a table with no body rows, then its delimiter row still shows
         let (doc, layout) = super::tests::layout("| A |\n|---|\n", 40, &EmbedSizes::default());
         assert_eq!(printed(&doc, &layout), ["| A   |", "| --- |"]);
     }
@@ -897,12 +888,9 @@ mod tests {
         assert_eq!(cut(0, 5), "abcd›");
         assert_eq!(cut(2, 5), "‹def›");
         assert_eq!(cut(3, 8), "‹ef 日本");
-        // Given a cut in the middle of a wide character, then its column stays blank
         assert_eq!(cut(0, 9), "abcdef  ›");
         assert_eq!(cut(7, 4), "‹ 本");
-        // Given a row scrolled past its end, then only the mark shows there is text left of it
         assert_eq!(cut(20, 5), "‹");
-        // Given a run of padding across both edges, then the part inside stays
         let padding = [Piece::Fill('-', 20)];
         let (before, pieces, after) = clip(text, &padding, 5, 6);
         assert_eq!(
@@ -913,7 +901,6 @@ mod tests {
 
     #[test]
     fn a_long_link_destination_reads_as_an_ellipsis_and_the_row_wraps_by_what_shows() {
-        // Given a destination over 24 characters between two words, and one of exactly 24
         let long = "See [the board](https://example.com/boards/1234) now.\n";
         let (doc, layout) = layout(long, 24, &EmbedSizes::default());
         assert_eq!(printed(&doc, &layout), ["See [the board](…) now."]);
@@ -940,7 +927,6 @@ mod tests {
             ]
         );
 
-        // When the shell sizes the image as five raster rows, then it takes five rows
         let mut sizes = EmbedSizes::default();
         let key = EmbedKey {
             content: "embed-1".to_owned(),
@@ -989,13 +975,11 @@ mod tests {
         let text = "# A\n\nfirst paragraph that wraps\n\nlast\n";
         let (_, layout) = layout(text, 10, &EmbedSizes::default());
         assert_eq!(layout.block_rows, [0..1, 2..5, 6..7]);
-        // Given a row inside the second block, then its top names that block and the offset
         assert_eq!(layout.top_of(3), Top { block: 1, row: 1 });
         assert_eq!(layout.row_of(Top { block: 1, row: 1 }), 3);
         assert_eq!(layout.block_at(5), None);
         assert_eq!(layout.block_at(6), Some(2));
         assert_eq!(layout.row_of(Top { block: 1, row: 9 }), 4);
-        // And every row is the top of its own screen, a blank one too
         for row in 0..7 {
             assert_eq!(layout.row_of(layout.top_of(row)), row);
         }

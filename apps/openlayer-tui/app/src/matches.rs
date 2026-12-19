@@ -67,14 +67,11 @@ mod tests {
         let rows = ["Fix login", "Add tests", "Login copy", "Docs"];
         let go =
             |cursor, forward, count| step_rows(rows.into_iter(), "LOGIN", cursor, forward, count);
-        // Given matches on rows 0 and 2, then n goes to the next one and N to the one before
         assert_eq!(go(0, true, None), Some((2, false)));
         assert_eq!(go(1, false, None), Some((0, false)));
-        // And both go on from the other end
         assert_eq!(go(2, true, None), Some((0, true)));
         assert_eq!(go(0, false, None), Some((2, true)));
         assert_eq!(go(3, false, Some(2)), Some((0, false)));
-        // And a query no row holds goes nowhere
         assert_eq!(step_rows(rows.into_iter(), "zebra", 0, true, None), None);
     }
 }

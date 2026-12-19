@@ -34,9 +34,7 @@ fn no_key_typed_in_the_box_reaches_the_agent_but_enter() {
             let mut app = app_on(Screen::Session(SessionScreen::open(target(1, 2))));
             send(&mut app, Msg::Tick);
             press(&mut app, setup);
-            // When any key but Enter is pressed there
             let flow = send(&mut app, Msg::Key(pressed));
-            // Then it neither quits, nor leaves the session, nor asks anything of the server
             assert_ne!(flow, Flow::Quit, "{setup} {pressed:?}");
             assert_eq!(calls(&mut app), [], "{setup} {pressed:?}");
             assert!(
@@ -89,7 +87,6 @@ fn ctrl_j_is_a_new_line_only_where_shift_enter_cannot_be_told() {
     let mut app = session_app();
     press(&mut app, "ia<C-j>b");
     assert_eq!(text(&app), "a\nb");
-    // Given one that tells them apart, then shift+enter is the new line and ctrl-j is not
     app.reports_shift_enter = true;
     press(&mut app, "<C-j>c");
     assert_eq!(text(&app), "a\nbc");
@@ -103,7 +100,6 @@ fn ctrl_j_is_a_new_line_only_where_shift_enter_cannot_be_told() {
 fn a_yank_goes_to_the_clipboard_and_a_put_waits_for_what_it_holds() {
     let mut app = session_app();
     press(&mut app, "ione<Esc>");
-    // When yy, then the line goes to the clipboard
     assert_eq!(
         press(&mut app, "yy"),
         Flow::SetClipboard("one\n".to_owned())
@@ -113,7 +109,6 @@ fn a_yank_goes_to_the_clipboard_and_a_put_waits_for_what_it_holds() {
     assert_eq!(text(&app), "one");
     send(&mut app, Msg::Clipboard(Some(" more".to_owned())));
     assert_eq!(text(&app), "one more");
-    // Given no readable clipboard, then p puts the box's own last yank
     press(&mut app, "p");
     send(&mut app, Msg::Clipboard(None));
     assert_eq!(text(&app), "one more\none");
@@ -124,7 +119,6 @@ fn the_users_editor_gets_the_draft_and_a_fault_leaves_it() {
     for from in ["", "<Esc>", "<Esc>v"] {
         let mut app = session_app();
         press(&mut app, &format!("idraft{from}"));
-        // When ctrl-g, then the draft goes out, and what comes back replaces it, undoably
         assert_eq!(
             press(&mut app, "<C-g>"),
             Flow::EditExternally("draft".to_owned())
@@ -148,7 +142,6 @@ fn the_users_editor_gets_the_draft_and_a_fault_leaves_it() {
 
 #[test]
 fn the_slash_menu_completes_the_word_before_a_cursor_inside_the_text() {
-    // Given a draft with the cursor before its last word
     let mut app = session_app();
     press(&mut app, "ithen test<Esc>bi/");
     let typed = session_screen(&app).composer.typed().to_owned();
@@ -162,7 +155,6 @@ fn the_slash_menu_completes_the_word_before_a_cursor_inside_the_text() {
     let Some(first) = first else {
         panic!("the web's default commands");
     };
-    // When the menu's first command is picked, then the text after the cursor stays
     press(&mut app, "<C-y>");
     assert_eq!(text(&app), format!("then {first} test"));
 }

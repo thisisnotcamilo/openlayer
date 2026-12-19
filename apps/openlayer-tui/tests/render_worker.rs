@@ -19,7 +19,6 @@ fn the_binary_started_as_render_worker_renders_a_mermaid_diagram() {
     let mut input = worker.stdin.take().expect("its input");
     let mut output = BufReader::new(worker.stdout.take().expect("its output"));
 
-    // When it is asked for a flowchart at most 600 CSS px wide, at 2x, in 64-row slices
     let job = Job::Picture {
         source: PictureSource::Mermaid(
             "flowchart TD\n  A[Plan] --> B[Build]\n  B --> C[Ship]".into(),
@@ -40,7 +39,6 @@ fn the_binary_started_as_render_worker_renders_a_mermaid_diagram() {
     };
     write_job(&mut input, JobId(7), &job).expect("the job is sent");
 
-    // Then it greets with this build's protocol, starts the job, and answers with its slices
     let mut next = || read_reply(&mut output).expect("a frame").expect("a reply");
     assert!(matches!(next(), Reply::Hello { protocol } if protocol == PROTOCOL_VERSION));
     assert!(matches!(next(), Reply::Started(JobId(7))));
@@ -67,7 +65,6 @@ fn the_binary_started_as_render_worker_renders_a_mermaid_diagram() {
         assert_eq!(&rgba[..4], &[0x00, 0x2b, 0x36, 255]);
     }
 
-    // When the TUI closes the pipe, then the worker exits on its own
     drop(input);
     assert!(worker.wait().expect("it exits").success());
 }
