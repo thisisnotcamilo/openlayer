@@ -996,7 +996,7 @@ pub enum Settled {
         write: WriteId,
     },
     /// A send refused before acceptance: put `text` back in the composer of `target` if it is
-    /// empty (continue-v2-optimistic). [`Settled::draft_for`] applies that rule.
+    /// empty (continue-v2-optimistic), so a newer draft is never overwritten.
     SendRefused {
         write: WriteId,
         target: SessionTarget,
@@ -1063,22 +1063,6 @@ pub enum Settled {
     AlreadyDelivered {
         write: WriteId,
     },
-}
-
-impl Settled {
-    /// The text a refused send returns to the composer showing `target` whose content is
-    /// `composer`: only to the same target, and only when the composer is empty, so a newer
-    /// draft is never overwritten.
-    pub fn draft_for(&self, target: &SessionTarget, composer: &str) -> Option<&str> {
-        match self {
-            Self::SendRefused {
-                target: refused,
-                text,
-                ..
-            } if refused == target && composer.trim().is_empty() => Some(text),
-            _ => None,
-        }
-    }
 }
 
 /// What the view shows for one write.

@@ -375,7 +375,6 @@ fn feedback_waits_for_a_saving_comment_and_a_refused_send_settles_apart_from_the
             why: Refusal::Api(refused)
         }]
     );
-    assert_eq!(applied.settled[0].draft_for(&target, ""), None);
     assert!(
         calls(&mut client).is_empty(),
         "no resolve follows a refused send"

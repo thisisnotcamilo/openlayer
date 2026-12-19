@@ -378,7 +378,7 @@ impl Client {
     }
 }
 
-pub use crate::artifacts::{Body, BodyState, Markdown, ReviewAccess};
+pub use crate::artifacts::{Body, BodyState, Markdown};
 pub use crate::document::{
     AnchorPlacement, AnchorV2, Block, BlockIndex, Document, Edge, Embed, Markup, SourceMarkup,
     Utf16Offset,
@@ -474,37 +474,6 @@ impl<'a> ArtifactView<'a> {
             .map(|pending| pending.status)
     }
 
-    pub fn access(&self) -> ReviewAccess {
-        self.client.review_access(self.artifact)
-    }
-
-    /// Where `S` sends from `route`, so the hint line says "send" or "copy" before the key is
-    /// pressed.
-    pub fn delivery(
-        &self,
-        route: &crate::artifacts::FeedbackRoute,
-    ) -> Result<crate::artifacts::DeliveryRoute, crate::artifacts::DeliverRefused> {
-        let artifact = self
-            .artifact()
-            .ok_or(crate::artifacts::DeliverRefused::NotReviewable)?;
-        let session = match route {
-            crate::artifacts::FeedbackRoute::Session(target) => self
-                .client
-                .store()
-                .home
-                .session(&target.task, &target.session),
-            crate::artifacts::FeedbackRoute::Task => None,
-        };
-        let prompt = session.is_some_and(|session| {
-            !crate::sessions::access::cannot_prompt(
-                session,
-                self.client.me_id(),
-                crate::client::wall_clock_ms(),
-            )
-        });
-        crate::artifacts::delivery_route(artifact, route, session, prompt)
-    }
-
     pub fn embed(&self, embed: &'a Embed) -> EmbedBody<'a> {
         let name = match embed {
             Embed::Mermaid { source } => return EmbedBody::Mermaid(source),
@@ -522,17 +491,6 @@ impl<'a> ArtifactView<'a> {
             },
             None => EmbedBody::Elsewhere { target: name },
         }
-    }
-
-    /// The artifacts and comments shapes, worst first.
-    pub fn health(&self) -> HealthLine {
-        health_of(
-            self.client.store(),
-            &[
-                Route::TaskArtifacts(self.task.clone()),
-                Route::TaskArtifactComments(self.task.clone()),
-            ],
-        )
     }
 }
 

@@ -776,14 +776,6 @@ impl Client {
         self.store.home.members.as_deref()
     }
 
-    /// A member's name by user id.
-    pub fn member_name(&self, user: &str) -> Option<&str> {
-        self.members()?
-            .iter()
-            .find(|member| member.id == user)
-            .map(|member| member.name.as_str())
-    }
-
     /// The signed-in user's id, once `auth.session.me` answered.
     pub fn user_id(&self) -> Option<&str> {
         self.me_id()

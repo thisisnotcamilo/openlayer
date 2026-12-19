@@ -379,11 +379,11 @@ fn a_rejected_send_returns_its_text_at_once() {
 }
 
 #[test]
-fn a_refused_send_returns_its_draft_only_to_the_empty_composer_of_its_target() {
+fn a_refused_send_is_not_retried() {
     // Given a send the API refused with a 4xx
     let mut ledger = Ledger::default();
     let (write, _) = send(&mut ledger, "draft", Delivery::Send);
-    let settled = ledger.posted(
+    ledger.posted(
         write,
         Err(ApiError::Refused {
             status: 403,
@@ -393,21 +393,8 @@ fn a_refused_send_returns_its_draft_only_to_the_empty_composer_of_its_target() {
         &Shapes::default(),
         Instant::now(),
     );
-    let [refused] = settled.as_slice() else {
-        panic!("one settlement: {settled:?}");
-    };
 
-    // Then the draft goes back to the same target's empty composer
-    assert_eq!(refused.draft_for(&target(), ""), Some("draft"));
-    assert_eq!(refused.draft_for(&target(), "  \n"), Some("draft"));
-    // And never over a newer draft, nor into another session's composer
-    assert_eq!(refused.draft_for(&target(), "newer"), None);
-    let other = SessionTarget {
-        task: "t1".into(),
-        session: "s2".into(),
-    };
-    assert_eq!(refused.draft_for(&other, ""), None);
-    // And no retry follows a refusal
+    // Then no retry follows
     assert!(
         ledger
             .tick(Instant::now() + Duration::from_secs(60))
@@ -990,7 +977,6 @@ fn a_refused_send_and_resolve_drops_its_resolve() {
             why: Refusal::Api(refused),
         }]
     );
-    assert_eq!(settled[0].draft_for(&target(), ""), None);
     // And no resolve is ever posted, so the threads stay open
     assert!(ledger.take_due().is_empty());
 }

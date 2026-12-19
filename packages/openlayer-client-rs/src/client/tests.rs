@@ -1142,14 +1142,13 @@ fn a_queued_edit_shows_in_the_queue_and_an_empty_one_is_refused() {
 }
 
 #[test]
-fn a_host_reads_by_its_nickname_and_a_member_by_name() {
-    // Given a session on host "studio" the user nicknamed "Desk mac", and a member Ana Diaz
+fn a_host_reads_by_its_nickname() {
+    // Given a session on host "studio" the user nicknamed "Desk mac"
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
     let task = fixture.task("Fix login", "fix-login");
     let session = fixture.session(&task, SessionStatus::ReadyForInput, 1);
     fixture.host(&session, "studio", true, 0);
     fixture.host_alias(&session, "Desk mac");
-    fixture.member("user-ana", "Ana Diaz");
     let target = SessionTarget { task, session };
     fixture.focus(Focus::session(target.clone()));
     let client = fixture.build(fixtures::environment());
@@ -1157,9 +1156,6 @@ fn a_host_reads_by_its_nickname_and_a_member_by_name() {
     // Then the host's label is the nickname, before its name, as the web labels it
     let host = client.session_view(&target).host(0).expect("a host");
     assert_eq!(host.label, "Desk mac");
-    // And the member's id reads as her name, and an unknown id as nothing
-    assert_eq!(client.member_name("user-ana"), Some("Ana Diaz"));
-    assert_eq!(client.member_name("user-zed"), None);
 }
 
 #[test]

@@ -68,7 +68,7 @@ mod writes;
 
 pub use artifacts::{
     ArtifactsFocus, Body, BodyState, CommentRefused, CopyReason, DeliverRefused, Delivered,
-    DeliveryRoute, FeedbackRoute, Markdown, ResolveRefused, ReviewAccess, Selection,
+    FeedbackRoute, Markdown, ResolveRefused, Selection,
 };
 pub use auth::{AuthState, DeviceCode, LoginFailure, SavedSession, SessionFile, SignedOutReason};
 pub use client::{Applied, Client, Cmd, Focus, Input};

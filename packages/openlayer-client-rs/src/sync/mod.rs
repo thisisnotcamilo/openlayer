@@ -184,48 +184,9 @@ pub(crate) fn primary_key(shape_key: &str) -> Option<String> {
     }
 }
 
-/// `ohash` of a string, matching `artifacts.content_hash` for Postgres-stored content.
-///
-/// ohash 2.x serializes a string as `'` + content + `'`, then hashes it with sha256 and
-/// encodes it as base64url without padding.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "scaffold: reached once a todo!() body that uses it is filled in"
-    )
-)]
-pub(crate) fn ohash_string(content: &str) -> String {
-    use base64::Engine;
-    use sha2::{Digest, Sha256};
-
-    let mut hasher = Sha256::new();
-    hasher.update(b"'");
-    hasher.update(content.as_bytes());
-    hasher.update(b"'");
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hasher.finalize())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ohash_matches_the_api_hash_of_a_string() {
-        // Given ohash 2.0.12 `hash()` run with bun on the same strings: the stored content_hash format
-        assert_eq!(
-            ohash_string("x"),
-            "R1W9GwF3H_q9iPdrLGikfGiuP5SqsOuFpf_R9HeA4kk"
-        );
-        assert_eq!(
-            ohash_string(""),
-            "b0nNvYDhuV1eZCfhUB_CF3kNruhwVfpbTnEGQoi93t4"
-        );
-        assert_eq!(
-            ohash_string("na\u{ef}ve 'quoted' \u{65e5}\u{672c} \u{1D11E}\n"),
-            "s5AiWQXfttFEiGc6Us3u2rljQYMsSA5rZPLIMHu8C6s"
-        );
-    }
 
     #[test]
     fn primary_key_is_the_quoted_id_after_the_table() {
