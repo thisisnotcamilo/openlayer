@@ -17,7 +17,6 @@ import path from 'node:path'
 
 export type RustFile = {
 	file: string
-	// Comments and string contents blanked; offsets match the source.
 	code: string
 	// Comments blanked, strings kept; offsets match the source.
 	literal: string
@@ -25,7 +24,6 @@ export type RustFile = {
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ')
 
-// Blanks comments in both views and string or char contents in `code`, keeping every offset.
 export function lex(text: string): { code: string; literal: string } {
 	let code = ''
 	let literal = ''
@@ -106,7 +104,6 @@ function itemEnd(code: string, from: number): number {
 // The crate's own tests, and the features only tests and the parity goldens turn on (Cargo.toml).
 const TEST_ONLY = /#\[cfg\((?:test|feature\s*=\s*"(?:parity|fixtures)")\)\]/
 
-// Removes test-only items; returns the files their `mod x;` declarations load.
 export function withoutTestItems(file: string, source: string): { rust: RustFile; testFiles: string[] } {
 	let { code, literal } = lex(source)
 	const testFiles: string[] = []
@@ -147,7 +144,6 @@ function rustFiles(dir: string): string[] {
 	})
 }
 
-// Production sources of the crates under `roots`, keyed by repo-relative path.
 export function loadRustSources(repo: string, roots: string[]): Map<string, RustFile> {
 	const files = roots.flatMap((root) => rustFiles(path.join(repo, root))).map((f) => path.relative(repo, f))
 	const parsed = files.map((file) => withoutTestItems(file, readFileSync(path.join(repo, file), 'utf8')))
@@ -155,7 +151,6 @@ export function loadRustSources(repo: string, roots: string[]): Map<string, Rust
 	return new Map(parsed.filter((p) => !tests.has(p.rust.file)).map((p) => [p.rust.file, p.rust]))
 }
 
-// Body range of the first `fn <name>` after `after` (a regex over `code`), or undefined.
 function fnBody(rust: RustFile, name: string, after?: RegExp): [number, number] | undefined {
 	const from = after ? (after.exec(rust.code)?.index ?? -1) : 0
 	if (from < 0) return undefined
@@ -174,7 +169,6 @@ export function pathLiterals(rust: RustFile, name: string, after?: RegExp): stri
 	return [...rust.literal.slice(...body).matchAll(/"([^"]*)"/g)].map((m) => `/${m[1].replace(/\{[^}]*\}/g, ':')}`)
 }
 
-// An import or re-export names a symbol without calling it.
 const USE_DECLARATION = /\buse\s[^;]*;/g
 const FN = /\bfn\s+(\w+)/g
 const TOKEN = /\b[A-Za-z_]\w*\b/g
@@ -213,7 +207,6 @@ const fnDefs = (rust: RustFile): FnDef[] => {
 	return [...code.matchAll(FN)].map((m) => ({
 		name: m[1],
 		file: rust.file,
-		// Excludes the defining `fn name` so a definition never reaches itself.
 		body: code.slice(m.index + m[0].length, itemEnd(code, m.index)),
 		start: m.index,
 		end: itemEnd(code, m.index),
@@ -271,8 +264,6 @@ function crateIndex(sources: Map<string, RustFile>) {
 
 export type ClientCall = { operation: string; caller: string; reachable: boolean }
 
-// `self.client.<operation>(` calls in `file`, each with the innermost fn that makes it and
-// whether production code reaches that fn.
 export function clientCalls(sources: Map<string, RustFile>, file: string): ClientCall[] {
 	const rust = sources.get(file)
 	if (!rust) throw new Error(`${file} is not a production source of the Rust crates`)
@@ -287,8 +278,6 @@ export function clientCalls(sources: Map<string, RustFile>, file: string): Clien
 const DEFINITION = (name: string) =>
 	new RegExp(`\\b(?:fn|struct|enum|trait|type|const|static|mod|macro_rules!)\\s+${name}\\b`, 'g')
 
-// Why `file:name` is not a built symbol, or undefined when it is defined once and production
-// code reaches it.
 export function symbolProblem(sources: Map<string, RustFile>, spec: string): string | undefined {
 	const m = /^([^:]+\.rs):(\w+)$/.exec(spec)
 	if (!m) return `${spec} is not <file.rs>:<name>`

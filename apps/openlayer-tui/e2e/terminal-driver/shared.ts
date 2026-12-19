@@ -15,21 +15,14 @@ export interface LaunchOptions {
 	size: Size
 }
 
-/** One running TUI in a terminal the driver owns. */
 export interface Terminal {
 	readonly handle: string
-	/** Sends one key spec: a key name (`Enter`, `C-p`) or literal text (`]]`). */
 	send: (spec: string) => Promise<void>
-	/** Types text exactly, with no key names. */
 	type: (text: string) => Promise<void>
-	/** Pastes text as a terminal paste, bracketed when the TUI asked for it. */
 	paste: (text: string) => Promise<void>
-	/** The visible screen as trimmed lines, kitty image cells blanked. */
 	capture: () => Promise<string[]>
 	size: () => Promise<Size>
-	/** The exit code once the TUI has exited, otherwise undefined. */
 	exitStatus: () => Promise<number | undefined>
-	/** Ends the TUI and removes the terminal. */
 	stop: () => Promise<void>
 }
 
@@ -55,7 +48,6 @@ const KEY_NAMES = [
 ] as const
 type KeyName = (typeof KEY_NAMES)[number]
 
-/** Reads a key spec in tmux notation, the one journey.ts and docs/keys.md use. */
 export function parseKeySpec(spec: string): KeySpec {
 	if ((KEY_NAMES as readonly string[]).includes(spec)) return { kind: 'key', name: spec as KeyName }
 	if (spec === 'S-Enter') return { kind: 'shift-enter' }
@@ -67,7 +59,6 @@ export function parseKeySpec(spec: string): KeySpec {
 // Kitty Unicode placeholders: U+10EEEE cells followed by row/column diacritics.
 const KITTY_PLACEHOLDER = /\u{10EEEE}\p{M}*/gu
 
-/** Turns a screen capture into trimmed lines without image placeholder cells. */
 export function parseCapture(raw: string): string[] {
 	const lines = raw
 		.replace(KITTY_PLACEHOLDER, ' ')

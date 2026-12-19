@@ -9,7 +9,6 @@
  * would misplace the rest of its row. Upgrade to a real emulator if the fixtures grow them.
  */
 
-/** A control sequence the screen does not draw: a CSI, or a string (APC, DCS, OSC) body. */
 export type Control =
 	| { kind: 'csi'; prefix: string; params: string; intermediates: string; final: string }
 	| { kind: 'apc' | 'dcs' | 'osc'; body: string }
@@ -17,7 +16,6 @@ export type Control =
 const CSI = /\u001b\[([?>=]?)([\d;]*)([ -/]*)([@-~])/uy
 const COMBINING = /\p{M}/u
 
-/** The string an escape opens: `ESC _` an APC, `ESC P` a DCS, `ESC ]` an OSC. */
 function stringKind(introducer: string): 'apc' | 'dcs' | 'osc' | undefined {
 	switch (introducer) {
 		case '_':

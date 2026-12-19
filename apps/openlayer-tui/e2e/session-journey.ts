@@ -115,8 +115,6 @@ async function seed(runId: string): Promise<Seeded> {
 	return { task: created.task.id, session: launched.session.id }
 }
 
-// The TUI
-
 /**
  * Counts the distinct frames that show the live text block, polling as fast as tmux answers:
  * the model's text can arrive within a few hundred milliseconds, too fast for a 100 ms poll.
@@ -135,7 +133,6 @@ async function liveTextFrames(tui: Terminal): Promise<number> {
 
 const count = (lines: string[], text: string) => lines.filter((line) => line.includes(text)).length
 
-/** Signs the TUI in if needed, then seeds the task so its session's live text is still to come. */
 async function tuiJourney(runId: string): Promise<Seeded> {
 	if ((await listTerminals()).includes('tmux-journey')) await attachTerminal('tmux-journey').stop()
 	const binary = join(Bun.env.CARGO_TARGET_DIR ?? join(repoRoot, 'target'), 'debug', 'openlayer-tui')
@@ -246,8 +243,6 @@ async function tuiSteps(tui: Terminal, runId: string, session: string) {
 	check(exit === 0, 'the TUI exited with status 0')
 }
 
-// The web, on the second task
-
 async function webJourney(session: string) {
 	await browser('open', `${status.routes.ui}/sessions/${session}`)
 	await Bun.sleep(3_000)
@@ -286,8 +281,6 @@ async function webJourney(session: string) {
 	await browser('screenshot', '/tmp/tui-gate3/journey-web-final.png')
 }
 
-// The comparison (ADR 0002)
-
 /**
  * Columns left out of the comparison: row ids and timestamps, ids of things each run creates
  * (its task, session, tool call), and what the model writes or measures, which differs between
@@ -322,7 +315,6 @@ function comparable(row: Record<string, unknown>): Record<string, unknown> {
 	)
 }
 
-/** One side of the comparison: the seeded task and its session. */
 interface Seeded {
 	task: string
 	session: string

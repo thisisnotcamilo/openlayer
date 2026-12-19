@@ -18,11 +18,9 @@ const CELL_PX = { width: 8, height: 16 }
 type Upload = { id: number; keys: Map<string, string>; chunks: string[] }
 
 export type GraphicsStats = {
-	/** Uploads of rasters finished: every chunk arrived. */
 	uploads: number
 	/** Of those, the ones that inflated to their declared size and are not one flat color. */
 	verified: number
-	/** Base64 bytes swallowed. */
 	bytes: number
 	placementChecks: number
 	failures: string[]
@@ -85,18 +83,15 @@ export class KittyTerminal {
 		}
 	}
 
-	/** `OK` for the image id, unless the command asked for quiet. */
 	private answer(keys: Map<string, string>) {
 		if (Number(keys.get('q') ?? 0) > 0) return
 		this.reply(`\u001b_Gi=${keys.get('i')};OK\u001b\\`)
 	}
 
-	/** Uploads of rasters finished so far. */
 	get uploads() {
 		return this.stats.uploads
 	}
 
-	/** Inflates every finished upload, then forgets their data. */
 	verify(): GraphicsStats {
 		for (const upload of this.finished) {
 			const [width, height] = [Number(upload.keys.get('s')), Number(upload.keys.get('v'))]

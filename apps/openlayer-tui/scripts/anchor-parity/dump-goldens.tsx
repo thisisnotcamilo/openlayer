@@ -80,14 +80,12 @@ async function dumpBlocks(content: string): Promise<GoldenBlock[]> {
 	return collectAnchorBlocks(doc).map((block) => ({ blockType: block.type, blockText: block.text }))
 }
 
-/** A position that starts a placement: a block node's own start, or a position in its text. */
 function fromPosition(blocks: AnchorBlock[], pos: number): BlockPosition {
 	const index = blocks.findIndex((block) => block.pos === pos)
 	if (index !== -1) return [index, 0]
 	return insidePosition(blocks, pos)
 }
 
-/** A position that ends a placement: a block node's own end, or a position in its text. */
 function toPosition(blocks: AnchorBlock[], pos: number): BlockPosition {
 	const index = blocks.findIndex((block) => block.end === pos)
 	const block = blocks[index]
@@ -121,9 +119,7 @@ function placementOf(blocks: AnchorBlock[], anchor: AnchorV2): GoldenPlacement {
 type CreateSpec = { block: number } | { start: BlockPosition; end: BlockPosition }
 
 interface AnchorsFixture {
-	/** Markdown the anchors are created on, relative to the fixture. */
 	before: string
-	/** Markdown the created and the listed anchors are resolved on. */
 	after: string
 	create: CreateSpec[]
 	resolve: AnchorV2[]
@@ -153,9 +149,7 @@ async function dumpAnchors(fixturePath: string) {
 
 interface FeedbackFixture {
 	fileName: string
-	/** Markdown the threads are placed on, for rail order, relative to the fixture. */
 	document: string
-	/** Display names of members by user id. */
 	identities: Record<string, string>
 	rows: Parameters<typeof projectArtifactComments>[0]
 }
@@ -189,7 +183,6 @@ async function dumpFeedback(fixturePath: string, outDir: string) {
 	)
 }
 
-/** Resolves every V2 comment of a task export on its artifact's current text. */
 async function dumpCorpusPlacements(exportDir: string) {
 	const artifacts = JSON.parse(readFileSync(path.join(exportDir, 'artifacts.json'), 'utf8')) as {
 		id: string

@@ -26,11 +26,9 @@ const DELTA_TEXT = 'streamed word '
 
 export type ReplayServer = {
 	origin: string
-	/** Body bytes served from storage so far, so a check can see the bodies were read. */
 	bodyBytesServed: () => number
 	/** Requests it had no answer for: a run that made one measured an error, not the work. */
 	misses: () => string[]
-	/** Values written so far to one session's stream, for the live-to-frame check's sample count. */
 	deltasWritten: (sessionId: string) => number
 	stop: () => Promise<void>
 }
@@ -39,7 +37,6 @@ type Shape = { schema: Schema; table: string; rows: Row[] }
 
 type StreamValue = { type: string; key: string; value: Record<string, unknown>; headers: { operation: 'insert' } }
 
-/** One session's durable stream: an append-only log and the readers waiting on its end. */
 class LiveStream {
 	readonly log: StreamValue[] = []
 	private blockStart = 0

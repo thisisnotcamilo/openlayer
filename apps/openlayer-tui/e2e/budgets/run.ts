@@ -66,7 +66,6 @@ const READ_PAUSE_MS = 1_000
  * return sends its slices again (ADR 0020).
  */
 const REVIEW = { warmup: 2, runs: 10, scrollKeys: 10, scrollCycles: 3, returns: 3, reopens: 2 }
-/** A raster budget gates p95 of at least this many warm samples (ADR 0018). */
 const RASTER_SAMPLES = 20
 /**
  * The slices a mockup opened at its top wants: the one on screen and the two within the screens
@@ -78,7 +77,6 @@ const CTRL_F = '\u0006'
 
 const repoRoot = resolve(import.meta.dir, '../../../..')
 
-/** Polls `probe` until it returns a value. `what` is read at the timeout, so it can show the screen then. */
 async function until<T>(
 	what: string | (() => string),
 	timeoutMs: number,
@@ -97,10 +95,6 @@ type Context = { binary: string; server: ReplayServer; fixture: Fixture; dir: st
 
 let runs = 0
 
-/**
- * One fresh TUI process on its own pseudo-terminal, with its own timing log and a saved session
- * for the replay server. Its output is drained as it comes, so a frame never waits on the reader.
- */
 async function launch(context: Context, args: string[]) {
 	const name = `run-${++runs}`
 	const home = join(context.dir, name)
@@ -142,7 +136,6 @@ async function launch(context: Context, args: string[]) {
 		(await lines()).filter((line) => line.kind === kind).map((line) => line.ms ?? Number.NaN)
 	return {
 		samples,
-		/** Waits until the log holds more than `count` samples of `kind`, then returns them. */
 		more: (kind: TimingKind, count: number, timeoutMs = 15_000) =>
 			until(
 				() => `sample ${count + 1} of ${kind} in ${log}:\n${screen.text()}`,
@@ -165,10 +158,8 @@ async function launch(context: Context, args: string[]) {
 			}),
 		graphics: () => kitty.verify(),
 		uploads: () => kitty.uploads,
-		/** The first sample of `kind`, once the binary has written it. */
 		first: (kind: TimingKind, timeoutMs = 10_000) =>
 			until(`${kind} in ${log}`, timeoutMs, async () => (await samples(kind))[0]),
-		/** Milliseconds from spawn to the output chunk that first showed `text` on the screen. */
 		waitFor: (text: string, timeoutMs = 10_000) =>
 			new Promise<number>((resolve, reject) => {
 				if (screen.text().includes(text)) return resolve(performance.now() - spawnedAt)
@@ -185,7 +176,6 @@ async function launch(context: Context, args: string[]) {
 				})
 			}),
 		type: (text: string) => child.terminal?.write(text),
-		/** Types `keys` one at a time, `gapMs` apart, as a reader holding a key. */
 		press: async (keys: string[], gapMs: number) => {
 			for (const key of keys) {
 				child.terminal?.write(key)
@@ -255,11 +245,6 @@ async function sessionReadable(context: Context, which: 'large' | 'oneTurn'): Pr
 	)
 }
 
-/**
- * One process: open the large session, let live text stream, move through the transcript, keep
- * streaming, then review the corpus beside it with every image open, and quit. Both processes
- * log their peak RSS as they end.
- */
 async function follow(context: Context): Promise<Verdict[]> {
 	const run = await launch(context, [context.fixture.budgetTask])
 	await run.waitFor('One-turn session')
@@ -354,7 +339,6 @@ async function reviewEverything(context: Context, run: Run) {
 
 type Run = Awaited<ReturnType<typeof launch>>
 
-/** A review that uploaded fewer verified rasters than `expected`, or any bad one, measured nothing. */
 function requireRasters(graphics: GraphicsStats, expected: number, what: string) {
 	if (graphics.failures.length > 0) throw new Error(`${what}: bad uploads: ${graphics.failures.join('; ')}`)
 	if (graphics.verified < expected) {
@@ -364,12 +348,6 @@ function requireRasters(graphics: GraphicsStats, expected: number, what: string)
 	}
 }
 
-/**
- * Fresh processes, each a reader's first look at the corpus: open the document (its first
- * diagram), move through its first screens, jump to its end (its last diagram) and back, open
- * each mockup (its first slice) and open it again, return to the document's two diagrams, then
- * open each screenshot and return to each mockup.
- */
 async function review(context: Context): Promise<Verdict[]> {
 	const { review } = context.fixture
 	const kept: Record<
@@ -409,7 +387,6 @@ async function review(context: Context): Promise<Verdict[]> {
 		const lastDiagram = expect('first_mermaid_raster')
 		run.type('G')
 		await lastDiagram
-		/** Presses `key` to bring back rasters shown before, and returns the uploads that took. */
 		const returns = async (key: string) => {
 			const uploaded = run.uploads()
 			const returned = expect('cached_raster')
@@ -452,7 +429,6 @@ async function review(context: Context): Promise<Verdict[]> {
 			}
 		}
 		run.type('q')
-		/** Waits until `slices` more rasters than `before` were sent. */
 		const sent = (what: string, before: number, slices: number) =>
 			until(
 				() => `${what} to be sent in review run ${i + 1}: ${run.uploads() - before} of ${slices} slices were`,
@@ -563,7 +539,6 @@ async function review(context: Context): Promise<Verdict[]> {
 
 const median = (samples: number[]) => (samples.length > 0 ? percentile(samples, 50).toFixed(1) : 'none')
 
-/** The shipped binary, release-built and stripped by the workspace profile. */
 async function binarySize(context: Context): Promise<Verdict> {
 	const mb = (await stat(context.binary)).size / 1024 / 1024
 	return verdict(

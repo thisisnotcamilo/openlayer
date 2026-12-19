@@ -17,7 +17,6 @@ export function launchTerminal(backend: Backend, options: LaunchOptions): Promis
 	return backend === 'rex' ? launchRex(options) : launchTmux(options)
 }
 
-/** Reads a handle such as `tmux-3f9a1c` back into its backend and id. */
 export function parseHandle(handle: string): { backend: Backend; id: string } {
 	const match = /^(tmux|rex)-([\w-]+)$/u.exec(handle)
 	if (!match?.[1] || !match[2]) throw new Error(`${handle} is not a run handle; drive.ts ls lists them`)
@@ -49,7 +48,6 @@ export function screenMatches(lines: string[], pattern: ScreenPattern): boolean 
 	return typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text)
 }
 
-/** The status line is the last non-empty row of the screen. */
 export function statusLine(lines: string[]): string {
 	return lines.findLast((line) => line.trim() !== '') ?? ''
 }
@@ -66,7 +64,6 @@ export class WaitTimeout extends Error {
 
 const POLL_MS = 100
 
-/** Polls the screen until it matches, and returns it. A timeout carries the last screen. */
 export async function waitForScreen(
 	terminal: Terminal,
 	pattern: ScreenPattern,
@@ -82,7 +79,6 @@ export async function waitForScreen(
 	}
 }
 
-/** Waits until the screen has not changed for quietMs, so a key's redraw has landed. */
 export async function waitForStableScreen(terminal: Terminal, quietMs = 300, timeoutMs = 5_000): Promise<string[]> {
 	const deadline = Date.now() + timeoutMs
 	let lines = await terminal.capture()

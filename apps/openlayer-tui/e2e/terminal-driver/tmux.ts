@@ -11,7 +11,6 @@ import { type LaunchOptions, type Terminal, parseCapture, parseKeySpec, run } fr
 const SOCKET_PREFIX = 'tui-drive-'
 const SESSION = 'tui'
 
-/** Turns a key spec into tmux send-keys arguments. */
 export function tmuxKeyArguments(spec: string): string[] {
 	const key = parseKeySpec(spec)
 	if (key.kind === 'key') return [key.name]
@@ -110,7 +109,6 @@ export function attachTmux(id: string): Terminal {
 	}
 }
 
-/** The ids of tmux runs whose server still answers. */
 export async function listTmux(): Promise<string[]> {
 	const sockets = (await readdir(socketDirectory()).catch(() => [])).filter((name) => name.startsWith(SOCKET_PREFIX))
 	return sockets

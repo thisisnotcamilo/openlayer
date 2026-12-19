@@ -48,7 +48,6 @@ const repoRoot = resolve(import.meta.dir, '../../..')
 
 class UsageError extends Error {}
 
-/** Takes `--name value` and `--flag` options out of args, leaving the positionals. */
 function options(args: string[]) {
 	return {
 		flag: (name: string) => {

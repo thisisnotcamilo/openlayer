@@ -14,7 +14,6 @@ import { type ReviewCorpus, REVIEW_SCHEMAS, buildReviewCorpus } from './review-c
 
 export type Row = Record<string, string | null>
 
-/** Column name to Postgres type, the `electric-schema` header of one table. */
 export type Schema = Record<string, { type: string }>
 
 export type Fixture = {
@@ -22,7 +21,6 @@ export type Fixture = {
 	tasks: Row[]
 	sessions: Row[]
 	events: Map<string, Row[]>
-	/** The task whose session list the budgets open. Its sessions: `large` first, then `oneTurn`. */
 	budgetTask: string
 	large: string
 	oneTurn: string
@@ -88,7 +86,6 @@ export const SCHEMAS = {
 
 export type Rng = ReturnType<typeof random>
 
-/** mulberry32: small, seedable, and the same on every platform. */
 function random(seed: number) {
 	let state = seed >>> 0
 	const next = () => {
@@ -162,7 +159,6 @@ function sessionEvents(rng: ReturnType<typeof random>, sessionId: string, startM
 	return rows
 }
 
-/** Payload bytes as ADR 0005 counts them: text, tool results, and tool inputs. */
 export function payloadBytes(rows: Row[]): number {
 	const length = (value: string | null | undefined) => Buffer.byteLength(value ?? '')
 	return rows.reduce(

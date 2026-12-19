@@ -67,7 +67,6 @@ const AGENT_MS = 180_000
 const { status, query, sessionStatus, untilStatus, browser, refOf, clickRef, cli, cliSignIn, onlineHost, tuiSignIn } =
 	await openDevstack(stackRoot)
 
-/** One side of the comparison: its task, the session the comments go to, and plan.md. */
 interface Side {
 	task: string
 	session: string
@@ -161,8 +160,6 @@ async function untilDelivered(side: Side, queued: string) {
 	console.log('  ok: the queued row is delivered, and its event shares its id')
 }
 
-// Seeding, or reusing two tasks while the script is debugged
-
 async function seed(runId: string): Promise<Side> {
 	const created = (await cli(
 		'api',
@@ -222,16 +219,12 @@ async function reused(task: string): Promise<Side> {
 	return side
 }
 
-// The TUI
-
-/** The comments column's rows, cut from the document that shares their screen lines. */
 function threadRows(lines: string[]): string[] {
 	const header = lines.findIndex((line) => line.includes('Comments · Open ·'))
 	const column = lines[header]?.indexOf('Comments · Open ·') ?? 0
 	return header === -1 ? [] : lines.slice(header + 1).map((line) => line.slice(column))
 }
 
-/** The state beside the author of the thread that says `text`, 'confirmed' when it shows none. */
 function threadState(rows: string[], text: string): string | undefined {
 	// A thread is its author's row, then its text wrapped below, until the next thread or section.
 	for (const [index, row] of rows.entries()) {
@@ -358,9 +351,6 @@ async function tuiSteps(tui: Terminal, side: Side) {
 	check(exit === 0, 'the TUI exited with status 0')
 }
 
-// The web, on the second task
-
-/** The ref of the `index`th block of `role` in the open artifact, counted from the end when negative. */
 function blockRef(role: 'paragraph' | 'listitem', index: number): Promise<string> {
 	return waitUntil(
 		async () => {
@@ -439,8 +429,6 @@ async function webJourney(side: Side) {
 	await untilIdle(side, 'the agent to finish')
 	await browser('screenshot', join(OUT, 'web-final.png'))
 }
-
-// The comparison (ADR 0002)
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u
 /** Written by the agent or its runtime, so they differ between any two runs of one prompt. */

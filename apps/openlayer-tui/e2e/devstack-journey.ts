@@ -27,7 +27,6 @@ export const startsPendingRow = (line: string) => /^[▌ ][ \d]* › /u.test(lin
 
 export const literal = (value: string) => `'${value.replaceAll("'", "''")}'`
 
-/** Reads `--stack-root DIR` from the arguments; the default is this checkout. */
 export function stackRootOf(args: string[]): string {
 	const flag = args.indexOf('--stack-root')
 	if (flag !== -1 && args[flag + 1] === undefined) throw new Error('--stack-root needs a directory')
@@ -97,7 +96,6 @@ export async function openDevstack(stackRoot: string) {
 
 	const path = async () => new URL((await browser('get', 'url')).trim()).pathname
 
-	/** The ref of the first interactive element whose snapshot line matches `pattern`. */
 	async function refOf(pattern: RegExp): Promise<string | undefined> {
 		const line = (await browser('snapshot', '-i')).split('\n').find((candidate) => pattern.test(candidate))
 		return line?.match(/\[ref=(e\d+)/u)?.[1]
@@ -110,7 +108,6 @@ export async function openDevstack(stackRoot: string) {
 		await browser('click', `@${ref}`)
 	}
 
-	/** Approves a device code as the test user in Zitadel's Login UI v2, signing in if needed. */
 	async function approveDevice(code: string) {
 		await browser('open', `${status.routes.auth}/ui/v2/login/device?user_code=${code}`)
 		for (let attempt = 0; attempt < 12; attempt++) {
@@ -180,7 +177,6 @@ export async function openDevstack(stackRoot: string) {
 		check((await child.exited) === 0, 'the CLI signed in')
 	}
 
-	/** The test user's online daemon, which runs the seeded sessions. */
 	async function onlineHost(): Promise<string> {
 		const host = await query<{ host_id: string }>(
 			`select h.host_id from online_hosts h join users u on u.id = h.user_id where u.email = ${literal(email ?? '')} and h.status = 'online'`,
@@ -191,7 +187,6 @@ export async function openDevstack(stackRoot: string) {
 
 	const tuiSessionFile = join(Bun.env.HOME ?? '', '.openlayer', 'openlayer', `tui-session-devstack-${status.id}.json`)
 
-	/** Signs the TUI in with a device code when it has no session file for this stack yet. */
 	async function tuiSignIn(tui: Terminal) {
 		if (existsSync(tuiSessionFile)) return
 		step('TUI: sign in with a device code')

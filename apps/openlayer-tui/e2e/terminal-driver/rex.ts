@@ -22,7 +22,6 @@ const REX_KEY_NAMES = {
 	End: 'end',
 } as const
 
-/** Turns a key spec into a `rex send-key` key, or undefined for literal text. */
 export function rexKey(spec: string): string | undefined {
 	const key = parseKeySpec(spec)
 	if (key.kind === 'key') return REX_KEY_NAMES[key.name]
@@ -58,7 +57,6 @@ async function blockOf(label: string): Promise<string> {
 	return block
 }
 
-/** Calls a terminal block method; only resize takes arguments here. */
 async function blockMethod(label: string, block: string, method: string, args?: Size): Promise<unknown> {
 	const output = await run([
 		'rex',
@@ -112,7 +110,6 @@ export function attachRex(id: string): Terminal {
 	}
 }
 
-/** The ids of Rex runs that still exist. */
 export async function listRex(): Promise<string[]> {
 	const { sessions } = JSON.parse(await run(['rex', 'ls', '--json'])) as { sessions: { label?: string }[] }
 	return sessions.flatMap(({ label }) => (label?.startsWith(LABEL_PREFIX) ? [label.slice(LABEL_PREFIX.length)] : []))
@@ -130,7 +127,6 @@ export function shownSession<S extends { label?: string }>(title: string, sessio
 		.sort((a, b) => (b.label?.length ?? 0) - (a.label?.length ?? 0))[0]
 }
 
-/** The Rex app's front window, unless macOS has it hidden. */
 async function rexWindow(): Promise<RexWindow> {
 	const found = await run([
 		'osascript',

@@ -80,7 +80,6 @@ function dumpFixture(web: SessionEvents, fixture: Fixture) {
 		.sort((a, b) => b.last_updated_at - a.last_updated_at)
 	const dbArtifacts = artifacts.map((artifact) => ({ ...artifact, task_slug: null }))
 
-	// One call's link: the first artifact its operations name, as the session list would class it.
 	const artifactOf = (event: WebEvent) => {
 		const operations = extractOperationsByFilename([event])
 		for (const [key, ops] of operations) {

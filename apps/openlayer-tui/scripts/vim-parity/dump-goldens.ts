@@ -76,7 +76,6 @@ function mulberry32(seed: number): () => number {
 const EMOJI = '\u{1F600}'
 const CAFE = 'cafe\u0301'
 
-/** The keys in a list with spaces between them. */
 const words = (list: string) => list.split(/\s+/)
 
 function handPicked(): Case[] {
@@ -125,7 +124,6 @@ function handPicked(): Case[] {
 		words(`llljjj lljjj $jjj 3ljxj jljjj 3ljjd0k lllvjjy llljddj lllGggj 4lddj 4ldGk 4lVjdj 4lVp`),
 	)
 
-	// Words of several classes.
 	const classes = `foo.bar,,baz \u65e5\u672c\u8a9e\u30ab\u30bf\u3072\u3089 \ud55c\uae00x ${EMOJI}${EMOJI}! ${CAFE}s _a1-\u00e9\u00b5`
 	on(classes, [
 		...Array.from({ length: 16 }, (_, index) => `${index + 1}w`),
@@ -136,7 +134,6 @@ function handPicked(): Case[] {
 			5wvlp 9wvp 11weaX<BS><BS><BS> yeP 5wylp`),
 	])
 
-	// Words as objects, with the blanks they take along.
 	on('  one  two, three \nfour', [
 		...words(`diw daw wdiw wdaw wwdiw wwdaw 2wd2aw 2wd2iw 2wd3iw 4wdaw 4wd2aw 4wdiw jdaw jdiw 3ldiw 6ldiw
 			6ldaw 5wdaw 9diw 99daw`),
@@ -144,7 +141,6 @@ function handPicked(): Case[] {
 			wciwX<Esc> 2wyawP $vawd jvawd $aX`),
 	])
 
-	// Quotes.
 	on(`say "one \\" two" and "three" or 'it''s' \`x\` "open`, [
 		...words(`di" da" yi" ci"X<Esc> fadi" 5wdi" f"di" f"da" f";di" 2f"da" 3f"di" 6wda" ft;;di" di' da' di\`
 			da\` d2i" $di" $da" Fxdi" $di\``),
@@ -153,7 +149,6 @@ function handPicked(): Case[] {
 	])
 	on('""\n"a"\n\'\n" x "', words(`di" da" ci"X<Esc> vi" vi"d jdi" jlda" jvi"d jjdi' Gdi" Gda" vjdi" vji"`))
 
-	// Brackets: nested, escaped, unmatched, empty, and over lines.
 	on('f(a, (b), [c]) {d} <e> \\(x\\) ()', [
 		...words(`di( da( dib dab lldi) lda( fbdi( fbda( fbd2i( fbd2a( fbd3i( fcdi[ fcda] fcdi( fddiB fdda{
 			fdci}X<Esc> fedi<lt> feda> fxdi( $di( $hdi( $da( $ci(X<Esc> di[`),
@@ -167,7 +162,6 @@ function handPicked(): Case[] {
 	on('((a)\n(b', words(`di( da( jdi( lldi( lllldi( vi( jlvi( d2i(`))
 	on('a)\n{\n}\n{\n\n}', words(`di( jdi{ jda{ jci{X<Esc> jjvi{ 3jdi{ 3jvi{ 4jdi{ 4jvi{d`))
 
-	// Puts of every shape.
 	for (const register of ['x', 'xyz', 'one\ntwo', 'line\n', ' a\n b\n', '\nx', 'x\n\ny', `${EMOJI}\u65e5`, '\n']) {
 		on(
 			'abc\n\n  def',
@@ -176,7 +170,6 @@ function handPicked(): Case[] {
 			register,
 		)
 	}
-	// What an operator puts in the register.
 	on(
 		'ab cd\n\n  ef\ngh',
 		words(`dwP wdwP d$p v$yP v$dP yjP yhP dhP y0P wd0P jyyp jdwP jywP y3wP 2jd2wP 2jwd2wP wd2wP

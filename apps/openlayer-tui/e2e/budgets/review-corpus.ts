@@ -23,13 +23,10 @@ const MOCKUPS = join(import.meta.dir, 'corpus')
 export type ReviewCorpus = {
 	artifacts: Row[]
 	comments: Row[]
-	/** Artifact id to the bytes its download URL serves. */
 	bodies: Map<string, Uint8Array>
-	/** File names; the list shows the document first, then the mockups, then the screenshots. */
 	document: string
 	mockups: [string, string]
 	screenshots: string[]
-	/** The document's Mermaid fences, in order. */
 	diagrams: number
 }
 
@@ -85,7 +82,6 @@ const REVIEW_REMARKS = [
 	'Please align the hint with the field, not the section.',
 ]
 
-/** One paragraph of seeded prose, a single markdown line so its block text is exact. */
 function paragraph(rng: Rng, words: number): string {
 	const out: string[] = []
 	for (let i = 0; i < words; i++) out.push(VOCABULARY[rng.between(0, VOCABULARY.length)] as string)
@@ -93,7 +89,6 @@ function paragraph(rng: Rng, words: number): string {
 	return `${text[0]?.toUpperCase()}${text.slice(1)}.`
 }
 
-/** A screenshot-like RGB picture: a header, a sidebar, and cards of grey text bars. */
 function screenshot(rng: Rng, width: number, height: number, accent: [number, number, number]): Uint8Array {
 	const pixels = new Uint8Array(width * height * 3)
 	const fill = (x0: number, y0: number, w: number, h: number, [r, g, b]: [number, number, number]) => {
@@ -125,7 +120,6 @@ function screenshot(rng: Rng, width: number, height: number, accent: [number, nu
 	return png(width, height, pixels)
 }
 
-/** A truecolor PNG: one IDAT with filter 0 on every row. */
 function png(width: number, height: number, rgb: Uint8Array): Uint8Array {
 	const raw = new Uint8Array(height * (width * 3 + 1))
 	for (let y = 0; y < height; y++) raw.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1)

@@ -3,7 +3,6 @@ import { join } from 'node:path'
 
 import { startsPendingRow } from './devstack-journey'
 
-/** The screen rows of a snapshot the view's own tests keep up to date. */
 async function snapshot(name: string): Promise<string[]> {
 	const file = join(
 		import.meta.dir,

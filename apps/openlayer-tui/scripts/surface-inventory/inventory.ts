@@ -46,8 +46,6 @@ const showAt = (ref: string, file: string): string | undefined => {
 	}
 }
 
-// ---------- Electric proxy routes ----------
-
 type Audience = 'user' | 'daemon' | 'user-or-daemon' | 'public-share-key'
 function audienceOf(handlerText: string, appUserOnly: boolean): Audience {
 	if (handlerText.includes('x-share-key')) return 'public-share-key'
@@ -239,8 +237,6 @@ function proxyRoutes(ref: string): Route[] {
 	return out
 }
 
-// ---------- oRPC procedures ----------
-
 type Procedure = { id: string; method: string; path: string }
 
 function procedures(contract: Record<string, unknown>, prefix: string[] = []): Procedure[] {
@@ -253,8 +249,6 @@ function procedures(contract: Record<string, unknown>, prefix: string[] = []): P
 		return value && typeof value === 'object' ? procedures(value as Record<string, unknown>, at) : []
 	})
 }
-
-// ---------- evidence: who reads or calls each surface today ----------
 
 function sourceFiles(dir: string): string[] {
 	if (!existsSync(dir)) return []
@@ -338,8 +332,6 @@ const paritySources = parityDirs.map(
 const parityFor = (fn: string) =>
 	paritySources.filter(([, text]) => new RegExp(`\\b${escape(fn)}\\b`).test(text)).map(([d]) => d)
 
-// ---------- classification ----------
-
 type Status = 'covered' | 'deferred' | 'web-only' | 'excluded'
 // planned marks a covered row its slice has not built yet; remaining says what is missing.
 // Once the row is built the flag must go, so the list of planned rows only shrinks.
@@ -366,7 +358,6 @@ function check(kind: string, id: string, e: Entry) {
 		errors.push(`${kind} ${id}: planned and remaining (what is missing) go together`)
 }
 
-// A covered row is built or planned, never both, never neither.
 function ratchet(kind: string, id: string, e: Entry, built: boolean, missing: string) {
 	if (e.status !== 'covered') return
 	if (e.planned && built) errors.push(`${kind} ${id}: built now, drop its planned flag`)
@@ -453,8 +444,6 @@ for (const [id, rule] of Object.entries(classification.rules)) {
 	const problem = rule.rust ? symbolProblem(rust, rule.rust) : 'it names no rust symbol'
 	ratchet('rule', id, rule, problem === undefined, problem ?? '')
 }
-
-// ---------- markdown ----------
 
 const cell = (s: string | undefined) => (s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 const statusCell = (e: Entry | undefined) =>

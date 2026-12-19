@@ -34,7 +34,6 @@ export type Gate = { label: string; value: number; budget: number }
 
 export type Verdict = {
 	budget: string
-	/** What one sample is, and how many were taken after warm-up. */
 	sample: string
 	count: number
 	median: number

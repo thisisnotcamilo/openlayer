@@ -15,7 +15,6 @@ import {
 } from '../../../openlayer-ui/src/modules/launcher-v3/launcher-v3-launch'
 import { projectTaskAutoAdvanceFlags } from '../../../openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow'
 
-/** Stands in for the random suffix so the golden is stable. */
 const SUFFIX = 'x0y1z2'
 
 const TITLES = [
