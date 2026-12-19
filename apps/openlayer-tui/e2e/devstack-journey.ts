@@ -19,6 +19,12 @@ export function check(ok: boolean, what: string): asserts ok {
 	console.log(`  ok: ${what}`)
 }
 
+/**
+ * Whether a transcript row starts an unconfirmed message. The cursor bar and the line number come
+ * before its mark, and `:set nonu nornu` takes the number away.
+ */
+export const startsPendingRow = (line: string) => /^[▌ ][ \d]* › /u.test(line)
+
 export const literal = (value: string) => `'${value.replaceAll("'", "''")}'`
 
 /** Reads `--stack-root DIR` from the arguments; the default is this checkout. */
