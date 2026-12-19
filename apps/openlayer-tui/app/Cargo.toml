@@ -13,10 +13,13 @@ license.workspace = true
 openlayer-client.workspace = true
 # Display widths for the one text wrap the layout and the transcript share (ADR 0016).
 unicode-width = "0.2"
+# The editor's cursor moves by what a reader sees as one character.
+unicode-segmentation = "1"
 
 [dev-dependencies]
 # `update` is tested against a real client whose rows sync through the real store.
 openlayer-client = { workspace = true, features = ["fixtures"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true

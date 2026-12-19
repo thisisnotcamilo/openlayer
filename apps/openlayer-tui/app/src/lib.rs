@@ -8,6 +8,7 @@
 //! running readers are derived from it, and every write takes its target from it.
 
 pub mod artifact;
+pub mod editor;
 mod home;
 pub mod keys;
 mod numbers;

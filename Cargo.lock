@@ -3020,6 +3020,8 @@ name = "openlayer-tui-app"
 version = "0.0.0"
 dependencies = [
  "openlayer-client",
+ "serde_json",
+ "unicode-segmentation",
  "unicode-width",
 ]
 
