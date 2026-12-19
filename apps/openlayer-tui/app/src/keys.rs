@@ -1061,7 +1061,9 @@ impl Command {
         let name = name.to_lowercase();
         let command = COMMANDS
             .iter()
-            .find(|binding| binding.names.contains(&name.as_str()))?
+            .find(|binding| binding.names.contains(&name.as_str()))
+            // Its name in the table stands for the digits taken above.
+            .filter(|binding| binding.command != Self::Line)?
             .command;
         let takes_one = matches!(command, Self::Rename | Self::Set);
         (takes_one || argument.is_empty()).then_some((command, argument))
@@ -1707,6 +1709,7 @@ mod tests {
         );
         assert_eq!(Command::parse(" 12 "), Some((Command::Line, "12")));
         assert_eq!(Command::parse("-3"), None);
+        assert_eq!(Command::parse("{number}"), None);
     }
 
     /// A key as `docs/keys.md` writes it.
