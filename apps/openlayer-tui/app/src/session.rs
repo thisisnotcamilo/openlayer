@@ -214,7 +214,8 @@ pub struct Stops<'a> {
     /// Turns before this one are compacted (they are always a prefix).
     pub first_open: usize,
     live: bool,
-    queued: Vec<Cow<'a, QueuedMessage>>,
+    /// The pending queued messages, oldest first.
+    pub queue: Vec<Cow<'a, QueuedMessage>>,
 }
 
 impl<'a> Stops<'a> {
@@ -227,12 +228,12 @@ impl<'a> Stops<'a> {
                 .position(|turn| !turn.compacted)
                 .unwrap_or(turns.len()),
             live: !view.live_blocks().is_empty() || view.writes().next().is_some(),
-            queued: view.queued(),
+            queue: view.queued(),
         }
     }
 
     pub fn len(&self) -> usize {
-        self.transcript() + self.queued.len()
+        self.transcript() + self.queue.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -280,7 +281,7 @@ impl<'a> Stops<'a> {
                     }
                 }),
             TranscriptCursor::Queued(id) => self
-                .queued
+                .queue
                 .iter()
                 .position(|message| message.id == *id)
                 .map_or(tail, |index| self.queued(index)),
@@ -293,7 +294,7 @@ impl<'a> Stops<'a> {
     fn cursor(&self, index: usize) -> TranscriptCursor {
         if let Some(queued) = index.checked_sub(self.transcript()) {
             return self
-                .queued
+                .queue
                 .get(queued)
                 .map_or(TranscriptCursor::Tail, |message| {
                     TranscriptCursor::Queued(message.id.clone())
@@ -749,11 +750,24 @@ fn answer(app: &mut App, decision: Decision) {
         return;
     };
     let target = screen.target.clone();
-    if decision == Decision::Deny && artifact::searching(app) {
-        app.notify(Notice::Refused(Refused::SearchActive));
-        return;
-    }
-    if let Err(refused) = app.client.answer(target, approval, decision) {
-        app.notify(Notice::Refused(Refused::Answer(refused)));
+    answer_approval(app, target, approval, decision);
+}
+
+/// Answers one approval. `n` means the next match while a search is on, and a denial cannot be
+/// taken back, so it denies nothing then.
+pub(super) fn answer_approval(
+    app: &mut App,
+    target: SessionTarget,
+    approval: ApprovalId,
+    decision: Decision,
+) {
+    let refused = if decision == Decision::Deny && artifact::searching(app) {
+        Some(Refused::SearchActive)
+    } else {
+        let answered = app.client.answer(target, approval, decision);
+        answered.err().map(Refused::Answer)
+    };
+    if let Some(refused) = refused {
+        app.notify(Notice::Refused(refused));
     }
 }

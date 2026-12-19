@@ -196,7 +196,7 @@ pub(super) fn draw(
         cursor: stops.index(&screen.cursor),
     };
     let approvals = view.pending_approvals();
-    let queued = view.queued();
+    let queued = &stops.queue;
     // Why it failed, then whether its host can take a message: what a send now would meet.
     let notes: Vec<(String, Tone)> = view
         .session()
@@ -244,7 +244,7 @@ pub(super) fn draw(
             TranscriptCursor::Queued(id) => queued.iter().position(|message| message.id == *id),
             TranscriptCursor::Entering | TranscriptCursor::Tail | TranscriptCursor::At(_) => None,
         };
-        draw_queued(frame, queue, &queued, selected, (gutter, stops.queued(0)));
+        draw_queued(frame, queue, queued, selected, (gutter, stops.queued(0)));
     }
     draw_composer(frame, composer, screen);
     let content = (view, written);
@@ -286,7 +286,6 @@ fn draw_transcript(
     }
     let mut walker = Walker {
         turns,
-        first_open: stops.first_open,
         stops,
         gutter,
         tail: &tail,
@@ -359,8 +358,6 @@ impl Gutter {
 
 struct Walker<'a> {
     turns: &'a [Arc<Turn>],
-    /// Turns before this one are compacted (they are always a prefix).
-    first_open: usize,
     stops: &'a Stops<'a>,
     gutter: Gutter,
     tail: &'a [Vec<Line<'static>>],
@@ -374,23 +371,25 @@ struct Walker<'a> {
 
 impl Walker<'_> {
     fn first_item_from(&self, turn: usize) -> Option<Pos> {
-        (turn.max(self.first_open)..self.turns.len())
+        (turn.max(self.stops.first_open)..self.turns.len())
             .find(|&t| !self.turns[t].items.is_empty())
             .map(|t| Pos::Item(t, 0))
     }
 
     fn last_item_before(&self, turn: usize) -> Option<Pos> {
-        (self.first_open..turn)
+        (self.stops.first_open..turn)
             .rev()
             .find(|&t| !self.turns[t].items.is_empty())
             .map(|t| Pos::Item(t, self.turns[t].items.len() - 1))
-            .or((self.first_open > 0).then_some(Pos::Compacted))
+            .or((self.stops.first_open > 0).then_some(Pos::Compacted))
     }
 
     fn next(&self, pos: Pos) -> Option<Pos> {
         let after_items = || (!self.tail.is_empty()).then_some(Pos::Tail(0));
         match pos {
-            Pos::Compacted => self.first_item_from(self.first_open).or_else(after_items),
+            Pos::Compacted => self
+                .first_item_from(self.stops.first_open)
+                .or_else(after_items),
             Pos::Item(t, i) if i + 1 < self.turns[t].items.len() => Some(Pos::Item(t, i + 1)),
             Pos::Item(t, _) => self.first_item_from(t + 1).or_else(after_items),
             Pos::Tail(k) => (k + 1 < self.tail.len()).then_some(Pos::Tail(k + 1)),
@@ -418,7 +417,7 @@ impl Walker<'_> {
     fn find(&self, key: &ItemKey) -> Option<Pos> {
         self.turns.iter().enumerate().find_map(|(t, turn)| {
             let i = turn.keys.iter().position(|k| k >= key)?;
-            Some(if t < self.first_open {
+            Some(if t < self.stops.first_open {
                 Pos::Compacted
             } else {
                 Pos::Item(t, i)
@@ -442,7 +441,7 @@ impl Walker<'_> {
                 Line::styled(
                     format!(
                         "{} before the last compaction are folded",
-                        copy::plural(self.first_open, "turn", "turns")
+                        copy::plural(self.stops.first_open, "turn", "turns")
                     ),
                     tone_style(Tone::Quiet).add_modifier(Modifier::ITALIC),
                 ),
@@ -517,15 +516,15 @@ impl Walker<'_> {
                 (pos, pos)
             }
         };
+        let marked = highlight.filter(|_| marked);
         let Some(anchor) = anchor else {
             let last = self.last();
             let mut blocks = self.collect(last, Self::prev, height);
             blocks.reverse();
-            let lines = self.with_gutter(blocks, highlight.filter(|_| marked));
+            let lines = self.with_gutter(blocks, marked);
             let skip = lines.len().saturating_sub(height);
             return lines.into_iter().skip(skip).collect();
         };
-        let marked = highlight.filter(|_| marked);
         let current = vec![(anchor, self.lines(anchor))];
         let current = self.with_gutter(current, marked);
         let above_from = self.prev(anchor);
