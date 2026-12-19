@@ -105,6 +105,8 @@ export async function openDevstack(stackRoot: string) {
 
 	async function clickRef(pattern: RegExp, what: string) {
 		const ref = await waitUntil(() => refOf(pattern), what, 30_000)
+		// A control half behind the composer takes no click at its center.
+		await browser('scrollintoview', `@${ref}`)
 		await browser('click', `@${ref}`)
 	}
 
@@ -181,7 +183,7 @@ export async function openDevstack(stackRoot: string) {
 	/** The test user's online daemon, which runs the seeded sessions. */
 	async function onlineHost(): Promise<string> {
 		const host = await query<{ host_id: string }>(
-			`select h.host_id from online_hosts h join users u on u.id = h.user_id where u.email = ${literal(email ?? '')}`,
+			`select h.host_id from online_hosts h join users u on u.id = h.user_id where u.email = ${literal(email ?? '')} and h.status = 'online'`,
 		)
 		if (!host[0]) throw new Error("the test user's daemon is not online; start the stack with its credential")
 		return host[0].host_id

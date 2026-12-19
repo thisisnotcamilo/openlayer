@@ -122,7 +122,8 @@ async function seed(runId: string): Promise<Seeded> {
  * the model's text can arrive within a few hundred milliseconds, too fast for a 100 ms poll.
  */
 async function liveTextFrames(tui: Terminal): Promise<number> {
-	const deadline = Date.now() + 60_000
+	// The first session after the daemon starts can take minutes to say anything.
+	const deadline = Date.now() + AGENT_MS
 	const seen = new Set<string>()
 	for (;;) {
 		const screen = (await tui.capture()).join('\n')
