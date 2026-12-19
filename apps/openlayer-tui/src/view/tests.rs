@@ -4,6 +4,7 @@ use ratatui::Frame;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 
 use openlayer_client::view::{
@@ -478,13 +479,23 @@ fn the_message_box_scrolls_with_its_cursor_and_says_how_much_is_hidden() {
         .restore_if_empty("one\ntwo\nthree\nfour\nfive and more");
     let mut top = 0;
     let mut draw = |screen: &SessionScreen, focused| {
-        let terminal = render(34, 5, |frame| {
-            session::draw_composer(frame, frame.area(), screen, (focused, false), &mut top);
+        // The box has its rules only on a screen of 16 rows or more
+        let terminal = render(34, 16, |frame| {
+            let area = Rect {
+                height: 5,
+                ..frame.area()
+            };
+            session::draw_composer(frame, area, screen, (focused, false), &mut top);
         });
         terminal.backend().to_string()
     };
     // When it is written in, then the cursor's line shows, and after it left the box, the same
     let writing = draw(&screen, true);
+    assert!(
+        writing.contains("five and more") && !writing.contains("one"),
+        "{writing}"
+    );
+    assert!(writing.contains("2 more"), "{writing}");
     let left = draw(&screen, false);
     assert_eq!(writing, left);
     // When it is empty without the keys, then it says how to write

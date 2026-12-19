@@ -266,8 +266,8 @@ impl Viewer {
                 return;
             }
             Motion::Down | Motion::Up | Motion::Top | Motion::Bottom => {
-                let line = motion.apply(layout.line(self.cursor), layout.stops.len(), count, 1);
-                self.cursor = layout.stops.get(line).copied().unwrap_or(0);
+                let line = motion.apply(layout.line(self.cursor), layout.lines.len(), count, 1);
+                self.cursor = layout.stop(line).unwrap_or(0);
             }
             Motion::HalfDown | Motion::PageDown | Motion::HalfUp | Motion::PageUp => {
                 let by = rows(if matches!(motion, Motion::HalfDown | Motion::HalfUp) {
@@ -306,8 +306,8 @@ impl Viewer {
             return;
         }
         let motion = if down { Motion::Down } else { Motion::Up };
-        let line = motion.apply(layout.line(self.cursor), layout.stops.len(), None, 1);
-        self.cursor = layout.stops.get(line).copied().unwrap_or(0);
+        let line = motion.apply(layout.line(self.cursor), layout.lines.len(), None, 1);
+        self.cursor = layout.stop(line).unwrap_or(0);
         self.keep_cursor_visible(page);
     }
 
@@ -328,7 +328,7 @@ impl Viewer {
     fn stop_of(&self, block: BlockIndex) -> BlockIndex {
         self.layout
             .as_ref()
-            .and_then(|layout| layout.stops.get(layout.line(block)).copied())
+            .and_then(|layout| layout.stop(layout.line(block)))
             .unwrap_or(block)
     }
 

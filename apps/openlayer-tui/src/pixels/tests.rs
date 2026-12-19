@@ -520,7 +520,14 @@ fn a_page_is_measured_then_asked_by_the_slices_on_screen() {
     // When rows 60..70 are on screen, then slices 0 and 1 are asked
     pixels.want(&demand(vec![page(Some(60..70))]), Instant::now());
     let slices = |pixels: &Pixels| {
-        let mut slices: Vec<u32> = pixels.jobs.values().filter_map(|p| p.slice).collect();
+        let mut slices: Vec<u32> = pixels
+            .jobs
+            .values()
+            .filter_map(|job| match job.part {
+                Part::Slice(index) => Some(index),
+                Part::Whole => None,
+            })
+            .collect();
         slices.sort_unstable();
         slices
     };

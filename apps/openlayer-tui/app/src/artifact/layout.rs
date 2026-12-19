@@ -68,9 +68,9 @@ pub struct DocLayout {
     /// Each block's rows, for the cursor block, `]c`, and placing threads. The cells of a table
     /// row share its one row.
     pub block_rows: Vec<Range<u32>>,
-    /// The lines the cursor stops on and the margin numbers, each as the first block drawn on it:
-    /// the cells of a table row are one line, and a block without rows is none.
-    pub stops: Vec<BlockIndex>,
+    /// The blocks on each line the cursor stops on and the margin numbers: the cells of a table
+    /// row are one line, and a block without rows is on none.
+    pub lines: Vec<Range<BlockIndex>>,
     pub scroll_columns: u16,
 }
 
@@ -83,15 +83,23 @@ impl DocLayout {
         block_rows: Vec<Range<u32>>,
         scroll_columns: u16,
     ) -> Self {
-        let starts_line = |&block: &BlockIndex| {
-            let rows = &block_rows[block];
-            !rows.is_empty() && (block == 0 || block_rows[block - 1] != *rows)
-        };
+        let mut lines: Vec<Range<BlockIndex>> = Vec::new();
+        for (block, rows) in block_rows.iter().enumerate() {
+            if rows.is_empty() {
+                continue;
+            }
+            match lines.last_mut() {
+                Some(line) if line.end == block && block_rows[line.start] == *rows => {
+                    line.end = block + 1;
+                }
+                _ => lines.push(block..block + 1),
+            }
+        }
         Self {
             key,
             rows,
-            stops: (0..block_rows.len()).filter(starts_line).collect(),
             block_rows,
+            lines,
             scroll_columns,
         }
     }
@@ -268,27 +276,28 @@ impl DocLayout {
     /// The blocks drawn on the same rows as `block`: every cell of a table row, else `block`
     /// alone. A selection takes whole lines.
     pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
-        let alone = block..block + 1;
-        let Some(rows) = self.block_rows.get(block).filter(|rows| !rows.is_empty()) else {
-            return alone;
-        };
-        let before = self.block_rows[..block].iter().rev();
-        let after = self.block_rows[block + 1..].iter();
-        let start = block - before.take_while(|other| *other == rows).count();
-        start..alone.end + after.take_while(|other| *other == rows).count()
+        match self.lines.get(self.line(block)) {
+            Some(line) if line.contains(&block) => line.clone(),
+            _ => block..block + 1,
+        }
+    }
+
+    /// The first block of line `line`.
+    pub fn stop(&self, line: usize) -> Option<BlockIndex> {
+        Some(self.lines.get(line)?.start)
     }
 
     pub fn lines_in(&self, blocks: &std::ops::RangeInclusive<BlockIndex>) -> usize {
-        self.stops
+        self.lines
             .iter()
-            .filter(|stop| blocks.contains(stop))
+            .filter(|line| blocks.contains(&line.start))
             .count()
     }
 
-    /// The line `block` is on, an index into `stops`. A block without rows is on the line before.
+    /// The line `block` is on, an index into `lines`. A block without rows is on the line before.
     pub fn line(&self, block: BlockIndex) -> usize {
-        self.stops
-            .partition_point(|&stop| stop <= block)
+        self.lines
+            .partition_point(|line| line.start <= block)
             .saturating_sub(1)
     }
 
@@ -313,7 +322,7 @@ impl DocLayout {
         (rows.start, None)
     }
 
-    /// The line that starts on row `row`, an index into `stops`. A wrapped line's other rows
+    /// The line that starts on row `row`, an index into `lines`. A wrapped line's other rows
     /// carry no number.
     pub fn line_starting(&self, row: u32) -> Option<usize> {
         let block = self.rows.get(row as usize)?.block()?;
@@ -832,7 +841,8 @@ mod tests {
         assert_eq!(layout.block_rows, [0..1, 2..3, 2..3, 4..5, 4..5]);
         assert_eq!(layout.block_at(2), Some(1));
         assert_eq!(layout.block_at(3), None);
-        assert_eq!(layout.stops, [0, 1, 3]);
+        let starts: Vec<BlockIndex> = layout.lines.iter().map(|line| line.start).collect();
+        assert_eq!(starts, [0, 1, 3]);
         assert_eq!([0, 2, 4].map(|block| layout.line(block)), [0, 1, 2]);
         assert_eq!(
             (0..5)

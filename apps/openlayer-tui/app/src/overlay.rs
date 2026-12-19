@@ -125,9 +125,9 @@ pub(super) fn help(app: &mut App, action: HelpAction, count: Option<u32>) -> Flo
     Flow::Continue
 }
 
-/// `:12`, as `12G`, where the lines are numbered. A number past `u32` is past every last line.
-fn go_to_line(app: &mut App, number: &str) -> Flow {
-    let line = Some(number.parse().unwrap_or(u32::MAX));
+/// `:12`, as `12G`, where the lines are numbered.
+fn go_to_line(app: &mut App, number: u32) -> Flow {
+    let line = Some(number);
     match app.layer() {
         Layer::Document => {
             crate::artifact::document(app, DocumentAction::Move(Motion::Bottom), line)
@@ -159,24 +159,24 @@ pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
                 return Flow::Continue;
             }
             match Command::parse(&line) {
-                Some((Command::Quit, _)) => return request_quit(app),
-                Some((Command::ForceQuit, _)) => return Flow::Quit,
-                Some((Command::Logout, _)) => app.client.sign_out(),
-                Some((Command::SendComments, _)) => return crate::artifact::send_comments(app),
-                Some((Command::Reload, _)) => crate::artifact::reload(app),
-                Some((Command::Bypass, _)) => crate::session::toggle_bypass(app),
-                Some((Command::Archive, _)) => crate::session::set_archived(app, true),
-                Some((Command::Unarchive, _)) => crate::session::set_archived(app, false),
-                Some((Command::Rename, title)) => crate::session::rename(app, title),
-                Some((Command::Line, number)) => return go_to_line(app, number),
-                Some((Command::Set, "")) => {
-                    app.notify(Notice::Refused(Refused::UnknownOption(String::new())));
+                Some(Command::Quit) => return request_quit(app),
+                Some(Command::ForceQuit) => return Flow::Quit,
+                Some(Command::Logout) => app.client.sign_out(),
+                Some(Command::SendComments) => return crate::artifact::send_comments(app),
+                Some(Command::Reload) => crate::artifact::reload(app),
+                Some(Command::Bypass) => crate::session::toggle_bypass(app),
+                Some(Command::Archive) => crate::session::set_archived(app, true),
+                Some(Command::Unarchive) => crate::session::set_archived(app, false),
+                Some(Command::Rename(title)) => crate::session::rename(app, title),
+                Some(Command::Line(number)) => return go_to_line(app, number),
+                Some(Command::Set(words)) if words.is_empty() => {
+                    app.notify(Notice::Refused(Refused::UnknownOption(words)));
                 }
-                Some((Command::Set, words)) => match app.numbers.set(words) {
+                Some(Command::Set(words)) => match app.numbers.set(&words) {
                     Ok(numbers) => app.numbers = numbers,
                     Err(word) => app.notify(Notice::Refused(Refused::UnknownOption(word))),
                 },
-                Some((Command::Owners, _)) => {
+                Some(Command::Owners) => {
                     app.overlay = Some(Overlay::OwnerPicker {
                         cursor: 0,
                         selected: app.home.scope.selected_user_ids.clone(),

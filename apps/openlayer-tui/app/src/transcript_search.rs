@@ -158,7 +158,8 @@ fn searched(item: &TranscriptItem) -> Vec<String> {
     }
 }
 
-/// The part of a tool's input a person reads first, as `Approval::input_summary` picks it.
+/// The part of a tool's input a person reads first. Unlike `Approval::input_summary`, it may be
+/// the agent's own description, which must not stand in for what an approval would run.
 pub fn input_summary(call: &ToolCall) -> String {
     [
         "command",

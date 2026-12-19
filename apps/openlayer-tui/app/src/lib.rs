@@ -28,8 +28,8 @@ use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
 pub use numbers::Numbers;
 pub use overlay::{Interrupting, Overlay, owner_rows};
 pub use session::{
-    Composer, Place, SessionMode, SessionScreen, Stops, TranscriptCursor, TranscriptFrame,
-    written_artifact,
+    Composer, Place, SessionMode, SessionScreen, ShownStop, Stops, TranscriptCursor,
+    TranscriptFrame, written_artifact,
 };
 pub use task::TaskScreen;
 pub use transcript_search::{TranscriptSearch, input_summary};

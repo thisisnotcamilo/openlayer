@@ -1,6 +1,6 @@
 use super::*;
-use crate::TranscriptFrame;
 use crate::artifact::Shown;
+use crate::{ShownStop, TranscriptFrame};
 
 fn world_with(fill: impl FnOnce(&mut ClientFixture, &TaskId, &SessionId)) -> (App, ClientFixture) {
     let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
@@ -256,6 +256,12 @@ fn f_fills_the_screen_with_the_side_that_has_the_keys() {
     );
 }
 
+/// Stops as (stop, row, rows).
+fn stops(shown: &[(usize, isize, usize)]) -> Vec<ShownStop> {
+    let stop = |&(stop, row, rows): &_| ShownStop { stop, row, rows };
+    shown.iter().map(stop).collect()
+}
+
 #[test]
 fn a_page_in_the_transcript_scrolls_by_rows_through_a_tall_item() {
     // Given three items on the tail of a 20-row screen: the last rows of a 50-row one, then two
@@ -264,11 +270,11 @@ fn a_page_in_the_transcript_scrolls_by_rows_through_a_tall_item() {
             fixture.agent_message(session, text);
         }
     });
-    let frame = |stops: &[(usize, isize, usize)]| {
+    let frame = |shown: &[(usize, isize, usize)]| {
         Some(TranscriptFrame {
             width: 80,
             height: 20,
-            stops: stops.to_vec(),
+            stops: stops(shown),
         })
     };
     let first = TranscriptCursor::At(key_at(&app, 0));
@@ -374,7 +380,7 @@ fn a_page_keeps_the_cursor_on_an_item_that_shows() {
     app.transcript_frame = Some(TranscriptFrame {
         width: 80,
         height: 10,
-        stops: vec![(0, 0, 3), (1, 3, 3), (2, 6, 3), (3, 9, 3)],
+        stops: stops(&[(0, 0, 3), (1, 3, 3), (2, 6, 3), (3, 9, 3)]),
     });
     press(&mut app, "<C-d>");
     // Then the cursor is on the third
@@ -395,7 +401,7 @@ fn a_page_down_at_the_end_follows_the_tail_above_the_queue() {
         Some(TranscriptFrame {
             width: 80,
             height: 20,
-            stops: vec![(last, 2, 3)],
+            stops: stops(&[(last, 2, 3)]),
         })
     };
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);

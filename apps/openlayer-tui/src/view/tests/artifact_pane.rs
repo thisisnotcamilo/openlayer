@@ -346,8 +346,10 @@ fn the_comments_column_scrolls_to_the_thread_under_its_cursor() {
     // Given a screen shorter than the list, when the keys are in the column and move to the
     // outdated thread, then it is in view, with the bar and its section's title
     let mut pane = reviewed_plan((80, 16));
-    keys(&mut pane, "gcjjj");
-    insta::assert_snapshot!("column_cursor_last", draw(&pane.app));
+    keys(&mut pane, "gcjjjj");
+    let screen = draw(&pane.app);
+    assert!(screen.contains("Outdated"), "{screen}");
+    insta::assert_snapshot!("column_cursor_last", screen);
     // When the keys go back to the document's end, then the column shows its last thread there
     keys(&mut pane, "qG");
     insta::assert_snapshot!("column_follows_document", draw(&pane.app));

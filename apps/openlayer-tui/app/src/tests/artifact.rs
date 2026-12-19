@@ -56,11 +56,7 @@ fn session_review(status: SessionStatus) -> Review {
 }
 
 fn sync(review: &mut Review) {
-    for _ in 0..3 {
-        for input in review.fixture.inputs(&review.app.client) {
-            send(&mut review.app, Msg::Core(input));
-        }
-    }
+    settle(&mut review.app, &review.fixture);
 }
 
 fn artifacts_focus(app: &App) -> ArtifactsFocus {
@@ -1279,7 +1275,6 @@ fn a_diagram_on_screen_is_demanded_whole_then_by_its_rows_once_sized() {
         demanded(app),
         [(key.content.clone(), Some(0..6), Urgency::Visible)]
     );
-    assert_eq!(demanded(app), demanded(app));
 
     // When the render failed for good, then it is text and no longer demanded
     send(

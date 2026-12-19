@@ -1,20 +1,20 @@
 ---
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
-expression: draw(&pane.app)
+expression: screen
 ---
 "openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
 " plan.md · 5 open comments                 │ Comments · Open · 5                "
 "                                           │                                    "
-"▏●1   For the login team.                  │ ● Fixture User                     "
-"                                           │   Why does the cookie expire       "
-"    1 # Login fix plan                     │   first? The token lives for an    "
-"                                           │   hour.                            "
-" ●  2 The session cookie expires before the│   ↳ Fixture User: The proxy caps   "
-" │    refresh token, so users are signed   │     it at 30 minutes, see the      "
-" │    out mid-task.                        │     config.                        "
+"▏●1   For the login team.                  │   ↳ Fixture User: The proxy caps   "
+"                                           │     it at 30 minutes, see the      "
+"    1 # Login fix plan                     │     config.                        "
 "                                           │                                    "
-"    3 ## Steps that change the cookie and  │ Steps that change the cookie and…  "
+" ●  2 The session cookie expires before the│ Steps that change the cookie and…  "
+" │    refresh token, so users are signed   │ ● Fixture User                     "
+" │    out mid-task.                        │   Say by how much.                 "
+"                                           │                                    "
+"    3 ## Steps that change the cookie and  │ Outdated                           "
 "      the refresh token                    │▌● Fixture User                     "
-"                                           │▌  Say by how much.                 "
+"                                           │▌  Which old cookie?                "
 "Enter goes to the block · r resolve · f filter · q back                         "

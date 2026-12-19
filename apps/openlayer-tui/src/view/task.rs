@@ -3,25 +3,11 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use openlayer_client::view::{Approval, Session, SessionStatus, TaskView};
+use openlayer_client::view::{Approval, SessionStatus, TaskView};
 use openlayer_tui_app::{PaneFocus, TaskScreen};
 
 use super::copy::{self, Tone};
 use super::{found, session, side_cursor_style, side_title, text, tone_style};
-
-/// The session under the cursor, by the app's rule: the remembered id while it is listed,
-/// else the first.
-pub(super) fn cursor_session<'b>(
-    screen: &TaskScreen,
-    view: &'b TaskView<'_>,
-) -> Option<&'b Session> {
-    screen
-        .cursor
-        .as_ref()
-        .and_then(|id| view.sessions.iter().find(|s| &s.id == id))
-        .or_else(|| view.sessions.first())
-        .map(|session| &**session)
-}
 
 pub(super) fn draw(
     frame: &mut Frame<'_>,
@@ -31,7 +17,7 @@ pub(super) fn draw(
     approvals: Option<&[Approval]>,
     now_ms: i64,
 ) {
-    let cursor = cursor_session(screen, view);
+    let cursor = screen.cursor_in(view);
     let waiting = cursor.is_some_and(|s| s.status == SessionStatus::NeedsApproval);
     let [title, list, bar] = Layout::vertical([
         Constraint::Length(1),

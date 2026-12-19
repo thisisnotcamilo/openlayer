@@ -22,8 +22,8 @@ use openlayer_client::view::{
 use openlayer_tui_app::matches::folded;
 use openlayer_tui_app::message_box;
 use openlayer_tui_app::{
-    Numbers, PaneFocus, SessionMode, SessionScreen, Stops, TranscriptCursor, TranscriptFrame,
-    input_summary, written_artifact,
+    Numbers, PaneFocus, SessionMode, SessionScreen, ShownStop, Stops, TranscriptCursor,
+    TranscriptFrame, input_summary, written_artifact,
 };
 
 use super::copy::{self, Tone};
@@ -428,15 +428,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Where the cursor's key is, or the first item after it when it left the transcript.
     fn find(&self, key: &ItemKey) -> Option<Pos> {
-        self.turns.iter().enumerate().find_map(|(t, turn)| {
-            let i = turn.keys.iter().position(|k| k >= key)?;
-            Some(if t < self.stops.first_open {
-                Pos::Compacted
-            } else {
-                Pos::Item(t, i)
-            })
+        let (t, i) = self.stops.find(key)?;
+        Some(if t < self.stops.first_open {
+            Pos::Compacted
+        } else {
+            Pos::Item(t, i)
         })
     }
 
@@ -620,7 +617,7 @@ impl Walker<'_> {
     ) -> (Vec<Line<'static>>, TranscriptFrame) {
         let signed = |row: usize| isize::try_from(row).unwrap_or(isize::MAX);
         let mut row = 0;
-        let mut stops: Vec<(usize, isize, usize)> = Vec::new();
+        let mut stops: Vec<ShownStop> = Vec::new();
         for (pos, lines) in &blocks {
             let end = row + lines.len();
             if end > top && row < top + height {
@@ -629,13 +626,20 @@ impl Walker<'_> {
                     Pos::Tail(k) => {
                         let before: usize = self.tail[..k].iter().map(Vec::len).sum();
                         let live = self.stops.live();
-                        if stops.last().is_none_or(|(stop, ..)| *stop != live) {
-                            let rows = self.tail.iter().map(Vec::len).sum();
-                            stops.push((live, from - signed(before), rows));
+                        if stops.last().is_none_or(|last| last.stop != live) {
+                            stops.push(ShownStop {
+                                stop: live,
+                                row: from - signed(before),
+                                rows: self.tail.iter().map(Vec::len).sum(),
+                            });
                         }
                     }
                     Pos::Compacted | Pos::Item(..) => {
-                        stops.extend(self.stop(*pos).map(|stop| (stop, from, lines.len())));
+                        stops.extend(self.stop(*pos).map(|stop| ShownStop {
+                            stop,
+                            row: from,
+                            rows: lines.len(),
+                        }));
                     }
                 }
             }

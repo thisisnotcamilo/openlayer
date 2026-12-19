@@ -110,7 +110,8 @@ impl View {
                 let view = app.client.task_view(&screen.task);
                 let title = view.task.map_or("Task", |task| task.name.as_str());
                 draw_header(frame, header, &environment, title, None, &view.health, None);
-                let approvals = task::cursor_session(screen, &view)
+                let approvals = screen
+                    .cursor_in(&view)
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
                 let pane = (&screen.artifacts, &screen.task);
                 if let Some(main) = with_pane(frame, body, app, pane, now_ms, &mut out) {
@@ -524,7 +525,8 @@ fn session_list_waits(app: &App) -> bool {
     let Screen::Task(screen) = &app.screen else {
         return false;
     };
-    task::cursor_session(screen, &app.client.task_view(&screen.task))
+    screen
+        .cursor_in(&app.client.task_view(&screen.task))
         .is_some_and(|session| session.status == SessionStatus::NeedsApproval)
 }
 

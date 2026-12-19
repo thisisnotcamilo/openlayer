@@ -1,4 +1,4 @@
-use openlayer_client::view::{Decision, SessionStatus};
+use openlayer_client::view::{Decision, Session, SessionStatus, TaskView};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
 use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen};
@@ -42,10 +42,17 @@ impl TaskScreen {
 
     fn cursor_session(&self, client: &Client) -> Option<SessionId> {
         let view = client.task_view(&self.task);
-        match &self.cursor {
-            Some(id) if view.sessions.iter().any(|s| &s.id == id) => Some(id.clone()),
-            _ => view.sessions.first().map(|s| s.id.clone()),
-        }
+        self.cursor_in(&view).map(|session| session.id.clone())
+    }
+
+    pub fn cursor_in<'a>(&self, view: &'a TaskView<'_>) -> Option<&'a Session> {
+        let at_cursor = view
+            .sessions
+            .iter()
+            .find(|session| Some(&session.id) == self.cursor.as_ref());
+        at_cursor
+            .or(view.sessions.first())
+            .map(|session| &**session)
     }
 
     pub fn cursor_session_needing_approval(&self, client: &Client) -> Option<SessionId> {

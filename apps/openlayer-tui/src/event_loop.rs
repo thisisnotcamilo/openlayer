@@ -72,16 +72,18 @@ pub async fn run(start: Start) -> io::Result<()> {
         let mut key_read = None;
         let flow = tokio::select! {
             biased;
-            Some(event) = next_event(&mut shell.events) => {
-                let Some(msg) = terminal_event(event?, &mut pixels) else { continue };
-                let read = Instant::now();
-                key_read = Some(read);
-                step_key(&mut app, driver_of(&mut link), msg, read, &mut marks)
-            }
-            edited = edited(&mut shell.editing) => {
-                shell.take_back(&mut app, driver_of(&mut link), &mut pixels)?;
-                step(&mut app, driver_of(&mut link), Msg::Edited(edited))
-            }
+            Some(typed) = shell.input.next() => match typed {
+                Typed::Event(event) => {
+                    let Some(msg) = terminal_event(event?, &mut pixels) else { continue };
+                    let read = Instant::now();
+                    key_read = Some(read);
+                    step_key(&mut app, driver_of(&mut link), msg, read, &mut marks)
+                }
+                Typed::Edited(edited) => {
+                    shell.take_back(&mut app, driver_of(&mut link), &mut pixels)?;
+                    step(&mut app, driver_of(&mut link), Msg::Edited(edited))
+                }
+            },
             connected = finished(&mut connecting) => {
                 connecting = None;
                 link = link_up(&mut app, &mut view, connected);
@@ -109,7 +111,7 @@ pub async fn run(start: Start) -> io::Result<()> {
         let now = key_read.unwrap_or_else(Instant::now);
         want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new(), now);
         marks.observe_screen(&app);
-        if shell.editing.is_some() {
+        if matches!(shell.input, TerminalInput::Editor(_)) {
             marks.live = None;
             pumping = false;
             continue;
@@ -141,12 +143,33 @@ fn after_frame(app: &mut App, view: &mut View, guard: &TerminalGuard) -> io::Res
     }
 }
 
+/// Who reads what is typed. Never two at once: each would take keys meant for the other.
+enum TerminalInput {
+    /// Before the loop starts, and while the terminal changes hands.
+    Unread,
+    Tui(EventStream),
+    Editor(Editing),
+}
+
+enum Typed {
+    Event(io::Result<Event>),
+    Edited(Result<String, EditorFault>),
+}
+
+impl TerminalInput {
+    async fn next(&mut self) -> Option<Typed> {
+        match self {
+            Self::Unread => std::future::pending().await,
+            Self::Tui(events) => events.next().await.map(Typed::Event),
+            Self::Editor(editing) => Some(Typed::Edited(editing.finished().await)),
+        }
+    }
+}
+
 struct Shell {
     terminal: Tui,
     guard: TerminalGuard,
-    /// `None` while the user's editor has the terminal.
-    events: Option<EventStream>,
-    editing: Option<Editing>,
+    input: TerminalInput,
     clipboard: Option<Clipboard>,
     synchronized: bool,
     inside_tmux: bool,
@@ -157,8 +180,7 @@ impl Shell {
         Self {
             terminal,
             guard,
-            events: None,
-            editing: None,
+            input: TerminalInput::Unread,
             clipboard: clipboard::Tool::find(variable, clipboard::installed)
                 .and_then(Clipboard::new),
             synchronized: capabilities.synchronized_output,
@@ -173,7 +195,7 @@ impl Shell {
         driver: Option<&mut Driver>,
         pixels: &mut Pixels,
     ) -> io::Result<Result<(), EditorFault>> {
-        self.events = None;
+        self.input = TerminalInput::Unread;
         drop_read_ahead();
         let inside_tmux = self.inside_tmux;
         let owed = pixels.forget_terminal_images(inside_tmux);
@@ -185,7 +207,7 @@ impl Shell {
         match Editing::start(external_editor::command(variable), text) {
             Ok(editing) => {
                 self.guard.stop_on_exit(editing.stopper());
-                self.editing = Some(editing);
+                self.input = TerminalInput::Editor(editing);
                 Ok(Ok(()))
             }
             Err(fault) => {
@@ -201,14 +223,14 @@ impl Shell {
         driver: Option<&mut Driver>,
         pixels: &mut Pixels,
     ) -> io::Result<()> {
-        self.editing = None;
+        self.input = TerminalInput::Unread;
         self.guard.resume()?;
         let size = crate::terminal::blank(&mut self.terminal)?;
         if let Some(cell) = crate::terminal::cell_size_px() {
             pixels.set_cell(cell);
         }
         step(app, driver, Msg::Resize(size.width, size.height));
-        self.events = Some(EventStream::new());
+        self.input = TerminalInput::Tui(EventStream::new());
         Ok(())
     }
 }
@@ -226,12 +248,12 @@ fn replay(
         if perform(flow, app, None, shell, pixels)? {
             return Ok(true);
         }
-        if shell.editing.is_some() {
+        if matches!(shell.input, TerminalInput::Editor(_)) {
             // The keys after the one that opened the editor were meant for the editor.
             return Ok(false);
         }
     }
-    shell.events = Some(EventStream::new());
+    shell.input = TerminalInput::Tui(EventStream::new());
     Ok(false)
 }
 
@@ -451,20 +473,6 @@ fn link_up(
 async fn finished(connecting: &mut Option<Connecting>) -> Result<Connected, DiscoveryError> {
     match connecting {
         Some(connecting) => connecting.as_mut().await,
-        None => std::future::pending().await,
-    }
-}
-
-async fn next_event(events: &mut Option<EventStream>) -> Option<io::Result<Event>> {
-    match events {
-        Some(events) => events.next().await,
-        None => std::future::pending().await,
-    }
-}
-
-async fn edited(editing: &mut Option<Editing>) -> Result<String, EditorFault> {
-    match editing {
-        Some(editing) => editing.finished().await,
         None => std::future::pending().await,
     }
 }

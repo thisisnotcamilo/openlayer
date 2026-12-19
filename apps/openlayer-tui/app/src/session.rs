@@ -256,18 +256,13 @@ impl<'a> Stops<'a> {
     pub fn index(&self, cursor: &TranscriptCursor) -> usize {
         let tail = self.tail();
         match cursor {
-            TranscriptCursor::At(key) => self
-                .turns
-                .iter()
-                .enumerate()
-                .find_map(|(turn, of)| Some((turn, of.keys.iter().position(|k| k >= key)?)))
-                .map_or(tail, |(turn, item)| {
-                    if turn < self.first_open {
-                        0
-                    } else {
-                        self.item(turn, item)
-                    }
-                }),
+            TranscriptCursor::At(key) => self.find(key).map_or(tail, |(turn, item)| {
+                if turn < self.first_open {
+                    0
+                } else {
+                    self.item(turn, item)
+                }
+            }),
             TranscriptCursor::Queued(id) => self
                 .queue
                 .iter()
@@ -275,6 +270,14 @@ impl<'a> Stops<'a> {
                 .map_or(tail, |index| self.queued(index)),
             TranscriptCursor::Entering | TranscriptCursor::Tail => tail,
         }
+    }
+
+    /// The turn and item of `key`, or of the first item after it when it left the transcript.
+    pub fn find(&self, key: &ItemKey) -> Option<(usize, usize)> {
+        self.turns
+            .iter()
+            .enumerate()
+            .find_map(|(turn, of)| Some((turn, of.keys.iter().position(|k| k >= key)?)))
     }
 
     fn tail(&self) -> usize {
@@ -330,7 +333,6 @@ impl Place {
     /// The row to start it on now that it has `rows` at `width`. At another width, as after `f`,
     /// the same part of its text is at the top of the screen.
     pub fn row_at(self, rows: usize, width: usize) -> isize {
-        let signed = |rows: usize| isize::try_from(rows).unwrap_or(isize::MAX);
         if self.row >= 0 || self.width == width || self.rows == 0 {
             return self.row;
         }
@@ -342,9 +344,31 @@ impl Place {
 pub struct TranscriptFrame {
     pub width: usize,
     pub height: usize,
-    /// Each stop on screen: its first row, negative when that is above the screen, and how many
-    /// rows it has.
-    pub stops: Vec<(usize, isize, usize)>,
+    pub stops: Vec<ShownStop>,
+}
+
+/// A stop at least partly on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShownStop {
+    pub stop: usize,
+    /// Negative above the screen.
+    pub row: isize,
+    /// The blank row after its text included.
+    pub rows: usize,
+}
+
+impl ShownStop {
+    fn end(self) -> isize {
+        self.row.saturating_add(signed(self.rows))
+    }
+
+    fn text_end(self) -> isize {
+        self.end() - 1
+    }
+}
+
+fn signed(rows: usize) -> isize {
+    isize::try_from(rows).unwrap_or(isize::MAX)
 }
 
 /// Rows a screen keeps of the one before it, as vim does, so a reader sees where they were.
@@ -367,7 +391,6 @@ fn turn_page(app: &mut App, motion: Motion, count: Option<u32>) {
         screen.go(stops.cursor(motion.apply(at, stops.len(), count, page)));
         return;
     };
-    let signed = |rows: usize| isize::try_from(rows).unwrap_or(isize::MAX);
     let height = signed(frame.height);
     let rows = match motion {
         Motion::HalfDown | Motion::HalfUp => height / 2,
@@ -379,19 +402,17 @@ fn turn_page(app: &mut App, motion: Motion, count: Option<u32>) {
         if at > tail {
             return;
         }
-        let at_end =
-            |&(stop, row, len): &(usize, isize, usize)| stop == tail && row + signed(len) <= height;
+        let at_end = |last: &ShownStop| last.stop == tail && last.end() <= height;
         if frame.stops.last().is_none_or(at_end) {
             screen.go(stops.cursor(tail));
             return;
         }
-        // The item the new screen starts in, unless only the blank row after it is left.
-        let shows = |&&(_, row, len): &&(usize, isize, usize)| row + signed(len) > rows + 1;
+        let shows = |shown: &&ShownStop| shown.text_end() > rows;
         let first = frame.stops.iter().find(shows).or(frame.stops.last());
-        first.map_or((at, 0), |&(stop, row, _)| (stop, row - rows))
+        first.map_or((at, 0), |shown| (shown.stop, shown.row - rows))
     } else {
         match frame.stops.first() {
-            Some(&(stop, row, _)) if stop > 0 || row < 0 => (stop, row + rows),
+            Some(&ShownStop { stop, row, .. }) if stop > 0 || row < 0 => (stop, row + rows),
             _ => {
                 screen.go(stops.first());
                 return;
@@ -402,10 +423,10 @@ fn turn_page(app: &mut App, motion: Motion, count: Option<u32>) {
         || stops.cursor(stop),
         |key| TranscriptCursor::At(key.clone()),
     );
-    let rows = frame.stops.iter().find(|(shown, ..)| *shown == stop);
+    let shown = frame.stops.iter().find(|shown| shown.stop == stop);
     screen.place = Some(Place {
         row,
-        rows: rows.map_or(0, |(_, _, rows)| *rows),
+        rows: shown.map_or(0, |shown| shown.rows),
         width: frame.width,
     });
 }
@@ -621,14 +642,14 @@ pub(super) fn set_archived(app: &mut App, archived: bool) {
     });
 }
 
-pub(super) fn rename(app: &mut App, title: &str) {
+pub(super) fn rename(app: &mut App, title: String) {
     if title.is_empty() {
         app.notify(Notice::Refused(Refused::NoTitle));
         return;
     }
     update_session(app, |_| {
         Some(SessionPatch {
-            title: Some(title.to_owned()),
+            title: Some(title),
             ..SessionPatch::default()
         })
     });

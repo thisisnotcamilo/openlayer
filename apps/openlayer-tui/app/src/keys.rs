@@ -1005,7 +1005,7 @@ pub static CONFIRM_INTERRUPT_KEYS: KeyTable<ConfirmInterruptAction> = KeyTable {
     ],
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Quit,
     ForceQuit,
@@ -1015,105 +1015,110 @@ pub enum Command {
     Bypass,
     Archive,
     Unarchive,
-    Rename,
+    Rename(String),
     Owners,
-    Line,
-    Set,
+    Line(u32),
+    Set(String),
 }
 
 pub struct CommandBinding {
     pub names: &'static [&'static str],
-    pub command: Command,
+    takes: Takes,
     pub help: &'static str,
+}
+
+/// What follows a command's name on its line.
+enum Takes {
+    Nothing(Command),
+    Text(fn(String) -> Command),
+    /// The line is a number and has no name; the one in the table is for the docs.
+    OnlyDigits,
 }
 
 pub static COMMANDS: &[CommandBinding] = &[
     CommandBinding {
         names: &["q", "quit"],
-        command: Command::Quit,
+        takes: Takes::Nothing(Command::Quit),
         help: "Quit; asks once while a write waits to be confirmed",
     },
     CommandBinding {
         names: &["q!", "quit!"],
-        command: Command::ForceQuit,
+        takes: Takes::Nothing(Command::ForceQuit),
         help: "Quit without asking",
     },
     CommandBinding {
         names: &["logout"],
-        command: Command::Logout,
+        takes: Takes::Nothing(Command::Logout),
         help: "Sign out of openlayer-tui; the CLI stays signed in",
     },
     CommandBinding {
         names: &["send-comments"],
-        command: Command::SendComments,
+        takes: Takes::Nothing(Command::SendComments),
         help: "Send the open artifact's comments to the agent without resolving them",
     },
     CommandBinding {
         names: &["reload"],
-        command: Command::Reload,
+        takes: Takes::Nothing(Command::Reload),
         help: "Load the open artifact again, retrying what failed to render",
     },
     CommandBinding {
         names: &["bypass"],
-        command: Command::Bypass,
+        takes: Takes::Nothing(Command::Bypass),
         help: "Turn bypass permissions on or off for the open session; the agent then runs every tool without asking",
     },
     CommandBinding {
         names: &["archive"],
-        command: Command::Archive,
+        takes: Takes::Nothing(Command::Archive),
         help: "Archive the open session",
     },
     CommandBinding {
         names: &["unarchive"],
-        command: Command::Unarchive,
+        takes: Takes::Nothing(Command::Unarchive),
         help: "Unarchive the open session",
     },
     CommandBinding {
         names: &["owners"],
-        command: Command::Owners,
+        takes: Takes::Nothing(Command::Owners),
         help: "Pick whose tasks Home lists in everyone's scope",
     },
     CommandBinding {
         names: &["rename"],
-        command: Command::Rename,
+        takes: Takes::Text(Command::Rename),
         help: "Rename the open session: `:rename <title>`",
     },
     CommandBinding {
-        names: &[LINE_NUMBER],
-        command: Command::Line,
+        names: &["{number}"],
+        takes: Takes::OnlyDigits,
         help: "Go to the line with that number in the artifact or the transcript",
     },
     CommandBinding {
         names: &["set"],
-        command: Command::Set,
+        takes: Takes::Text(Command::Set),
         help: "Line numbers for this run: `:set nu` (or `number`) each line's own, `:set rnu` (or `relativenumber`) the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them",
     },
 ];
 
-/// How the command table and its docs name a line number, which is typed as digits.
-const LINE_NUMBER: &str = "{number}";
-
 impl Command {
-    /// The command a `:` line names, ignoring case and surrounding spaces, with the rest of
-    /// the line as its argument. A line number is its own argument. Only `:rename` and `:set`
-    /// take one after their name; any other command with text after its name is not a command.
-    pub fn parse(line: &str) -> Option<(Self, &str)> {
+    /// The command a `:` line names, ignoring case and surrounding spaces. Text after the name of
+    /// one that takes none makes the line no command.
+    pub fn parse(line: &str) -> Option<Self> {
         let line = line.trim();
         if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) {
-            return Some((Self::Line, line));
+            // A number past `u32` is past every last line.
+            return Some(Self::Line(line.parse().unwrap_or(u32::MAX)));
         }
-        let (name, argument) = line
+        let (name, rest) = line
             .split_once(char::is_whitespace)
             .map_or((line, ""), |(name, rest)| (name, rest.trim()));
         let name = name.to_lowercase();
-        let command = COMMANDS
+        let binding = COMMANDS
             .iter()
-            .find(|binding| binding.names.contains(&name.as_str()))
-            // Its name in the table stands for the digits taken above.
-            .filter(|binding| binding.command != Self::Line)?
-            .command;
-        let takes_one = matches!(command, Self::Rename | Self::Set);
-        (takes_one || argument.is_empty()).then_some((command, argument))
+            .find(|binding| binding.names.contains(&name.as_str()))?;
+        match &binding.takes {
+            Takes::Nothing(command) => rest.is_empty().then(|| command.clone()),
+            Takes::Text(command) => Some(command(rest.to_owned())),
+            Takes::OnlyDigits => None,
+        }
     }
 }
 
@@ -1762,11 +1767,11 @@ mod tests {
 
     #[test]
     fn commands_ignore_case_and_spaces_and_unknown_ones_parse_to_nothing() {
-        assert_eq!(Command::parse("q"), Some((Command::Quit, "")));
-        assert_eq!(Command::parse(" Quit "), Some((Command::Quit, "")));
-        assert_eq!(Command::parse("q!"), Some((Command::ForceQuit, "")));
-        assert_eq!(Command::parse("LOGOUT"), Some((Command::Logout, "")));
-        assert_eq!(Command::parse("archive"), Some((Command::Archive, "")));
+        assert_eq!(Command::parse("q"), Some(Command::Quit));
+        assert_eq!(Command::parse(" Quit "), Some(Command::Quit));
+        assert_eq!(Command::parse("q!"), Some(Command::ForceQuit));
+        assert_eq!(Command::parse("LOGOUT"), Some(Command::Logout));
+        assert_eq!(Command::parse("archive"), Some(Command::Archive));
         assert_eq!(Command::parse("delete"), None);
         assert_eq!(Command::parse(""), None);
     }
@@ -1775,15 +1780,18 @@ mod tests {
     fn only_rename_and_set_take_the_rest_of_the_line_and_a_number_is_a_line() {
         assert_eq!(
             Command::parse("rename  Fix the  cookie "),
-            Some((Command::Rename, "Fix the  cookie"))
+            Some(Command::Rename("Fix the  cookie".to_owned()))
         );
-        assert_eq!(Command::parse("rename"), Some((Command::Rename, "")));
+        assert_eq!(
+            Command::parse("rename"),
+            Some(Command::Rename(String::new()))
+        );
         assert_eq!(Command::parse("q now"), None);
         assert_eq!(
             Command::parse("set nonu rnu!"),
-            Some((Command::Set, "nonu rnu!"))
+            Some(Command::Set("nonu rnu!".to_owned()))
         );
-        assert_eq!(Command::parse(" 12 "), Some((Command::Line, "12")));
+        assert_eq!(Command::parse(" 12 "), Some(Command::Line(12)));
         assert_eq!(Command::parse("-3"), None);
         assert_eq!(Command::parse("{number}"), None);
     }

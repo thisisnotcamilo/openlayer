@@ -94,10 +94,13 @@ fn app_with(fixture: &mut ClientFixture, screen: Screen) -> App {
     app
 }
 
-/// Delivers the world's rows to whatever the client runs now, as the followers would, until
-/// the readers they release have their rows too.
 fn deliver(app: &mut App) {
-    let fixture = world().fixture;
+    settle(app, &world().fixture);
+}
+
+/// Syncs the fixture's rows to whatever the client wants now. One row can show that another is
+/// wanted: a list its artifact, and that artifact what it embeds, which is as deep as it goes.
+fn settle(app: &mut App, fixture: &ClientFixture) {
     for _ in 0..3 {
         for input in fixture.inputs(&app.client) {
             send(app, Msg::Core(input));
@@ -538,9 +541,7 @@ fn y_says_nothing_waits_once_the_approvals_are_known_and_that_they_load_before()
     fixture.session(&task, SessionStatus::NeedsApproval, 1);
     let mut answered = app_with(&mut fixture, Screen::Task(TaskScreen::new(task)));
     send(&mut answered, Msg::Tick);
-    for input in fixture.inputs(&answered.client) {
-        send(&mut answered, Msg::Core(input));
-    }
+    settle(&mut answered, &fixture);
     for (app, expected) in [
         (&mut app, Refused::NothingWaits),
         (&mut loading, Refused::ApprovalsLoading),
@@ -566,9 +567,7 @@ fn home_keeps_the_cursor_on_its_task_when_a_sync_reorders_the_list() {
     assert_eq!(before[1], "beta");
     // When gamma's new session moves it to the top
     fixture.session(&tasks[2], SessionStatus::Running, 1);
-    for input in fixture.inputs(&app.client) {
-        send(&mut app, Msg::Core(input));
-    }
+    settle(&mut app, &fixture);
     assert_ne!(home_names(&app), before);
     // Then Enter opens beta
     press(&mut app, "<Enter>");

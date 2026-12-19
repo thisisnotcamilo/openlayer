@@ -29,7 +29,11 @@ import {
 	resolveEffectiveContextWindow,
 } from '../../../../packages/schemas/src/effect/model-context'
 import type { HostModelCatalog, HostModelCatalogEntry } from '../../../../packages/schemas/src/zod/model-catalog'
-import { CODELAYER_ANTHROPIC_MODEL_OPTIONS, MODEL_OPTIONS } from '../../../../packages/ui/src/constants/models'
+import {
+	CODELAYER_ANTHROPIC_MODEL_OPTIONS,
+	catalogProviderFor,
+	MODEL_OPTIONS,
+} from '../../../../packages/ui/src/constants/models'
 import type { ProviderOption } from '../../../../packages/ui/src/constants/providers'
 import {
 	CONTEXT_WARNING_TOKEN_THRESHOLD,
@@ -226,7 +230,11 @@ const allModelTags = [...new Set([...MODEL_OPTIONS.map((option) => option.value)
 // The web types these as unions; the goldens also feed it null and agents it never launches.
 type AnyAgent = Parameters<typeof resolveModelSlug>[3]
 // The selections a catalog can reach through `catalogProviderFor`, plus CodeLayer's Anthropic, which it does not.
-const catalogSelections = selections.slice(0, 5)
+const catalogSelections = selections.filter(
+	({ agent, provider }) =>
+		catalogProviderFor({ agent: agent as AnyAgent, provider: provider as ProviderOption | null }) !== null ||
+		(agent === 'codelayer' && provider === 'anthropic'),
+)
 const registryCases = Object.entries(catalogs).flatMap(([catalog, hostCatalog]) =>
 	(hostCatalog ? catalogSelections : selections).map((selection) => ({
 		catalog,

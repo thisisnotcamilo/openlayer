@@ -69,13 +69,28 @@ enum State {
     New,
     Asked,
     Sized {
-        /// A page: slices are asked for by the rows on screen. A picture holds them all.
-        page: bool,
+        kind: Kind,
         columns: u16,
         rows: u32,
         slices: Vec<Slice>,
     },
     Failed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Rendered whole, so it is evicted whole.
+    Picture,
+    /// Rendered by the slices on screen.
+    Page,
+}
+
+/// What one job asks the worker for.
+#[derive(Clone, Copy)]
+enum Part {
+    /// A picture, or the measure of a page.
+    Whole,
+    Slice(u32),
 }
 
 enum Slice {
@@ -95,8 +110,7 @@ struct Held {
 
 struct Pending {
     key: EmbedKey,
-    /// The page slice asked for; `None` for a picture or a measure.
-    slice: Option<u32>,
+    part: Part,
     started: Option<Instant>,
     deadline: Duration,
 }
@@ -413,16 +427,16 @@ impl Pixels {
         let Some(embed) = self.embeds.get(key) else {
             return;
         };
-        let jobs: Vec<(Option<u32>, Job, Duration)> = match &embed.state {
+        let jobs: Vec<(Part, Job, Duration)> = match &embed.state {
             State::New => {
                 let deadline = match source {
                     EmbedSource::Html(_) => PAGE_SLICE_DEADLINE,
                     _ => PICTURE_DEADLINE,
                 };
-                vec![(None, self.sizing_job(key, source), deadline)]
+                vec![(Part::Whole, self.sizing_job(key, source), deadline)]
             }
             State::Sized {
-                page: true,
+                kind: Kind::Page,
                 rows,
                 slices,
                 ..
@@ -439,13 +453,13 @@ impl Pixels {
                             slicing: self.slicing(),
                             index,
                         };
-                        (Some(index), job, PAGE_SLICE_DEADLINE)
+                        (Part::Slice(index), job, PAGE_SLICE_DEADLINE)
                     })
                     .collect()
             }
             State::Asked | State::Sized { .. } | State::Failed => return,
         };
-        for (slice, job, deadline) in jobs {
+        for (part, job, deadline) in jobs {
             let Some(id) = self.worker.send(job) else {
                 return;
             };
@@ -453,7 +467,7 @@ impl Pixels {
                 id,
                 Pending {
                     key: key.clone(),
-                    slice,
+                    part,
                     started: None,
                     deadline,
                 },
@@ -461,13 +475,13 @@ impl Pixels {
             let Some(embed) = self.embeds.get_mut(key) else {
                 return;
             };
-            match (&mut embed.state, slice) {
-                (State::Sized { slices, .. }, Some(index)) => {
+            match (&mut embed.state, part) {
+                (State::Sized { slices, .. }, Part::Slice(index)) => {
                     slices[index as usize] = Slice::Asked;
                 }
                 (state, _) => *state = State::Asked,
             }
-            if slice.is_none() {
+            if matches!(part, Part::Whole) {
                 let budget = match source {
                     EmbedSource::Mermaid(_) => Some(Budget::FirstMermaidRaster),
                     EmbedSource::Html(_) => Some(Budget::FirstMockupRaster),
@@ -486,13 +500,13 @@ impl Pixels {
                 let Some(embed) = self.embeds.get(&pending.key) else {
                     return true;
                 };
-                match (&embed.urgent, pending.slice) {
+                match (&embed.urgent, pending.part) {
                     (None, _) => true,
-                    (Some(urgent), Some(index)) => {
+                    (Some(urgent), Part::Slice(index)) => {
                         let rows = index * SLICE_ROWS..(index + 1) * SLICE_ROWS;
                         !overlaps(urgent, &rows)
                     }
-                    (Some(_), None) => false,
+                    (Some(_), Part::Whole) => false,
                 }
             })
             .map(|(id, _)| *id)
@@ -512,13 +526,13 @@ impl Pixels {
         let Some(embed) = self.embeds.get_mut(&pending.key) else {
             return;
         };
-        match (&mut embed.state, pending.slice) {
-            (State::Sized { slices, .. }, Some(index)) => {
+        match (&mut embed.state, pending.part) {
+            (State::Sized { slices, .. }, Part::Slice(index)) => {
                 if let Some(slice) = slices.get_mut(index as usize) {
                     *slice = Slice::Missing;
                 }
             }
-            (state @ State::Asked, None) => *state = State::New,
+            (state @ State::Asked, Part::Whole) => *state = State::New,
             _ => {}
         }
     }
@@ -636,10 +650,10 @@ impl Pixels {
             let Some(embed) = self.embeds.get_mut(&key) else {
                 break;
             };
-            let State::Sized { page, slices, .. } = &mut embed.state else {
+            let State::Sized { kind, slices, .. } = &mut embed.state else {
                 break;
             };
-            if *page {
+            if *kind == Kind::Page {
                 if let Slice::Held(held) = std::mem::replace(&mut slices[index], Slice::Missing) {
                     held_bytes -= held.zlib_rgba.len();
                     if let Some(image) = held.image {
@@ -752,7 +766,7 @@ impl Pixels {
                 let columns = cells(width, col_px).min(u32::from(key.cols)) as u16;
                 let rows = cells(slices.iter().map(|s| s.height_px).sum(), row_px);
                 embed.state = State::Sized {
-                    page: false,
+                    kind: Kind::Picture,
                     columns,
                     rows,
                     slices: slices
@@ -771,7 +785,7 @@ impl Pixels {
             } => {
                 let rows = (height_css / row_css).ceil().max(1.0) as u32;
                 embed.state = State::Sized {
-                    page: true,
+                    kind: Kind::Page,
                     columns: key.cols,
                     rows,
                     slices: (0..rows.div_ceil(SLICE_ROWS))
@@ -789,8 +803,8 @@ impl Pixels {
                     State::Sized {
                         slices, columns, ..
                     },
-                    Some(index),
-                ) = (&mut embed.state, pending.slice)
+                    Part::Slice(index),
+                ) = (&mut embed.state, pending.part)
                     && let Some(at) = slices.get_mut(index as usize)
                 {
                     *at = Slice::Held(held(slice, *columns));
