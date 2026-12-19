@@ -1039,7 +1039,7 @@ pub static COMMANDS: &[CommandBinding] = &[
     CommandBinding {
         names: &["set"],
         command: Command::Set,
-        help: "Line numbers for this run: `:set nu` each line's own, `:set rnu` the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them",
+        help: "Line numbers for this run: `:set nu` (or `number`) each line's own, `:set rnu` (or `relativenumber`) the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them",
     },
 ];
 

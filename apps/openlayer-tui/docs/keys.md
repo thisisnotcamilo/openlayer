@@ -26,7 +26,7 @@ From prototype ADR-53.
 
 The artifact and the transcript number the rows that `j` and `k` stop on, so `5j` lands on the row that reads 5, and `12G` or `:12` on row 12. The number is on a row's first line. In the artifact a row is a block, and all cells of a table row are one. In the transcript it is an item, the folded turns before a compaction, the text still streaming with the messages not yet confirmed, or a queued message.
 
-At start the cursor's row shows its own number and the others their distance from it. `:set nu` and `:set rnu` turn each kind on for this run, `nonu` and `nornu` turn them off, and `nu!` and `rnu!` flip them.
+At start the cursor's row shows its own number and the others their distance from it. `:set nu` and `:set rnu` turn each kind on for this run, `nonu` and `nornu` turn them off, and `nu!` and `rnu!` flip them. The long names `number` and `relativenumber` work in the same forms.
 
 ## Esc, ctrl-c, and colon
 
@@ -340,6 +340,6 @@ The search reads the artifact's text without its markdown syntax, ignoring case,
 | `:owners` | Pick whose tasks Home lists in everyone's scope |
 | `:rename` | Rename the open session: `:rename <title>` |
 | `:{number}` | Go to the line with that number in the artifact or the transcript |
-| `:set` | Line numbers for this run: `:set nu` each line's own, `:set rnu` the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them |
+| `:set` | Line numbers for this run: `:set nu` (or `number`) each line's own, `:set rnu` (or `relativenumber`) the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

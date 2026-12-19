@@ -10,7 +10,7 @@
 pub mod artifact;
 mod home;
 pub mod keys;
-pub mod numbers;
+mod numbers;
 mod overlay;
 mod session;
 mod task;

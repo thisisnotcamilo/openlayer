@@ -19,18 +19,17 @@ impl Default for Numbers {
 }
 
 impl Numbers {
-    /// The numbers after `:set words`, or the first word that names no option. `no` turns an
-    /// option off, and `inv` or `!` flips it, as in vim.
+    /// The numbers after `:set words`, or the first word that names no option. `no` before an
+    /// option turns it off, and `!` after one flips it, as in vim.
     pub fn set(mut self, words: &str) -> Result<Self, String> {
         for word in words.split_whitespace() {
-            let (name, value): (_, fn(bool) -> bool) =
-                if let Some(name) = word.strip_suffix('!').or(word.strip_prefix("inv")) {
-                    (name, |on| !on)
-                } else if let Some(name) = word.strip_prefix("no") {
-                    (name, |_| false)
-                } else {
-                    (word, |_| true)
-                };
+            let (name, value): (_, fn(bool) -> bool) = if let Some(name) = word.strip_suffix('!') {
+                (name, |on| !on)
+            } else if let Some(name) = word.strip_prefix("no") {
+                (name, |_| false)
+            } else {
+                (word, |_| true)
+            };
             let option = match name {
                 "nu" | "number" => &mut self.absolute,
                 "rnu" | "relativenumber" => &mut self.relative,
@@ -80,7 +79,7 @@ mod tests {
         assert_eq!(set("nonu nornu"), Ok(numbers(false, false)));
         assert_eq!(set("nu! rnu!"), Ok(numbers(false, false)));
         assert_eq!(numbers(false, false).set("nu rnu"), Ok(numbers(true, true)));
-        assert_eq!(set("norelativenumber invnumber"), Ok(numbers(false, false)));
+        assert_eq!(set("norelativenumber number!"), Ok(numbers(false, false)));
         assert_eq!(set("nonu wrap"), Err("wrap".to_owned()));
     }
 
