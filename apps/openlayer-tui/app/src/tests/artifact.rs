@@ -135,21 +135,21 @@ fn a_opens_the_list_and_enter_opens_the_artifact_with_its_threads() {
 }
 
 #[test]
-fn c_writes_a_whole_block_comment_that_shows_pending_and_esc_keeps_the_draft() {
+fn c_writes_a_whole_block_comment_that_shows_pending_and_q_keeps_the_draft() {
     let mut review = session_review(SessionStatus::ReadyForInput);
     press(&mut review.app, "a<Enter>");
     sync(&mut review);
     let app = &mut review.app;
 
-    // Given a draft on the title that the user leaves with Esc
+    // Given a draft on the title that the user leaves with q
     press(app, "cRen");
     assert_eq!(app.layer(), Layer::CommentEditor);
-    press(app, "<Esc>");
+    press(app, "<Esc>q");
     assert_eq!(app.layer(), Layer::Document);
 
     // When the user starts and leaves a comment on another block, then both drafts are kept
-    press(app, "jcWhich?<Esc>");
-    press(app, "cx<Esc>");
+    press(app, "jcWhich?<Esc>q");
+    press(app, "cx<Esc>q");
     press(app, "k");
 
     // When the user comments on the title again, then the draft comes back and posts
@@ -210,13 +210,20 @@ fn the_editor_never_covers_the_block_it_comments_on() {
     };
     assert_eq!((viewer(app).cursor, top(app)), (12, 0));
 
-    // When the user comments on it, then the document scrolls it above the editor's four rows
+    // When the user comments on it, then the document scrolls it above the editor: one row
+    // of text between two rules
     press(app, "c");
     assert_eq!(app.pane_geometry().doc_rows, 25);
-    assert_eq!(top(app), 24 - (25 - 4) + 1);
+    assert_eq!(top(app), 24 - (25 - 3) + 1);
     // And the first block, already in view, scrolls nothing
-    press(app, "<Esc>ggc");
+    press(app, "<Esc>qggc");
     assert_eq!(top(app), 0);
+
+    // When the comment on the last block on screen grows, then the block stays above it
+    press(app, "<Esc>q12jc");
+    let before = top(app);
+    send(app, Msg::Paste("one\ntwo\nthree".to_owned()));
+    assert_eq!(top(app), before + 2);
 }
 
 #[test]
@@ -757,6 +764,9 @@ impl Review {
     }
 }
 
+/// What `Enter` says after a word typed at `/`.
+type Why = fn(&str) -> Refused;
+
 #[test]
 fn what_is_typed_after_slash_answers_no_tool_call_on_any_side() {
     for on_list in [false, true] {
@@ -765,20 +775,21 @@ fn what_is_typed_after_slash_answers_no_tool_call_on_any_side() {
         } else {
             Layer::Transcript
         };
-        for (open, side, refused) in [
-            // Given no artifact open, the list beside, or the list with the keys
-            ("", main, Refused::NoArtifactOpen),
-            ("a<Tab>", main, Refused::NoArtifactOpen),
-            ("a", Layer::ArtifactList, Refused::NoArtifactOpen),
-            // Given a page, whose own keys `/` does not leave either
-            ("a<Enter><Tab>", main, Refused::NotSearchable),
-            ("a<Enter>", Layer::Document, Refused::NotSearchable),
-            // Given the plan, its body still loading
-            ("aG<Enter><Tab>", main, Refused::ArtifactLoading),
-            ("aG<Enter>", Layer::Document, Refused::ArtifactLoading),
+        let no_match = |word: &str| Refused::NoMatch(word[1..].to_owned());
+        let page = |_: &str| Refused::NotSearchable;
+        let plan = |_: &str| Refused::ArtifactLoading;
+        for (open, side, why) in [
+            // Given the sessions with the keys, or the artifact list
+            ("", main, no_match as Why),
+            ("a<Tab>", main, no_match),
+            ("a", Layer::ArtifactList, no_match),
+            // Given a page, or the plan with its body still loading
+            ("a<Enter><Tab>", main, no_match),
+            ("a<Enter>", Layer::Document, page),
+            ("aG<Enter>", Layer::Document, plan),
         ] {
             let mut review = waiting_review(on_list);
-            let loading = refused == Refused::ArtifactLoading;
+            let loading = why("/") == Refused::ArtifactLoading;
             press(&mut review.app, open);
             if !loading {
                 sync(&mut review);
@@ -798,7 +809,7 @@ fn what_is_typed_after_slash_answers_no_tool_call_on_any_side() {
                 press(app, &format!("{word}<Enter>"));
                 assert_eq!(
                     app.notice(),
-                    Some(&Notice::Refused(refused.clone())),
+                    Some(&Notice::Refused(why(word))),
                     "{open} {word}"
                 );
                 assert_eq!(app.layer(), side, "{open} {word}");
@@ -856,19 +867,10 @@ fn slash_while_selecting_searches_and_posts_no_comment() {
 }
 
 #[test]
-fn slash_beside_an_open_artifact_searches_it_and_esc_gives_the_keys_back() {
+fn slash_in_a_column_searches_the_document_and_esc_gives_the_keys_back() {
     for on_list in [false, true] {
-        let main = if on_list {
-            Layer::SessionList
-        } else {
-            Layer::Transcript
-        };
-        // Given the plan, which shows comments and no outline, and the keys in each other side
-        for (open, side) in [
-            ("<Tab>", main),
-            ("gc", Layer::Threads),
-            ("go", Layer::Outline),
-        ] {
+        // Given the plan, which shows comments and no outline, and the keys in each column
+        for (open, side) in [("gc", Layer::Threads), ("go", Layer::Outline)] {
             let mut review = waiting_review(on_list);
             press(&mut review.app, "aG<Enter>");
             sync(&mut review);
@@ -876,10 +878,6 @@ fn slash_beside_an_open_artifact_searches_it_and_esc_gives_the_keys_back() {
             press(app, open);
             assert_eq!(app.layer(), side);
 
-            // When the prompt opens, then the artifact shows, as after Tab
-            press(app, "/");
-            assert_eq!(app.side(), crate::PaneFocus::Artifact);
-            press(app, "<Esc>");
             // When Esc, or Backspace on an empty search, then nothing moved
             for left in ["/second<Esc>", "/<BS>", "/<Enter>"] {
                 press(app, left);
@@ -923,28 +921,14 @@ fn slash_retry_in_the_comments_column_resolves_nothing() {
 }
 
 #[test]
-fn a_search_waits_for_a_body_that_loads_while_it_is_typed_and_keeps_a_draft() {
-    // Given the plan still loading beside the transcript
+fn a_search_waits_for_a_body_that_loads_while_it_is_typed() {
+    // Given the plan still loading
     let mut review = session_review(SessionStatus::ReadyForInput);
-    press(&mut review.app, "a<Enter><Tab>/second");
+    press(&mut review.app, "a<Enter>/second");
     sync(&mut review);
     press(&mut review.app, "<Enter>");
     assert_eq!(review.app.layer(), Layer::Document);
     assert_eq!(viewer(&review.app).cursor, 2);
-
-    // Given a comment the server refuses once the keys are in the transcript
-    press(&mut review.app, "cWhich?<Enter><Tab>");
-    let posted = calls(&mut review.app);
-    let input = fixtures::refuse(&posted[0]).expect("a post");
-    send(&mut review.app, Msg::Core(input));
-    assert!(matches!(viewer(&review.app).mode, ViewerMode::Composing(_)));
-    // When the user searches from the transcript, then the draft is kept for its block
-    let app = &mut review.app;
-    press(app, "/second<Enter>c");
-    let ViewerMode::Composing(draft) = &viewer(app).mode else {
-        panic!("the editor");
-    };
-    assert_eq!(draft.text, "Which?");
 }
 
 #[test]

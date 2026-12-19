@@ -15,6 +15,7 @@ const SESSION = 'tui'
 export function tmuxKeyArguments(spec: string): string[] {
 	const key = parseKeySpec(spec)
 	if (key.kind === 'key') return [key.name]
+	if (key.kind === 'shift-enter') return ['S-Enter']
 	if (key.kind === 'chord') return [`${key.modifier === 'ctrl' ? 'C' : 'M'}-${key.key}`]
 	return ['-l', key.text]
 }

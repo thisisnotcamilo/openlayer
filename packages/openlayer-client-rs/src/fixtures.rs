@@ -352,6 +352,21 @@ impl ClientFixture {
         });
     }
 
+    /// A Bash call in `session` that ended with `result`.
+    pub fn bash_call(&mut self, session: &SessionId, command: &str, result: &str) {
+        self.unfinished_bash_call(session, command);
+        let call = self
+            .events
+            .last()
+            .and_then(|event| event.tool_call_id.clone());
+        let event = self.event(session, EventType::ToolResult, Role::User);
+        self.events.push(ConversationEvent {
+            tool_result_for_id: call,
+            tool_result_content: Some(result.to_owned()),
+            ..event
+        });
+    }
+
     /// A Write call in `session` that wrote `file_path`, with no result yet.
     pub fn write_call(&mut self, session: &SessionId, file_path: &str) {
         let event = self.event(session, EventType::ToolCall, Role::Assistant);

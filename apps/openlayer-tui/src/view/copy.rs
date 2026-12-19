@@ -12,8 +12,8 @@ use openlayer_client::{
     ResolveRefused, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
     SyncFault, WriteStatus,
 };
-use openlayer_tui_app::keys::{Key, KeyCode};
-use openlayer_tui_app::{Notice, Refused};
+use openlayer_tui_app::keys::{Key, KeyCode, Layer};
+use openlayer_tui_app::{EditorFault, Notice, Refused};
 
 /// How loud a line is. The health line draws `Error` apart from `Warn`, so a stopped shape
 /// never looks like one that is reconnecting.
@@ -381,9 +381,19 @@ fn refusal(why: &Refusal) -> String {
 }
 
 /// The bottom line for a typed notice.
+/// A key that does nothing. In an editor `?` is text, not the key help.
+fn unbound(key: Key, layer: Layer) -> String {
+    let key = key_name(key);
+    if layer.is_editor() {
+        format!("{key} does nothing here.")
+    } else {
+        format!("{key} does nothing here. ? lists the keys.")
+    }
+}
+
 pub(super) fn notice(notice: &Notice) -> (String, Tone) {
     match notice {
-        Notice::Unbound { key, .. } => (format!("{} does nothing here. ? lists the keys.", key_name(*key)), Tone::Quiet),
+        Notice::Unbound { key, layer } => (unbound(*key, *layer), Tone::Quiet),
         Notice::UnknownCommand(command) => (
             format!("Could not run :{command}. There is no such command."),
             Tone::Warn,
@@ -391,47 +401,71 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
         Notice::Settled(settled) => match settled {
             Settled::Confirmed { .. } => ("Confirmed".to_owned(), Tone::Quiet),
             Settled::SendRefused { why, .. } => (
-                format!("Could not send the message. {} Your text is back in the composer.", refusal(why)),
+                format!(
+                    "Could not send the message. {} Your text is back in the composer.",
+                    refusal(why)
+                ),
                 Tone::Error,
             ),
-            Settled::Refused { why, .. } => {
-                (format!("Could not complete the request. {}", refusal(why)), Tone::Error)
-            }
-            Settled::AnsweredElsewhere { .. } => {
-                ("Someone else answered this approval.".to_owned(), Tone::Quiet)
-            }
+            Settled::Refused { why, .. } => (
+                format!("Could not complete the request. {}", refusal(why)),
+                Tone::Error,
+            ),
+            Settled::AnsweredElsewhere { .. } => (
+                "Someone else answered this approval.".to_owned(),
+                Tone::Quiet,
+            ),
             Settled::Unresolved { .. } => (
-                "Could not confirm the request. It may have arrived; check the transcript before trying again.".to_owned(),
+                "Could not confirm the request. It may have arrived; check before trying again."
+                    .to_owned(),
                 Tone::Error,
             ),
-            Settled::AlreadyDelivered { .. } => {
-                ("That message was already delivered.".to_owned(), Tone::Quiet)
-            }
+            Settled::AlreadyDelivered { .. } => (
+                "That message was already delivered.".to_owned(),
+                Tone::Quiet,
+            ),
             Settled::InterruptQueued { .. } => (
-                "The message was queued instead of interrupting. It runs after the current turn.".to_owned(),
+                "The message was queued instead of interrupting. It runs after the current turn."
+                    .to_owned(),
                 Tone::Warn,
             ),
             Settled::FeedbackRefused { why, .. } => (
-                format!("Could not send comments to the agent. {} They are still open; press S to send them again.", refusal(why)),
+                format!(
+                    "Could not send comments to the agent. {} They are still open; press S to send them again.",
+                    refusal(why)
+                ),
                 Tone::Error,
             ),
             Settled::CommentRefused { why, .. } => (
-                format!("Could not post the comment. {} Your text is back in the editor.", refusal(why)),
+                format!(
+                    "Could not post the comment. {} Your text is back in the editor.",
+                    refusal(why)
+                ),
                 Tone::Error,
             ),
             Settled::UpdateRefused { why, .. } => (
-                format!("Could not change the session. {} The change was undone.", refusal(why)),
+                format!(
+                    "Could not change the session. {} The change was undone.",
+                    refusal(why)
+                ),
                 Tone::Error,
             ),
             Settled::EditRefused {
-                why: Refusal::Api(ApiError::Refused { code: ErrorCode::QueuedMessageUpdateFailed, .. }),
+                why:
+                    Refusal::Api(ApiError::Refused {
+                        code: ErrorCode::QueuedMessageUpdateFailed,
+                        ..
+                    }),
                 ..
             } => (
                 "That message was already sent and can no longer be edited.".to_owned(),
                 Tone::Warn,
             ),
             Settled::EditRefused { why, .. } => (
-                format!("Could not update the queued message. {} It reads as it was.", refusal(why)),
+                format!(
+                    "Could not update the queued message. {} It reads as it was.",
+                    refusal(why)
+                ),
                 Tone::Error,
             ),
             Settled::FeedbackAccepted { queued: false, .. } => {
@@ -442,16 +476,19 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 Tone::Quiet,
             ),
             Settled::ResolveRefused { why, .. } => (
-                format!("Could not resolve the comments. {} They are still open.", refusal(why)),
+                format!(
+                    "Could not resolve the comments. {} They are still open.",
+                    refusal(why)
+                ),
                 Tone::Error,
             ),
         },
         Notice::Refused(why) => (refused(why), Tone::Warn),
         Notice::SearchWrapped { forward: true } => {
-            ("Continued from the top of the artifact.".to_owned(), Tone::Quiet)
+            ("Continued from the top.".to_owned(), Tone::Quiet)
         }
         Notice::SearchWrapped { forward: false } => {
-            ("Continued from the end of the artifact.".to_owned(), Tone::Quiet)
+            ("Continued from the end.".to_owned(), Tone::Quiet)
         }
         Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
     }
@@ -482,7 +519,7 @@ fn refused(refused: &Refused) -> String {
         Refused::Deliver(why) => deliver_refused(*why).to_owned(),
         Refused::Resolve(why) => resolve_refused(*why).to_owned(),
         Refused::TooNarrowToSplit { outline, comments } => match (outline, comments) {
-            (false, false) => "The window is too narrow to split. Tab shows the conversation.",
+            (false, false) => "The window is too narrow to split. Tab shows the other side.",
             (false, true) => "The window is too narrow to split beside the comments. t hides them.",
             (true, false) => "The window is too narrow to split beside the outline. o hides it.",
             (true, true) => {
@@ -500,14 +537,41 @@ fn refused(refused: &Refused) -> String {
         Refused::SessionLoading => {
             "The session is still loading. Try again in a moment.".to_owned()
         }
-        Refused::NoArtifactOpen => "Open an artifact to search its text.".to_owned(),
+        Refused::ClipboardTooLong => {
+            "The clipboard holds more than 1 MB. Put it in a file and name the file.".to_owned()
+        }
+        Refused::ExternalEditor(fault) => match fault {
+            EditorFault::Unwritable => {
+                "Could not save the draft to a file for your editor. The draft is unchanged."
+                    .to_owned()
+            }
+            EditorFault::NotStarted { command } => format!(
+                "Could not open {command}. The draft is unchanged. Set $VISUAL or $EDITOR to your editor."
+            ),
+            EditorFault::Detached { command } => format!(
+                "{command} did not wait for your edit. Set $VISUAL to a command that does, such as code --wait."
+            ),
+            EditorFault::Failed { command, .. } => {
+                format!("{command} closed with an error. The draft is unchanged.")
+            }
+            EditorFault::Unreadable => {
+                "Could not read the text your editor saved. The draft is unchanged.".to_owned()
+            }
+        },
+        Refused::NothingToSearch => "Open a task to search its sessions.".to_owned(),
+        Refused::AlreadyFullScreen => {
+            "The sessions already fill the screen. Tab shows the artifacts.".to_owned()
+        }
         Refused::ArtifactLoading => "Nothing to search until the artifact loads.".to_owned(),
         Refused::NotSearchable => "Only artifacts with text can be searched.".to_owned(),
-        Refused::NoSearch => "Press / to search the artifact first.".to_owned(),
+        Refused::NoSearch => "Press / to search first.".to_owned(),
         Refused::SearchActive => {
-            "Press Esc in the artifact to end the search, then n to deny.".to_owned()
+            "A search is on in the artifacts. Press Esc there to end it, then n here to deny.".to_owned()
         }
         Refused::NoMatch(query) => format!("No match for {query}."),
+        Refused::OnlyFoldedMatch(query) => {
+            format!("{query} is only in turns folded by a compaction, which cannot be opened.")
+        }
         Refused::UnknownOption(word) if word.is_empty() => {
             "Name an option after :set, such as nu or rnu.".to_owned()
         }
@@ -621,6 +685,7 @@ pub(super) fn key_name(key: Key) -> String {
         KeyCode::Char(' ') => "Space".to_owned(),
         KeyCode::Char(c) => c.to_string(),
         KeyCode::Enter => "Enter".to_owned(),
+        KeyCode::ShiftEnter => "shift+Enter".to_owned(),
         KeyCode::Esc => "Esc".to_owned(),
         KeyCode::Backspace => "Backspace".to_owned(),
         KeyCode::Tab => "Tab".to_owned(),

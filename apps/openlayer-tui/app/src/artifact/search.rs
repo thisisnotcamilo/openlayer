@@ -6,6 +6,8 @@ use std::ops::Range;
 
 use openlayer_client::view::{BlockIndex, Body, Markdown};
 
+use crate::matches::{From, folded, step};
+
 /// Where the query is in the artifact's source, the syntax inside it included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Match {
@@ -120,25 +122,19 @@ impl Search {
         cursor: usize,
         line: impl Fn(BlockIndex) -> usize,
     ) -> Option<(Match, bool)> {
-        let count = usize::try_from(count.max(1)).unwrap_or(usize::MAX);
-        let len = self.matches.len();
-        let last = len.checked_sub(1)?;
-        let here = self.at.filter(|&at| line(self.matches[at].block) == cursor);
-        let (at, wrapped) = if forward {
-            let next = here.map_or_else(
-                || self.matches.partition_point(|m| line(m.block) <= cursor),
-                |at| at + 1,
-            );
-            let to = next.saturating_add(count - 1);
-            (to % len, to > last)
-        } else {
-            let before =
-                here.unwrap_or_else(|| self.matches.partition_point(|m| line(m.block) < cursor));
-            match before.checked_sub(count) {
-                Some(to) => (to, false),
-                None => (last - (count - before - 1) % len, true),
-            }
-        };
+        let here = self.at.filter(|&at| {
+            self.matches
+                .get(at)
+                .is_some_and(|m| line(m.block) == cursor)
+        });
+        let from = here.map_or_else(
+            || From::Between {
+                before: self.matches.partition_point(|m| line(m.block) < cursor),
+                after: self.matches.partition_point(|m| line(m.block) <= cursor),
+            },
+            From::Match,
+        );
+        let (at, wrapped) = step(self.matches.len(), from, forward, count)?;
         self.at = Some(at);
         Some((self.matches[at].clone(), wrapped))
     }
@@ -154,11 +150,6 @@ impl Search {
             .contains(&at)
             .then(|| self.at == Some(index))
     }
-}
-
-/// Character by character, as the searched text is folded, so both fold alike.
-fn folded(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
 }
 
 #[cfg(test)]

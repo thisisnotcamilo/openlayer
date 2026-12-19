@@ -2,9 +2,9 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: draw(&pane.app)
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
-"plan.md · 1 open comment                                                        "
+" plan.md · 1 open comment                                                       "
 "                                                                                "
 "    2 # Login fix plan                                                          "
 "                                                                                "
@@ -21,8 +21,8 @@ expression: draw(&pane.app)
 "                                                                                "
 "    3 ┌ Image · before.png ────────────────────────────────────────────────────┐"
 "      │ Rendering…                                                             │"
-"                                                                                "
-"Comment on 2 blocks                                                             "
-"  Merge these two▏                                                              "
-"                                                                                "
-"-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft               "
+"      └────────────────────────────────────────────────────────────────────────┘"
+"── Comment on 2 blocks ─────────────────────────────────────────────────────────"
+"❯ Merge these two                                                               "
+"────────────────────────────────────────────────────────────────────────────────"
+"-- INSERT --  Enter posts · ctrl-j new line · ctrl-g editor · Esc normal mode   "

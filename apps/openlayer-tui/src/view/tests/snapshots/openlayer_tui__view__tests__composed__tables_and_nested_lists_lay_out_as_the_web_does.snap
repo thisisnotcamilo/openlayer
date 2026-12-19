@@ -4,6 +4,8 @@ expression: terminal.backend().to_string()
 ---
 "openlayer · devstack-fixture · Fi… · Running"
 "                                            "
+" Session 1                                  "
+"                                            "
 "▌1   Check       Result                 Took"
 "▌    ───────────────────────────────────────"
 "▌    lint        passed with no          2 s"
@@ -21,4 +23,7 @@ expression: terminal.backend().to_string()
 "                                            "
 "                                            "
 "                                            "
-"i write · X interrupt · q back · ? keys     "
+"── Message ─────────────────────────────────"
+"❯ Write a message                           "
+"────────────────────────────────────────────"
+"i write · X interrupt · / search · q back · "

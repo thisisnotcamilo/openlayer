@@ -6,6 +6,8 @@
 
 mod guard;
 mod probe;
+#[cfg(test)]
+pub(crate) mod pty;
 mod replies;
 
 use std::io;
@@ -13,10 +15,11 @@ use std::time::Duration;
 
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui::layout::Size;
 
 pub use guard::TerminalGuard;
 pub(crate) use guard::on_restore_write;
-pub use probe::Probe;
+pub use probe::{Probe, take_owed_replies};
 pub(crate) use replies::KittyReply;
 
 /// How long a probe round waits for its DA1 sentinel. A terminal answers DA1 after every reply
@@ -32,6 +35,8 @@ pub struct Capabilities {
     pub kitty_graphics: bool,
     pub unicode_placeholders: bool,
     pub kitty_keyboard: bool,
+    /// shift+enter arrives as its own key once [`Self::keyboard`] is on.
+    pub shift_enter: bool,
     pub synchronized_output: bool,
     pub true_color: bool,
     pub hyperlinks: bool,
@@ -41,6 +46,18 @@ pub struct Capabilities {
     pub terminal_version: Option<String>,
 }
 
+/// How the TUI asks for keys a plain terminal cannot tell apart, such as shift+enter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keyboard {
+    /// Nothing is asked: the terminal would ignore it.
+    Plain,
+    /// The kitty keyboard protocol, escape codes disambiguated and nothing more.
+    Kitty,
+    /// xterm's modifyOtherKeys level 1, the only request tmux honors. Level 2 would also
+    /// rewrite ctrl letters, which already arrive as their own keys.
+    ModifyOtherKeys,
+}
+
 /// Used when the terminal did not report its cell size, as Rex does for a background tab.
 const FALLBACK_CELL_SIZE_PX: (u16, u16) = (8, 16);
 
@@ -48,6 +65,15 @@ impl Capabilities {
     /// Images are drawn only as Unicode placeholders, so both replies are required.
     pub fn graphics(&self) -> bool {
         self.kitty_graphics && self.unicode_placeholders
+    }
+
+    /// The key reports this terminal honors.
+    pub fn keyboard(&self) -> Keyboard {
+        match (self.inside_tmux, self.shift_enter) {
+            (_, false) => Keyboard::Plain,
+            (false, true) => Keyboard::Kitty,
+            (true, true) => Keyboard::ModifyOtherKeys,
+        }
     }
 
     /// One cell in pixels, as the terminal reports it.
@@ -79,10 +105,19 @@ pub fn enter() -> io::Result<(Tui, TerminalGuard)> {
     Ok((terminal, guard))
 }
 
+/// Empties the screen after another program used it, for a frame drawn in full, and returns its
+/// size. `Terminal::clear` would first ask the terminal where the cursor is and fail if the answer
+/// is late, which over a stalled connection ends the TUI.
+pub fn blank(terminal: &mut Tui) -> io::Result<Size> {
+    let size = terminal.size()?;
+    terminal.resize(size.into())?;
+    Ok(size)
+}
+
 /// Asks the terminal what it supports. Run it after the first frame and before the loop's
 /// `EventStream` reads input. A terminal that cannot be asked keeps the conservative
-/// defaults; inside a tmux that cannot show images, `notice` holds the `~/.tmux.conf` lines to
-/// add, and the TUI never sets them itself.
+/// defaults; inside a tmux that cannot show images or tell shift+enter from enter, `notice` holds
+/// the `~/.tmux.conf` lines to add, and the TUI never sets them itself.
 pub fn probe() -> Probe {
     probe::probe().unwrap_or_default()
 }
@@ -101,5 +136,35 @@ mod tests {
             wrapped,
             "\x1bPtmux;\x1b\x1b_Ga=d,d=I,i=7,q=2\x1b\x1b\\\x1b\\"
         );
+    }
+
+    const SCENARIO: &str = "OPENLAYER_TUI_BLANK_SCENARIO";
+
+    #[test]
+    fn blanking_the_screen_asks_the_terminal_nothing() {
+        // Given a terminal that never answers a question
+        if std::env::var_os(SCENARIO).is_some() {
+            let mut terminal =
+                Terminal::new(CrosstermBackend::new(io::stdout())).expect("a terminal");
+            let draw = |frame: &mut ratatui::Frame<'_>| {
+                frame.render_widget("<drawn>", frame.area());
+            };
+            terminal.draw(draw).expect("a frame");
+            blank(&mut terminal).expect("blank");
+            terminal.draw(draw).expect("a frame");
+            return;
+        }
+        let mut pty = pty::Pty::open();
+        pty.resize(20, 2);
+        let test = "terminal::tests::blanking_the_screen_asks_the_terminal_nothing";
+        let mut child = pty
+            .run_test(test, SCENARIO, "blank")
+            .spawn()
+            .expect("a child");
+        // When the screen is blanked between two frames, then both are drawn in full
+        assert!(pty.wait(&mut child).success(), "{}", pty.output());
+        let output = pty.output();
+        assert_eq!(output.matches("<drawn>").count(), 2, "{output:?}");
+        assert!(!output.contains("\x1b[6n"), "{output:?}");
     }
 }

@@ -307,29 +307,47 @@ fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
     // When it goes past the last match, then the bottom line says so
     keys(&mut pane, "4n");
     let wrapped = draw(&pane.app);
-    assert!(
-        wrapped.contains("\"Continued from the top of the artifact. "),
-        "{wrapped}"
-    );
+    assert!(wrapped.contains("\"Continued from the top. "), "{wrapped}");
+}
+
+/// The text of `screen` drawn in reverse video.
+fn reversed(app: &App) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, app))
+        .expect("a frame");
+    let cells = terminal.backend().buffer().content.iter();
+    cells
+        .filter(|cell| cell.modifier.contains(ratatui::style::Modifier::REVERSED))
+        .map(ratatui::buffer::Cell::symbol)
+        .collect()
 }
 
 #[test]
-fn a_search_from_the_transcript_shows_the_artifact_while_it_is_typed() {
-    // Given the plan open on a screen too narrow to split, and the keys in the transcript
-    let mut pane = session_pane((80, 16));
-    keys(&mut pane, "a<Enter><Tab>");
-    let transcript = draw(&pane.app);
-    assert!(!transcript.contains("plan.md"), "{transcript}");
-    // When the user types a search, then the plan shows over the prompt
-    keys(&mut pane, "/the");
-    let screen = draw(&pane.app);
-    assert!(
-        screen.contains("plan.md") && screen.contains("/the"),
-        "{screen}"
-    );
-    // And Esc brings the transcript back as it was
-    keys(&mut pane, "<Esc>");
-    assert_eq!(draw(&pane.app), transcript);
+fn only_the_side_with_the_keys_has_the_filled_title_and_the_bar() {
+    for on_list in [false, true] {
+        // Given both sides on screen
+        let mut pane = pane((140, 24), |target| {
+            if on_list {
+                Screen::Task(openlayer_tui_app::TaskScreen::new(target.task))
+            } else {
+                Screen::Session(openlayer_tui_app::SessionScreen::open(target))
+            }
+        });
+        keys(&mut pane, "a<Tab>");
+        let main = if on_list { " Sessions " } else { " Session 1 " };
+        // Then one title is filled and one bar shows, and Tab moves both
+        for title in [main, " Artifacts "] {
+            assert_eq!(reversed(&pane.app), title);
+            let bars = draw(&pane.app)
+                .lines()
+                .filter(|line| line.contains('▌'))
+                .count();
+            let items = if title == " Session 1 " { 2 } else { 1 };
+            assert!((1..=items).contains(&bars), "{}", draw(&pane.app));
+            keys(&mut pane, "<Tab>");
+        }
+    }
 }
 
 #[test]

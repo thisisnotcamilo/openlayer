@@ -15,23 +15,31 @@
 //! to `Pixels::want`, and the sizes it learns come back as `Msg::EmbedSized`. Kitty replies
 //! are taken out of the input before keys are translated, and uploads are pumped between
 //! frames under a byte budget.
+//!
+//! While the user's editor has the terminal, the loop reads no key and writes no byte; core
+//! inputs and timers go on, so a session streams into the state the next frame shows.
 
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
-use crossterm::event::{Event, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::cursor::SetCursorStyle;
+use crossterm::event::{Event, EventStream, KeyEvent, KeyEventKind, KeyModifiers};
 use futures_util::StreamExt;
 use openlayer_client::view::ArtifactId;
 use openlayer_client::{DiscoveryError, Driver, Environment, Inbox, Input, SessionTarget};
 use openlayer_tui_app::artifact::Viewer;
 use openlayer_tui_app::keys::{Key, KeyCode, Layer};
-use openlayer_tui_app::{App, Connection, Flow, Msg, Screen, TranscriptCursor, update};
+use openlayer_tui_app::{
+    App, Connection, EditorFault, Flow, Msg, Screen, TranscriptCursor, update,
+};
 
+use crate::clipboard::{self, Clipboard};
+use crate::external_editor::{self, Editing};
 use crate::pixels::Pixels;
 use crate::pixels::samples::Frame;
-use crate::terminal::{Capabilities, Tui};
+use crate::terminal::{Capabilities, TerminalGuard, Tui, take_owed_replies};
 use crate::timing::{Budget, Process, Timing};
 use crate::view::View;
 
@@ -44,6 +52,8 @@ const PUMP_BUDGET: usize = 64 * 1024;
 pub struct Start {
     pub app: App,
     pub terminal: Tui,
+    /// Restores the terminal when the loop ends, and lends it to the user's editor.
+    pub guard: TerminalGuard,
     pub view: View,
     pub environment: Environment,
     /// The server came from `--server`: once its discovery passes, a bare start opens it.
@@ -59,7 +69,8 @@ pub struct Start {
 pub async fn run(start: Start) -> io::Result<()> {
     let Start {
         mut app,
-        mut terminal,
+        terminal,
+        guard,
         mut view,
         environment,
         remember,
@@ -67,21 +78,15 @@ pub async fn run(start: Start) -> io::Result<()> {
         typed_input,
         capabilities,
     } = start;
-    let synchronized = capabilities.synchronized_output;
+    let mut shell = Shell::new(terminal, guard, &capabilities);
     let mut pixels = Pixels::new(&capabilities);
     let mut pumping = false;
     let mut marks = Marks::default();
     let mut link: Option<(Driver, Inbox)> = None;
     let mut connecting: Option<Connecting> = None;
-    for event in typed_input {
-        if let Some(msg) = translate(event)
-            && step(&mut app, None, msg) == Flow::Quit
-        {
-            return Ok(());
-        }
+    if replay(typed_input, &mut app, &mut shell, &mut pixels)? {
+        return Ok(());
     }
-    // Created only now: the probe read the same input until this point.
-    let mut events = crossterm::event::EventStream::new();
     want_pixels(&mut app, None, &mut pixels, Vec::new(), Instant::now());
     loop {
         if link.is_none() && connecting.is_none() && app.connection == Connection::Connecting {
@@ -94,11 +99,15 @@ pub async fn run(start: Start) -> io::Result<()> {
         let mut key_read = None;
         let flow = tokio::select! {
             biased;
-            Some(event) = events.next() => {
+            Some(event) = next_event(&mut shell.events) => {
                 let Some(msg) = terminal_event(event?, &mut pixels) else { continue };
                 let read = Instant::now();
                 key_read = Some(read);
                 step_key(&mut app, driver_of(&mut link), msg, read, &mut marks)
+            }
+            edited = edited(&mut shell.editing) => {
+                shell.take_back(&mut app, driver_of(&mut link), &mut pixels)?;
+                step(&mut app, driver_of(&mut link), Msg::Edited(edited))
             }
             connected = finished(&mut connecting) => {
                 connecting = None;
@@ -127,34 +136,202 @@ pub async fn run(start: Start) -> io::Result<()> {
                 deadline_passed(&mut app, driver_of(&mut link), &mut pixels, deadlines)
             }
         };
-        match flow {
-            Flow::Quit => {
-                timing.record_peak_memory(Process::Tui);
-                return Ok(());
-            }
-            Flow::CopyToClipboard(text) => copy_to_clipboard(terminal.backend_mut(), &text)?,
-            Flow::Continue => {}
+        let driver = driver_of(&mut link);
+        if perform(flow, &mut app, driver, &mut shell, &mut pixels)? {
+            timing.record_peak_memory(Process::Tui);
+            return Ok(());
         }
         // After every update, like focus: what the screen shows now decides what it needs. A
         // key's demand is dated by the key, which starts the clock of a raster it brings back.
         let now = key_read.unwrap_or_else(Instant::now);
         want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new(), now);
         marks.observe_screen(&app);
-        if !app.dirty {
+        if shell.editing.is_some() {
             marks.live = None;
-            pumping = pump(&mut pixels, &mut terminal, &mut app)?;
+            pumping = false;
             continue;
         }
-        draw_synchronized(&mut terminal, synchronized, |frame| {
+        if !app.dirty {
+            marks.live = None;
+            pumping = pump(&mut pixels, &mut shell.terminal, &mut app)?;
+            continue;
+        }
+        draw_synchronized(&mut shell.terminal, shell.synchronized, |frame| {
             draw(frame, &mut view, &app, &mut pixels);
         })?;
+        after_frame(&mut app, &mut view, &shell.guard)?;
         // The frame is written; uploads pumped after it belong to the frames that place them.
         let drawn = Instant::now();
         app.dirty = false;
         let rasters = pixels.frame_drawn();
-        pumping = pump(&mut pixels, &mut terminal, &mut app)?;
+        pumping = pump(&mut pixels, &mut shell.terminal, &mut app)?;
         marks.record(&mut timing, &app, key_read, drawn, rasters);
     }
+}
+
+/// What the frame just drawn leaves behind: where the transcript's items were, for the keys that
+/// scroll it, and the cursor's shape in a message box.
+fn after_frame(app: &mut App, view: &mut View, guard: &TerminalGuard) -> io::Result<()> {
+    app.transcript_frame = view.transcript.take();
+    match view.inserting {
+        Some(true) => guard.set_cursor_style(SetCursorStyle::SteadyBar),
+        Some(false) => guard.set_cursor_style(SetCursorStyle::SteadyBlock),
+        None => Ok(()),
+    }
+}
+
+/// The terminal and the programs the loop runs beside it.
+struct Shell {
+    terminal: Tui,
+    guard: TerminalGuard,
+    /// `None` while the user's editor has the terminal.
+    events: Option<EventStream>,
+    editing: Option<Editing>,
+    /// `None` where only the terminal itself reaches the user's clipboard, as over SSH.
+    clipboard: Option<Clipboard>,
+    /// Frames are wrapped in synchronized updates.
+    synchronized: bool,
+    inside_tmux: bool,
+}
+
+impl Shell {
+    fn new(terminal: Tui, guard: TerminalGuard, capabilities: &Capabilities) -> Self {
+        Self {
+            terminal,
+            guard,
+            events: None,
+            editing: None,
+            clipboard: clipboard::Tool::find(variable, clipboard::installed)
+                .and_then(Clipboard::new),
+            synchronized: capabilities.synchronized_output,
+            inside_tmux: capabilities.inside_tmux,
+        }
+    }
+
+    /// Lends the terminal to the user's editor, opened on `text`. A fault leaves the terminal
+    /// with the TUI.
+    fn edit(
+        &mut self,
+        text: &str,
+        app: &mut App,
+        driver: Option<&mut Driver>,
+        pixels: &mut Pixels,
+    ) -> io::Result<Result<(), EditorFault>> {
+        self.events = None;
+        drop_read_ahead();
+        let inside_tmux = self.inside_tmux;
+        let owed = pixels.forget_terminal_images(inside_tmux);
+        self.guard.suspend(|out| {
+            if owed {
+                take_owed_replies(out, inside_tmux);
+            }
+        })?;
+        match Editing::start(external_editor::command(variable), text) {
+            Ok(editing) => {
+                self.guard.stop_on_exit(editing.stopper());
+                self.editing = Some(editing);
+                Ok(Ok(()))
+            }
+            Err(fault) => {
+                self.take_back(app, driver, pixels)?;
+                Ok(Err(fault))
+            }
+        }
+    }
+
+    /// Takes the terminal back after the editor: empty, and perhaps of another size.
+    fn take_back(
+        &mut self,
+        app: &mut App,
+        driver: Option<&mut Driver>,
+        pixels: &mut Pixels,
+    ) -> io::Result<()> {
+        self.editing = None;
+        self.guard.resume()?;
+        let size = crate::terminal::blank(&mut self.terminal)?;
+        if let Some(cell) = crate::terminal::cell_size_px() {
+            pixels.set_cell(cell);
+        }
+        step(app, driver, Msg::Resize(size.width, size.height));
+        self.events = Some(EventStream::new());
+        Ok(())
+    }
+}
+
+/// Handles the keys typed while the probe ran, then starts reading the input it read until now.
+/// Returns whether one quit.
+fn replay(
+    typed: Vec<Event>,
+    app: &mut App,
+    shell: &mut Shell,
+    pixels: &mut Pixels,
+) -> io::Result<bool> {
+    for msg in typed.into_iter().filter_map(translate) {
+        let flow = step(app, None, msg);
+        if perform(flow, app, None, shell, pixels)? {
+            return Ok(true);
+        }
+        if shell.editing.is_some() {
+            // The keys after the one that opened the editor were meant for the editor.
+            return Ok(false);
+        }
+    }
+    shell.events = Some(EventStream::new());
+    Ok(false)
+}
+
+/// Performs `flow`, then whatever the updates that answer it ask for, so an answer reaches the
+/// app before any later key. Returns whether to quit.
+fn perform(
+    mut flow: Flow,
+    app: &mut App,
+    mut driver: Option<&mut Driver>,
+    shell: &mut Shell,
+    pixels: &mut Pixels,
+) -> io::Result<bool> {
+    loop {
+        flow = match flow {
+            Flow::Continue => return Ok(false),
+            Flow::Quit => return Ok(true),
+            Flow::CopyToClipboard(text) => {
+                copy_to_clipboard(shell.terminal.backend_mut(), &text)?;
+                Flow::Continue
+            }
+            Flow::SetClipboard(text) => {
+                match &shell.clipboard {
+                    Some(clipboard) => clipboard.copy(text),
+                    None => copy_to_clipboard(shell.terminal.backend_mut(), &text)?,
+                }
+                Flow::Continue
+            }
+            Flow::ReadClipboard => {
+                let text = shell.clipboard.as_ref().and_then(Clipboard::paste);
+                step(app, driver.as_deref_mut(), Msg::Clipboard(text))
+            }
+            Flow::EditExternally(text) => {
+                match shell.edit(&text, app, driver.as_deref_mut(), pixels)? {
+                    Ok(()) => Flow::Continue,
+                    Err(fault) => step(app, driver.as_deref_mut(), Msg::Edited(Err(fault))),
+                }
+            }
+        };
+    }
+}
+
+/// crossterm's reader outlives its `EventStream`. This waits until the stream's thread lets go of
+/// the terminal, and drops what the reader already holds, which would otherwise come out as keys
+/// after the editor closes.
+fn drop_read_ahead() {
+    // The stream's end can make one poll return early with nothing.
+    for _ in 0..2 {
+        while crossterm::event::poll(Duration::from_millis(10)).unwrap_or(false) {
+            let _ = crossterm::event::read();
+        }
+    }
+}
+
+fn variable(name: &str) -> Option<String> {
+    std::env::var(name).ok()
 }
 
 /// One key's update, noting what its frame will close: a document it moved, an artifact it
@@ -297,6 +474,20 @@ fn connect(environment: &Environment, remember: bool) -> Connecting {
 async fn finished(connecting: &mut Option<Connecting>) -> Result<(Driver, Inbox), DiscoveryError> {
     match connecting {
         Some(connecting) => connecting.as_mut().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn next_event(events: &mut Option<EventStream>) -> Option<io::Result<Event>> {
+    match events {
+        Some(events) => events.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn edited(editing: &mut Option<Editing>) -> Result<String, EditorFault> {
+    match editing {
+        Some(editing) => editing.finished().await,
         None => std::future::pending().await,
     }
 }
@@ -482,11 +673,32 @@ fn translate(event: Event) -> Option<Msg> {
 
 /// Normalizes one crossterm key: shift is folded into the character, so `G` is `Char('G')`.
 /// Keys no layer binds (function keys, Home, End, Delete) are dropped here.
+///
+/// A terminal that reports modifiers apart sends keys the old encoding merged or never sent.
+/// All but shift+enter are folded back, so a binding means the same key in every terminal.
 fn key(event: KeyEvent) -> Option<Key> {
+    // cmd+k belongs to the terminal or the system, and must not type a k.
+    if event
+        .modifiers
+        .intersects(KeyModifiers::SUPER | KeyModifiers::HYPER | KeyModifiers::META)
+    {
+        return None;
+    }
     let shift = event.modifiers.contains(KeyModifiers::SHIFT);
+    let mut ctrl = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = match event.code {
+        crossterm::event::KeyCode::Char(c @ ('i' | 'm' | '[')) if ctrl => {
+            ctrl = false;
+            match c {
+                'i' => KeyCode::Tab,
+                'm' => KeyCode::Enter,
+                _ => KeyCode::Esc,
+            }
+        }
+        crossterm::event::KeyCode::Char(c) if ctrl => KeyCode::Char(c.to_ascii_lowercase()),
         crossterm::event::KeyCode::Char(c) if shift => KeyCode::Char(c.to_ascii_uppercase()),
         crossterm::event::KeyCode::Char(c) => KeyCode::Char(c),
+        crossterm::event::KeyCode::Enter if shift => KeyCode::ShiftEnter,
         crossterm::event::KeyCode::Enter => KeyCode::Enter,
         crossterm::event::KeyCode::Esc => KeyCode::Esc,
         crossterm::event::KeyCode::Backspace => KeyCode::Backspace,
@@ -499,9 +711,13 @@ fn key(event: KeyEvent) -> Option<Key> {
         crossterm::event::KeyCode::PageDown => KeyCode::PageDown,
         _ => return None,
     };
+    // shortcut: on a layout such as Russian, ctrl and a letter arrive as that layout's letter, where
+    // the old encoding sent the Latin one; crossterm drops the base layout the protocol can add.
+    let named = !matches!(code, KeyCode::Char(_));
     Some(Key {
         code,
-        ctrl: event.modifiers.contains(KeyModifiers::CONTROL),
+        // The old encoding has no ctrl+enter, only enter.
+        ctrl: ctrl && !named,
         alt: event.modifiers.contains(KeyModifiers::ALT),
     })
 }
@@ -557,8 +773,127 @@ mod tests {
             Msg::Key(key) => Seen::Key(key),
             Msg::Paste(text) => Seen::Paste(text),
             Msg::Resize(width, height) => Seen::Resize(width, height),
-            Msg::Core(_) | Msg::Tick | Msg::EmbedSized { .. } => Seen::Other,
+            Msg::Core(_)
+            | Msg::Tick
+            | Msg::EmbedSized { .. }
+            | Msg::Edited(_)
+            | Msg::Clipboard(_) => Seen::Other,
         })
+    }
+
+    const SCENARIO: &str = "OPENLAYER_TUI_KEYS_SCENARIO";
+
+    /// Reads `bytes` with crossterm in a child on a pseudo-terminal, as the loop does, and
+    /// returns what the app gets up to a closing `~`.
+    fn app_input(test: &str, bytes: &[u8]) -> String {
+        let mut pty = crate::terminal::pty::Pty::open();
+        let mut child = pty
+            .run_test(test, SCENARIO, "keys")
+            .spawn()
+            .expect("a child");
+        pty.wait_for("<ready>");
+        pty.type_bytes(bytes);
+        pty.type_bytes(b"~");
+        assert!(pty.wait(&mut child).success(), "{}", pty.output());
+        let output = pty.output();
+        let seen = output.split("<ready>").nth(1).expect("ready");
+        seen.split("<end>")
+            .next()
+            .expect("the end")
+            .trim()
+            .to_owned()
+    }
+
+    fn act_as_key_reader() -> bool {
+        use std::io::Write as _;
+        if std::env::var_os(SCENARIO).is_none() {
+            return false;
+        }
+        crossterm::terminal::enable_raw_mode().expect("raw mode");
+        let mut out = io::stdout();
+        write!(out, "<ready>").expect("written");
+        out.flush().expect("flushed");
+        loop {
+            let event = crossterm::event::read().expect("an event");
+            match seen(event) {
+                Some(Seen::Key(Key {
+                    code: KeyCode::Char('~'),
+                    ..
+                })) => break,
+                Some(Seen::Key(Key { code, ctrl, alt })) => {
+                    let (ctrl, alt) = (
+                        if ctrl { "ctrl-" } else { "" },
+                        if alt { "alt-" } else { "" },
+                    );
+                    write!(out, "{ctrl}{alt}{code:?} ").expect("written");
+                }
+                Some(Seen::Paste(text)) => write!(out, "paste:{text:?} ").expect("written"),
+                Some(Seen::Resize(..) | Seen::Other) => {}
+                None => write!(out, "nothing ").expect("written"),
+            }
+        }
+        write!(out, "<end>").expect("written");
+        crossterm::terminal::disable_raw_mode().expect("cooked mode");
+        true
+    }
+
+    #[test]
+    fn every_key_means_the_same_however_the_terminal_encodes_it_but_for_shift_enter() {
+        if act_as_key_reader() {
+            return;
+        }
+        let test = "event_loop::tests::\
+                    every_key_means_the_same_however_the_terminal_encodes_it_but_for_shift_enter";
+        // Given the bytes Rex sent for each key, first plain and then with the kitty protocol
+        // on, then the app gets the same key
+        let cases: [(&str, &str, &str); 23] = [
+            ("\r", "\r", "Enter"),
+            ("\r", "\x1b[13;5u", "Enter"),
+            ("\n", "\x1b[106;5u", "ctrl-Char('j')"),
+            ("\x1b\r", "\x1b[13;3u", "alt-Enter"),
+            ("\t", "\t", "Tab"),
+            ("\x1b[Z", "\x1b[9;2u", "nothing"),
+            ("\x7f", "\x7f", "Backspace"),
+            ("\x7f", "\x1b[127;2u", "Backspace"),
+            ("\x03", "\x1b[99;5u", "ctrl-Char('c')"),
+            ("\x07", "\x1b[103;6u", "ctrl-Char('g')"),
+            ("\x08", "\x1b[104;5u", "ctrl-Char('h')"),
+            // Letters control has always merged with a named key
+            ("\t", "\x1b[105;5u", "Tab"),
+            ("\r", "\x1b[109;5u", "Enter"),
+            ("G", "G", "Char('G')"),
+            ("!", "!", "Char('!')"),
+            (" ", " ", "Char(' ')"),
+            ("\x1b[A", "\x1b[A", "Up"),
+            ("\x1b[5~", "\x1b[5~", "PageUp"),
+            ("\x1bx", "\x1b[120;3u", "alt-Char('x')"),
+            ("\x1b[3~", "\x1b[3~", "nothing"),
+            ("\x1bOP", "\x1b[P", "nothing"),
+            (
+                "\x1b[200~a\r\x1b[13;2u\x1b[201~",
+                "\x1b[200~a\r\x1b[13;2u\x1b[201~",
+                "paste:\"a\\r\\u{1b}[13;2u\"",
+            ),
+            ("\u{e9}", "\u{e9}", "Char('\u{e9}')"),
+        ];
+        let join = |of: fn(&(&'static str, &'static str, &'static str)) -> &'static str,
+                    by: &str| {
+            cases.iter().map(of).collect::<Vec<_>>().join(by)
+        };
+        let expected = join(|case| case.2, " ");
+        assert_eq!(
+            app_input(test, join(|case| case.0, "").as_bytes()),
+            expected
+        );
+        assert_eq!(
+            app_input(test, join(|case| case.1, "").as_bytes()),
+            expected
+        );
+        // And shift+enter is its own key, escape and ctrl-[ are Esc, and cmd+j types no j
+        assert_eq!(
+            app_input(test, b"\x1b[13;2u\x1b[27u\x1b[91;5u\x1b[106;9u"),
+            "ShiftEnter Esc Esc nothing"
+        );
     }
 
     #[test]

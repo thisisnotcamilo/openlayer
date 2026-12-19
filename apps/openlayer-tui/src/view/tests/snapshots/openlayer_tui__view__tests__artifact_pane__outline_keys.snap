@@ -2,11 +2,11 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: draw(&pane.app)
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
-"Outline                 │plan.md · 1 open comment                               "
+" Outline                │ plan.md · 1 open comment                              "
 "                        │                                                       "
-"▌ A heading much longe… │▌ 1   # A heading much longer than the outline's column"
+"▌ A heading much longe… │▏ 1   # A heading much longer than the outline's column"
 "  Level 1               │                                                       "
 "    Level 2             │    1 Text.                                            "
 "      Level 3           │                                                       "

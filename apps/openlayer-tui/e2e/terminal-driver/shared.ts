@@ -35,6 +35,7 @@ export interface Terminal {
 
 export type KeySpec =
 	| { kind: 'key'; name: KeyName }
+	| { kind: 'shift-enter' }
 	| { kind: 'chord'; modifier: 'ctrl' | 'alt'; key: string }
 	| { kind: 'text'; text: string }
 
@@ -57,6 +58,7 @@ type KeyName = (typeof KEY_NAMES)[number]
 /** Reads a key spec in tmux notation, the one journey.ts and docs/keys.md use. */
 export function parseKeySpec(spec: string): KeySpec {
 	if ((KEY_NAMES as readonly string[]).includes(spec)) return { kind: 'key', name: spec as KeyName }
+	if (spec === 'S-Enter') return { kind: 'shift-enter' }
 	const chord = /^([CM])-(.)$/u.exec(spec)
 	if (chord?.[1] && chord[2]) return { kind: 'chord', modifier: chord[1] === 'C' ? 'ctrl' : 'alt', key: chord[2] }
 	return { kind: 'text', text: spec }

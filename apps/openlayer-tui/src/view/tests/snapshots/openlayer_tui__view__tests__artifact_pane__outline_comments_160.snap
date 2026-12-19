@@ -2,9 +2,9 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: draw(&pane.app)
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts                                                                                       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                                                                                                   "
 "                                                                                                                                                                "
-"Outline                 │plan.md · 5 open comments                                                                         │ Comments · Open · 5                "
+" Outline                │ plan.md · 5 open comments                                                                        │ Comments · Open · 5                "
 "                        │                                                                                                  │                                    "
 "  Login fix plan        │ ●  6 For the login team.                                                                         │ Login fix plan                     "
 "›   Steps that change…  │                                                                                                  │ ● Fixture User                     "
@@ -21,4 +21,4 @@ expression: draw(&pane.app)
 "                        │                                                                                                  │ Steps that change the cookie and…  "
 "                        │                                                                                                  │ ● Fixture User                     "
 "                        │                                                                                                  │   Say by how much.                 "
-"c comment · v select · o outline · t comments · / search · S sends comments · ? keys                                                                            "
+"c comment · v select · o outline · t comments · / search · S sends comments · Tab sessions · q back · ? keys                                                    "

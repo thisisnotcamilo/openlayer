@@ -15,7 +15,8 @@ use openlayer_client::{
     Client, Delivery, DiscoveryError, Focus, OriginRefusal, SessionTarget, SyncFault,
 };
 use openlayer_tui_app::{
-    App, Connection, Msg, Screen, SessionScreen, TaskScreen, first_screen, focus_of, update,
+    App, Connection, Msg, Screen, SessionScreen, TaskScreen, TranscriptCursor, first_screen,
+    focus_of, update,
 };
 
 use crate::view::View;
@@ -108,12 +109,12 @@ fn line_numbers_read_alike_beside_bold_and_italic_rows() {
         Msg::Core(input.expect("the session's live reader runs")),
         Instant::now(),
     );
-    let mut terminal = Terminal::new(TestBackend::new(60, 12)).expect("a test terminal");
+    let mut terminal = Terminal::new(TestBackend::new(60, 17)).expect("a test terminal");
     terminal
         .draw(|frame| View::default().draw(frame, &app))
         .expect("a frame");
     let buffer = terminal.backend().buffer();
-    let numbers: Vec<_> = [(3, 2), (3, 5), (1, 7)]
+    let numbers: Vec<_> = [(3, 4), (3, 7), (1, 9)]
         .map(|at| &buffer[at])
         .map(|cell| (cell.symbol(), cell.fg, cell.modifier))
         .into();
@@ -152,7 +153,7 @@ fn session_screen_draws_live_blocks_after_the_last_turn() {
             .expect("the session's live reader runs");
         update(&mut app, Msg::Core(input), Instant::now());
     }
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 21));
 }
 
 /// The rows of `screen` that carry the cursor bar, without the gutter: the bar, the line number,
@@ -244,7 +245,7 @@ fn session_screen_says_where_each_unconfirmed_send_stands() {
         }
     }
     app.client.tick(start + Duration::from_secs(11));
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 18));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 23));
 }
 
 #[test]
@@ -257,7 +258,7 @@ fn sent_comments_keep_the_indent_that_lines_up_the_quoted_text() {
         "<comments for=\"plan.md\">\n<comment id=\"c1\">\n  | # Login fix plan\n> | The session cookie expires first.\n  | Ship behind a flag.\n\nAna: Say why.\n</comment>\n</comments>",
     );
     let app = app_on(&mut fixture, session_screen(&target));
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 60, 16));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 60, 21));
 }
 
 /// The Bash row's line in a 72-column session screen of `fixture`.
@@ -266,7 +267,7 @@ fn bash_row(fixture: &mut ClientFixture, target: &SessionTarget) -> String {
         &mut View::default(),
         &app_on(fixture, session_screen(target)),
         72,
-        16,
+        20,
     );
     screen
         .lines()
@@ -367,7 +368,7 @@ fn a_failed_session_says_why_above_the_composer() {
         &mut View::default(),
         &app_on(&mut fixture, session_screen(&target)),
         60,
-        9,
+        11,
     );
     // And with no message saved, the start-failure copy still shows, as the web resolves the
     // reason first
@@ -376,7 +377,7 @@ fn a_failed_session_says_why_above_the_composer() {
         &mut View::default(),
         &app_on(&mut fixture, session_screen(&target)),
         60,
-        9,
+        11,
     );
     assert_eq!(without_message, failed);
     fixture.edit_session(&target.session, |session| {
@@ -392,7 +393,7 @@ fn a_failed_session_says_why_above_the_composer() {
         &mut View::default(),
         &app_on(&mut fixture, session_screen(&target)),
         60,
-        9,
+        11,
     );
     insta::assert_snapshot!(format!("{failed}\n{lost}"));
 }
@@ -474,8 +475,9 @@ fn the_interrupt_question_names_the_running_subagents() {
         update(&mut app, Msg::Key(key_of(key)), Instant::now());
     }
     update(&mut app, Msg::Key(esc()), Instant::now());
+    update(&mut app, Msg::Key(key_of('q')), Instant::now());
     update(&mut app, Msg::Key(key_of('I')), Instant::now());
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 18));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 64, 23));
 }
 
 #[test]
@@ -494,8 +496,9 @@ fn a_queued_session_names_its_host_and_an_offline_host_blocks_the_send() {
         update(&mut app, Msg::Key(key_of(key)), Instant::now());
     }
     update(&mut app, Msg::Key(esc()), Instant::now());
+    update(&mut app, Msg::Key(key_of('q')), Instant::now());
     update(&mut app, Msg::Key(key_of('S')), Instant::now());
-    let offline = draw(&mut View::default(), &app, 72, 8);
+    let offline = draw(&mut View::default(), &app, 72, 10);
     let mut online = ClientFixture::signed_in(Focus::Home(mine()));
     let task = online.task("Fix login", "fix-login");
     let session = online.session(&task, SessionStatus::ReadyForLaunch, 0);
@@ -504,7 +507,7 @@ fn a_queued_session_names_its_host_and_an_offline_host_blocks_the_send() {
         &mut online,
         session_screen(&SessionTarget { task, session }),
     );
-    let header = draw(&mut View::default(), &back, 72, 8);
+    let header = draw(&mut View::default(), &back, 72, 10);
     let header = header.lines().next().unwrap_or_default();
     insta::assert_snapshot!(format!("{offline}\n{header}"));
 }
@@ -727,29 +730,29 @@ fn the_transcript_hint_names_the_keys_that_work_in_each_state() {
     let hint = |status, approval, queued| hint_with(status, approval, queued, false);
     assert_eq!(
         hint(SessionStatus::ReadyForInput, false, false),
-        "i write · q back · ? keys"
+        "i write · / search · q back · ? keys"
     );
     assert_eq!(
         hint(SessionStatus::Running, false, false),
-        "i write · X interrupt · q back · ? keys"
+        "i write · X interrupt · / search · q back · ? keys"
     );
     assert_eq!(
         hint(SessionStatus::NeedsApproval, true, false),
-        "y approve · n deny · Y approve all · i write · q back · ? keys"
+        "y approve · n deny · Y approve all · i write · / search · q back · ? keys"
     );
     assert_eq!(
         hint(SessionStatus::Running, false, true),
-        "S send now · dd remove · e edit · q back · ? keys"
+        "S send now · dd remove · e edit · / search · q back · ? keys"
     );
-    // Given a task with an artifact, then each line also names the key that lists them, and the
-    // longest still fits
+    // Given a task with an artifact, then each line also names the key that goes to them, and the
+    // longest gives up the search to fit
     assert_eq!(
         hint_with(SessionStatus::ReadyForInput, false, false, true),
-        "i write · a artifacts · q back · ? keys"
+        "i write · / search · Tab artifacts · q back · ? keys"
     );
     assert_eq!(
         hint_with(SessionStatus::NeedsApproval, true, false, true),
-        "y approve · n deny · Y approve all · i write · a artifacts · q back · ? keys"
+        "y approve · n deny · Y approve all · i write · Tab artifacts · q back · ? keys"
     );
 }
 
@@ -815,8 +818,8 @@ fn a_blank_row_separates_the_header_from_the_first_block_on_every_screen() {
     let session = app_on(&mut fixture, session_screen(&target));
     for (app, first) in [
         (&home, "Fix login"),
-        (&list, "Session 1"),
-        (&session, "You"),
+        (&list, " Sessions "),
+        (&session, " Session 1 "),
     ] {
         let screen = draw(&mut View::default(), app, 72, 8);
         let rows: Vec<&str> = screen.lines().collect();
@@ -906,7 +909,7 @@ fn tables_and_nested_lists_lay_out_as_the_web_does() {
     fixture.agent_message(&session, TABLE_AND_NESTED_LIST);
     let target = SessionTarget { task, session };
     let app = app_on(&mut fixture, session_screen(&target));
-    let mut terminal = Terminal::new(TestBackend::new(44, 20)).expect("a test terminal");
+    let mut terminal = Terminal::new(TestBackend::new(44, 25)).expect("a test terminal");
     terminal
         .draw(|frame| View::default().draw(frame, &app))
         .expect("a frame");
@@ -961,7 +964,7 @@ fn session_list_facts_sit_in_fixed_columns() {
         });
     }
     let app = app_on(&mut fixture, Screen::Task(TaskScreen::new(task)));
-    let screen = draw(&mut View::default(), &app, 70, 6);
+    let screen = draw(&mut View::default(), &app, 70, 7);
     let agents = columns_of(&screen, "Claude Code");
     let ages = columns_of(&screen, "· ");
     assert_eq!(agents.len(), 3, "{screen}");
@@ -1025,7 +1028,7 @@ fn a_queued_edit_and_a_permission_change_show_before_the_server_answers() {
     for key in "je and the tests".chars() {
         update(&mut app, Msg::Key(key_of(key)), Instant::now());
     }
-    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 21));
 }
 
 #[test]
@@ -1087,4 +1090,218 @@ fn a_slash_word_shows_the_menu_over_the_composer_with_the_choice_marked() {
     };
     update(&mut app, Msg::Key(next), Instant::now());
     insta::assert_snapshot!(draw(&mut View::default(), &app, 80, 14));
+}
+
+/// `keys` one at a time, each followed by a frame that goes back to the app, as in the loop.
+fn drive(app: &mut App, view: &mut View, keys: &str) -> String {
+    let (width, height) = app.size;
+    let mut screen = draw(view, app, width, height);
+    app.transcript_frame = view.transcript.take();
+    for c in keys.chars() {
+        let key = match c {
+            '\n' => openlayer_tui_app::keys::Key {
+                code: openlayer_tui_app::keys::KeyCode::Enter,
+                ctrl: false,
+                alt: false,
+            },
+            '\u{1b}' => esc(),
+            c if c.is_control() => openlayer_tui_app::keys::Key {
+                code: openlayer_tui_app::keys::KeyCode::Char(char::from(c as u8 + b'a' - 1)),
+                ctrl: true,
+                alt: false,
+            },
+            c => key_of(c),
+        };
+        update(app, Msg::Key(key), Instant::now());
+        screen = draw(view, app, width, height);
+        app.transcript_frame = view.transcript.take();
+    }
+    screen
+}
+
+const CTRL_B: &str = "\u{2}";
+const CTRL_F: &str = "\u{6}";
+
+#[test]
+fn paging_shows_every_row_of_a_tall_item_and_never_loses_the_cursor() {
+    // Given a message, one of 70 rows, and one more, on a screen of 24 rows
+    let (mut fixture, target) = session_world(1);
+    let rows: Vec<String> = (1..=70).map(|n| format!("- row {n};")).collect();
+    fixture.agent_message(&target.session, &rows.join("\n"));
+    fixture.agent_message(&target.session, "The end");
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let mut view = View::default();
+    for (way, other) in [(CTRL_B, CTRL_F), (CTRL_F, CTRL_B)] {
+        let mut seen = std::collections::BTreeSet::new();
+        // The screen before the first key counts too
+        for keys in std::iter::once("").chain([way; 12]) {
+            let screen = drive(&mut app, &mut view, keys);
+            assert!(!selected_rows(&screen).is_empty(), "no cursor on\n{screen}");
+            seen.extend((1..=70).filter(|n| screen.contains(&format!("row {n};"))));
+        }
+        assert_eq!(seen.len(), 70, "{other:?} {seen:?}");
+    }
+    let end = drive(&mut app, &mut view, "");
+    assert!(end.contains("The end"), "{end}");
+}
+
+#[test]
+fn the_cursors_item_stays_on_screen_when_it_collapses_or_the_window_widens() {
+    let (mut fixture, target) = session_world(1);
+    let result: Vec<String> = (1..=200).map(|n| format!("out{n}")).collect();
+    fixture.bash_call(&target.session, "cargo test", &result.join("\n"));
+    fixture.agent_message(&target.session, &"word ".repeat(600));
+    fixture.agent_message(&target.session, &"last ".repeat(300));
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (60, 24);
+    let mut view = View::default();
+    // Given a call scrolled far into its result, when Enter closes it, or Esc the search in it
+    for keys in ["ggj\n\u{6}\u{6}\n", "/out199\n\u{6}\u{1b}"] {
+        let screen = drive(&mut app, &mut view, keys);
+        assert!(!selected_rows(&screen).is_empty(), "{keys:?}\n{screen}");
+    }
+    // Given a message scrolled to its end, when the window is wider, then it has fewer rows
+    drive(&mut app, &mut view, "ggjj\u{6}\u{6}");
+    app.size = (160, 24);
+    let screen = drive(&mut app, &mut view, "");
+    assert!(!selected_rows(&screen).is_empty(), "{screen}");
+}
+
+#[test]
+fn a_search_marks_the_match_the_app_is_on() {
+    // Given "cargo" in a call's command, and far down its result
+    let (mut fixture, target) = session_world(0);
+    let mut result: Vec<String> = (1..=200).map(|n| format!("out{n}")).collect();
+    result[150] = "then cargo ended".to_owned();
+    fixture.bash_call(&target.session, "cargo test", &result.join("\n"));
+    fixture.agent_message(
+        &target.session,
+        "See the long and winding [docs](https://example.com/guide/auth) for auth",
+    );
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (60, 24);
+    let mut view = View::default();
+    let current = |app: &App, view: &mut View| -> String {
+        let mut terminal = Terminal::new(TestBackend::new(60, 24)).expect("a terminal");
+        terminal
+            .draw(|frame| view.draw(frame, app))
+            .expect("a frame");
+        let buffer = terminal.backend().buffer();
+        let marked = |y: &u16| (0..60).any(|x| buffer[(x, *y)].bg == Color::Cyan);
+        let row = (3..20).find(marked).expect("the current match on screen");
+        (0..60).map(|x| buffer[(x, row)].symbol()).collect()
+    };
+    // When n goes from match to match, then the row marked is the match's own
+    drive(&mut app, &mut view, "gg/cargo\n");
+    assert!(current(&app, &mut view).contains("command"));
+    drive(&mut app, &mut view, "n");
+    assert!(current(&app, &mut view).contains("then cargo ended"));
+    // And an address that starts a row is text like any other
+    drive(&mut app, &mut view, "/auth\n");
+    assert!(current(&app, &mut view).contains("guide/auth"));
+    drive(&mut app, &mut view, "n");
+    assert!(current(&app, &mut view).contains("for auth"));
+}
+
+#[test]
+fn live_text_taller_than_the_screen_scrolls() {
+    let (mut fixture, target) = session_world(1);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let rows: Vec<String> = (1..=80).map(|n| format!("- live {n};")).collect();
+    let input = fixtures::live_block(
+        &app.client,
+        &target.session,
+        1,
+        LiveBlockKind::Text,
+        &rows.join("\n"),
+    );
+    let input = input.expect("the session's live reader runs");
+    update(&mut app, Msg::Core(input), Instant::now());
+    let mut view = View::default();
+    let mut seen = std::collections::BTreeSet::new();
+    for keys in std::iter::once("").chain([CTRL_B; 8]) {
+        let screen = drive(&mut app, &mut view, keys);
+        seen.extend((1..=80).filter(|n| screen.contains(&format!("live {n};"))));
+    }
+    let top = drive(&mut app, &mut view, "");
+    assert!(top.contains("Message 1"), "{top}");
+    for _ in 0..8 {
+        drive(&mut app, &mut view, CTRL_F);
+    }
+    assert_eq!(seen.len(), 80, "{seen:?}");
+    assert_eq!(
+        match &app.screen {
+            Screen::Session(screen) => (screen.cursor.clone(), screen.place.is_some()),
+            _ => unreachable!(),
+        },
+        (TranscriptCursor::Tail, false)
+    );
+}
+
+#[test]
+fn gg_shows_the_top_of_the_only_item() {
+    let (mut fixture, target) = session_world(0);
+    let rows: Vec<String> = (1..=60).map(|n| format!("- row {n};")).collect();
+    fixture.user_message(&target.session, &rows.join("\n"));
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let mut view = View::default();
+    for keys in ["gg", "G\u{2}\u{2}\u{2}\u{2}\u{2}"] {
+        let screen = drive(&mut app, &mut view, keys);
+        assert!(screen.contains("row 1;"), "{keys:?}\n{screen}");
+    }
+}
+
+#[test]
+fn another_width_keeps_the_same_text_at_the_top() {
+    // Given a long message scrolled to its middle, as `f` and a resize find it
+    let (mut fixture, target) = session_world(1);
+    let words: Vec<String> = (1..=900).map(|n| format!("word{n}")).collect();
+    fixture.agent_message(&target.session, &words.join(" "));
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (60, 24);
+    let mut view = View::default();
+    let first = |screen: &str| -> usize {
+        let row = screen
+            .lines()
+            .nth(4)
+            .expect("the first row of the transcript");
+        let at = row.find("word").expect("a word") + 4;
+        let digits: String = row[at..].chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().expect("its number")
+    };
+    let before = first(&drive(&mut app, &mut view, "\u{2}\u{2}\u{2}"));
+    // When the screen is twice as wide, then the top is within a few rows of where it was
+    app.size = (120, 24);
+    let after = first(&drive(&mut app, &mut view, ""));
+    assert!(after.abs_diff(before) < 40, "{before} became {after}");
+}
+
+#[test]
+fn without_color_a_filled_title_and_a_match_are_in_reverse_video() {
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let mut view = View {
+        no_color: true,
+        ..View::default()
+    };
+    drive(&mut app, &mut view, "/message 1\n");
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("a terminal");
+    terminal
+        .draw(|frame| view.draw(frame, &app))
+        .expect("a frame");
+    let cells = &terminal.backend().buffer().content;
+    let reversed = cells
+        .iter()
+        .filter(|cell| cell.modifier.contains(Modifier::REVERSED));
+    let text: String = reversed.map(ratatui::buffer::Cell::symbol).collect();
+    assert_eq!(text, " Session 1 Message 1");
+    assert!(
+        cells
+            .iter()
+            .all(|cell| cell.fg == Color::Reset && cell.bg == Color::Reset)
+    );
 }

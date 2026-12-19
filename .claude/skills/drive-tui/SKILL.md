@@ -19,7 +19,7 @@ description: Drive the real openlayer-tui binary from the shell to test a TUI ch
     ```
     Use a `--cwd` with no `.openlayer/tasks` link above it, or the TUI opens that task instead of Home.
 4. **Sign in, once per stack.** Signed out, the TUI shows a sign-in panel. Send `Enter`, read the `https://auth.<stack>.localhost/ui/v2/login/device?user_code=...` link from the screen, open it in the stack's agent-browser session (`test-it-locally`, step 4), press Continue, pick the test user, and Allow. The TUI saves `~/.openlayer/openlayer/tui-session-devstack-<stack>.json` (mode 0600), and later runs reuse it. A server's file is `tui-session-server-<id>.json`, where `<id>` is the native app's server id. `:logout` removes only the current file and leaves other servers' files and the CLI's `session-*.json` alone.
-5. **Loop: keys, then wait, then judge.** Send keys with `keys` (key names such as `Enter`, `Escape`, `C-c`; any other argument is typed as text, so `3j` sends a count and a motion), `type`, or `paste`. Then `wait` for a pattern you expect, or `settle` for the screen to stop changing. Both print the screen. Read every line, down to alignment, truncation, and the bottom line, which names the keys that work there. `apps/openlayer-tui/docs/keys.md` lists the bindings: `j`/`k` move, `Enter` opens, `i` writes in the composer and `Enter` sends, `y`/`n` answer an approval, `q` goes back, `:q` quits.
+5. **Loop: keys, then wait, then judge.** Send keys with `keys` (key names such as `Enter`, `S-Enter`, `Escape`, `C-c`; any other argument is typed as text, so `3j` sends a count and a motion), `type`, or `paste`. Then `wait` for a pattern you expect, or `settle` for the screen to stop changing. Both print the screen. Read every line, down to alignment, truncation, and the bottom line, which names the keys that work there. `apps/openlayer-tui/docs/keys.md` lists the bindings: `j`/`k` move, `Enter` opens, `i` writes in the composer and `Enter` sends, `y`/`n` answer an approval, `q` goes back, `:q` quits.
 6. **Photograph (Rex only).** `shot "$h" out.png` switches the Rex app to the run for about two seconds, photographs the window, and puts the app back. Then Read the PNG.
 7. **Stop.** `stop "$h"` ends the TUI and removes its terminal. `ls` lists live runs. Stop every run you started, including after a failure.
 
@@ -43,5 +43,6 @@ bun apps/openlayer-tui/e2e/review-journey.ts
 ## Gotchas
 
 - Under tmux the TUI says images are off because a detached tmux has no outer terminal. Use Rex to see images.
+- Under tmux, `S-Enter` reaches the TUI as `Enter`, because each run's tmux starts with its defaults. Use Rex to test shift+enter, or turn it on in the run's own server before the TUI starts.
 - `shot` needs Remote Control turned on in the Rex app (Settings, General). Ask the user to turn it on; leave their settings as they are.
 - A failed `wait` prints the last screen and exits 1. Read that screen before you retry with a longer `--timeout`.

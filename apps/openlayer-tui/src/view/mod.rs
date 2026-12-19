@@ -7,8 +7,10 @@
 
 mod artifact;
 mod copy;
+mod found;
 mod home;
 mod markdown;
+mod message_box;
 mod overlay;
 mod session;
 mod task;
@@ -24,11 +26,12 @@ use ratatui::widgets::Paragraph;
 
 use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
-use openlayer_tui_app::artifact::{Viewer, takes_comments};
+use openlayer_tui_app::artifact::{Shown, Viewer, takes_comments};
+use openlayer_tui_app::editor::{Editor, Mode};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
     App, ArtifactPane, Connection, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
-    TranscriptCursor,
+    TranscriptCursor, TranscriptFrame,
 };
 
 use self::copy::Tone;
@@ -39,6 +42,15 @@ pub use self::artifact::EmbedPlacement;
 #[derive(Default)]
 pub struct View {
     turns: session::TurnCache,
+    /// The first row shown of a message taller than its box, and of a comment.
+    message_top: usize,
+    comment_top: usize,
+    /// The box that has the keys takes typed text, so the cursor is a bar; `None` without one.
+    pub inserting: Option<bool>,
+    /// `$NO_COLOR` is set. crossterm then drops colors, and with them the modifiers of their cell.
+    pub no_color: bool,
+    /// What the last frame showed of the transcript, for the app's keys that move by screens.
+    pub transcript: Option<TranscriptFrame>,
     /// The TUI runs inside tmux, where a copy reaches the clipboard only with `set-clipboard`.
     pub inside_tmux: bool,
     /// Where the web app is, once the driver knows; with `hyperlinks`, a page drawn as a
@@ -75,9 +87,19 @@ impl View {
             self.turns.clear();
         }
         self.placements.clear();
+        self.transcript = None;
+        self.inserting = match app.layer() {
+            Layer::Composer | Layer::CommentEditor => Some(true),
+            Layer::BoxNormal | Layer::BoxVisual => Some(false),
+            _ => None,
+        };
         let web = self.app_origin.as_deref().filter(|_| self.hyperlinks);
         let placements = &mut self.placements;
-        let mut out = artifact::Out { placements, web };
+        let mut out = artifact::Out {
+            placements,
+            web,
+            comment_top: &mut self.comment_top,
+        };
         match &app.screen {
             Screen::Home => {
                 let view = app.client.home();
@@ -101,17 +123,17 @@ impl View {
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
                 let pane = (&screen.artifacts, &screen.task);
                 if let Some(main) = with_pane(frame, body, app, pane, now_ms, &mut out) {
-                    task::draw(frame, main, screen, &view, approvals, now_ms);
+                    task::draw(frame, main, (screen, app.side()), &view, approvals, now_ms);
                 }
             }
             Screen::Session(screen) => {
-                Self::draw_session(
+                self.transcript = Self::draw_session(
                     frame,
                     (header, body),
                     app,
                     screen,
                     (&environment, now_ms),
-                    (&mut self.turns, &mut out),
+                    (&mut self.turns, &mut self.message_top, &mut out),
                 );
             }
         }
@@ -138,6 +160,9 @@ impl View {
         } else if !matches!(app.client.auth(), AuthState::SignedIn) {
             overlay::sign_in(frame, frame.area(), app.client.auth(), &environment);
         }
+        if self.no_color {
+            without_color(frame.buffer_mut());
+        }
     }
 }
 
@@ -148,19 +173,12 @@ impl View {
         app: &App,
         screen: &SessionScreen,
         (environment, now_ms): (&str, i64),
-        (turns, out): (&mut session::TurnCache, &mut artifact::Out<'_>),
-    ) {
+        (turns, message_top, out): (&mut session::TurnCache, &mut usize, &mut artifact::Out<'_>),
+    ) -> Option<TranscriptFrame> {
         let view = app.client.session_view(&screen.target);
         let task = app.client.task_view(&screen.target.task);
         let session = view.session();
-        let title = format!(
-            "{} › {}",
-            task.task.map_or("Task", |task| task.name.as_str()),
-            session
-                .as_ref()
-                .and_then(|s| s.display_title())
-                .unwrap_or("Untitled session"),
-        );
+        let title = task.task.map_or("Task", |task| task.name.as_str());
         let artifacts = app.client.task_artifacts(&screen.target.task);
         let written = session::Written {
             slug: task.task.and_then(|task| task.slug.as_deref()),
@@ -184,16 +202,19 @@ impl View {
             frame,
             header,
             environment,
-            &title,
+            title,
             status.as_ref().map(|(label, tone)| (label.as_str(), *tone)),
             &view.health(),
             view.live_status(),
         );
         let pane = (&screen.artifacts, &screen.target.task);
-        if let Some(main) = with_pane(frame, body, app, pane, now_ms, out) {
-            let content = (&view, &written, (app.numbers, app.side()));
-            session::draw(frame, main, screen, content, turns, now_ms);
-        }
+        let main = with_pane(frame, body, app, pane, now_ms, out)?;
+        let content = (
+            &view,
+            &written,
+            (app.numbers, app.side(), app.overlay.is_some()),
+        );
+        session::draw(frame, main, screen, content, (turns, message_top), now_ms)
     }
 }
 
@@ -214,6 +235,42 @@ fn with_pane(
         artifact::draw(frame, area, (app, pane, task), focused, now_ms, out);
     }
     main
+}
+
+/// The title of a side of the screen, its facts after it. The side with the keys has its name in a
+/// filled label, so it reads apart without color too.
+fn side_title(
+    title: &str,
+    facts: Option<(&str, Tone)>,
+    focused: bool,
+    width: u16,
+) -> Line<'static> {
+    let facts = facts.map(|(facts, tone)| Span::styled(format!("· {facts}"), tone_style(tone)));
+    let room = usize::from(width).saturating_sub(
+        facts
+            .as_ref()
+            .map_or(0, |facts| text::width(&facts.content))
+            + 2,
+    );
+    let style = if focused {
+        let filled = Modifier::BOLD | Modifier::REVERSED;
+        Style::new().fg(Color::Cyan).add_modifier(filled)
+    } else {
+        tone_style(Tone::Quiet)
+    };
+    let name = Span::styled(format!(" {} ", text::truncate(title, room)), style);
+    Line::from_iter([Some(name), facts].into_iter().flatten())
+}
+
+/// What color alone told, a search match or a selected block, is in reverse video instead.
+fn without_color(buffer: &mut ratatui::buffer::Buffer) {
+    for cell in &mut buffer.content {
+        if cell.bg != Color::Reset {
+            cell.modifier.insert(Modifier::REVERSED);
+        }
+        cell.fg = Color::Reset;
+        cell.bg = Color::Reset;
+    }
 }
 
 fn tone_style(tone: Tone) -> Style {
@@ -310,15 +367,70 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) 
     frame.render_widget(Paragraph::new(line), area);
 }
 
+/// While a search is on, on either side.
+const SEARCH_HINT: &str = "n next match · N previous match · Esc ends the search · ? keys";
+
+/// The keys of the session list or the artifact list.
+fn list_hint(app: &App, side: &str) -> String {
+    let search = match (&app.screen, app.side()) {
+        (Screen::Task(screen), PaneFocus::Main) => screen.search.is_some(),
+        (Screen::Task(screen), PaneFocus::Artifact) => screen.artifacts.search.is_some(),
+        (Screen::Session(screen), _) => screen.artifacts.search.is_some(),
+        (Screen::Home, _) => false,
+    };
+    if search {
+        return SEARCH_HINT.to_owned();
+    }
+    let keys = [
+        Some("Enter opens"),
+        Some("/ search"),
+        full_screen_hint(app),
+        Some(side),
+        Some("? keys"),
+    ];
+    fitted(keys, &["/ search"], app)
+}
+
+/// The keys of a hint line, less the `spare` ones, in order, where it is narrower than all.
+fn fitted<const N: usize>(keys: [Option<&str>; N], spare: &[&str], app: &App) -> String {
+    let mut keys: Vec<&str> = keys.into_iter().flatten().collect();
+    for spare in spare {
+        if text::width(&keys.join(" · ")) > usize::from(app.size.0) {
+            keys.retain(|key| key != spare);
+        }
+    }
+    // On a narrower line still, the last key stays: it names the way out or the key help.
+    while keys.len() > 1 && text::width(&keys.join(" · ")) > usize::from(app.size.0) {
+        keys.remove(keys.len() - 2);
+    }
+    keys.join(" · ")
+}
+
+/// What `f` does now, where it does something.
+fn full_screen_hint(app: &App) -> Option<&'static str> {
+    let hidden = match &app.screen {
+        Screen::Session(screen) => &screen.artifacts,
+        Screen::Task(screen) => &screen.artifacts,
+        Screen::Home => return None,
+    };
+    match (app.can_split(), app.pane_geometry().split) {
+        _ if matches!(hidden.shown, Shown::Hidden) => None,
+        (false, _) => None,
+        (true, true) => Some("f full screen"),
+        (true, false) => Some("f split"),
+    }
+}
+
 fn hint(app: &App) -> String {
     let keys = match app.layer() {
         Layer::Composer if composer_edits(app) => {
-            "-- INSERT --  Enter saves · ctrl-j new line · Esc cancels"
+            return box_hint(app, "Enter saves");
         }
         Layer::Composer if composer_menu(app) => {
             "-- INSERT --  ctrl-n/ctrl-p choose · ctrl-y completes · Enter sends"
         }
-        Layer::Composer => "-- INSERT --  Enter sends · ctrl-j new line · Esc normal mode",
+        Layer::Composer => return box_hint(app, "Enter sends"),
+        Layer::BoxNormal | Layer::BoxVisual => return box_hint(app, box_enter(app)),
         Layer::Transcript => return transcript_hint(app),
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
         Layer::Disconnected
@@ -331,16 +443,56 @@ fn hint(app: &App) -> String {
         Layer::SessionList if session_list_waits(app) => {
             "y approve · n deny · Y approve all · ? keys · :q quits"
         }
-        Layer::HomeList | Layer::SessionList => "? keys · :q quits",
-        Layer::ArtifactList => "Enter opens · q closes · Tab conversation · ? keys",
+        Layer::HomeList => "? keys · :q quits",
+        Layer::SessionList => return list_hint(app, "Tab artifacts"),
+        Layer::ArtifactList => return list_hint(app, "q closes · Tab sessions"),
         Layer::Document => return document_hint(app),
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
-        Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft",
+        Layer::CommentEditor => return box_hint(app, "Enter posts"),
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
         Layer::Outline => "Enter goes to the heading · Esc back to the document · ? keys",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     };
     keys.to_owned()
+}
+
+/// What `Enter` does in the box that has the keys.
+fn box_enter(app: &App) -> &'static str {
+    match app.side() {
+        PaneFocus::Artifact => "Enter posts",
+        PaneFocus::Main if composer_edits(app) => "Enter saves",
+        PaneFocus::Main => "Enter sends",
+    }
+}
+
+const VISUAL_KEYS: [&str; 4] = ["y copy", "d delete", "c change", "Esc ends"];
+
+/// The mode of the box that has the keys, and the keys that matter in it.
+fn box_hint(app: &App, enter: &str) -> String {
+    let newline = if app.reports_shift_enter {
+        "shift+Enter new line"
+    } else {
+        "ctrl-j new line"
+    };
+    let (mode, keys) = match app.message_box().map(Editor::mode) {
+        Some(Mode::Insert) | None => (
+            "INSERT",
+            [enter, newline, "ctrl-g editor", "Esc normal mode"],
+        ),
+        Some(Mode::Normal) => ("NORMAL", [enter, "i insert", "ctrl-g editor", "q leaves"]),
+        Some(Mode::Visual) => ("VISUAL", VISUAL_KEYS),
+        Some(Mode::VisualLine) => ("VISUAL LINE", VISUAL_KEYS),
+    };
+    let first = format!("-- {mode} --  {}", keys[0]);
+    let help = (mode != "INSERT").then_some("? keys");
+    let keys = [
+        Some(first.as_str()),
+        Some(keys[1]),
+        Some(keys[2]),
+        Some(keys[3]),
+        help,
+    ];
+    fitted(keys, &["ctrl-g editor", "? keys"], app)
 }
 
 /// The artifact viewer of the screen on view.
@@ -356,13 +508,9 @@ fn viewer(app: &App) -> Option<&Viewer> {
 /// screen can split, which is where it does something.
 fn document_hint(app: &App) -> String {
     if viewer(app).is_some_and(|viewer| viewer.search.is_some()) {
-        return "n next match · N previous match · Esc clears the search · ? keys".to_owned();
+        return SEARCH_HINT.to_owned();
     }
-    let full = match (app.can_split(), app.pane_geometry().split) {
-        (false, _) => None,
-        (true, true) => Some("f full screen"),
-        (true, false) => Some("f split"),
-    };
+    let full = full_screen_hint(app);
     let comments = takes_comments(app);
     let keys = [
         comments.then_some("c comment"),
@@ -370,29 +518,30 @@ fn document_hint(app: &App) -> String {
         comments.then_some("o outline"),
         comments.then_some("t comments"),
         comments.then_some("/ search"),
-        (!comments).then_some("q back"),
-        (!comments).then_some("Tab conversation"),
         full,
         comments.then_some(if matches!(app.screen, Screen::Task(_)) {
             "S copies comments"
         } else {
             "S sends comments"
         }),
+        Some("Tab sessions"),
+        Some("q back"),
         Some("? keys"),
     ];
-    let mut keys: Vec<&str> = keys.into_iter().flatten().collect();
-    for spare in ["v select", "/ search", "o outline"] {
-        if text::width(&keys.join(" · ")) > usize::from(app.size.0) {
-            keys.retain(|key| *key != spare);
-        }
-    }
-    keys.join(" · ")
+    let spare = [
+        "v select",
+        "q back",
+        "Tab sessions",
+        "/ search",
+        "o outline",
+    ];
+    fitted(keys, &spare, app)
 }
 
 /// Whether the composer shows the slash command menu.
 fn composer_menu(app: &App) -> bool {
     matches!(&app.screen, Screen::Session(screen)
-        if !app.client.session_view(&screen.target).slash_commands(screen.composer.text()).is_empty())
+        if !app.client.session_view(&screen.target).slash_commands(screen.composer.typed()).is_empty())
 }
 
 /// Whether the composer holds a queued message being edited.
@@ -410,12 +559,15 @@ fn session_list_waits(app: &App) -> bool {
 }
 
 /// The transcript's keys that do something now: the queued message's under the cursor, else
-/// the approval keys while one waits, else the interrupt key while the agent works; and the
-/// artifacts key when the task has any.
+/// the approval keys while one waits, else the interrupt key while the agent works; and the keys
+/// to the artifacts when the task has any.
 fn transcript_hint(app: &App) -> String {
     let Screen::Session(screen) = &app.screen else {
         return String::new();
     };
+    if screen.search.is_some() {
+        return SEARCH_HINT.to_owned();
+    }
     let view = app.client.session_view(&screen.target);
     let working = view.session().is_some_and(|session| {
         matches!(
@@ -432,12 +584,35 @@ fn transcript_hint(app: &App) -> String {
     } else {
         "i write"
     };
-    let artifacts = if app.client.task_artifacts(&screen.target.task).is_empty() {
-        ""
+    let artifacts = !app.client.task_artifacts(&screen.target.task).is_empty();
+    let keys = [
+        Some(now),
+        Some("/ search"),
+        full_screen_hint(app),
+        artifacts.then_some("Tab artifacts"),
+        Some("q back"),
+        Some("? keys"),
+    ];
+    fitted(keys, &["f full screen", "/ search"], app)
+}
+
+/// The cursor's bar in one column. Without the keys a side keeps a thin mark where its cursor is,
+/// so the bar shows on one side only.
+fn side_bar(selected: bool, focused: bool) -> Span<'static> {
+    match (selected, focused) {
+        (true, true) => Span::styled("▌", Style::new().fg(Color::Cyan)),
+        (true, false) => Span::styled("▏", tone_style(Tone::Quiet)),
+        (false, _) => Span::raw(" "),
+    }
+}
+
+/// [`cursor_style`] of a list on one side of the screen.
+fn side_cursor_style(selected: bool, focused: bool) -> (Span<'static>, Style) {
+    if selected && !focused {
+        (Span::styled("▏ ", tone_style(Tone::Quiet)), Style::new())
     } else {
-        " · a artifacts"
-    };
-    format!("{now}{artifacts} · q back · ? keys")
+        cursor_style(selected)
+    }
 }
 
 /// The cursor row's marker, so the row under the cursor reads without color too.

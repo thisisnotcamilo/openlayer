@@ -53,6 +53,12 @@ describe('key specs', () => {
 		expect(tmuxKeyArguments('C-pane')).toEqual(['-l', 'C-pane'])
 	})
 
+	test('Given shift and enter, when sent, then each backend gets its own key name and other S- text stays text', () => {
+		expect(tmuxKeyArguments('S-Enter')).toEqual(['S-Enter'])
+		expect(rexKey('S-Enter')).toBe('shift+enter')
+		expect(tmuxKeyArguments('S-Tab')).toEqual(['-l', 'S-Tab'])
+	})
+
 	test('Given the same specs, when sent through Rex, then they become Rex key names and text has no key', () => {
 		expect(rexKey('BSpace')).toBe('backspace')
 		expect(rexKey('PageDown')).toBe('page_down')

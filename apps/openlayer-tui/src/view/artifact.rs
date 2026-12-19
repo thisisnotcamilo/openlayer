@@ -21,13 +21,16 @@ use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
 use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row, clip};
 use openlayer_tui_app::artifact::outline::{headings, section_index};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, EDITOR_ROWS, EmbedStatus, MARGIN_WITHOUT_NUMBERS, PaneFocus, PaneGeometry, Shown,
-    Viewer, ViewerMode,
+    ArtifactPane, EmbedStatus, MARGIN_WITHOUT_NUMBERS, PaneFocus, PaneGeometry, Shown, Viewer,
+    ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
 use super::copy::{self, Tone};
-use super::{cursor_style, number, text, tone_style};
+use super::message_box::MessageBox;
+use super::{
+    cursor_style, found, number, side_bar, side_cursor_style, side_title, text, tone_style,
+};
 
 /// The cursor bar and the blank column left of every list row, and of the editor's text.
 const GUTTER: u16 = 2;
@@ -48,6 +51,8 @@ pub struct EmbedPlacement {
 pub(super) struct Out<'a> {
     pub placements: &'a mut Vec<EmbedPlacement>,
     pub web: Option<&'a str>,
+    /// The first row shown of a comment taller than its box.
+    pub comment_top: &'a mut usize,
 }
 
 /// Where the main side and the pane draw inside `body`: beside each other, else whichever side
@@ -89,7 +94,10 @@ pub(super) fn draw(
     let client = &app.client;
     match &pane.shown {
         Shown::Hidden => {}
-        Shown::List { cursor } => draw_list(frame, area, client, task, cursor.as_ref(), now_ms),
+        Shown::List { cursor } => {
+            let list = (cursor.as_ref(), pane.search.as_deref(), focused);
+            draw_list(frame, area, client, task, list, now_ms);
+        }
         Shown::Viewer(viewer) => {
             let geometry = app.pane_geometry();
             draw_viewer(frame, area, viewer, (app, task), (focused, geometry), out);
@@ -97,29 +105,18 @@ pub(super) fn draw(
     }
 }
 
-fn title_line(title: String, facts: Option<(String, Tone)>) -> Line<'static> {
-    let mut spans = vec![Span::styled(
-        title,
-        Style::new().add_modifier(Modifier::BOLD),
-    )];
-    if let Some((facts, tone)) = facts {
-        spans.push(Span::styled(format!(" · {facts}"), tone_style(tone)));
-    }
-    Line::from(spans)
-}
-
 fn draw_list(
     frame: &mut Frame<'_>,
     area: Rect,
     client: &Client,
     task: &TaskId,
-    cursor: Option<&openlayer_client::ArtifactId>,
+    (cursor, search, focused): (Option<&openlayer_client::ArtifactId>, Option<&str>, bool),
     now_ms: i64,
 ) {
     let view = client.artifact_list(task);
     let [title, list] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
     frame.render_widget(
-        Paragraph::new(title_line("Artifacts".to_owned(), None)),
+        Paragraph::new(side_title("Artifacts", None, focused, title.width)),
         title,
     );
     if view.rows.is_empty() {
@@ -146,7 +143,7 @@ fn draw_list(
         .skip(first)
         .take(room)
         .map(|(index, row)| {
-            let (marker, style) = cursor_style(index == at);
+            let (marker, style) = side_cursor_style(index == at, focused);
             let facts = match (row.artifact.is_deleted, row.open_threads) {
                 (true, _) => "deleted".to_owned(),
                 (false, Some(0) | None) => copy::age(now_ms, row.artifact.last_updated_at_ms),
@@ -165,12 +162,13 @@ fn draw_list(
             } else {
                 style
             };
-            Line::from(vec![
-                marker,
-                Span::styled(name, style),
+            let mut spans = vec![marker];
+            spans.extend(found::named(name, style, search, index == at));
+            spans.extend([
                 Span::raw(" ".repeat(pad + 2)),
                 Span::styled(facts, tone_style(Tone::Quiet)),
-            ])
+            ]);
+            Line::from(spans)
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list);
@@ -185,7 +183,10 @@ fn draw_viewer(
     out: &mut Out<'_>,
 ) {
     let view = app.client.artifact_view(task, &viewer.artifact);
-    let editor = matches!(viewer.mode, ViewerMode::Composing(_));
+    let editor = match &viewer.mode {
+        ViewerMode::Composing(draft) => geometry.editor_rows(&draft.editor),
+        _ => 0,
+    };
     let [outline, outline_rule, area, rule, comments] = Layout::horizontal([
         Constraint::Length(geometry.outline.saturating_sub(1)),
         Constraint::Length(geometry.outline.min(1)),
@@ -198,7 +199,7 @@ fn draw_viewer(
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
-        Constraint::Length(if editor { EDITOR_ROWS } else { 0 }),
+        Constraint::Length(editor),
     ])
     .areas(area);
     let projection = view.review();
@@ -213,19 +214,19 @@ fn draw_viewer(
             (copy::open_comments(open), Tone::Quiet)
         }),
     };
-    let room = usize::from(title.width).saturating_sub(
-        facts
-            .as_ref()
-            .map_or(0, |(facts, _)| text::width(facts) + text::width(" · ")),
-    );
-    let file_name = text::truncate(&file_name, room);
-    frame.render_widget(Paragraph::new(title_line(file_name, facts)), title);
+    let facts = facts.as_ref().map(|(facts, tone)| (facts.as_str(), *tone));
+    // The outline or the comments column can have the keys instead.
+    let in_outline = matches!(viewer.mode, ViewerMode::Outline { .. });
+    let in_comments = matches!(viewer.mode, ViewerMode::Threads { .. });
+    let in_document = focused && !in_outline && !in_comments;
+    let named = side_title(&file_name, facts, in_document, title.width);
+    frame.render_widget(Paragraph::new(named), title);
     if let Some(layout) = viewer.layout() {
         let open = projection
             .into_iter()
             .flat_map(|projection| projection.visible(Visibility::Open));
         let marks = Marks::of(layout, open.map(|thread| &thread.placement));
-        let place = (doc, geometry.margin, focused);
+        let place = (doc, geometry.margin, in_document);
         let lines = doc_lines(app, layout, viewer, &view, &marks, place);
         frame.render_widget(Paragraph::new(lines), doc);
         let text = Rect {
@@ -236,22 +237,30 @@ fn draw_viewer(
         embeds_drawn(layout, viewer, &view, text, frame.buffer_mut(), out);
     }
     if let ViewerMode::Composing(draft) = &viewer.mode {
-        draw_editor(
-            frame,
-            editor_area,
-            &draft.text,
-            viewer.layout().map_or(1, |layout| {
-                layout.lines_in(&(draft.selection.first..=draft.selection.last))
-            }),
-        );
+        let blocks = viewer.layout().map_or(1, |layout| {
+            layout.lines_in(&(draft.selection.first..=draft.selection.last))
+        });
+        let title = if blocks == 1 {
+            "Comment on this block".to_owned()
+        } else {
+            format!("Comment on {blocks} blocks")
+        };
+        let comment = MessageBox {
+            editor: &draft.editor,
+            title: &title,
+            placeholder: "Write a comment",
+            focused,
+            covered: app.overlay.is_some(),
+        };
+        comment.draw(frame, editor_area, out.comment_top);
     }
     if !rule.is_empty() {
         draw_rule(frame, rule);
-        draw_comments(frame, comments, viewer, &view);
+        draw_comments(frame, comments, viewer, &view, focused && in_comments);
     }
     if !outline_rule.is_empty() {
         draw_rule(frame, outline_rule);
-        draw_outline(frame, outline, viewer, &view);
+        draw_outline(frame, outline, viewer, &view, focused && in_outline);
     }
 }
 
@@ -265,7 +274,13 @@ fn draw_rule(frame: &mut Frame<'_>, area: Rect) {
 /// The outline: every heading, indented by its level, under the pane's title row. The bar marks
 /// the one under the cursor while the outline has the keys; otherwise `›` marks the section of the
 /// document's cursor.
-fn draw_outline(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
+fn draw_outline(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    viewer: &Viewer,
+    view: &ArtifactView<'_>,
+    focused: bool,
+) {
     let [title, _, list] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
@@ -273,7 +288,7 @@ fn draw_outline(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &Artif
     ])
     .areas(area);
     frame.render_widget(
-        Paragraph::new(title_line("Outline".to_owned(), None)),
+        Paragraph::new(side_title("Outline", None, focused, title.width)),
         title,
     );
     let blocks = view.markdown().map(|markdown| markdown.document.blocks());
@@ -353,7 +368,7 @@ fn doc_lines(
         .take(usize::from(area.height))
         .map(|(index, row)| {
             let block = row.block();
-            let cursor = block == Some(viewer.cursor) && focused;
+            let cursor = block == Some(viewer.cursor);
             let row_index = u32::try_from(index).unwrap_or(u32::MAX);
             let mark = match marks.at(row_index) {
                 Some(Mark::Start) => "●",
@@ -361,7 +376,7 @@ fn doc_lines(
                 Some(Mark::Approximate) => "○",
                 None => " ",
             };
-            let bar = if cursor { "▌" } else { " " };
+            let bar = side_bar(cursor, focused);
             // A page or a text file is one line, which needs no number.
             let line = markdown.and_then(|_| layout.line_starting(row_index));
             let number = number(app.numbers, line, cursor_line, number_columns);
@@ -373,7 +388,8 @@ fn doc_lines(
                 Style::new()
             };
             let mut spans = vec![
-                Span::styled(format!("{bar}{mark}"), Style::new().fg(Color::Cyan)),
+                bar,
+                Span::styled(mark, Style::new().fg(Color::Cyan)),
                 number,
                 Span::raw(" "),
             ];
@@ -398,7 +414,7 @@ fn doc_lines(
                                 markup_style(markdown.markup.bytes[at], base)
                             });
                             match viewer.search.as_ref().and_then(|search| search.covers(at)) {
-                                Some(current) => match_style(style, current),
+                                Some(current) => found::match_style(style, current),
                                 None => style,
                             }
                         }),
@@ -438,11 +454,6 @@ fn styled(source: &str, range: Range<usize>, style: impl Fn(usize) -> Style) -> 
 }
 
 /// Text a search found, the match `n` went to last apart from the others.
-fn match_style(style: Style, current: bool) -> Style {
-    let back = if current { Color::Cyan } else { Color::Yellow };
-    style.fg(Color::Black).bg(back)
-}
-
 /// Syntax dim, the rest by its inline style.
 fn markup_style(markup: Markup, base: Style) -> Style {
     if markup.marker || markup.label {
@@ -607,26 +618,16 @@ fn link(buffer: &mut Buffer, area: Rect, url: &str) {
     }
 }
 
-fn draw_editor(frame: &mut Frame<'_>, area: Rect, draft: &str, blocks: usize) {
-    let title = if blocks == 1 {
-        "Comment on this block".to_owned()
-    } else {
-        format!("Comment on {blocks} blocks")
-    };
-    let width = usize::from(area.width.saturating_sub(GUTTER)).max(1);
-    let mut lines: Vec<String> = text::wrap(&format!("{draft}▏"), width);
-    let keep = usize::from(EDITOR_ROWS - 2);
-    let lines = lines.split_off(lines.len().saturating_sub(keep));
-    let title = Line::styled(title, Style::new().add_modifier(Modifier::BOLD));
-    let mut rows = vec![Line::default(), title];
-    rows.extend(lines.into_iter().map(|line| Line::raw(format!("  {line}"))));
-    frame.render_widget(Paragraph::new(rows), area);
-}
-
 /// The comments column: the threads the filter shows under the headings they belong to, the
 /// outdated ones last. While it has the keys the thread under its cursor stays in view, else
 /// the last one at or above the document's cursor.
-fn draw_comments(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
+fn draw_comments(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    viewer: &Viewer,
+    view: &ArtifactView<'_>,
+    focused: bool,
+) {
     let [title, _, list] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
@@ -643,9 +644,9 @@ fn draw_comments(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &Arti
         .map(|p| p.visible(viewer.visibility).collect());
     let facts = threads
         .as_ref()
-        .map(|threads| (format!("{filter} · {}", threads.len()), Tone::Quiet));
-    let mut heading = title_line("Comments".to_owned(), facts);
-    heading.spans.insert(0, Span::raw(" "));
+        .map(|threads| format!("{filter} · {}", threads.len()));
+    let facts = facts.as_deref().map(|facts| (facts, Tone::Quiet));
+    let heading = side_title("Comments", facts, focused, title.width);
     frame.render_widget(Paragraph::new(heading), title);
     let threads = threads.filter(|threads| !threads.is_empty());
     let (Some(threads), Some(markdown)) = (threads, view.markdown()) else {

@@ -323,6 +323,40 @@ fn an_upload_not_finished_when_its_raster_is_left_is_dropped() {
 }
 
 #[test]
+fn a_raster_comes_back_after_another_program_had_the_terminal_without_a_render() {
+    // Given a diagram the terminal shows
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![diagram(None)]), now);
+    reply(
+        &mut pixels,
+        Reply::Picture {
+            id: JobId(1),
+            slices: vec![slice(160)],
+        },
+    );
+    let mut before = Vec::new();
+    pixels.pump(&mut before, usize::MAX).expect("written");
+    // When the guard deleted the terminal's images, then the diagram is not drawn from one
+    assert!(pixels.forget_terminal_images(false));
+    let area = Rect::new(0, 0, 40, 5);
+    let place =
+        |pixels: &mut Pixels| pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area));
+    assert!(!place(&mut pixels));
+    // And the next demand sends the same image again, and asks the worker for nothing
+    pixels.want(&demand(vec![diagram(None)]), now);
+    assert!(sent(&pixels).is_empty());
+    let mut after = Vec::new();
+    pixels.pump(&mut after, usize::MAX).expect("written");
+    assert_eq!(begun(&before).len(), 1);
+    assert_eq!(begun(&after), begun(&before));
+    assert!(place(&mut pixels));
+    // And with nothing sent, the terminal owes no replies
+    let mut idle = Pixels::with_launch(&graphics(), stand_in);
+    assert!(!idle.forget_terminal_images(false));
+}
+
+#[test]
 fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
     // Given a diagram drawn for 8x16 cells, as Rex reports before its app shows the pane
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);

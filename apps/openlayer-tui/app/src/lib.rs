@@ -11,6 +11,8 @@ pub mod artifact;
 pub mod editor;
 mod home;
 pub mod keys;
+pub mod matches;
+pub mod message_box;
 mod numbers;
 mod overlay;
 mod session;
@@ -18,6 +20,7 @@ mod task;
 #[cfg(test)]
 mod tests;
 pub mod text;
+mod transcript_search;
 
 use std::time::{Duration, Instant};
 
@@ -28,14 +31,17 @@ use openlayer_client::{Client, Input, Submitted};
 
 pub use artifact::pixels::{EmbedKey, EmbedSize, PixelDemand};
 pub use artifact::{ArtifactPane, PaneFocus};
+use editor::Editor;
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
 pub use numbers::Numbers;
 pub use overlay::{Interrupting, Overlay, owner_rows};
 pub use session::{
-    Composer, SessionMode, SessionScreen, Stops, TranscriptCursor, written_artifact,
+    Composer, Place, SessionMode, SessionScreen, Stops, TranscriptCursor, TranscriptFrame,
+    written_artifact,
 };
 pub use task::TaskScreen;
+pub use transcript_search::{TranscriptSearch, input_summary};
 
 /// What the user is on. One variant at a time; each carries what that screen needs and
 /// nothing about another screen.
@@ -68,6 +74,13 @@ pub struct App {
     pub keys: KeySeq,
     /// The artifact pane of each session left in this run, restored when it opens again.
     pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
+    /// The message left unsent in each session left in this run.
+    drafts: std::collections::HashMap<openlayer_client::SessionId, Composer>,
+    /// The tasks whose artifact list was closed with `q` on the session list, so it stays closed
+    /// for the run. A session's own pane remembers the same of itself.
+    closed_lists: std::collections::HashSet<TaskId>,
+    /// What the last frame showed of the transcript, for the keys that move by screens.
+    pub transcript_frame: Option<TranscriptFrame>,
     /// `t`: the comments column, hidden at start at every width (ADR-47); the choice holds for
     /// the run.
     pub comments_shown: bool,
@@ -86,6 +99,9 @@ pub struct App {
     pub size: (u16, u16),
     /// The screen changed since the last frame.
     pub dirty: bool,
+    /// shift+enter arrives as [`keys::KeyCode::ShiftEnter`], not as enter. The shell sets it
+    /// before the first key, from what the terminal answered.
+    pub reports_shift_enter: bool,
 }
 
 /// One message into `update`. No `Debug`: a core input may carry a new session.
@@ -103,6 +119,27 @@ pub enum Msg {
         key: EmbedKey,
         size: EmbedSize,
     },
+    /// The answer to [`Flow::EditExternally`]: the text as the user left it.
+    Edited(Result<String, EditorFault>),
+    /// The answer to [`Flow::ReadClipboard`], before any later key: `None` when there is no
+    /// text on the clipboard or no way to read it.
+    Clipboard(Option<String>),
+}
+
+/// Why the user's editor returned no text. The text it was given is unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditorFault {
+    /// The text could not be saved to a file for the editor.
+    Unwritable,
+    /// The command in `$VISUAL` or `$EDITOR` was not found or cannot run.
+    NotStarted { command: String },
+    /// The editor returned at once and left the text as it was: it opened a window of its own,
+    /// whose edits cannot come back.
+    Detached { command: String },
+    /// The editor ended with an error; `code` is `None` when a signal ended it, such as ctrl-c.
+    Failed { command: String, code: Option<i32> },
+    /// The file is gone or is no longer UTF-8 text.
+    Unreadable,
 }
 
 /// What the loop does after an update.
@@ -113,6 +150,12 @@ pub enum Flow {
     /// Put this text on the terminal's clipboard (OSC 52): feedback where no session can take
     /// it (S9 D2).
     CopyToClipboard(String),
+    /// Open this text in the user's editor, then answer with [`Msg::Edited`].
+    EditExternally(String),
+    /// Put this text on the system clipboard, with no notice.
+    SetClipboard(String),
+    /// Answer with [`Msg::Clipboard`].
+    ReadClipboard,
 }
 
 /// How long a notice covers the key hints: sonner's default toast lifetime
@@ -166,6 +209,8 @@ pub enum Refused {
     NothingToOpen,
     /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
+    /// `f` with the artifact pane closed, where the sessions already fill the screen.
+    AlreadyFullScreen,
     /// `f` where the artifact already fills the screen: too few columns to split at all, or with
     /// the columns shown beside the document.
     TooNarrowToSplit {
@@ -178,8 +223,8 @@ pub enum Refused {
     NoComments,
     /// `o` or `go` on an artifact other than markdown.
     NoOutline,
-    /// A search with no artifact open.
-    NoArtifactOpen,
+    /// A search on Home.
+    NothingToSearch,
     /// `/`, `n`, or `N` before the artifact's body has loaded.
     ArtifactLoading,
     /// `/`, `n`, or `N` on a page or an image.
@@ -189,6 +234,12 @@ pub enum Refused {
     /// `n` or `N` with nothing searched for.
     NoSearch,
     NoMatch(String),
+    /// `p` with more on the clipboard than a message can be.
+    ClipboardTooLong,
+    /// `ctrl-g` got no text back. The draft is as it was.
+    ExternalEditor(EditorFault),
+    /// Only turns folded by a compaction match.
+    OnlyFoldedMatch(String),
     /// A session command with no session open.
     NoSessionOpen,
     /// A session command before the session's row has loaded.
@@ -213,6 +264,9 @@ impl App {
             overlay: None,
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
+            drafts: std::collections::HashMap::new(),
+            closed_lists: std::collections::HashSet::new(),
+            transcript_frame: None,
             comments_shown: false,
             outline_shown: false,
             numbers: Numbers::default(),
@@ -222,6 +276,7 @@ impl App {
             now,
             size: (80, 24),
             dirty: true,
+            reports_shift_enter: false,
         }
     }
 
@@ -266,9 +321,10 @@ impl App {
     }
 
     /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the header, the blank row
-    /// under it, and the bottom line.
+    /// under it, the title of a task's lists, and the bottom line.
     fn page(&self) -> usize {
-        usize::from(self.size.1.saturating_sub(3)).max(1)
+        let title = u16::from(!matches!(self.screen, Screen::Home));
+        usize::from(self.size.1.saturating_sub(3 + title)).max(1)
     }
 }
 
@@ -307,8 +363,14 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
             artifact::embed_sized(app, key, size);
             Flow::Continue
         }
+        Msg::Edited(edited) => {
+            message_box::edited(app, edited);
+            Flow::Continue
+        }
+        Msg::Clipboard(text) => message_box::clipboard_read(app, text),
     };
     follow_entry(app);
+    artifact::show_by_default(app);
     artifact::refresh(app);
     let focus = focus_of(app);
     app.client.focus(focus);
@@ -346,7 +408,17 @@ impl App {
 /// match is exhaustive over `Layer`, and each handler is exhaustive over its action enum.
 fn route_key(app: &mut App, key: Key) -> Flow {
     app.dirty = true;
+    // What the last key did says nothing of this one. The server's answers stay their time.
+    if !matches!(app.notice(), Some(Notice::Settled(_))) {
+        app.notice = None;
+    }
     let layer = app.layer();
+    if matches!(layer, Layer::BoxNormal | Layer::BoxVisual)
+        && app.message_box().is_some_and(Editor::awaits_char)
+        && let Some(c) = key.plain_char()
+    {
+        return message_box::take_char(app, c);
+    }
     if let Some(mode) = ModeKey::of(key)
         && let Some(flow) = mode_key(app, layer, mode)
     {
@@ -362,6 +434,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
                 } => $handle,
                 Feed::Pending => Flow::Continue,
                 Feed::Unbound(key) => {
+                    message_box::drop_half_typed(app);
                     app.notify(Notice::Unbound { key, layer });
                     Flow::Continue
                 }
@@ -378,6 +451,8 @@ fn route_key(app: &mut App, key: Key) -> Flow {
             dispatch!(keys::TRANSCRIPT_KEYS, |a, n| session::transcript(app, a, n))
         }
         Layer::Composer => dispatch!(keys::COMPOSER_KEYS, |a, _n| session::composer(app, a)),
+        Layer::BoxNormal => dispatch!(keys::BOX_NORMAL_KEYS, |a, n| message_box::vim(app, a, n)),
+        Layer::BoxVisual => dispatch!(keys::BOX_VISUAL_KEYS, |a, n| message_box::vim(app, a, n)),
         Layer::CommandLine => {
             dispatch!(keys::COMMAND_LINE_KEYS, |a, _n| overlay::command_line(
                 app, a
@@ -394,7 +469,9 @@ fn route_key(app: &mut App, key: Key) -> Flow {
         Layer::Document => dispatch!(keys::DOCUMENT_KEYS, |a, n| artifact::document(app, a, n)),
         Layer::Selecting => dispatch!(keys::SELECTING_KEYS, |a, n| artifact::selecting(app, a, n)),
         Layer::CommentEditor => {
-            dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
+            dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| message_box::insert(
+                app, a
+            ))
         }
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
         Layer::Outline => dispatch!(keys::OUTLINE_KEYS, |a, n| artifact::outline(app, a, n)),
@@ -458,24 +535,32 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::ConfirmQuit
             | Layer::ConfirmInterrupt
             | Layer::Selecting
+            | Layer::BoxNormal
+            | Layer::BoxVisual
             | Layer::OwnerPicker,
             ModeKey::Command,
         )
-        | (
-            Layer::Disconnected | Layer::SessionList | Layer::Transcript | Layer::ArtifactList,
+        | (Layer::Disconnected, ModeKey::Escape) => done,
+        (
+            Layer::SessionList | Layer::Transcript | Layer::ArtifactList | Layer::Document,
             ModeKey::Escape,
-        ) => done,
-        (Layer::Document, ModeKey::Escape) => {
+        ) => {
             artifact::clear_search(app);
             done
         }
-        // `Esc` cancels the selection, the draft (kept in the viewer's history of one), or the
-        // keys of the outline or the comments column; it never pops the back stack (ADR-59).
+        // `Esc` in a message box ends insert mode, and pressed again does nothing: a vim user
+        // presses it out of habit, and the transcript's keys act on the agent.
         (
-            Layer::Selecting | Layer::CommentEditor | Layer::Threads | Layer::Outline,
-            ModeKey::Escape,
-        )
-        | (Layer::Selecting | Layer::CommentEditor, ModeKey::Interrupt) => {
+            Layer::Composer | Layer::CommentEditor | Layer::BoxNormal | Layer::BoxVisual,
+            ModeKey::Escape | ModeKey::Interrupt,
+        ) => {
+            message_box::mode_key(app, mode);
+            done
+        }
+        // `Esc` cancels the selection, or the keys of the outline or the comments column; it
+        // never pops the back stack (ADR-59).
+        (Layer::Selecting | Layer::Threads | Layer::Outline, ModeKey::Escape)
+        | (Layer::Selecting, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);
             done
         }
@@ -488,14 +573,6 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
         (Layer::HomeList, ModeKey::Escape)
         | (Layer::HomeFilter, ModeKey::Escape | ModeKey::Interrupt) => {
             app.home.clear_filter();
-            done
-        }
-        (Layer::Composer, ModeKey::Escape | ModeKey::Interrupt) => {
-            if let Screen::Session(screen) = &mut app.screen {
-                screen.mode = SessionMode::Normal;
-                // Leaving an edit drops it and brings the draft back; a draft is kept.
-                screen.composer.cancel_edit();
-            }
             done
         }
         (
@@ -520,10 +597,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
 /// dropped.
 fn paste(app: &mut App, text: &str) {
     match app.layer() {
-        Layer::Composer => {
-            if let Screen::Session(screen) = &mut app.screen {
-                screen.composer.paste(text);
-            }
+        Layer::Composer | Layer::CommentEditor | Layer::BoxNormal | Layer::BoxVisual => {
+            message_box::paste(app, text);
         }
         Layer::HomeFilter => app.home.type_filter(&one_line(text)),
         Layer::CommandLine | Layer::Search => {
@@ -531,7 +606,6 @@ fn paste(app: &mut App, text: &str) {
                 line.push_str(&one_line(text));
             }
         }
-        Layer::CommentEditor => artifact::paste(app, text),
         Layer::Disconnected
         | Layer::SignIn
         | Layer::HomeList
@@ -580,11 +654,12 @@ fn sign_in(app: &mut App, action: SignInAction) -> Flow {
 /// own target when that composer is empty; everything else is a notice.
 fn on_settled(app: &mut App, settled: Vec<Settled>) {
     for event in settled {
-        if let Settled::SendRefused { target, text, .. } = &event
-            && let Screen::Session(screen) = &mut app.screen
-            && &screen.target == target
-        {
-            screen.composer.restore_if_empty(text);
+        if let Settled::SendRefused { target, text, .. } = &event {
+            let composer = match &mut app.screen {
+                Screen::Session(screen) if &screen.target == target => &mut screen.composer,
+                _ => app.drafts.entry(target.session.clone()).or_default(),
+            };
+            composer.restore_if_empty(text);
         }
         if let Settled::CommentRefused { write, .. } = &event {
             artifact::comment_refused(app, *write);

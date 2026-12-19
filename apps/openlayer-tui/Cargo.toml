@@ -23,7 +23,7 @@ openlayer-render.workspace = true
 crossterm = { version = "0.29", features = ["event-stream"] }
 futures-util = { version = "0.3", default-features = false }
 ratatui = "0.30"
-# `process` lowers the render worker's CPU priority (ADR 0015).
+# `process` lowers the render worker's CPU priority (ADR 0015) and ends the user's editor.
 rustix = { version = "1", default-features = false, features = ["std", "stdio", "event", "termios", "process"] }
 # `getrusage` for the memory budget's peak of each process (ADR 0018); the workspace forbids
 # the unsafe call it wraps.
@@ -33,6 +33,8 @@ serde_json.workspace = true
 signal-hook = "0.3"
 # Two workers decode shape bodies off the loop thread, so a 4 MB snapshot never delays a key.
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+# The private directory that holds a draft while the user's editor has it.
+tempfile = "3"
 unicode-width = "0.2"
 
 [dev-dependencies]
@@ -43,7 +45,6 @@ insta = "1"
 flate2 = "1"
 # The terminal guard tests run a child on a pseudo-terminal, never the real one.
 rustix = { version = "1", default-features = false, features = ["std", "pty", "termios", "event"] }
-tempfile = "3"
 
 [lints]
 workspace = true

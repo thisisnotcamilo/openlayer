@@ -26,6 +26,7 @@ const REX_KEY_NAMES = {
 export function rexKey(spec: string): string | undefined {
 	const key = parseKeySpec(spec)
 	if (key.kind === 'key') return REX_KEY_NAMES[key.name]
+	if (key.kind === 'shift-enter') return 'shift+enter'
 	if (key.kind === 'chord') return `${key.modifier}+${key.key}`
 	return undefined
 }

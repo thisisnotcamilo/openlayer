@@ -2,10 +2,9 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: draw(&pane.app)
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
-"   3 You                                                                        "
-"     Message 1                                                                  "
+" Session 1                                                                      "
 "                                                                                "
 "   2 Message 2                                                                  "
 "                                                                                "
@@ -13,4 +12,5 @@ expression: draw(&pane.app)
 "                                                                                "
 "▌4   ● Write /repo/src/plan.md                                                  "
 "                                                                                "
-"i write · a artifacts · q back · ? keys                                         "
+"❯ Write a message                                                               "
+"i write · / search · Tab artifacts · q back · ? keys                            "

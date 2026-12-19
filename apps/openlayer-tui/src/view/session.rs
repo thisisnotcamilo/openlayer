@@ -12,25 +12,27 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph};
-use serde_json::Value;
+use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{
     Approval, ApprovalStatus, Artifact, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
     QueuedMessage, SessionStatus, SessionView, SlashCommand, ToolCall, ToolOutcome, TranscriptItem,
     Turn, WriteRow,
 };
+use openlayer_tui_app::matches::folded;
+use openlayer_tui_app::message_box;
 use openlayer_tui_app::{
-    Numbers, PaneFocus, SessionMode, SessionScreen, Stops, TranscriptCursor, written_artifact,
+    Numbers, PaneFocus, SessionMode, SessionScreen, Stops, TranscriptCursor, TranscriptFrame,
+    input_summary, written_artifact,
 };
 
 use super::copy::{self, Tone};
-use super::{markdown, number, text, tone_style};
+use super::found::{self, Found};
+use super::message_box::MessageBox;
+use super::{markdown, number, side_bar, side_title, text, tone_style};
 
 /// Lines of a tool's input or result shown when it is expanded.
 const EXPANDED_LINES: usize = 30;
-/// Composer lines shown in insert mode before it scrolls.
-const COMPOSER_LINES: usize = 8;
 /// The cursor bar and a blank column. With the line numbers on, the transcript and the queue put
 /// them between the two.
 const GUTTER: usize = 2;
@@ -64,6 +66,16 @@ impl Unfinished {
             _ => Self::Quiet,
         }
     }
+}
+
+/// How much of a tool call or a thinking block shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Detail {
+    Collapsed,
+    /// A tool's input and result up to `EXPANDED_LINES` each.
+    Expanded,
+    /// All of it, while a search is on a match inside.
+    Whole,
 }
 
 /// The current turn's first item in a turn, and what its unfinished calls say.
@@ -113,8 +125,8 @@ impl Written<'_> {
 
 struct CachedTurn {
     _turn: Arc<Turn>,
-    /// Per item: whether it was wrapped expanded, and its lines.
-    items: Vec<Option<(bool, Vec<Line<'static>>)>>,
+    /// Per item: how much of it was wrapped, and its lines.
+    items: Vec<Option<(Detail, Vec<Line<'static>>)>>,
 }
 
 impl TurnCache {
@@ -123,7 +135,7 @@ impl TurnCache {
         turn: &Arc<Turn>,
         index: usize,
         width: usize,
-        expanded: &BTreeSet<ItemKey>,
+        detail: Detail,
         current: CurrentTurn,
         written: &Written<'_>,
     ) -> Vec<Line<'static>> {
@@ -138,9 +150,8 @@ impl TurnCache {
             _turn: Arc::clone(turn),
             items: vec![None; turn.items.len()],
         });
-        let open = expanded.contains(&turn.keys[index]);
-        if let Some((was_open, lines)) = &entry.items[index]
-            && *was_open == open
+        if let Some((wrapped, lines)) = &entry.items[index]
+            && *wrapped == detail
         {
             return lines.clone();
         }
@@ -148,8 +159,8 @@ impl TurnCache {
             Some((start, unfinished)) if index >= start => unfinished,
             _ => Unfinished::Quiet,
         };
-        let lines = item_lines(&turn.items[index], width, open, unfinished, written);
-        entry.items[index] = Some((open, lines.clone()));
+        let lines = item_lines(&turn.items[index], width, detail, unfinished, written);
+        entry.items[index] = Some((detail, lines.clone()));
         lines
     }
 
@@ -181,10 +192,14 @@ pub(super) fn draw(
     frame: &mut Frame<'_>,
     area: Rect,
     screen: &SessionScreen,
-    (view, written, (numbers, side)): (&SessionView<'_>, &Written<'_>, (Numbers, PaneFocus)),
-    cache: &mut TurnCache,
+    (view, written, (numbers, side, covered)): (
+        &SessionView<'_>,
+        &Written<'_>,
+        (Numbers, PaneFocus, bool),
+    ),
+    (cache, box_top): (&mut TurnCache, &mut usize),
     now_ms: i64,
-) {
+) -> Option<TranscriptFrame> {
     let stops = Stops::of(view);
     let gutter = Gutter {
         numbers,
@@ -194,6 +209,7 @@ pub(super) fn draw(
             0
         },
         cursor: stops.index(&screen.cursor),
+        focused: side == PaneFocus::Main,
     };
     let approvals = view.pending_approvals();
     let queued = &stops.queue;
@@ -215,17 +231,20 @@ pub(super) fn draw(
                 .map(move |line| Line::styled(format!("  {line}"), style))
         })
         .collect();
-    let composer_height = composer_height(screen, area.width);
+    let composer_height =
+        message_box::rows(screen.composer.editor(), area.width, frame.area().height);
     let queued_height = if queued.is_empty() {
         0
     } else {
         1 + queued.len().min(QUEUED_ROWS)
     };
     let commands = match screen.mode {
-        SessionMode::Insert => view.slash_commands(screen.composer.text()),
+        SessionMode::Insert => view.slash_commands(screen.composer.typed()),
         SessionMode::Normal => Vec::new(),
     };
-    let [transcript, notes_area, bar, queue, menu, composer] = Layout::vertical([
+    let [title, _, transcript, notes_area, bar, queue, menu, composer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(u16::from(message_box::has_rules(frame.area().height))),
         Constraint::Fill(1),
         Constraint::Length(u16::try_from(note_lines.len()).unwrap_or(0)),
         Constraint::Length(u16::from(!approvals.is_empty())),
@@ -234,6 +253,16 @@ pub(super) fn draw(
         Constraint::Length(composer_height),
     ])
     .areas(area);
+    let session = view.session();
+    let name = session
+        .as_ref()
+        .and_then(|session| session.display_title())
+        .unwrap_or("Untitled session");
+    let focused = side == PaneFocus::Main;
+    frame.render_widget(
+        Paragraph::new(side_title(name, None, focused, title.width)),
+        title,
+    );
     draw_menu(frame, menu, &commands, screen.composer.command());
     frame.render_widget(Paragraph::new(note_lines), notes_area);
     if !approvals.is_empty() {
@@ -246,19 +275,20 @@ pub(super) fn draw(
         };
         draw_queued(frame, queue, queued, selected, (gutter, stops.queued(0)));
     }
-    draw_composer(frame, composer, screen);
-    let content = (view, written, side);
-    draw_transcript(frame, transcript, screen, content, cache, (&stops, gutter));
+    let writing = focused && screen.mode == SessionMode::Insert;
+    draw_composer(frame, composer, screen, (writing, covered), box_top);
+    let content = (view, written);
+    draw_transcript(frame, transcript, screen, content, cache, (&stops, gutter))
 }
 
 fn draw_transcript(
     frame: &mut Frame<'_>,
     transcript: Rect,
     screen: &SessionScreen,
-    (view, written, side): (&SessionView<'_>, &Written<'_>, PaneFocus),
+    (view, written): (&SessionView<'_>, &Written<'_>),
     cache: &mut TurnCache,
     (stops, gutter): (&Stops<'_>, Gutter),
-) {
+) -> Option<TranscriptFrame> {
     let width = usize::from(transcript.width)
         .saturating_sub(GUTTER + usize::from(gutter.columns))
         .max(1);
@@ -282,7 +312,7 @@ fn draw_transcript(
             )),
             transcript,
         );
-        return;
+        return None;
     }
     let mut walker = Walker {
         turns,
@@ -292,6 +322,10 @@ fn draw_transcript(
         cache,
         width,
         expanded: &screen.expanded,
+        found: screen
+            .search
+            .as_ref()
+            .map(|search| (folded(search.query()), search.at())),
         written,
         current: turns
             .last()
@@ -303,11 +337,10 @@ fn draw_transcript(
                 )
             }),
     };
-    // The bar shows where keys act, so it goes while the artifact pane has them.
-    let marked = side == PaneFocus::Main;
-    let lines = walker.window(&screen.cursor, usize::from(transcript.height), marked);
+    let (lines, shown) = walker.window(screen, usize::from(transcript.height));
     walker.cache.end_frame();
     frame.render_widget(Paragraph::new(lines), transcript);
+    Some(shown)
 }
 
 /// A place in the transcript's flat order: the compacted turns as one row, each item of the
@@ -327,13 +360,15 @@ pub(super) struct Gutter {
     pub(super) columns: u16,
     /// The stop the cursor is on.
     pub(super) cursor: usize,
+    /// The transcript's side has the keys. Without them the bar is a thin mark.
+    pub(super) focused: bool,
 }
 
 impl Gutter {
     /// The gutter of a row: the cursor's bar, and the number of the `stop` that starts there.
     fn spans(self, stop: Option<usize>, bar: bool) -> [Span<'static>; 3] {
         [
-            Span::styled(if bar { "▌" } else { " " }, Style::new().fg(Color::Cyan)),
+            side_bar(bar, self.focused),
             number(self.numbers, stop, self.cursor, self.columns),
             Span::raw(" "),
         ]
@@ -364,6 +399,8 @@ struct Walker<'a> {
     cache: &'a mut TurnCache,
     width: usize,
     expanded: &'a BTreeSet<ItemKey>,
+    /// What is searched for, folded, and the match gone to last.
+    found: Option<(String, Option<(&'a ItemKey, usize)>)>,
     written: &'a Written<'a>,
     /// The current turn within the last turn.
     current: CurrentTurn,
@@ -449,17 +486,60 @@ impl Walker<'_> {
             ],
             Pos::Item(t, i) => {
                 let current = self.current.filter(|_| t + 1 == self.turns.len());
-                self.cache.item(
-                    &self.turns[t],
-                    i,
-                    self.width,
-                    self.expanded,
-                    current,
-                    self.written,
-                )
+                let detail = if !self.expanded.contains(&self.turns[t].keys[i]) {
+                    Detail::Collapsed
+                } else if self.match_at(pos).is_some() {
+                    Detail::Whole
+                } else {
+                    Detail::Expanded
+                };
+                let mut lines =
+                    self.cache
+                        .item(&self.turns[t], i, self.width, detail, current, self.written);
+                let found = self.matches(pos, &lines);
+                found::mark(&mut lines, &found, self.match_at(pos));
+                lines
             }
             Pos::Tail(k) => self.tail[k].clone(),
         }
+    }
+
+    /// Which of the matches in the item at `pos` the search went to last.
+    fn match_at(&self, pos: Pos) -> Option<usize> {
+        let Pos::Item(t, i) = pos else {
+            return None;
+        };
+        let (key, nth) = self.found.as_ref()?.1?;
+        (self.turns[t].keys[i] == *key).then_some(nth)
+    }
+
+    /// The matches in the rows of the item at `pos`.
+    fn matches(&self, pos: Pos, lines: &[Line<'static>]) -> Vec<Found> {
+        let (Some((query, _)), Pos::Item(t, i)) = (&self.found, pos) else {
+            return Vec::new();
+        };
+        let last = lines.len().saturating_sub(1);
+        let open = lines.len() > 2;
+        // What the app counts (`TranscriptSearch`), so both name the same match: not a message's
+        // author, the word above a thought, or the facts on a call's card, and not the summary
+        // there, which an open card repeats below.
+        let read: &dyn Fn(usize, usize) -> bool = match &self.turns[t].items[i] {
+            TranscriptItem::User { .. } | TranscriptItem::Thinking { .. } if open => {
+                &|row, _| row > 0
+            }
+            TranscriptItem::Tool(call) => {
+                let children = last.saturating_sub(call.children.len());
+                &move |row, span| match row {
+                    0 => span == 0 || (!open && span == 1),
+                    // shortcut: a child's cut summary hides a match the app counted, which moves
+                    // the mark in the children after it; count by child if that is ever seen.
+                    row if row >= children => span <= 2,
+                    _ => true,
+                }
+            }
+            _ => &|_, _| true,
+        };
+        found::find(lines, self.width, read, query)
     }
 
     /// Lines from `from` walking with `step` until at least `limit` are collected, in walk
@@ -499,51 +579,115 @@ impl Walker<'_> {
             .collect()
     }
 
-    /// The `height` lines to show. On the tail they end at the bottom; on an item, the item
-    /// sits a third of the way down, or lower when there is too little below it. `marked`
-    /// draws the cursor's bar.
+    /// The `height` lines to show, and which stops they are of. On the tail they end at the
+    /// bottom; on an item, the item sits a third of the way down, or lower when there is too
+    /// little below it, or on the row the reader scrolled it to, or so that the match the search
+    /// is on shows.
     fn window(
         &mut self,
-        cursor: &TranscriptCursor,
+        screen: &SessionScreen,
         height: usize,
-        marked: bool,
-    ) -> Vec<Line<'static>> {
-        let (anchor, highlight) = match cursor {
+    ) -> (Vec<Line<'static>>, TranscriptFrame) {
+        let (anchor, marked) = match &screen.cursor {
             TranscriptCursor::Entering | TranscriptCursor::Queued(_) => (None, None),
+            // Scrolled, the live text stays where the reader put it.
+            TranscriptCursor::Tail if screen.place.is_some() && !self.tail.is_empty() => {
+                (Some(Pos::Tail(0)), self.last())
+            }
             TranscriptCursor::Tail => (None, self.last()),
             TranscriptCursor::At(key) => {
                 let pos = self.find(key).or_else(|| self.last());
                 (pos, pos)
             }
         };
-        let marked = highlight.filter(|_| marked);
         let Some(anchor) = anchor else {
-            let last = self.last();
-            let mut blocks = self.collect(last, Self::prev, height);
+            let mut blocks = self.collect(self.last(), Self::prev, height);
             blocks.reverse();
-            let lines = self.with_gutter(blocks, marked);
-            let skip = lines.len().saturating_sub(height);
-            return lines.into_iter().skip(skip).collect();
+            let rows: usize = blocks.iter().map(|(_, lines)| lines.len()).sum();
+            return self.cut(blocks, rows.saturating_sub(height), height, marked);
         };
-        let current = vec![(anchor, self.lines(anchor))];
-        let current = self.with_gutter(current, marked);
+        let lines = self.lines(anchor);
+        let rows = match anchor {
+            Pos::Tail(_) => self.tail.iter().map(Vec::len).sum(),
+            _ => lines.len(),
+        };
+        let room = height.saturating_sub(rows);
+        let reveal = self
+            .match_at(anchor)
+            .filter(|_| screen.place.is_none())
+            .and_then(|nth| {
+                let found = self.matches(anchor, &lines);
+                // The wrap can hide a match the app counted, as in a cut table cell.
+                let (row, _) = found.get(nth).or(found.last())?.first()?;
+                Some(*row)
+            });
         let above_from = self.prev(anchor);
-        let mut above = self.collect(above_from, Self::prev, height);
-        above.reverse();
-        let above = self.with_gutter(above, marked);
+        let mut blocks = self.collect(above_from, Self::prev, height);
+        blocks.reverse();
+        let above: usize = blocks.iter().map(|(_, lines)| lines.len()).sum();
+        blocks.push((anchor, lines));
         let below_from = self.next(anchor);
-        let below = self.collect(below_from, Self::next, height);
-        let below = self.with_gutter(below, marked);
-        let room = height.saturating_sub(current.len());
-        let wanted_above = (height / 3).min(room);
-        let shown_above = wanted_above
-            .max(room.saturating_sub(below.len()))
-            .min(above.len());
-        let mut lines: Vec<Line<'static>> = above[above.len() - shown_above..].to_vec();
-        lines.extend(current);
-        lines.extend(below);
-        lines.truncate(height);
-        lines
+        blocks.extend(self.collect(below_from, Self::next, height));
+        let all: usize = blocks.iter().map(|(_, lines)| lines.len()).sum();
+        let mut top = match screen.place {
+            // An item that got shorter, as a collapsed call does, still shows its last row of text.
+            Some(place) => above
+                .saturating_add_signed(place.row_at(rows, self.width).saturating_neg())
+                .min(above + rows.saturating_sub(2)),
+            None => above.saturating_sub((height / 3).min(room)),
+        };
+        if let Some(row) = reveal
+            && above + row >= top + height
+        {
+            top = above + row - height / 3;
+        }
+        let top = top.min(all.saturating_sub(height));
+        self.cut(blocks, top, height, marked)
+    }
+
+    /// The `height` rows of `blocks` from row `top`, behind their gutters.
+    fn cut(
+        &self,
+        blocks: Vec<(Pos, Vec<Line<'static>>)>,
+        top: usize,
+        height: usize,
+        marked: Option<Pos>,
+    ) -> (Vec<Line<'static>>, TranscriptFrame) {
+        let signed = |row: usize| isize::try_from(row).unwrap_or(isize::MAX);
+        let mut row = 0;
+        let mut stops: Vec<(usize, isize, usize)> = Vec::new();
+        for (pos, lines) in &blocks {
+            let end = row + lines.len();
+            if end > top && row < top + height {
+                let from = signed(row) - signed(top);
+                match *pos {
+                    // The live blocks are one stop, some of which may not be in `blocks`.
+                    Pos::Tail(k) => {
+                        let before: usize = self.tail[..k].iter().map(Vec::len).sum();
+                        let live = self.stops.live();
+                        if stops.last().is_none_or(|(stop, ..)| *stop != live) {
+                            let rows = self.tail.iter().map(Vec::len).sum();
+                            stops.push((live, from - signed(before), rows));
+                        }
+                    }
+                    Pos::Compacted | Pos::Item(..) => {
+                        stops.extend(self.stop(*pos).map(|stop| (stop, from, lines.len())));
+                    }
+                }
+            }
+            row = end;
+        }
+        let lines = self.with_gutter(blocks, marked);
+        let lines = lines.into_iter().skip(top).take(height).collect();
+        let width = self.width;
+        (
+            lines,
+            TranscriptFrame {
+                width,
+                height,
+                stops,
+            },
+        )
     }
 }
 
@@ -557,7 +701,7 @@ fn plain(text: &str, width: usize, style: Style) -> impl Iterator<Item = Line<'s
 fn item_lines(
     item: &TranscriptItem,
     width: usize,
-    expanded: bool,
+    detail: Detail,
     unfinished: Unfinished,
     written: &Written<'_>,
 ) -> Vec<Line<'static>> {
@@ -579,10 +723,10 @@ fn item_lines(
             }
             lines
         }
-        TranscriptItem::Thinking { text, .. } => thinking_lines(text, width, expanded),
-        TranscriptItem::Tool(call) => {
-            tool_lines(call, width, expanded, unfinished, written.of(call))
+        TranscriptItem::Thinking { text, .. } => {
+            thinking_lines(text, width, detail != Detail::Collapsed)
         }
+        TranscriptItem::Tool(call) => tool_lines(call, width, detail, unfinished, written.of(call)),
         TranscriptItem::System { text, .. } => plain(text, width, quiet).collect(),
     };
     lines.push(Line::raw(""));
@@ -604,25 +748,6 @@ fn thinking_lines(text: &str, width: usize, expanded: bool) -> Vec<Line<'static>
         };
         vec![Line::styled(text::truncate(&label, width), style)]
     }
-}
-
-/// The part of a tool's input a person reads first, as `Approval::input_summary` picks it.
-fn input_summary(input: &Value) -> String {
-    [
-        "command",
-        "file_path",
-        "path",
-        "url",
-        "pattern",
-        "query",
-        "description",
-    ]
-    .iter()
-    .find_map(|key| input.get(*key).and_then(Value::as_str))
-    .map_or_else(
-        || input.to_string(),
-        |summary| summary.lines().next().unwrap_or("").to_owned(),
-    )
 }
 
 /// A call's one-line card. `opens` is the artifact `ga` opens from it, drawn as a marker.
@@ -679,7 +804,7 @@ fn tool_head(
     let mark = opens.map(|file| format!(" ↗ {file}")).unwrap_or_default();
     let name = format!("● {} ", call.name);
     let room = width.saturating_sub(text::width(&name) + text::width(&facts) + text::width(&mark));
-    let summary = text::truncate(&input_summary(&call.input), room);
+    let summary = text::truncate(&input_summary(call), room);
     Line::from(vec![
         Span::styled(name, Style::new().add_modifier(Modifier::BOLD)),
         Span::raw(summary),
@@ -691,10 +816,16 @@ fn tool_head(
 fn tool_lines(
     call: &ToolCall,
     width: usize,
-    expanded: bool,
+    detail: Detail,
     unfinished: Unfinished,
     opens: Option<&str>,
 ) -> Vec<Line<'static>> {
+    let expanded = detail != Detail::Collapsed;
+    let most = if detail == Detail::Whole {
+        usize::MAX
+    } else {
+        EXPANDED_LINES
+    };
     let mut lines = vec![tool_head(call, width, expanded, unfinished, opens)];
     if !expanded {
         return lines;
@@ -703,10 +834,10 @@ fn tool_lines(
     let indent = width.saturating_sub(2).max(1);
     let indented = |text: &str, style: Style| -> Vec<Line<'static>> {
         let wrapped = text::wrap(text, indent);
-        let cut = wrapped.len() > EXPANDED_LINES;
+        let cut = wrapped.len() > most;
         let mut lines: Vec<Line<'static>> = wrapped
             .into_iter()
-            .take(EXPANDED_LINES)
+            .take(most)
             .map(|line| Line::styled(format!("  {line}"), style))
             .collect();
         if cut {
@@ -866,63 +997,24 @@ fn draw_menu(frame: &mut Frame<'_>, area: Rect, commands: &[SlashCommand], chose
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-fn composer_height(screen: &SessionScreen, width: u16) -> u16 {
-    match screen.mode {
-        SessionMode::Normal => u16::from(!screen.composer.text().is_empty()),
-        SessionMode::Insert => {
-            let lines = composer_lines(screen.composer.text(), width).len();
-            u16::try_from(lines.min(COMPOSER_LINES) + 1).unwrap_or(1)
-        }
-    }
-}
-
-/// The draft wrapped as the composer shows it; a trailing newline starts an empty line.
-fn composer_lines(draft: &str, width: u16) -> Vec<String> {
-    let width = usize::from(width).saturating_sub(GUTTER).max(1);
-    let mut lines = text::wrap(draft, width);
-    if draft.ends_with('\n') {
-        lines.push(String::new());
-    }
-    lines
-}
-
-pub(super) fn draw_composer(frame: &mut Frame<'_>, area: Rect, screen: &SessionScreen) {
-    let draft = screen.composer.text();
-    let quiet = tone_style(Tone::Quiet);
-    // In normal mode the bottom line names `i`, so only a kept draft shows here.
-    if screen.mode == SessionMode::Normal {
-        if draft.is_empty() {
-            return;
-        }
-        let first = draft.lines().next().unwrap_or("");
-        let width = usize::from(area.width).saturating_sub(GUTTER + 7);
-        let line = Line::styled(format!("  Draft: {}", text::truncate(first, width)), quiet);
-        frame.render_widget(Paragraph::new(line), area);
-        return;
-    }
-    let block = Block::new()
-        .borders(Borders::TOP)
-        .border_style(quiet)
-        .title(if screen.composer.editing().is_some() {
-            " Edit queued message "
-        } else {
-            " Message "
-        });
-    let inner = block.inner(area);
-    let lines = composer_lines(draft, area.width);
-    let shown = usize::from(inner.height);
-    let first = lines.len().saturating_sub(shown);
-    let last_width = lines.last().map_or(0, |line| text::width(line));
-    let body: Vec<Line> = lines
-        .into_iter()
-        .skip(first)
-        .map(|line| Line::raw(format!("  {line}")))
-        .collect();
-    let row = u16::try_from(body.len().saturating_sub(1)).unwrap_or(0);
-    frame.render_widget(Paragraph::new(body).block(block), area);
-    let column = u16::try_from(GUTTER + last_width).unwrap_or(u16::MAX);
-    frame.set_cursor_position((
-        inner.x + column.min(inner.width.saturating_sub(1)),
-        inner.y + row.min(inner.height.saturating_sub(1)),
-    ));
+pub(super) fn draw_composer(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    screen: &SessionScreen,
+    (focused, covered): (bool, bool),
+    top: &mut usize,
+) {
+    let title = if screen.composer.editing().is_some() {
+        "Edit queued message"
+    } else {
+        "Message"
+    };
+    let message = MessageBox {
+        editor: screen.composer.editor(),
+        title,
+        placeholder: "Write a message",
+        focused,
+        covered,
+    };
+    message.draw(frame, area, top);
 }

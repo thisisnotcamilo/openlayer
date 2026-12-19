@@ -2,7 +2,9 @@
 source: apps/openlayer-tui/src/view/tests/composed.rs
 expression: terminal.backend().to_string()
 ---
-"openlayer · devstack-fixture · Fix login › Sessio… · Running"
+"openlayer · devstack-fixture · Fix login · Running          "
+"                                                            "
+" Session 1                                                  "
 "                                                            "
 "   2 You                                                    "
 "     Fix the redirect in auth.rs, it drops next             "
@@ -36,9 +38,7 @@ expression: terminal.backend().to_string()
 "                                                            "
 "                                                            "
 "                                                            "
-"                                                            "
-"                                                            "
-"                                                            "
-"                                                            "
-"                                                            "
-"i write · X interrupt · q back · ? keys                     "
+"── Message ─────────────────────────────────────────────────"
+"❯ Write a message                                           "
+"────────────────────────────────────────────────────────────"
+"i write · X interrupt · / search · q back · ? keys          "

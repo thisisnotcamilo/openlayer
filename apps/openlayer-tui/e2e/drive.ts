@@ -28,8 +28,9 @@ const USAGE = `usage: drive.ts <command> ...
         [--binary PATH | --no-build] [--id NAME] [-- TUI-ARGS...]
                               build and launch the TUI; prints the run handle
   keys HANDLE SPEC...         send keys: Enter Escape Tab BSpace Up Down Left Right
-                              PageUp PageDown Home End, C-x, M-x; anything else is typed
-                              as text, so 3j sends a count and a motion
+                              PageUp PageDown Home End, C-x, M-x, S-Enter; anything else is
+                              typed as text, so 3j sends a count and a motion. Under tmux,
+                              S-Enter arrives as Enter unless tmux has extended-keys on
   type HANDLE TEXT            type TEXT exactly
   paste HANDLE TEXT           paste TEXT as a terminal paste
   screen HANDLE               print the screen

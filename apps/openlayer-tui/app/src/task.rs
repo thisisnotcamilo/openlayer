@@ -4,8 +4,9 @@ use openlayer_client::view::{Decision, SessionStatus};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
 use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen};
-use crate::artifact::{ArtifactPane, PaneFocus, Shown};
+use crate::artifact::{ArtifactPane, PaneFocus};
 use crate::keys::{Layer, SessionListAction};
+use crate::matches::step_rows;
 
 #[derive(Debug)]
 pub struct TaskScreen {
@@ -15,6 +16,8 @@ pub struct TaskScreen {
     /// The task's artifacts beside the list (S9 section 4). No session: its `S` copies.
     pub artifacts: ArtifactPane,
     pub pane: PaneFocus,
+    /// What `/` looked for in the titles, until `Esc`.
+    pub search: Option<String>,
 }
 
 impl TaskScreen {
@@ -24,6 +27,7 @@ impl TaskScreen {
             cursor: None,
             artifacts: ArtifactPane::default(),
             pane: PaneFocus::Main,
+            search: None,
         }
     }
 
@@ -78,9 +82,15 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
                 if let Some(pane) = app.panes.remove(&session) {
                     opened.artifacts = pane;
                 }
+                if let Some(draft) = app.drafts.remove(&session) {
+                    opened.composer = draft;
+                }
+                opened.list_search = screen.search.take();
                 app.screen = Screen::Session(opened);
             }
         }
+        SessionListAction::Deny if screen.search.is_some() => go_to_match(app, true, count),
+        SessionListAction::PreviousMatch => go_to_match(app, false, count),
         SessionListAction::Approve | SessionListAction::Deny => {
             let decision = if action == SessionListAction::Approve {
                 Decision::Approve
@@ -136,12 +146,8 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
             };
             super::session::approve_all(app, target);
         }
-        SessionListAction::Pane => {
-            if matches!(screen.artifacts.shown, Shown::Hidden) {
-                screen.artifacts.shown = Shown::List { cursor: None };
-            }
-            screen.pane = PaneFocus::Artifact;
-        }
+        SessionListAction::Pane => crate::artifact::enter(app),
+        SessionListAction::FullScreen => crate::artifact::full_screen(app),
         SessionListAction::Artifacts => crate::artifact::show_list(app),
         SessionListAction::Search => crate::artifact::open_search(app),
         SessionListAction::Help => {
@@ -149,4 +155,43 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
         }
     }
     Flow::Continue
+}
+
+/// `Enter` after `/` on the session list.
+pub(super) fn run_search(app: &mut App, query: String) {
+    if let Screen::Task(screen) = &mut app.screen {
+        screen.search = Some(query);
+    }
+    go_to_match(app, true, None);
+}
+
+/// `n` and `N` over the sessions' titles.
+fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
+    let Screen::Task(screen) = &mut app.screen else {
+        return;
+    };
+    let Some(query) = &screen.search else {
+        app.notify(Notice::Refused(Refused::NoSearch));
+        return;
+    };
+    let cursor = screen.cursor_session(&app.client);
+    let view = app.client.task_view(&screen.task);
+    let at = view
+        .sessions
+        .iter()
+        .position(|session| Some(&session.id) == cursor.as_ref())
+        .unwrap_or(0);
+    let titles = view
+        .sessions
+        .iter()
+        .map(|session| session.display_title().unwrap_or_default());
+    if let Some((to, wrapped)) = step_rows(titles, query, at, forward, count) {
+        screen.cursor = view.sessions.get(to).map(|session| session.id.clone());
+        if wrapped {
+            app.notify(Notice::SearchWrapped { forward });
+        }
+    } else {
+        let refused = Refused::NoMatch(query.clone());
+        app.notify(Notice::Refused(refused));
+    }
 }

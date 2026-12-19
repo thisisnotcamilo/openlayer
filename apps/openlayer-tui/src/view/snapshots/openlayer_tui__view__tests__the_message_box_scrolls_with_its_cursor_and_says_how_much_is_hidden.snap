@@ -1,0 +1,15 @@
+---
+source: apps/openlayer-tui/src/view/tests.rs
+expression: "format!(\"{writing}\\n{empty}\")"
+---
+"❯ one                             "
+"  two                             "
+"  three                           "
+"  four                            "
+"  five and more                   "
+
+"❯ Write a message                 "
+"                                  "
+"                                  "
+"                                  "
+"                                  "

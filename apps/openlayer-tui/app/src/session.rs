@@ -13,8 +13,11 @@ use openlayer_client::{ApprovalId, Delivery, SessionPatch, SessionTarget};
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
 };
-use crate::artifact::{self, ArtifactPane, PaneFocus, Shown};
-use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, TranscriptAction};
+use crate::artifact::{self, ArtifactPane, PaneFocus};
+use crate::editor::Editor;
+use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
+use crate::message_box;
+use crate::transcript_search::{Nothing, TranscriptSearch};
 
 /// Normal or insert, the only two modes of this screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,30 +44,43 @@ pub enum TranscriptCursor {
 /// be sent to another session.
 #[derive(Debug, Default)]
 pub struct Composer {
-    text: String,
+    /// Boxed with its like below, so a screen stays small to move.
+    editor: Box<Editor>,
     /// While a queued message is edited here: its id, and the draft put aside meanwhile.
-    editing: Option<(String, String)>,
+    editing: Option<(String, Box<Editor>)>,
     /// The slash command chosen in the menu, an index into what the typed `/` word matches;
     /// back to the first whenever the text changes.
     command: usize,
 }
 
 impl Composer {
+    pub fn editor(&self) -> &Editor {
+        &self.editor
+    }
+
+    pub(crate) fn editor_mut(&mut self) -> &mut Editor {
+        &mut self.editor
+    }
+
     /// The slash command chosen in the menu.
     pub fn command(&self) -> usize {
         self.command
     }
 
-    /// Completes the `/` word at the end of the text with `inserted`, then a space, as picking
-    /// a command in the web's menu does.
+    /// The text up to the cursor, whose last word may be a slash command being typed.
+    pub fn typed(&self) -> &str {
+        &self.editor.text()[..self.editor.cursor()]
+    }
+
+    /// Completes the `/` word before the cursor with `inserted`, then a space, as picking a
+    /// command in the web's menu does.
     fn complete(&mut self, inserted: &str) {
-        let Some((query, _)) = openlayer_client::view::typed_slash_query(&self.text) else {
+        let Some((query, _)) = openlayer_client::view::typed_slash_query(self.typed()) else {
             return;
         };
-        let start = self.text.len() - query.len() - 1;
-        self.text.truncate(start);
-        self.text.push_str(inserted);
-        self.text.push(' ');
+        let start = self.editor.cursor() - query.len() - 1;
+        self.editor
+            .replace_before_cursor(start, &format!("{inserted} "));
         self.command = 0;
     }
 
@@ -75,42 +91,33 @@ impl Composer {
 
     /// Puts the draft aside and holds `text`, the queued message's, for editing.
     fn start_edit(&mut self, queued: String, text: &str) {
-        let draft = std::mem::replace(&mut self.text, text.to_owned());
+        self.cancel_edit();
+        let draft = std::mem::replace(&mut self.editor, Box::new(Editor::with_text(text)));
         self.editing = Some((queued, draft));
     }
 
     /// Ends an edit: the edited text goes, the draft comes back.
     pub(super) fn cancel_edit(&mut self) {
         if let Some((_, draft)) = self.editing.take() {
-            self.text = draft;
+            self.editor = draft;
         }
     }
 
     /// Moves the draft out for a submit; the composer is empty after.
     pub fn take(&mut self) -> String {
-        std::mem::take(&mut self.text)
+        std::mem::take(&mut self.editor).text().to_owned()
     }
 
     /// A refused send's text comes back only into an empty composer (continue-v2-optimistic),
     /// so a new draft typed meanwhile is never overwritten.
     pub fn restore_if_empty(&mut self, text: &str) {
-        if self.text.is_empty() {
-            text.clone_into(&mut self.text);
+        if self.editor.is_empty() {
+            *self.editor = Editor::with_text(text);
         }
     }
 
     pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    /// A bracketed paste: text with its line breaks, never keys. Other control characters
-    /// (a pasted escape sequence) are dropped.
-    pub(super) fn paste(&mut self, text: &str) {
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
-        self.text.extend(
-            text.chars()
-                .filter(|&c| c == '\n' || c == '\t' || !c.is_control()),
-        );
+        self.editor.text()
     }
 }
 
@@ -127,6 +134,12 @@ pub struct SessionScreen {
     /// run (S9 S1); a new screen starts hidden.
     pub artifacts: ArtifactPane,
     pub pane: PaneFocus,
+    /// What `/` found, until `Esc`.
+    pub search: Option<Box<TranscriptSearch>>,
+    /// What the session list was searched for when this opened, for the way back.
+    pub(super) list_search: Option<String>,
+    /// Where the reader scrolled the cursor's item to. Otherwise the view places it.
+    pub place: Option<Place>,
 }
 
 impl SessionScreen {
@@ -139,14 +152,25 @@ impl SessionScreen {
             expanded: BTreeSet::new(),
             artifacts: ArtifactPane::default(),
             pane: PaneFocus::Main,
+            search: None,
+            list_search: None,
+            place: None,
         }
+    }
+
+    /// Puts the cursor there, where the view then places it.
+    pub(super) fn go(&mut self, cursor: TranscriptCursor) {
+        self.cursor = cursor;
+        self.place = None;
     }
 
     pub fn layer(&self) -> Layer {
         match (self.pane, self.mode) {
             (PaneFocus::Artifact, _) => self.artifacts.layer(),
             (PaneFocus::Main, SessionMode::Normal) => Layer::Transcript,
-            (PaneFocus::Main, SessionMode::Insert) => Layer::Composer,
+            (PaneFocus::Main, SessionMode::Insert) => {
+                message_box::layer(self.composer.editor(), Layer::Composer)
+            }
         }
     }
 
@@ -266,7 +290,7 @@ impl<'a> Stops<'a> {
     /// The stop `cursor` is on. A key that left the transcript stands at the next item after it,
     /// and a message that left the queue at the tail.
     pub fn index(&self, cursor: &TranscriptCursor) -> usize {
-        let tail = self.transcript().saturating_sub(1);
+        let tail = self.tail();
         match cursor {
             TranscriptCursor::At(key) => self
                 .turns
@@ -289,6 +313,29 @@ impl<'a> Stops<'a> {
         }
     }
 
+    /// The last stop above the queue, which follows new items.
+    fn tail(&self) -> usize {
+        self.transcript().saturating_sub(1)
+    }
+
+    /// The first stop, at its top.
+    fn first(&self) -> TranscriptCursor {
+        self.item_at_stop(0)
+            .map_or_else(|| self.cursor(0), |key| TranscriptCursor::At(key.clone()))
+    }
+
+    /// The item at stop `index`; `None` for the live text and a queued message.
+    fn item_at_stop(&self, index: usize) -> Option<&'a ItemKey> {
+        let folded = usize::from(self.first_open > 0);
+        match index.checked_sub(folded) {
+            None => self.turns.iter().find_map(|turn| turn.keys.first()),
+            Some(open) => {
+                let mut items = self.turns[self.first_open..].iter().flat_map(|t| &t.keys);
+                items.nth(open)
+            }
+        }
+    }
+
     /// The cursor on stop `index`. The last one above the queue is the tail, which follows new
     /// items.
     fn cursor(&self, index: usize) -> TranscriptCursor {
@@ -303,17 +350,155 @@ impl<'a> Stops<'a> {
         if index + 1 == self.transcript() {
             return TranscriptCursor::Tail;
         }
-        let folded = usize::from(self.first_open > 0);
-        let key = if index < folded {
-            self.turns.iter().find_map(|turn| turn.keys.first())
-        } else {
-            let mut open = self.turns[self.first_open..].iter().flat_map(|t| &t.keys);
-            open.nth(index - folded)
-        };
-        key.map_or(TranscriptCursor::Tail, |key| {
-            TranscriptCursor::At(key.clone())
-        })
+        self.item_at_stop(index)
+            .map_or(TranscriptCursor::Tail, |key| {
+                TranscriptCursor::At(key.clone())
+            })
     }
+}
+
+/// Where an item starts on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    /// Negative above the screen.
+    row: isize,
+    /// The rows it had, at the width it had them.
+    rows: usize,
+    width: usize,
+}
+
+impl Place {
+    /// The row to start it on now that it has `rows` at `width`. At another width, as after `f`,
+    /// the same part of its text is at the top of the screen.
+    pub fn row_at(self, rows: usize, width: usize) -> isize {
+        let signed = |rows: usize| isize::try_from(rows).unwrap_or(isize::MAX);
+        if self.row >= 0 || self.width == width || self.rows == 0 {
+            return self.row;
+        }
+        self.row.saturating_mul(signed(rows)) / signed(self.rows)
+    }
+}
+
+/// What a frame showed of the transcript. Only the view wraps items, so `ctrl-f` and its kin move
+/// by the rows it reports here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptFrame {
+    /// The columns the items were wrapped to.
+    pub width: usize,
+    pub height: usize,
+    /// Each stop on screen: its first row, negative when that is above the screen, and how many
+    /// rows it has.
+    pub stops: Vec<(usize, isize, usize)>,
+}
+
+/// Rows a screen keeps of the one before it, as vim does, so a reader sees where they were.
+const PAGE_OVERLAP: usize = 2;
+
+/// `ctrl-d`, `ctrl-u`, `ctrl-f`, and `ctrl-b` scroll by rows, through an item taller than the
+/// screen too. The cursor goes to an item on both the old screen and the new one, whose place on
+/// the new one is therefore known, and which shows there, as `y` and `n` act on it.
+fn turn_page(app: &mut App, motion: Motion, count: Option<u32>) {
+    let page = app.page();
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let stops = Stops::of(&app.client.session_view(&screen.target));
+    let at = stops.index(&screen.cursor);
+    // Rows past the screen are unknown, so a count moves by the items this screen shows.
+    let Some(frame) = app.transcript_frame.as_ref().filter(|_| count.is_none()) else {
+        let shown = app.transcript_frame.as_ref().map(|frame| frame.stops.len());
+        let page = shown.unwrap_or(page);
+        screen.go(stops.cursor(motion.apply(at, stops.len(), count, page)));
+        return;
+    };
+    let signed = |rows: usize| isize::try_from(rows).unwrap_or(isize::MAX);
+    let height = signed(frame.height);
+    let rows = match motion {
+        Motion::HalfDown | Motion::HalfUp => height / 2,
+        _ => height - signed(PAGE_OVERLAP),
+    }
+    .max(1);
+    let (stop, row) = if matches!(motion, Motion::HalfDown | Motion::PageDown) {
+        let tail = stops.tail();
+        if at > tail {
+            // On a queued message, which is below the transcript already.
+            return;
+        }
+        let at_end =
+            |&(stop, row, len): &(usize, isize, usize)| stop == tail && row + signed(len) <= height;
+        if frame.stops.last().is_none_or(at_end) {
+            screen.go(stops.cursor(tail));
+            return;
+        }
+        // The item the new screen starts in, unless only the blank row after it is left.
+        let shows = |&&(_, row, len): &&(usize, isize, usize)| row + signed(len) > rows + 1;
+        let first = frame.stops.iter().find(shows).or(frame.stops.last());
+        first.map_or((at, 0), |&(stop, row, _)| (stop, row - rows))
+    } else {
+        match frame.stops.first() {
+            Some(&(stop, row, _)) if stop > 0 || row < 0 => (stop, row + rows),
+            _ => {
+                screen.go(stops.first());
+                return;
+            }
+        }
+    };
+    screen.cursor = stops.item_at_stop(stop).map_or_else(
+        || stops.cursor(stop),
+        |key| TranscriptCursor::At(key.clone()),
+    );
+    let rows = frame.stops.iter().find(|(shown, ..)| *shown == stop);
+    screen.place = Some(Place {
+        row,
+        rows: rows.map_or(0, |(_, _, rows)| *rows),
+        width: frame.width,
+    });
+}
+
+/// `Enter` after `/` on the transcript.
+pub(super) fn run_search(app: &mut App, query: String) {
+    // From the key help of the composer, whose keys go to the match.
+    leave_composer(app);
+    if let Screen::Session(screen) = &mut app.screen {
+        screen.search = Some(Box::new(TranscriptSearch::new(query)));
+    }
+    go_to_match(app, true, None);
+}
+
+/// `n` and `N` in the transcript. A collapsed item opens to show its match.
+fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let view = app.client.session_view(&screen.target);
+    let cursor = match &screen.cursor {
+        TranscriptCursor::At(key) => Some(key),
+        TranscriptCursor::Entering | TranscriptCursor::Tail | TranscriptCursor::Queued(_) => None,
+    };
+    let Some(search) = &mut screen.search else {
+        app.notify(Notice::Refused(Refused::NoSearch));
+        return;
+    };
+    let notice = match search.step(view.turns(), cursor, forward, count) {
+        Ok((key, wrapped)) => {
+            if matches!(
+                item_at(view.turns(), &key),
+                Some(TranscriptItem::Tool(_) | TranscriptItem::Thinking { .. })
+            ) {
+                screen.expanded.insert(key.clone());
+            }
+            screen.go(TranscriptCursor::At(key));
+            if !wrapped {
+                return;
+            }
+            Notice::SearchWrapped { forward }
+        }
+        Err(Nothing::Found) => Notice::Refused(Refused::NoMatch(search.query().to_owned())),
+        Err(Nothing::Folded) => {
+            Notice::Refused(Refused::OnlyFoldedMatch(search.query().to_owned()))
+        }
+    };
+    app.notify(notice);
 }
 
 /// Normal mode.
@@ -323,13 +508,26 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         return Flow::Continue;
     };
     match action {
+        TranscriptAction::Move(
+            motion @ (Motion::HalfDown | Motion::HalfUp | Motion::PageDown | Motion::PageUp),
+        ) => turn_page(app, motion, count),
         TranscriptAction::Move(motion) => {
             let stops = Stops::of(&app.client.session_view(&screen.target));
             let at = stops.index(&screen.cursor);
-            screen.cursor = stops.cursor(motion.apply(at, stops.len(), count, page));
+            let to = motion.apply(at, stops.len(), count, page);
+            // The only item is the tail too, which shows its end.
+            screen.go(if motion == Motion::Top && to == 0 {
+                stops.first()
+            } else {
+                stops.cursor(to)
+            });
         }
-        TranscriptAction::Insert => screen.mode = SessionMode::Insert,
+        TranscriptAction::Insert => {
+            screen.mode = SessionMode::Insert;
+            screen.composer.editor.start_insert();
+        }
         TranscriptAction::Toggle => {
+            screen.place = None;
             let turns = app.client.session_view(&screen.target).turns();
             if let Some(key) = screen.cursor_key(turns).cloned()
                 && matches!(
@@ -343,25 +541,31 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         }
         TranscriptAction::Send => match screen.queued_target(&app.client) {
             Some(queued) => send_queued_now(app, queued),
-            None => submit(app, Delivery::Send),
+            None => {
+                submit(app, Delivery::Send);
+            }
         },
         TranscriptAction::Remove => match screen.queued_target(&app.client) {
             Some(queued) => {
                 let target = screen.target.clone();
-                screen.cursor = past_queued(&app.client, &target, &queued);
+                screen.go(past_queued(&app.client, &target, &queued));
                 if let Err(refused) = app.client.remove_queued(target, &queued) {
                     app.notify(Notice::Refused(Refused::Queued(refused)));
                 }
             }
             None => app.notify(Notice::Refused(Refused::NoQueuedMessage)),
         },
-        TranscriptAction::Queue => submit(app, Delivery::Queue),
+        TranscriptAction::Queue => {
+            submit(app, Delivery::Queue);
+        }
         TranscriptAction::Interrupt => {
             let target = screen.target.clone();
             app.client.interrupt(target);
         }
         TranscriptAction::InterruptAndSend => interrupt_and_send(app),
         TranscriptAction::Approve => answer(app, Decision::Approve),
+        TranscriptAction::Deny if screen.search.is_some() => go_to_match(app, true, count),
+        TranscriptAction::PreviousMatch => go_to_match(app, false, count),
         TranscriptAction::Deny => answer(app, Decision::Deny),
         TranscriptAction::ApproveAll => {
             let target = screen.target.clone();
@@ -370,22 +574,21 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         TranscriptAction::Back => {
             let task = screen.target.task.clone();
             let session = screen.target.session.clone();
-            remember_pane(app);
-            app.screen = Screen::Task(TaskScreen::with_cursor_on(task, session));
+            let search = screen.list_search.take();
+            remember_screen(app);
+            let mut list = TaskScreen::with_cursor_on(task, session);
+            list.search = search;
+            app.screen = Screen::Task(list);
         }
         TranscriptAction::GoHome => {
-            remember_pane(app);
+            remember_screen(app);
             app.screen = Screen::Home;
         }
         TranscriptAction::Help => {
             app.overlay = Some(Overlay::help(Layer::Transcript));
         }
-        TranscriptAction::Pane => {
-            if matches!(screen.artifacts.shown, Shown::Hidden) {
-                screen.artifacts.shown = Shown::List { cursor: None };
-            }
-            screen.pane = PaneFocus::Artifact;
-        }
+        TranscriptAction::Pane => artifact::enter(app),
+        TranscriptAction::FullScreen => artifact::full_screen(app),
         TranscriptAction::Artifacts => crate::artifact::show_list(app),
         TranscriptAction::Search => artifact::open_search(app),
         TranscriptAction::OpenWritten => open_written(app),
@@ -488,12 +691,17 @@ pub(super) fn rename(app: &mut App, title: &str) {
     });
 }
 
-/// Keeps the artifact pane of the session being left, so opening the session again in this
-/// run shows the same artifact where the reader was (ADR 0019).
-fn remember_pane(app: &mut App) {
+/// Keeps the artifact pane and the draft of the session being left, so opening the session again
+/// in this run shows the same artifact where the reader was (ADR 0019), and loses no text.
+fn remember_screen(app: &mut App) {
     if let Screen::Session(screen) = &mut app.screen {
+        let session = &screen.target.session;
         let pane = std::mem::take(&mut screen.artifacts);
-        app.panes.insert(screen.target.session.clone(), pane);
+        app.panes.insert(session.clone(), pane);
+        let draft = std::mem::take(&mut screen.composer);
+        if !draft.editor.is_empty() {
+            app.drafts.insert(session.clone(), draft);
+        }
     }
 }
 
@@ -610,7 +818,7 @@ fn deliver_queued_now(app: &mut App, queued: &str) {
         return;
     };
     let target = screen.target.clone();
-    screen.cursor = past_queued(&app.client, &target, queued);
+    screen.go(past_queued(&app.client, &target, queued));
     if let Err(refused) = app.client.send_queued_now(target, queued) {
         app.notify(Notice::Refused(Refused::Queued(refused)));
     }
@@ -632,59 +840,64 @@ fn past_queued(client: &Client, target: &SessionTarget, queued: &str) -> Transcr
         })
 }
 
-/// Insert mode.
+/// Insert mode. `ctrl-n`, `ctrl-p`, and `ctrl-y` are the slash menu's; the rest is the box's.
 pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
     let Screen::Session(screen) = &mut app.screen else {
         return Flow::Continue;
     };
-    let commands = app
-        .client
-        .session_view(&screen.target)
-        .slash_commands(screen.composer.text());
-    let composer = &mut screen.composer;
+    let commands = || {
+        app.client
+            .session_view(&screen.target)
+            .slash_commands(screen.composer.typed())
+    };
     match action {
+        ComposerAction::Edit(action) => {
+            screen.composer.command = 0;
+            return message_box::insert(app, action);
+        }
         ComposerAction::NextCommand | ComposerAction::PreviousCommand => {
-            let last = commands.len().saturating_sub(1);
+            let last = commands().len().saturating_sub(1);
+            let composer = &mut screen.composer;
             composer.command = match action {
                 ComposerAction::NextCommand if composer.command >= last => 0,
                 ComposerAction::NextCommand => composer.command + 1,
                 _ if composer.command == 0 => last,
                 _ => composer.command - 1,
             };
-            return Flow::Continue;
         }
         ComposerAction::PickCommand => {
-            if let Some(command) = commands.get(composer.command) {
-                composer.complete(command.inserted());
+            if let Some(command) = commands().get(screen.composer.command) {
+                screen.composer.complete(command.inserted());
             }
-            return Flow::Continue;
-        }
-        ComposerAction::Type(_)
-        | ComposerAction::Newline
-        | ComposerAction::Backspace
-        | ComposerAction::KillLine
-        | ComposerAction::Submit => composer.command = 0,
-    }
-    match action {
-        ComposerAction::NextCommand
-        | ComposerAction::PreviousCommand
-        | ComposerAction::PickCommand => {}
-        ComposerAction::Type(c) => screen.composer.text.push(c),
-        ComposerAction::Newline => screen.composer.text.push('\n'),
-        ComposerAction::Backspace => {
-            screen.composer.text.pop();
-        }
-        ComposerAction::KillLine => {
-            let start = screen.composer.text.rfind('\n').map_or(0, |i| i + 1);
-            screen.composer.text.truncate(start);
-        }
-        ComposerAction::Submit if screen.composer.editing.is_some() => save_edit(app),
-        ComposerAction::Submit => {
-            screen.mode = SessionMode::Normal;
-            submit(app, Delivery::Send);
         }
     }
     Flow::Continue
+}
+
+/// `Enter` in the composer. The box keeps the keys until a message goes: what is typed next would
+/// otherwise run as the transcript's keys.
+pub(super) fn submit_composer(app: &mut App) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    if screen.composer.editing.is_some() {
+        save_edit(app);
+    } else if screen.composer.text().trim().is_empty() {
+        let refused = Refused::Submit(openlayer_client::SubmitRefused::Empty);
+        app.notify(Notice::Refused(refused));
+    } else if submit(app, Delivery::Send)
+        && let Screen::Session(screen) = &mut app.screen
+    {
+        screen.mode = SessionMode::Normal;
+    }
+}
+
+/// `q` in the composer. Leaving an edit drops it and brings the draft back; a draft is kept.
+pub(super) fn leave_composer(app: &mut App) {
+    if let Screen::Session(screen) = &mut app.screen {
+        screen.mode = SessionMode::Normal;
+        screen.composer.cancel_edit();
+    }
 }
 
 /// `Enter` while editing a queued message: the edit goes to the client, which shows it in the
@@ -696,9 +909,11 @@ fn save_edit(app: &mut App) {
     let Some((queued, _)) = &screen.composer.editing else {
         return;
     };
-    let edited =
-        app.client
-            .edit_queued(screen.target.clone(), queued, screen.composer.text.clone());
+    let edited = app.client.edit_queued(
+        screen.target.clone(),
+        queued,
+        screen.composer.text().to_owned(),
+    );
     if edited != Err(openlayer_client::QueuedRefused::Empty) {
         screen.composer.cancel_edit();
         screen.mode = SessionMode::Normal;
@@ -708,15 +923,15 @@ fn save_edit(app: &mut App) {
     }
 }
 
-/// The send path: the draft moves into the client, which decides send, queue, or deny-with-
+/// Whether the client took the draft. The send path: the draft moves into the client, which decides send, queue, or deny-with-
 /// feedback, mints the one id, and shows the write as a pending row until its row syncs.
-fn submit(app: &mut App, delivery: Delivery) {
+fn submit(app: &mut App, delivery: Delivery) -> bool {
     let Screen::Session(screen) = &mut app.screen else {
-        return;
+        return false;
     };
     let text = screen.composer.take();
     match app.client.submit(screen.target.clone(), text, delivery) {
-        Ok(Submitted::Sending(_)) => screen.cursor = TranscriptCursor::Tail,
+        Ok(Submitted::Sending(_)) => screen.go(TranscriptCursor::Tail),
         Ok(Submitted::DeniedApproval { .. }) => {}
         Err(refused) => {
             if let openlayer_client::SubmitRefused::CannotDeliver { text }
@@ -727,8 +942,10 @@ fn submit(app: &mut App, delivery: Delivery) {
                 screen.composer.restore_if_empty(text);
             }
             app.notify(Notice::Refused(Refused::Submit(refused)));
+            return false;
         }
     }
+    true
 }
 
 /// `Y`: answers every approval waiting now. The bottom line has room for one notice, so it

@@ -40,7 +40,7 @@ pub struct Probe {
     pub capabilities: Capabilities,
     /// Keys typed during the probe, to be handled before the first `EventStream` event.
     pub typed_input: Vec<Event>,
-    /// Shown to the user once: the tmux lines that enable images.
+    /// Shown to the user once: the tmux lines that enable images and shift+enter.
     pub notice: Option<String>,
 }
 
@@ -103,6 +103,7 @@ fn run() -> io::Result<Probe> {
         round(&mut out, input, &queries, &mut second)?;
         // Keys reach the app through tmux, which does not speak the kitty keyboard protocol.
         capabilities.kitty_keyboard = false;
+        capabilities.shift_enter = tmux.as_ref().is_some_and(Tmux::reports_shift_enter);
         // tmux drops OSC 8 unless its `terminal-features` include `hyperlinks` (S4 defect 5).
         capabilities.hyperlinks = false;
     } else {
@@ -118,6 +119,7 @@ fn run() -> io::Result<Probe> {
         .concat();
         round(&mut out, input, &queries, &mut second)?;
         capabilities.kitty_keyboard = second.kitty_keyboard;
+        capabilities.shift_enter = second.kitty_keyboard;
         // shortcut: no query exists for OSC 8, so any terminal that answers XTVERSION is assumed
         // to support it, as S4 found for Rex. Upgrade with a per-terminal list if links misrender.
         capabilities.hyperlinks = first.version.is_some();
@@ -157,55 +159,106 @@ fn finish(mut capabilities: Capabilities, typed: &[u8], notice: Option<String>) 
     }
 }
 
-/// What decides whether the tmux around this pane can show images.
-#[derive(Debug, PartialEq, Eq)]
+/// What decides whether the tmux around this pane can show images and report shift+enter.
+#[derive(Debug, Default, PartialEq, Eq)]
 struct Tmux {
     passthrough: bool,
     /// The `TERM` of the attached client when tmux reduces 24-bit color to 256 for it.
     reduces_color_of: Option<String>,
+    /// tmux tells a program that asks which modifiers a key had.
+    extended_keys: bool,
+    /// It tells them as `CSI u`, the one form crossterm reads. tmux before 3.5 has no such
+    /// option and always writes this form.
+    csi_u: bool,
+    /// The `TERM` of the attached client when tmux does not ask it for modified keys.
+    gets_no_modifiers_from: Option<String>,
 }
 
 impl Tmux {
-    /// One answer a line. The last two are empty while no client is attached.
-    const FORMAT: &str = "#{allow-passthrough}\n#{client_termname}\n#{client_termfeatures}";
+    /// One answer a line. The client's are empty while none is attached.
+    const FORMAT: &str = "#{allow-passthrough}\n#{client_termname}\n#{client_termfeatures}\n\
+                          #{extended-keys}\n#{extended-keys-format}\n#{client_termtype}";
 
     fn parse(answer: &str) -> Self {
         let mut lines = answer.lines();
         let mut next = || lines.next().unwrap_or_default();
         let (passthrough, term, features) = (next(), next(), next());
-        let reduced = !term.is_empty() && !features.split(',').any(|feature| feature == "RGB");
+        let (extended_keys, format, version) = (next(), next(), next());
+        let lacks = |name: &str| {
+            (!term.is_empty() && !features.split(',').any(|feature| feature == name))
+                .then(|| term.to_owned())
+        };
         Self {
             passthrough: matches!(passthrough, "on" | "all"),
-            reduces_color_of: reduced.then(|| term.to_owned()),
+            reduces_color_of: lacks("RGB"),
+            extended_keys: matches!(extended_keys, "on" | "always"),
+            csi_u: format != "xterm",
+            // Rex sends shift+enter as its own key unasked, so it needs no `extkeys`.
+            gets_no_modifiers_from: lacks("extkeys").filter(|_| !version.starts_with("rex ")),
         }
     }
 
-    /// The `~/.tmux.conf` lines that turn images on, or `None` when tmux is not what stops them.
-    /// `drawable` says the terminal around tmux can draw them, which only passthrough tells.
+    fn reports_shift_enter(&self) -> bool {
+        self.extended_keys && self.csi_u && self.gets_no_modifiers_from.is_none()
+    }
+
+    /// The `~/.tmux.conf` lines that turn on images and shift+enter, or `None` when tmux is not
+    /// what stops them. `drawable` says the terminal around tmux can draw images, which only
+    /// passthrough tells.
     fn advice(&self, drawable: bool) -> Option<String> {
-        if self.passthrough && !drawable {
-            return None;
-        }
         let mut causes = Vec::new();
         let mut lines = Vec::new();
-        let mut then = "reload it";
+        let mut features = String::new();
+        let mut client = None;
         if !self.passthrough {
             causes.push("blocks passthrough");
             lines.push("`set -g allow-passthrough on`".to_owned());
         }
-        if let Some(term) = &self.reduces_color_of {
+        if let Some(term) = &self.reduces_color_of
+            && (drawable || !self.passthrough)
+        {
             causes.push("reduces 24-bit color");
-            lines.push(format!("`set -as terminal-features ',{term}:RGB'`"));
-            // tmux reads a client's features only as it attaches.
-            then = "reload it and attach again";
+            features.push_str(":RGB");
+            client = Some(term);
         }
-        (!causes.is_empty()).then(|| {
-            format!(
-                "Images are off because tmux {}. Add {} to ~/.tmux.conf, then {then}.",
-                causes.join(" and "),
-                lines.join(" and ")
-            )
-        })
+        if !self.extended_keys {
+            lines.push("`set -g extended-keys on`".to_owned());
+        }
+        if !self.csi_u {
+            lines.push("`set -g extended-keys-format csi-u`".to_owned());
+        }
+        if let Some(term) = &self.gets_no_modifiers_from {
+            features.push_str(":extkeys");
+            client = Some(term);
+        }
+        // tmux reads a client's features only as it attaches.
+        let then = if client.is_some() {
+            "reload it and attach again"
+        } else {
+            "reload it"
+        };
+        lines.extend(client.map(|term| format!("`set -as terminal-features ',{term}{features}'`")));
+        let images = format!("Images are off because tmux {}", causes.join(" and "));
+        let enter = "hift+Enter acts as Enter because tmux does not tell them apart";
+        let what = match (causes.is_empty(), self.reports_shift_enter()) {
+            (true, true) => return None,
+            (false, true) => images,
+            (true, false) => format!("S{enter}"),
+            (false, false) => format!("{images}, and s{enter}"),
+        };
+        Some(format!(
+            "{what}. Add {} to ~/.tmux.conf, then {then}.",
+            listed(&lines)
+        ))
+    }
+}
+
+fn listed(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, two] => format!("{one} and {two}"),
+        [first @ .., last] => format!("{}, and {last}", first.join(", ")),
     }
 }
 
@@ -224,6 +277,19 @@ fn ask_tmux() -> Option<Tmux> {
         .status
         .success()
         .then(|| Tmux::parse(&String::from_utf8_lossy(&output.stdout)))
+}
+
+/// Reads and drops what the terminal still owes for queries already written, such as the `OK` of
+/// an image upload, up to the answer to one more DA1. Keys typed meanwhile are dropped too.
+/// Call it in raw mode with no `EventStream`.
+pub fn take_owed_replies(out: &mut impl Write, inside_tmux: bool) {
+    let sentinel = if inside_tmux {
+        tmux_passthrough(DA1)
+    } else {
+        DA1.to_owned()
+    };
+    // A terminal that does not answer owes nothing that could be waited for.
+    let _ = round(out, io::stdin().as_fd(), &sentinel, &mut Replies::default());
 }
 
 fn colorterm_true_color() -> bool {
@@ -275,15 +341,13 @@ mod tests {
     //! The test runs itself again as a child on a fresh pseudo-terminal and plays the terminal
     //! on the other side, so the probe and crossterm read real bytes with real timing.
 
-    use std::fs::File;
     use std::io::Read;
-    use std::os::fd::{AsFd, OwnedFd};
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::time::{Duration, Instant};
 
     use crossterm::event::{Event, KeyEventKind};
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+
+    use crate::terminal::pty::Pty;
 
     const SCENARIO: &str = "OPENLAYER_TUI_PROBE_SCENARIO";
     /// Longer than a local terminal takes, as on an SSH link.
@@ -340,42 +404,22 @@ mod tests {
     /// Runs the child on a pty and answers each probe round `REPLY_LATENCY` after its DA1
     /// sentinel, then types `z`. Returns the child's report.
     fn run_behind_slow_terminal(test: &str) -> String {
-        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("a pty");
-        grantpt(&master).expect("grantpt");
-        unlockpt(&master).expect("unlockpt");
-        let name = ptsname(&master, Vec::new()).expect("the pty's name");
-        let slave = File::options()
-            .read(true)
-            .write(true)
-            .open(name.to_str().expect("a utf-8 path"))
-            .expect("the pty's terminal side");
-        let stdio = || Stdio::from(OwnedFd::from(slave.try_clone().expect("a dup")));
-        let mut child = Command::new(std::env::current_exe().expect("the test binary"))
-            .args([test, "--exact", "--nocapture", "--test-threads=1"])
-            .env(SCENARIO, "slow-terminal")
-            .stdin(stdio())
-            .stdout(stdio())
+        let mut pty = Pty::open();
+        let mut child = pty
+            .run_test(test, SCENARIO, "slow-terminal")
             .stderr(Stdio::piped())
             .spawn()
             .expect("the child runs");
         let started = Instant::now();
-        let mut written = Vec::new();
         let mut answered_upto = 0;
         let mut due: Vec<(Instant, Vec<u8>)> = Vec::new();
         let mut key_sent = false;
-        let mut chunk = [0u8; 4096];
-        let tick = Timespec::try_from(Duration::from_millis(5)).expect("a timeout");
         while child.try_wait().expect("the child's status").is_none() {
             assert!(
                 started.elapsed() < Duration::from_secs(10),
                 "the child hangs"
             );
-            let mut fds = [PollFd::new(&master, PollFlags::IN)];
-            if poll(&mut fds, Some(&tick)).unwrap_or(0) > 0
-                && let Ok(read) = rustix::io::read(master.as_fd(), &mut chunk)
-            {
-                written.extend_from_slice(&chunk[..read]);
-            }
+            let written = pty.read(Duration::from_millis(5));
             // Each DA1 closes a round: answer its queries in order, late.
             while let Some(end) = find(&written[answered_upto..], b"\x1b[c") {
                 let round = &written[answered_upto..answered_upto + end + 3];
@@ -392,11 +436,11 @@ mod tests {
             }
             let now = Instant::now();
             for (_, reply) in due.iter().filter(|(at, _)| *at <= now) {
-                rustix::io::write(&master, reply).expect("a reply");
+                pty.type_bytes(reply);
             }
             due.retain(|(at, _)| *at > now);
             if !key_sent && started.elapsed() >= KEY_AT {
-                rustix::io::write(&master, b"z").expect("the key");
+                pty.type_bytes(b"z");
                 key_sent = true;
             }
         }
@@ -412,12 +456,24 @@ mod tests {
 
     const TERM: &str = "xterm-256color";
 
+    /// A tmux that stands in the way of nothing.
+    fn open_tmux() -> super::Tmux {
+        super::Tmux {
+            passthrough: true,
+            extended_keys: true,
+            csi_u: true,
+            ..super::Tmux::default()
+        }
+    }
+
     #[test]
     fn tmux_says_whether_images_pass_and_which_client_loses_color() {
         let tmux = |passthrough, reduces_color_of: Option<&str>| super::Tmux {
             passthrough,
             reduces_color_of: reduces_color_of.map(str::to_owned),
+            ..open_tmux()
         };
+        let keys = "on\ncsi-u\nrex 0.1.0-preview.23\n";
         let cases = [
             ("on\nxterm-256color\nbpaste,RGB,title\n", tmux(true, None)),
             ("all\nxterm-256color\ntitle,RGB\n", tmux(true, None)),
@@ -429,7 +485,33 @@ mod tests {
             ("\nxterm-256color\nRGB\n", tmux(false, None)),
         ];
         for (answer, expected) in cases {
-            assert_eq!(super::Tmux::parse(answer), expected, "for {answer:?}");
+            let answer = format!("{answer}{keys}");
+            assert_eq!(super::Tmux::parse(&answer), expected, "for {answer:?}");
+        }
+    }
+
+    #[test]
+    fn tmux_says_whether_shift_enter_arrives() {
+        // Answers captured in Rex > tmux 3.8a, but for the client's name in the others
+        let rex = "bpaste,ccolour,clipboard,cstyle,focus,RGB,sync,title";
+        let cases = [
+            (rex, "off\nxterm\nrex 0.1.0-preview.23", false),
+            (rex, "on\nxterm\nrex 0.1.0-preview.23", false),
+            (rex, "off\ncsi-u\nrex 0.1.0-preview.23", false),
+            (rex, "on\ncsi-u\nrex 0.1.0-preview.23", true),
+            (rex, "always\ncsi-u\nrex 0.1.0-preview.23", true),
+            // Another terminal sends enter until tmux asks it, which takes the feature
+            (rex, "on\ncsi-u\nsomething 1.0", false),
+            ("RGB,extkeys", "on\ncsi-u\nsomething 1.0", true),
+            // tmux 3.4: no format to choose
+            ("RGB,extkeys", "on\n\n\n", true),
+            // tmux 3.1: no extended keys
+            ("RGB", "\n\n\n", false),
+        ];
+        for (features, keys, expected) in cases {
+            let answer = format!("on\n{TERM}\n{features}\n{keys}\n");
+            let tmux = super::Tmux::parse(&answer);
+            assert_eq!(tmux.reports_shift_enter(), expected, "for {answer:?}");
         }
     }
 
@@ -439,6 +521,7 @@ mod tests {
             super::Tmux {
                 passthrough,
                 reduces_color_of: (!rgb).then(|| TERM.to_owned()),
+                ..open_tmux()
             }
             .advice(drawable)
         };
@@ -469,6 +552,49 @@ mod tests {
         // Nothing is missing, or the terminal around tmux draws no images whatever tmux does
         assert_eq!(advice(true, true, true), None);
         assert_eq!(advice(true, false, false), None);
+    }
+
+    #[test]
+    fn the_tmux_advice_joins_shift_enter_with_images_in_one_message() {
+        // Given tmux's defaults in Rex, then both causes and the three lines are named
+        let defaults = super::Tmux::default();
+        assert_eq!(
+            defaults.advice(false).as_deref(),
+            Some(
+                "Images are off because tmux blocks passthrough, and shift+Enter acts as Enter \
+                 because tmux does not tell them apart. Add `set -g allow-passthrough on`, \
+                 `set -g extended-keys on`, and `set -g extended-keys-format csi-u` to \
+                 ~/.tmux.conf, then reload it."
+            )
+        );
+        // Given images that work, then only the keys are named
+        let images = super::Tmux {
+            passthrough: true,
+            ..super::Tmux::default()
+        };
+        assert_eq!(
+            images.advice(true).as_deref(),
+            Some(
+                "Shift+Enter acts as Enter because tmux does not tell them apart. Add \
+                 `set -g extended-keys on` and `set -g extended-keys-format csi-u` to \
+                 ~/.tmux.conf, then reload it."
+            )
+        );
+        // Given a terminal tmux must ask for both, then one line names both features
+        let plain = super::Tmux {
+            reduces_color_of: Some(TERM.to_owned()),
+            gets_no_modifiers_from: Some(TERM.to_owned()),
+            ..open_tmux()
+        };
+        assert_eq!(
+            plain.advice(true).as_deref(),
+            Some(
+                "Images are off because tmux reduces 24-bit color, and shift+Enter acts as Enter \
+                 because tmux does not tell them apart. Add \
+                 `set -as terminal-features ',xterm-256color:RGB:extkeys'` to ~/.tmux.conf, then \
+                 reload it and attach again."
+            )
+        );
     }
 
     fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {

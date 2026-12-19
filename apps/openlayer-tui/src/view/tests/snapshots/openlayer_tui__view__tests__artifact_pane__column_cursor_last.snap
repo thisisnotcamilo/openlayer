@@ -2,11 +2,11 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: draw(&pane.app)
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
-"plan.md · 5 open comments                  │ Comments · Open · 5                "
+" plan.md · 5 open comments                 │ Comments · Open · 5                "
 "                                           │                                    "
-"▌●1   For the login team.                  │ ● Fixture User                     "
+"▏●1   For the login team.                  │ ● Fixture User                     "
 "                                           │   Why does the cookie expire       "
 "    1 # Login fix plan                     │   first? The token lives for an    "
 "                                           │   hour.                            "

@@ -2,14 +2,14 @@
 source: apps/openlayer-tui/src/view/tests/composed.rs
 expression: "format!(\"{running}\\n{limited}\")"
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Running          "
+"openlayer · devstack-fixture · Fix login · Running                      "
 "                                                                        "
-"▌2   Message 2                                                          "
-"                                                                        "
-"i write · X interrupt · q back · ? keys                                 "
+" Session 1                                                              "
+"❯ Write a message                                                       "
+"i write · X interrupt · / search · q back · ? keys                      "
 
-"openlayer · devstack-fixture · Fix login › Sessio… · Usage limit reached"
+"openlayer · devstack-fixture · Fix login · Usage limit reached          "
 "                                                                        "
-"▌2   Message 2                                                          "
-"                                                                        "
-"i write · X interrupt · q back · ? keys                                 "
+" Session 1                                                              "
+"❯ Write a message                                                       "
+"i write · X interrupt · / search · q back · ? keys                      "

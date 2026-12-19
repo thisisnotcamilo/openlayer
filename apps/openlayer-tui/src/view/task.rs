@@ -6,10 +6,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{Approval, Session, SessionStatus, TaskView};
-use openlayer_tui_app::TaskScreen;
+use openlayer_tui_app::{PaneFocus, TaskScreen};
 
 use super::copy::{self, Tone};
-use super::{cursor_style, session, text, tone_style};
+use super::{found, session, side_cursor_style, side_title, text, tone_style};
 
 /// The session under the cursor, by the app's rule: the remembered id while it is listed,
 /// else the first.
@@ -29,15 +29,24 @@ pub(super) fn cursor_session<'b>(
 pub(super) fn draw(
     frame: &mut Frame<'_>,
     area: Rect,
-    screen: &TaskScreen,
+    (screen, side): (&TaskScreen, PaneFocus),
     view: &TaskView<'_>,
     approvals: Option<&[Approval]>,
     now_ms: i64,
 ) {
     let cursor = cursor_session(screen, view);
     let waiting = cursor.is_some_and(|s| s.status == SessionStatus::NeedsApproval);
-    let [list, bar] =
-        Layout::vertical([Constraint::Fill(1), Constraint::Length(u16::from(waiting))]).areas(area);
+    let [title, list, bar] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Fill(1),
+        Constraint::Length(u16::from(waiting)),
+    ])
+    .areas(area);
+    let focused = side == PaneFocus::Main;
+    frame.render_widget(
+        Paragraph::new(side_title("Sessions", None, focused, title.width)),
+        title,
+    );
     if waiting {
         match approvals {
             Some(pending) if !pending.is_empty() => session::draw_approval_bar(frame, bar, pending),
@@ -100,7 +109,7 @@ pub(super) fn draw(
         .skip(first)
         .take(height)
         .map(|(index, session)| {
-            let (marker, style) = cursor_style(index == at);
+            let (marker, style) = side_cursor_style(index == at, focused);
             let (status, tone) = copy::session_status(session.status);
             let status = format!("{status:<status_width$}");
             let facts = format!("  {}", facts[index - first]);
@@ -112,13 +121,14 @@ pub(super) fn draw(
             } else {
                 tone_style(tone)
             };
-            Line::from(vec![
-                marker,
-                Span::styled(status, status_style),
-                Span::styled(title, style),
+            let title = found::named(title, style, screen.search.as_deref(), index == at);
+            let mut spans = vec![marker, Span::styled(status, status_style)];
+            spans.extend(title);
+            spans.extend([
                 Span::raw(" ".repeat(pad)),
                 Span::styled(facts, tone_style(Tone::Quiet)),
-            ])
+            ]);
+            Line::from(spans)
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list);

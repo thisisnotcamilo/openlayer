@@ -2,9 +2,9 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: draw(&pane.app)
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
-"Outline                 │plan.md · 5 open comments                              "
+" Outline                │ plan.md · 5 open comments                             "
 "                        │                                                       "
 "  Login fix plan        │ ●  6 For the login team.                              "
 "›   Steps that change…  │                                                       "

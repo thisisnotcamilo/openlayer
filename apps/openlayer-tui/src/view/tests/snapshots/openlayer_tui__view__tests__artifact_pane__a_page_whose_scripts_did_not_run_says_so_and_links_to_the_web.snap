@@ -2,9 +2,9 @@
 source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
 expression: "draw_with(&pane.app, &mut view, &mut pixels)"
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts       "
+"openlayer · devstack-fixture · Fix login · Idle · 3 artifacts                   "
 "                                                                                "
-"mockup.html                                                                     "
+" mockup.html                                                                    "
 "                                                                                "
 "      Static preview, scripts did not run                                       "
 "                                                                                "
@@ -13,4 +13,4 @@ expression: "draw_with(&pane.app, &mut view, &mut pixels)"
 "      └────────────────────────────────────────────────────────────────────────┘"
 "                                                                                "
 "                                                                                "
-"q back · Tab conversation · ? keys                                              "
+"Tab sessions · q back · ? keys                                                  "

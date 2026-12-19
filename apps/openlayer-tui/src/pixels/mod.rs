@@ -265,6 +265,25 @@ impl Pixels {
         }
     }
 
+    /// Forgets what the terminal holds, after the guard deleted every image from it; the next
+    /// `want` uploads again from the compressed slices. Returns whether there were any, whose
+    /// replies the terminal may still owe.
+    pub fn forget_terminal_images(&mut self, inside_tmux: bool) -> bool {
+        let mut held_any = false;
+        for embed in self.embeds.values_mut() {
+            let State::Sized { slices, .. } = &mut embed.state else {
+                continue;
+            };
+            for slice in slices {
+                if let Slice::Held(held) = slice {
+                    held_any |= held.image.take().is_some();
+                }
+            }
+        }
+        self.kitty = Kitty::new(inside_tmux);
+        held_any
+    }
+
     /// The terminal's pixels per CSS px. Rex reports 17x33 cells once its app shows the pane on
     /// a Retina screen, which are 8.5x16.5 CSS px, and 8x16 before that or on another screen.
     fn density(&self) -> f32 {

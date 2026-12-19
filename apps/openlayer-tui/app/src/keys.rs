@@ -14,6 +14,8 @@
 //! ADR-59's rules are checked against these tables by the tests at the bottom. The tables
 //! also feed the help overlay.
 
+use crate::editor::{Operator, TextMotion, VimAction};
+
 /// A key as the terminal reported it, normalized by the shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Key {
@@ -22,10 +24,26 @@ pub struct Key {
     pub alt: bool,
 }
 
+impl Key {
+    /// What the key types, for a command that waits for a character: `r` and Enter break a line.
+    pub(crate) fn plain_char(self) -> Option<char> {
+        match self.code {
+            _ if self.ctrl || self.alt => None,
+            KeyCode::Char(c) => Some(c),
+            KeyCode::Enter | KeyCode::ShiftEnter => Some('\n'),
+            KeyCode::Tab => Some('\t'),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyCode {
     Char(char),
     Enter,
+    /// Only where the terminal reports it ([`crate::App::reports_shift_enter`]); elsewhere the
+    /// key arrives as `Enter`.
+    ShiftEnter,
     Esc,
     Backspace,
     Tab,
@@ -51,6 +69,10 @@ pub enum Layer {
     Transcript,
     /// Insert mode in the composer.
     Composer,
+    /// Normal mode in the composer or the comment editor.
+    BoxNormal,
+    /// Visual mode there.
+    BoxVisual,
     /// After `:`.
     CommandLine,
     Help,
@@ -64,7 +86,7 @@ pub enum Layer {
     Document,
     /// `v` in the viewer: whole blocks from where it started to the cursor block.
     Selecting,
-    /// Writing a comment or a reply.
+    /// Insert mode in the comment editor.
     CommentEditor,
     /// `gc`: the comments column has the keys.
     Threads,
@@ -77,7 +99,7 @@ pub enum Layer {
 }
 
 impl Layer {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -85,6 +107,8 @@ impl Layer {
         Self::SessionList,
         Self::Transcript,
         Self::Composer,
+        Self::BoxNormal,
+        Self::BoxVisual,
         Self::CommandLine,
         Self::Help,
         Self::ConfirmQuit,
@@ -112,6 +136,8 @@ impl Layer {
             | Self::HomeList
             | Self::SessionList
             | Self::Transcript
+            | Self::BoxNormal
+            | Self::BoxVisual
             | Self::Help
             | Self::ConfirmQuit
             | Self::ConfirmInterrupt
@@ -228,8 +254,12 @@ pub enum SessionListAction {
     Pane,
     /// `a`: show the task's artifact list (ADR 0019).
     Artifacts,
-    /// `/`: search the open artifact, from this side.
+    /// `/`: search the sessions' titles.
     Search,
+    /// `N`: the previous match. `n` is `Deny`, which goes to the next one while a search is on.
+    PreviousMatch,
+    /// `f`: this side alone on the screen, or both again.
+    FullScreen,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,8 +287,12 @@ pub enum TranscriptAction {
     Pane,
     /// `a`: show the artifact list (ADR 0019).
     Artifacts,
-    /// `/`: search the open artifact, from this side.
+    /// `/`: search the transcript.
     Search,
+    /// `N`: the previous match. `n` is `Deny`, which goes to the next one while a search is on.
+    PreviousMatch,
+    /// `f`: this side alone on the screen, or both again.
+    FullScreen,
     /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
     OpenWritten,
     /// `e` on a queued message: edit its text in the composer.
@@ -275,8 +309,12 @@ pub enum ArtifactListAction {
     Close,
     /// `Tab`: the keys back to the transcript or the session list; the list stays.
     Leave,
-    /// `/`: the prompt, though no artifact is open here to search.
+    /// `/`: search the artifacts' names.
     Search,
+    NextMatch,
+    PreviousMatch,
+    /// `f`: this side alone on the screen, or both again.
+    FullScreen,
     Help,
 }
 
@@ -335,12 +373,31 @@ pub enum SelectingAction {
     Search,
 }
 
+/// Insert mode, in the composer and the comment editor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommentEditorAction {
+pub enum InsertAction {
     Type(char),
     Newline,
+    /// `ctrl-j`: a new line only where shift+enter arrives as enter.
+    NewlineWithoutShift,
     Backspace,
+    KillLine,
+    Move(TextMotion),
+    /// `ctrl-g`: the text in the user's own editor.
+    EditExternally,
+    /// Enter: sends the message, or posts the comment.
     Submit,
+}
+
+/// Normal and visual mode, in the composer and the comment editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoxAction {
+    Vim(VimAction),
+    Submit,
+    EditExternally,
+    /// `q`: the keys back to the transcript or the document, keeping the draft.
+    Leave,
+    Help,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,12 +445,7 @@ pub enum OwnerPickerAction {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComposerAction {
-    Type(char),
-    Newline,
-    Backspace,
-    KillLine,
-    /// Enter: submit, then normal mode with the composer empty, so `y` and `n` answer.
-    Submit,
+    Edit(InsertAction),
     /// `ctrl-n` and `ctrl-p`: the next or previous slash command in the menu.
     NextCommand,
     PreviousCommand,
@@ -423,7 +475,7 @@ pub enum SignInAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelpAction {
     Close,
-    /// `/`: search the open artifact instead.
+    /// `/`: search the side beneath instead.
     Search,
     Move(Motion),
 }
@@ -622,6 +674,8 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('G')], action: TranscriptAction::Move(Motion::Bottom), help: "Last item; the cursor then follows new items" },
         Binding { keys: &[ctrl('d')], action: TranscriptAction::Move(Motion::HalfDown), help: "Half a screen down" },
         Binding { keys: &[ctrl('u')], action: TranscriptAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: TranscriptAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: TranscriptAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[code(KeyCode::PageDown)], action: TranscriptAction::Move(Motion::PageDown), help: "A screen down" },
         Binding { keys: &[code(KeyCode::PageUp)], action: TranscriptAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[ch('i')], action: TranscriptAction::Insert, help: "Write in the composer" },
@@ -631,7 +685,7 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('X')], action: TranscriptAction::Interrupt, help: "Interrupt the agent's turn" },
         Binding { keys: &[ch('I')], action: TranscriptAction::InterruptAndSend, help: "Interrupt the agent's turn and send the composer's text; asks first while subagents run" },
         Binding { keys: &[ch('y')], action: TranscriptAction::Approve, help: "Approve the tool call under the cursor, else the oldest waiting" },
-        Binding { keys: &[ch('n')], action: TranscriptAction::Deny, help: "Deny the tool call under the cursor, else the oldest waiting" },
+        Binding { keys: &[ch('n')], action: TranscriptAction::Deny, help: "Deny the tool call under the cursor, else the oldest waiting; while a search is on, next match" },
         Binding { keys: &[ch('Y')], action: TranscriptAction::ApproveAll, help: "Approve every tool call waiting now" },
         Binding { keys: &[ch('d'), ch('d')], action: TranscriptAction::Remove, help: "Remove the queued message under the cursor" },
         Binding { keys: &[ch('q')], action: TranscriptAction::Back, help: "Back to the session list" },
@@ -639,7 +693,9 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('?')], action: TranscriptAction::Help, help: "Show these keys" },
         Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
-        Binding { keys: &[ch('/')], action: TranscriptAction::Search, help: "Search the open artifact's text" },
+        Binding { keys: &[ch('/')], action: TranscriptAction::Search, help: "Search the transcript" },
+        Binding { keys: &[ch('N')], action: TranscriptAction::PreviousMatch, help: "Previous match" },
+        Binding { keys: &[ch('f')], action: TranscriptAction::FullScreen, help: "Show the session full screen, or split the screen again" },
         Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
         Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
         Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
@@ -657,10 +713,17 @@ pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
         Binding { keys: &[ch('k')], action: ArtifactListAction::Move(Motion::Up), help: "Previous artifact" },
         Binding { keys: &[ch('g'), ch('g')], action: ArtifactListAction::Move(Motion::Top), help: "First artifact" },
         Binding { keys: &[ch('G')], action: ArtifactListAction::Move(Motion::Bottom), help: "Last artifact" },
+        Binding { keys: &[ctrl('d')], action: ArtifactListAction::Move(Motion::HalfDown), help: "Half a screen down" },
+        Binding { keys: &[ctrl('u')], action: ArtifactListAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: ArtifactListAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: ArtifactListAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[code(KeyCode::Enter)], action: ArtifactListAction::Open, help: "Open the artifact" },
         Binding { keys: &[ch('q')], action: ArtifactListAction::Close, help: "Close the artifact pane" },
         Binding { keys: &[code(KeyCode::Tab)], action: ArtifactListAction::Leave, help: "Back to the conversation; the list stays" },
-        Binding { keys: &[ch('/')], action: ArtifactListAction::Search, help: "Search the open artifact's text" },
+        Binding { keys: &[ch('/')], action: ArtifactListAction::Search, help: "Search the artifacts' names" },
+        Binding { keys: &[ch('n')], action: ArtifactListAction::NextMatch, help: "Next match" },
+        Binding { keys: &[ch('N')], action: ArtifactListAction::PreviousMatch, help: "Previous match" },
+        Binding { keys: &[ch('f')], action: ArtifactListAction::FullScreen, help: "Show the artifacts full screen, or split the screen again" },
         Binding { keys: &[ch('?')], action: ArtifactListAction::Help, help: "Show these keys" },
     ],
 };
@@ -718,16 +781,28 @@ pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
     ],
 };
 
+/// The key of [`InsertAction::NewlineWithoutShift`].
+pub const NEWLINE_WITHOUT_SHIFT: Key = ctrl('j');
+const NEWLINE_HELP: &str = "New line, where the terminal does not tell shift+Enter from Enter";
+const EXTERNAL_HELP: &str = "Edit the text in $VISUAL or $EDITOR";
+
 // One row per binding reads as the keys table it mirrors.
 #[rustfmt::skip]
-pub static COMMENT_EDITOR_KEYS: KeyTable<CommentEditorAction> = KeyTable {
+pub static COMMENT_EDITOR_KEYS: KeyTable<InsertAction> = KeyTable {
     layer: Layer::CommentEditor,
     counts: false,
-    text: Some(CommentEditorAction::Type),
+    text: Some(InsertAction::Type),
     bindings: &[
-        Binding { keys: &[code(KeyCode::Enter)], action: CommentEditorAction::Submit, help: "Post the comment" },
-        Binding { keys: &[ctrl('j')], action: CommentEditorAction::Newline, help: "New line" },
-        Binding { keys: &[code(KeyCode::Backspace)], action: CommentEditorAction::Backspace, help: "Delete the last character" },
+        Binding { keys: &[code(KeyCode::Enter)], action: InsertAction::Submit, help: "Post the comment" },
+        Binding { keys: &[code(KeyCode::ShiftEnter)], action: InsertAction::Newline, help: "New line" },
+        Binding { keys: &[NEWLINE_WITHOUT_SHIFT], action: InsertAction::NewlineWithoutShift, help: NEWLINE_HELP },
+        Binding { keys: &[ctrl('g')], action: InsertAction::EditExternally, help: EXTERNAL_HELP },
+        Binding { keys: &[code(KeyCode::Backspace)], action: InsertAction::Backspace, help: "Delete the character before the cursor" },
+        Binding { keys: &[ctrl('u')], action: InsertAction::KillLine, help: "Delete back to the start of the line" },
+        Binding { keys: &[code(KeyCode::Left)], action: InsertAction::Move(TextMotion::Left), help: "Left" },
+        Binding { keys: &[code(KeyCode::Right)], action: InsertAction::Move(TextMotion::Right), help: "Right" },
+        Binding { keys: &[code(KeyCode::Up)], action: InsertAction::Move(TextMotion::Up), help: "Up a line" },
+        Binding { keys: &[code(KeyCode::Down)], action: InsertAction::Move(TextMotion::Down), help: "Down a line" },
     ],
 };
 
@@ -805,15 +880,142 @@ pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
 pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
     layer: Layer::Composer,
     counts: false,
-    text: Some(ComposerAction::Type),
+    text: Some(|c| ComposerAction::Edit(InsertAction::Type(c))),
     bindings: &[
-        Binding { keys: &[code(KeyCode::Enter)], action: ComposerAction::Submit, help: "Send, queued while the agent works, then back to normal mode" },
-        Binding { keys: &[ctrl('j')], action: ComposerAction::Newline, help: "New line" },
-        Binding { keys: &[code(KeyCode::Backspace)], action: ComposerAction::Backspace, help: "Delete the last character" },
-        Binding { keys: &[ctrl('u')], action: ComposerAction::KillLine, help: "Delete back to the start of the line" },
+        Binding { keys: &[code(KeyCode::Enter)], action: ComposerAction::Edit(InsertAction::Submit), help: "Send, queued while the agent works, then back to the transcript" },
+        Binding { keys: &[code(KeyCode::ShiftEnter)], action: ComposerAction::Edit(InsertAction::Newline), help: "New line" },
+        Binding { keys: &[NEWLINE_WITHOUT_SHIFT], action: ComposerAction::Edit(InsertAction::NewlineWithoutShift), help: NEWLINE_HELP },
+        Binding { keys: &[ctrl('g')], action: ComposerAction::Edit(InsertAction::EditExternally), help: EXTERNAL_HELP },
+        Binding { keys: &[code(KeyCode::Backspace)], action: ComposerAction::Edit(InsertAction::Backspace), help: "Delete the character before the cursor" },
+        Binding { keys: &[ctrl('u')], action: ComposerAction::Edit(InsertAction::KillLine), help: "Delete back to the start of the line" },
+        Binding { keys: &[code(KeyCode::Left)], action: ComposerAction::Edit(InsertAction::Move(TextMotion::Left)), help: "Left" },
+        Binding { keys: &[code(KeyCode::Right)], action: ComposerAction::Edit(InsertAction::Move(TextMotion::Right)), help: "Right" },
+        Binding { keys: &[code(KeyCode::Up)], action: ComposerAction::Edit(InsertAction::Move(TextMotion::Up)), help: "Up a line" },
+        Binding { keys: &[code(KeyCode::Down)], action: ComposerAction::Edit(InsertAction::Move(TextMotion::Down)), help: "Down a line" },
         Binding { keys: &[ctrl('n')], action: ComposerAction::NextCommand, help: "Next slash command in the menu" },
         Binding { keys: &[ctrl('p')], action: ComposerAction::PreviousCommand, help: "Previous slash command in the menu" },
         Binding { keys: &[ctrl('y')], action: ComposerAction::PickCommand, help: "Complete the slash command chosen in the menu" },
+    ],
+};
+
+const fn vim(key: &'static [Key], action: VimAction, help: &'static str) -> Binding<BoxAction> {
+    Binding {
+        keys: key,
+        action: BoxAction::Vim(action),
+        help,
+    }
+}
+
+const fn to(key: &'static [Key], motion: TextMotion, help: &'static str) -> Binding<BoxAction> {
+    vim(key, VimAction::Move(motion), help)
+}
+
+const fn find(
+    key: &'static [Key],
+    forward: bool,
+    till: bool,
+    help: &'static str,
+) -> Binding<BoxAction> {
+    vim(key, VimAction::Find { forward, till }, help)
+}
+
+// One row per binding reads as the keys table it mirrors. The doubled operators (`dd`) and what
+// follows `f`, `r`, and a text object are the editor's grammar, not bindings.
+#[rustfmt::skip]
+pub static BOX_NORMAL_KEYS: KeyTable<BoxAction> = KeyTable {
+    layer: Layer::BoxNormal,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Enter)], action: BoxAction::Submit, help: "Send the message, or post the comment" },
+        Binding { keys: &[ctrl('g')], action: BoxAction::EditExternally, help: EXTERNAL_HELP },
+        Binding { keys: &[ch('q')], action: BoxAction::Leave, help: "Back to the transcript or the document, keeping the draft" },
+        Binding { keys: &[ch('?')], action: BoxAction::Help, help: "Show these keys" },
+        vim(&[ch('i')], VimAction::InsertBefore, "Insert before the cursor; after an operator, inside a text object"),
+        vim(&[ch('a')], VimAction::InsertAfter, "Insert after the cursor; after an operator, around a text object"),
+        vim(&[ch('I')], VimAction::InsertLineStart, "Insert at the start of the line"),
+        vim(&[ch('A')], VimAction::InsertLineEnd, "Insert at the end of the line"),
+        vim(&[ch('o')], VimAction::OpenBelow, "Insert on a new line below"),
+        vim(&[ch('O')], VimAction::OpenAbove, "Insert on a new line above"),
+        to(&[ch('h')], TextMotion::Left, "Left"),
+        to(&[code(KeyCode::Left)], TextMotion::Left, "Left"),
+        to(&[ch('l')], TextMotion::Right, "Right"),
+        to(&[code(KeyCode::Right)], TextMotion::Right, "Right"),
+        to(&[ch('j')], TextMotion::Down, "Down a line"),
+        to(&[code(KeyCode::Down)], TextMotion::Down, "Down a line"),
+        to(&[ch('k')], TextMotion::Up, "Up a line"),
+        to(&[code(KeyCode::Up)], TextMotion::Up, "Up a line"),
+        to(&[ch('w')], TextMotion::WordForward, "Next word"),
+        to(&[ch('b')], TextMotion::WordBack, "Start of the word"),
+        to(&[ch('e')], TextMotion::WordEnd, "End of the word"),
+        to(&[ch('0')], TextMotion::LineStart, "Start of the line"),
+        to(&[ch('^')], TextMotion::FirstNonBlank, "First character of the line that is not a space"),
+        to(&[ch('$')], TextMotion::LineEnd, "End of the line"),
+        to(&[ch('g'), ch('g')], TextMotion::Top, "First line"),
+        to(&[ch('G')], TextMotion::Bottom, "Last line"),
+        find(&[ch('f')], true, false, "To the next character you type, on the line"),
+        find(&[ch('F')], false, false, "Back to the character you type"),
+        find(&[ch('t')], true, true, "To just before the next character you type"),
+        find(&[ch('T')], false, true, "Back to just after the character you type"),
+        vim(&[ch(';')], VimAction::RepeatFind { reverse: false }, "Repeat the last f, F, t, or T"),
+        vim(&[ch(',')], VimAction::RepeatFind { reverse: true }, "Repeat it the other way"),
+        vim(&[ch('d')], VimAction::Operate(Operator::Delete), "Delete what the next motion or text object covers; dd a line"),
+        vim(&[ch('c')], VimAction::Operate(Operator::Change), "Delete it and insert; cc a line"),
+        vim(&[ch('y')], VimAction::Operate(Operator::Yank), "Copy it; yy a line"),
+        vim(&[ch('D')], VimAction::DeleteToEnd, "Delete to the end of the line"),
+        vim(&[ch('C')], VimAction::ChangeToEnd, "Delete to the end of the line and insert"),
+        vim(&[ch('x')], VimAction::DeleteChar, "Delete the character under the cursor"),
+        vim(&[ch('r')], VimAction::Replace, "Replace it with the character you type"),
+        vim(&[ch('J')], VimAction::Join, "Join the next line to this one"),
+        vim(&[ch('p')], VimAction::Put { before: false }, "Paste the clipboard after the cursor"),
+        vim(&[ch('P')], VimAction::Put { before: true }, "Paste the clipboard before the cursor"),
+        vim(&[ch('u')], VimAction::Undo, "Undo"),
+        vim(&[ctrl('r')], VimAction::Redo, "Redo"),
+        vim(&[ch('v')], VimAction::Visual, "Select characters"),
+        vim(&[ch('V')], VimAction::VisualLine, "Select lines"),
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static BOX_VISUAL_KEYS: KeyTable<BoxAction> = KeyTable {
+    layer: Layer::BoxVisual,
+    counts: true,
+    text: None,
+    bindings: &[
+        vim(&[ch('d')], VimAction::Operate(Operator::Delete), "Delete the selection"),
+        vim(&[ch('x')], VimAction::DeleteChar, "Delete the selection"),
+        vim(&[ch('c')], VimAction::Operate(Operator::Change), "Delete the selection and insert"),
+        vim(&[ch('y')], VimAction::Operate(Operator::Yank), "Copy the selection"),
+        vim(&[ch('p')], VimAction::Put { before: false }, "Paste the clipboard over the selection"),
+        vim(&[ch('i')], VimAction::InsertBefore, "Select inside: w, a quote, or a bracket follows"),
+        vim(&[ch('a')], VimAction::InsertAfter, "Select around: w, a quote, or a bracket follows"),
+        vim(&[ch('v')], VimAction::Visual, "Select characters; again, back to normal mode"),
+        vim(&[ch('V')], VimAction::VisualLine, "Select lines; again, back to normal mode"),
+        to(&[ch('h')], TextMotion::Left, "Left"),
+        to(&[code(KeyCode::Left)], TextMotion::Left, "Left"),
+        to(&[ch('l')], TextMotion::Right, "Right"),
+        to(&[code(KeyCode::Right)], TextMotion::Right, "Right"),
+        to(&[ch('j')], TextMotion::Down, "Down a line"),
+        to(&[code(KeyCode::Down)], TextMotion::Down, "Down a line"),
+        to(&[ch('k')], TextMotion::Up, "Up a line"),
+        to(&[code(KeyCode::Up)], TextMotion::Up, "Up a line"),
+        to(&[ch('w')], TextMotion::WordForward, "Next word"),
+        to(&[ch('b')], TextMotion::WordBack, "Start of the word"),
+        to(&[ch('e')], TextMotion::WordEnd, "End of the word"),
+        to(&[ch('0')], TextMotion::LineStart, "Start of the line"),
+        to(&[ch('^')], TextMotion::FirstNonBlank, "First character of the line that is not a space"),
+        to(&[ch('$')], TextMotion::LineEnd, "End of the line"),
+        to(&[ch('g'), ch('g')], TextMotion::Top, "First line"),
+        to(&[ch('G')], TextMotion::Bottom, "Last line"),
+        find(&[ch('f')], true, false, "To the next character you type, on the line"),
+        find(&[ch('F')], false, false, "Back to the character you type"),
+        find(&[ch('t')], true, true, "To just before the next character you type"),
+        find(&[ch('T')], false, true, "Back to just after the character you type"),
+        vim(&[ch(';')], VimAction::RepeatFind { reverse: false }, "Repeat the last f, F, t, or T"),
+        vim(&[ch(',')], VimAction::RepeatFind { reverse: true }, "Repeat it the other way"),
+        Binding { keys: &[ctrl('g')], action: BoxAction::EditExternally, help: EXTERNAL_HELP },
+        Binding { keys: &[ch('?')], action: BoxAction::Help, help: "Show these keys" },
     ],
 };
 
@@ -864,15 +1066,21 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[code(KeyCode::Up)], action: SessionListAction::Move(Motion::Up), help: "Previous session" },
         Binding { keys: &[ch('g'), ch('g')], action: SessionListAction::Move(Motion::Top), help: "First session" },
         Binding { keys: &[ch('G')], action: SessionListAction::Move(Motion::Bottom), help: "Last session" },
+        Binding { keys: &[ctrl('d')], action: SessionListAction::Move(Motion::HalfDown), help: "Half a screen down" },
+        Binding { keys: &[ctrl('u')], action: SessionListAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: SessionListAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: SessionListAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[code(KeyCode::Enter)], action: SessionListAction::Open, help: "Open the session" },
         Binding { keys: &[ch('y')], action: SessionListAction::Approve, help: "Approve the oldest tool call waiting in this session" },
-        Binding { keys: &[ch('n')], action: SessionListAction::Deny, help: "Deny the oldest tool call waiting in this session" },
+        Binding { keys: &[ch('n')], action: SessionListAction::Deny, help: "Deny the oldest tool call waiting in this session; while a search is on, next match" },
         Binding { keys: &[ch('Y')], action: SessionListAction::ApproveAll, help: "Approve every tool call waiting now in this session" },
         Binding { keys: &[ch('g'), ch('h')], action: SessionListAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
         Binding { keys: &[code(KeyCode::Tab)], action: SessionListAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: SessionListAction::Artifacts, help: "Show the task's artifacts" },
-        Binding { keys: &[ch('/')], action: SessionListAction::Search, help: "Search the open artifact's text" },
+        Binding { keys: &[ch('/')], action: SessionListAction::Search, help: "Search the sessions' titles" },
+        Binding { keys: &[ch('N')], action: SessionListAction::PreviousMatch, help: "Previous match" },
+        Binding { keys: &[ch('f')], action: SessionListAction::FullScreen, help: "Show the sessions full screen, or split the screen again" },
     ],
 };
 
@@ -922,7 +1130,7 @@ pub static HELP_KEYS: KeyTable<HelpAction> = KeyTable {
         Binding { keys: &[ch('k')], action: HelpAction::Move(Motion::Up), help: "Scroll up" },
         Binding { keys: &[code(KeyCode::Up)], action: HelpAction::Move(Motion::Up), help: "Scroll up" },
         Binding { keys: &[ch('q')], action: HelpAction::Close, help: "Close" },
-        Binding { keys: &[ch('/')], action: HelpAction::Search, help: "Close, and search the open artifact's text" },
+        Binding { keys: &[ch('/')], action: HelpAction::Search, help: "Close, and search" },
     ],
 };
 
@@ -1109,6 +1317,8 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::SessionList => rows(&SESSION_LIST_KEYS),
         Layer::Transcript => rows(&TRANSCRIPT_KEYS),
         Layer::Composer => rows(&COMPOSER_KEYS),
+        Layer::BoxNormal => rows(&BOX_NORMAL_KEYS),
+        Layer::BoxVisual => rows(&BOX_VISUAL_KEYS),
         Layer::CommandLine => rows(&COMMAND_LINE_KEYS),
         Layer::Help => rows(&HELP_KEYS),
         Layer::ConfirmQuit => rows(&CONFIRM_KEYS),
@@ -1137,8 +1347,9 @@ impl Action for OwnerPickerAction {
 impl Action for ArtifactListAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) => Reach::Move,
+            Self::Move(_) | Self::NextMatch | Self::PreviousMatch => Reach::Move,
             Self::Open | Self::Close | Self::Leave | Self::Search | Self::Help => Reach::Mode,
+            Self::FullScreen => Reach::View,
         }
     }
 }
@@ -1196,11 +1407,30 @@ impl Action for SelectingAction {
     }
 }
 
-impl Action for CommentEditorAction {
+impl Action for InsertAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Type(_) | Self::Newline | Self::Backspace => Reach::Text,
-            Self::Submit => Reach::Mode,
+            Self::Type(_)
+            | Self::Newline
+            | Self::NewlineWithoutShift
+            | Self::Backspace
+            | Self::KillLine
+            | Self::EditExternally => Reach::Text,
+            Self::Move(_) => Reach::Move,
+            Self::Submit => Reach::Session,
+        }
+    }
+}
+
+impl Action for BoxAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Vim(
+                VimAction::Move(_) | VimAction::Find { .. } | VimAction::RepeatFind { .. },
+            ) => Reach::Move,
+            Self::Vim(_) | Self::EditExternally => Reach::Text,
+            Self::Submit => Reach::Session,
+            Self::Leave | Self::Help => Reach::Mode,
         }
     }
 }
@@ -1219,7 +1449,7 @@ impl Action for ThreadsAction {
 impl Action for TranscriptAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) => Reach::Move,
+            Self::Move(_) | Self::PreviousMatch => Reach::Move,
             Self::Insert
             | Self::Back
             | Self::GoHome
@@ -1227,7 +1457,7 @@ impl Action for TranscriptAction {
             | Self::Pane
             | Self::Search
             | Self::OpenWritten => Reach::Mode,
-            Self::Artifacts => Reach::View,
+            Self::Artifacts | Self::FullScreen => Reach::View,
             Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
                 Reach::Item
             }
@@ -1263,11 +1493,11 @@ impl Action for HomeFilterAction {
 impl Action for SessionListAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) => Reach::Move,
+            Self::Move(_) | Self::PreviousMatch => Reach::Move,
             Self::Open | Self::GoHome | Self::Help | Self::Pane | Self::Search => Reach::Mode,
             Self::Approve | Self::Deny => Reach::Item,
             Self::ApproveAll => Reach::Session,
-            Self::Artifacts => Reach::View,
+            Self::Artifacts | Self::FullScreen => Reach::View,
         }
     }
 }
@@ -1327,13 +1557,9 @@ impl Action for ConfirmInterruptAction {
 impl Action for ComposerAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Type(_)
-            | Self::Newline
-            | Self::Backspace
-            | Self::KillLine
-            | Self::PickCommand => Reach::Text,
+            Self::Edit(action) => action.reach(),
+            Self::PickCommand => Reach::Text,
             Self::NextCommand | Self::PreviousCommand => Reach::Move,
-            Self::Submit => Reach::Session,
         }
     }
 }
@@ -1352,6 +1578,22 @@ mod tests {
         Layer::ALL
             .into_iter()
             .flat_map(|layer| table_rows(layer).into_iter().map(move |row| (layer, row)))
+    }
+
+    /// Inside a message box letters are vim's, and reach only its text.
+    fn rows_outside_the_box() -> impl Iterator<Item = (Layer, Row)> {
+        every_row().filter(|(layer, _)| !matches!(layer, Layer::BoxNormal | Layer::BoxVisual))
+    }
+
+    #[test]
+    fn a_letter_in_the_message_box_never_reaches_the_session() {
+        for layer in [Layer::BoxNormal, Layer::BoxVisual] {
+            for row in table_rows(layer) {
+                if row.reach == Reach::Session {
+                    assert_eq!(row.keys, [code(KeyCode::Enter)], "{layer:?}");
+                }
+            }
+        }
     }
 
     /// The binding's one plain character, if it is a single unmodified character key.
@@ -1423,7 +1665,7 @@ mod tests {
     #[test]
     fn rule_2_a_lowercase_letter_moves_changes_mode_or_acts_on_the_item() {
         // The questions are the exception: their `y` answers them.
-        for (layer, row) in every_row() {
+        for (layer, row) in rows_outside_the_box() {
             if let Some(c) = single_char(&row)
                 && c.is_ascii_lowercase()
             {
@@ -1441,7 +1683,7 @@ mod tests {
 
     #[test]
     fn rule_3_a_capital_moves_or_talks_to_the_session() {
-        for (layer, row) in every_row() {
+        for (layer, row) in rows_outside_the_box() {
             if let Some(c) = single_char(&row)
                 && c.is_ascii_uppercase()
             {
@@ -1501,6 +1743,8 @@ mod tests {
                             [Key {
                                 code: KeyCode::Up
                                     | KeyCode::Down
+                                    | KeyCode::Left
+                                    | KeyCode::Right
                                     | KeyCode::PageUp
                                     | KeyCode::PageDown,
                                 ..
@@ -1556,6 +1800,8 @@ mod tests {
             Layer::SessionList => SESSION_LIST_KEYS.text.is_some(),
             Layer::Transcript => TRANSCRIPT_KEYS.text.is_some(),
             Layer::Composer => COMPOSER_KEYS.text.is_some(),
+            Layer::BoxNormal => BOX_NORMAL_KEYS.text.is_some(),
+            Layer::BoxVisual => BOX_VISUAL_KEYS.text.is_some(),
             Layer::CommandLine => COMMAND_LINE_KEYS.text.is_some(),
             Layer::Help => HELP_KEYS.text.is_some(),
             Layer::ConfirmQuit => CONFIRM_KEYS.text.is_some(),
@@ -1641,7 +1887,7 @@ mod tests {
             assert_eq!(
                 seq.feed(&COMPOSER_KEYS, ch(c)),
                 Feed::Act {
-                    action: ComposerAction::Type(c),
+                    action: ComposerAction::Edit(InsertAction::Type(c)),
                     count: None
                 }
             );
@@ -1653,7 +1899,7 @@ mod tests {
         assert_eq!(
             seq.feed(&COMPOSER_KEYS, code(KeyCode::Enter)),
             Feed::Act {
-                action: ComposerAction::Submit,
+                action: ComposerAction::Edit(InsertAction::Submit),
                 count: None
             }
         );
@@ -1727,6 +1973,7 @@ mod tests {
                     KeyCode::Char(' ') => "Space".to_owned(),
                     KeyCode::Char(c) => c.to_string(),
                     KeyCode::Enter => "Enter".to_owned(),
+                    KeyCode::ShiftEnter => "shift+Enter".to_owned(),
                     KeyCode::Esc => "Esc".to_owned(),
                     KeyCode::Backspace => "Backspace".to_owned(),
                     KeyCode::Tab => "Tab".to_owned(),
@@ -1755,6 +2002,8 @@ mod tests {
             Layer::SessionList => "Session list",
             Layer::Transcript => "Session transcript",
             Layer::Composer => "Composer (insert mode)",
+            Layer::BoxNormal => "Message box (normal mode)",
+            Layer::BoxVisual => "Message box (visual mode)",
             Layer::CommandLine => "Command line",
             Layer::Help => "Key help",
             Layer::ConfirmQuit => "Quit question",
@@ -1765,7 +2014,7 @@ mod tests {
             Layer::CommentEditor => "Comment editor (insert mode)",
             Layer::Threads => "Comments column",
             Layer::Outline => "Outline",
-            Layer::Search => "Artifact search",
+            Layer::Search => "Search",
             Layer::OwnerPicker => "Owner picker",
         }
     }
@@ -1819,8 +2068,8 @@ mod tests {
         let sections = doc.matches("\n## ").count();
         assert_eq!(
             sections,
-            Layer::ALL.len() + 4,
-            "one section per layer, plus the rules, the line numbers, the mode keys, and the commands"
+            Layer::ALL.len() + 5,
+            "one section per layer, plus the rules, the line numbers, the mode keys, the two sides, and the commands"
         );
     }
 }

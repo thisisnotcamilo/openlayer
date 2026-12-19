@@ -19,7 +19,7 @@ use openlayer_client::{
     SessionTarget, SignedOutReason, StopCause, SyncFault, TaskId,
 };
 use openlayer_tui_app::keys::Layer;
-use openlayer_tui_app::{HomeState, Numbers, SessionMode, SessionScreen, TaskScreen};
+use openlayer_tui_app::{HomeState, Numbers, PaneFocus, SessionScreen, TaskScreen};
 
 use super::{draw_header, home, overlay, session, task, text};
 
@@ -350,19 +350,33 @@ fn session_list_shows_the_approval_waiting_on_the_session_under_the_cursor() {
         task::draw(
             frame,
             frame.area(),
-            &screen,
+            (&screen, PaneFocus::Main),
             &view,
             Some(&approvals),
             NOW_MS,
         );
     });
     let loading = render(80, 6, |frame| {
-        task::draw(frame, frame.area(), &screen, &view, None, NOW_MS);
+        task::draw(
+            frame,
+            frame.area(),
+            (&screen, PaneFocus::Main),
+            &view,
+            None,
+            NOW_MS,
+        );
     });
     // Given the cursor on a running session, then no approval bar shows
     let on_running = TaskScreen::with_cursor_on(row.task.id.clone(), sessions[1].id.clone());
     let running = render(80, 4, |frame| {
-        task::draw(frame, frame.area(), &on_running, &view, None, NOW_MS);
+        task::draw(
+            frame,
+            frame.area(),
+            (&on_running, PaneFocus::Artifact),
+            &view,
+            None,
+            NOW_MS,
+        );
     });
     insta::assert_snapshot!(format!(
         "{}\n{}\n{}",
@@ -460,30 +474,27 @@ fn approval_bar_names_the_oldest_approval_and_how_many_wait() {
 }
 
 #[test]
-fn composer_in_normal_mode_shows_the_draft_and_in_insert_mode_its_last_lines() {
+fn the_message_box_scrolls_with_its_cursor_and_says_how_much_is_hidden() {
+    // Given a draft of five lines in a box with room for three
     let mut screen = session_screen();
-    let empty = render(50, 1, |frame| {
-        session::draw_composer(frame, frame.area(), &screen);
-    });
     screen
         .composer
-        .restore_if_empty("Run the login tests\nthen push the branch");
-    let draft = render(50, 1, |frame| {
-        session::draw_composer(frame, frame.area(), &screen);
-    });
-    screen.mode = SessionMode::Insert;
-    let mut insert = render(50, 3, |frame| {
-        session::draw_composer(frame, frame.area(), &screen);
-    });
-    insta::assert_snapshot!(format!(
-        "{}\n{}\n{}",
-        empty.backend(),
-        draft.backend(),
-        insert.backend()
-    ));
-    // Then the terminal cursor sits after the last character typed
-    let cursor = insert.get_cursor_position().expect("a cursor");
-    assert_eq!((cursor.x, cursor.y), (22, 2));
+        .restore_if_empty("one\ntwo\nthree\nfour\nfive and more");
+    let mut top = 0;
+    let mut draw = |screen: &SessionScreen, focused| {
+        let terminal = render(34, 5, |frame| {
+            session::draw_composer(frame, frame.area(), screen, (focused, false), &mut top);
+        });
+        terminal.backend().to_string()
+    };
+    // When it is written in, then the cursor's line shows, and after it left the box, the same
+    let writing = draw(&screen, true);
+    let left = draw(&screen, false);
+    assert_eq!(writing, left);
+    // When it is empty without the keys, then it says how to write
+    screen.composer.take();
+    let empty = draw(&screen, false);
+    insta::assert_snapshot!(format!("{writing}\n{empty}"));
 }
 
 #[test]
@@ -510,6 +521,7 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
         queued.iter().map(std::borrow::Cow::Borrowed).collect();
     // When the cursor is off the queue, then the oldest three show without keys
     let gutter = |cursor| session::Gutter {
+        focused: true,
         numbers: Numbers::default(),
         columns: 3,
         cursor,

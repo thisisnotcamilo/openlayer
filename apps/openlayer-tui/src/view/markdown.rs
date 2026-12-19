@@ -19,6 +19,12 @@ const NESTED_LIST_INDENT: &str = "  ";
 /// Between table columns, where the web pads each cell.
 const COLUMN_GAP: &str = "  ";
 
+/// A list marker or a quote bar before a row's text. It draws as quiet text does; removing a
+/// modifier that nothing sets only tells the two apart, for `found`.
+pub(super) fn lead_style() -> Style {
+    tone_style(Tone::Quiet).remove_modifier(Modifier::HIDDEN)
+}
+
 /// `source`'s lines at `width` columns, each styled over `base`.
 pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static>> {
     let quiet = tone_style(Tone::Quiet);
@@ -32,7 +38,7 @@ pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static
             let mut in_item = false;
             for nest in &block.nesting {
                 match *nest {
-                    Nest::Quote => spans.push(Span::styled("│ ", quiet)),
+                    Nest::Quote => spans.push(Span::styled("│ ", lead_style())),
                     Nest::Item { marker, first } => {
                         if std::mem::replace(&mut in_item, true) {
                             spans.push(Span::raw(NESTED_LIST_INDENT));
@@ -42,7 +48,7 @@ pub(super) fn lines(source: &str, width: usize, base: Style) -> Vec<Line<'static
                             Marker::Number(n) => format!("{n}. "),
                         };
                         spans.push(if first && first_row {
-                            Span::styled(marker, quiet)
+                            Span::styled(marker, lead_style())
                         } else {
                             Span::raw(" ".repeat(text::width(&marker)))
                         });

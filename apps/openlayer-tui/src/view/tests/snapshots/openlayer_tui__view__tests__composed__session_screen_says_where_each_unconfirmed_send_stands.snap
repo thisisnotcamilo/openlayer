@@ -1,8 +1,10 @@
 ---
 source: apps/openlayer-tui/src/view/tests/composed.rs
-expression: "draw(&mut View::default(), &app, 72, 18)"
+expression: "draw(&mut View::default(), &app, 72, 23)"
 ---
-"openlayer · devstack-fixture · Fix login › Session 1 · Running          "
+"openlayer · devstack-fixture · Fix login · Running                      "
+"                                                                        "
+" Session 1                                                              "
 "                                                                        "
 "   2 You                                                                "
 "     Message 1                                                          "
@@ -19,4 +21,7 @@ expression: "draw(&mut View::default(), &app, 72, 18)"
 "▌    Could not confirm. It may have arrived; check the transcript before"
 "▌    sending again.                                                     "
 "                                                                        "
-"i write · X interrupt · q back · ? keys                                 "
+"── Message ─────────────────────────────────────────────────────────────"
+"❯ Write a message                                                       "
+"────────────────────────────────────────────────────────────────────────"
+"i write · X interrupt · / search · q back · ? keys                      "

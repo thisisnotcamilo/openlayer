@@ -18,6 +18,8 @@ use super::*;
 use crate::keys::{KeyCode, Layer};
 
 mod artifact;
+mod message_box;
+mod sides;
 
 /// Every row the tests use, minted in one fixed order so each call returns the same ids:
 /// tasks alpha (1), beta (2), gamma (3); task 1's sessions 1 (working, five messages),
@@ -273,7 +275,7 @@ fn the_filter_narrows_home_and_enter_keeps_it_while_esc_clears_it() {
 }
 
 #[test]
-fn esc_leaves_every_editor_and_keeps_the_composer_draft() {
+fn esc_leaves_a_one_line_editor_and_q_the_composer_with_its_draft() {
     // Given the filter, the command line, and the composer, each holding text
     let mut app = home_app();
     press(&mut app, "/al<Esc>");
@@ -287,6 +289,10 @@ fn esc_leaves_every_editor_and_keeps_the_composer_draft() {
 
     let mut app = session_app();
     press(&mut app, "idraft<Esc>");
+    assert_eq!(app.layer(), Layer::BoxNormal);
+    press(&mut app, "<Esc><Esc>");
+    assert_eq!(app.layer(), Layer::BoxNormal, "a habit of vim users");
+    press(&mut app, "q");
     assert_eq!(app.layer(), Layer::Transcript);
     assert_eq!(session_screen(&app).composer.text(), "draft");
     // Then nothing was sent from any of them
@@ -303,6 +309,8 @@ fn ctrl_c_leaves_an_editor_and_quits_from_every_other_layer() {
     assert_eq!(app.layer(), Layer::HomeList);
     let mut app = session_app();
     assert_eq!(press(&mut app, "ix<C-c>"), Flow::Continue);
+    assert_eq!(app.layer(), Layer::BoxNormal);
+    assert_eq!(press(&mut app, "<C-c>"), Flow::Continue);
     assert_eq!(app.layer(), Layer::Transcript);
     // And each non-editor layer, with nothing at risk
     for setup in ["", "?"] {
@@ -925,7 +933,7 @@ fn working_app(status: SessionStatus, subagent: bool, queued: &[&str]) -> App {
 fn capital_i_interrupts_and_sends_the_draft_at_once_when_no_subagent_runs() {
     // Given a running session with no subagent and a draft
     let mut app = interrupt_app(false);
-    press(&mut app, "istop and fix the test first<Esc>");
+    press(&mut app, "istop and fix the test first<Esc>q");
     // When the user presses I
     press(&mut app, "I");
     // Then the draft goes out as an interrupt-and-send, with no question
@@ -943,7 +951,7 @@ fn capital_i_interrupts_and_sends_the_draft_at_once_when_no_subagent_runs() {
 fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
     // Given a running session whose subagent still works, and a draft
     let mut app = interrupt_app(true);
-    press(&mut app, "istop<Esc>");
+    press(&mut app, "istop<Esc>q");
     // When the user presses I, then the interrupt question names the subagent and nothing posts
     press(&mut app, "I");
     let Some(Overlay::ConfirmInterrupt { subagents, then }) = &app.overlay else {
@@ -980,7 +988,7 @@ fn capital_i_while_the_agent_is_not_working_sends_nothing_and_asks_nothing() {
     // as the web offers interrupt-and-send only while the agent works
     for status in [SessionStatus::NeedsApproval, SessionStatus::ReadyForInput] {
         let mut app = working_app(status, true, &[]);
-        press(&mut app, "istop<Esc>");
+        press(&mut app, "istop<Esc>q");
         // When the user presses I, then nothing asks, nothing posts (no deny with the draft as
         // feedback), the draft stays, and the bottom line says why
         press(&mut app, "I");
@@ -1079,7 +1087,7 @@ fn capital_s_on_a_queued_message_sends_that_message_now_not_the_draft() {
     // Given a draft and the cursor on a queued message, no subagent running
     let mut app = queue_app(false, &["run the tests"]);
     let ids = queued_ids(&app);
-    press(&mut app, "ia draft<Esc>j");
+    press(&mut app, "ia draft<Esc>qj");
     // When the user presses S
     press(&mut app, "S");
     // Then that message is sent now, the draft stays, and the queue is empty
@@ -1238,7 +1246,7 @@ fn e_edits_a_queued_message_in_the_composer_and_puts_the_draft_back() {
     // Given a draft and the cursor on the oldest queued message
     let mut app = queue_app(false, &["Then lint", "Then test"]);
     let ids = queued_ids(&app);
-    press(&mut app, "ikeep this<Esc>j");
+    press(&mut app, "ikeep this<Esc>qj");
 
     // When the user presses e, then the composer holds the message's text, not the draft
     press(&mut app, "e");
@@ -1249,8 +1257,8 @@ fn e_edits_a_queued_message_in_the_composer_and_puts_the_draft_back() {
         Some(ids[0].as_str())
     );
 
-    // When the user cancels with Esc, then nothing posts and the draft is back
-    press(&mut app, "<Esc>");
+    // When the user leaves it with q, then nothing posts and the draft is back
+    press(&mut app, "<Esc>q");
     assert!(calls(&mut app).is_empty());
     assert_eq!(session_screen(&app).composer.text(), "keep this");
 

@@ -79,4 +79,15 @@ set -as terminal-features ',xterm-256color:RGB'
 
 Replace `xterm-256color` with the `TERM` of your terminal outside tmux. Reload the file with `tmux source-file ~/.tmux.conf`, then detach and attach again, because tmux reads a terminal's features only as it attaches.
 
+## Tell shift+enter from enter inside tmux
+
+tmux sends shift+enter as enter until these lines are in `~/.tmux.conf`. The TUI prints the ones that are missing after it exits:
+
+```
+set -g extended-keys on
+set -g extended-keys-format csi-u
+```
+
+tmux must also ask your terminal for the key. Rex sends it unasked. For other terminals, add `set -as terminal-features ',xterm-256color:extkeys'` with your terminal's `TERM`, then detach and attach again. Reload the file and restart the TUI.
+
 The TUI never changes your tmux settings.

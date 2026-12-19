@@ -5,7 +5,9 @@
 //! `.devstack.json`, read the TUI's own session file, enter the terminal, and draw. The probe,
 //! the runtime, discovery, the driver, and every shape start after that frame.
 
+mod clipboard;
 mod event_loop;
+mod external_editor;
 mod pixels;
 mod terminal;
 mod timing;
@@ -157,6 +159,7 @@ fn main() -> ExitCode {
     }
     let mut timing = Timing::from_env();
     let mut view = view::View::default();
+    view.no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
     if terminal.draw(|frame| view.draw(frame, &app)).is_err() {
         return ExitCode::FAILURE;
     }
@@ -166,6 +169,12 @@ fn main() -> ExitCode {
     let probe = terminal::probe();
     view.inside_tmux = probe.capabilities.inside_tmux;
     view.hyperlinks = probe.capabilities.hyperlinks;
+    app.reports_shift_enter = probe.capabilities.shift_enter;
+    if let Err(error) = guard.use_keyboard(probe.capabilities.keyboard()) {
+        drop(guard);
+        eprintln!("Could not keep drawing to the terminal: {error}");
+        return ExitCode::FAILURE;
+    }
 
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -177,6 +186,7 @@ fn main() -> ExitCode {
     let start = event_loop::Start {
         app,
         terminal,
+        guard,
         view,
         environment,
         remember,
@@ -184,8 +194,8 @@ fn main() -> ExitCode {
         typed_input: probe.typed_input,
         capabilities: probe.capabilities,
     };
+    // The loop restores the terminal as it ends.
     let result = runtime.block_on(event_loop::run(start));
-    drop(guard);
     // Printed on the restored screen, where it stays readable after the TUI is gone.
     if let Some(notice) = probe.notice {
         eprintln!("{notice}");
