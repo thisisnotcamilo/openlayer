@@ -447,6 +447,12 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             ),
         },
         Notice::Refused(why) => (refused(why), Tone::Warn),
+        Notice::SearchWrapped { forward: true } => {
+            ("Continued from the top of the artifact.".to_owned(), Tone::Quiet)
+        }
+        Notice::SearchWrapped { forward: false } => {
+            ("Continued from the end of the artifact.".to_owned(), Tone::Quiet)
+        }
         Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
     }
 }
@@ -475,16 +481,41 @@ fn refused(refused: &Refused) -> String {
         Refused::Comment(why) => comment_refused(why).to_owned(),
         Refused::Deliver(why) => deliver_refused(*why).to_owned(),
         Refused::Resolve(why) => resolve_refused(*why).to_owned(),
-        Refused::TooNarrowToSplit { comments: false } => {
-            "The window is too narrow to split. Tab shows the conversation.".to_owned()
+        Refused::TooNarrowToSplit { outline, comments } => match (outline, comments) {
+            (false, false) => "The window is too narrow to split. Tab shows the conversation.",
+            (false, true) => "The window is too narrow to split beside the comments. t hides them.",
+            (true, false) => "The window is too narrow to split beside the outline. o hides it.",
+            (true, true) => {
+                "The window is too narrow to split beside the outline and the comments. o and t hide them."
+            }
         }
-        Refused::TooNarrowToSplit { comments: true } => {
-            "The window is too narrow to split beside the comments. t hides them.".to_owned()
+        .to_owned(),
+        Refused::TooNarrowForOutline => {
+            "The window is too narrow for the outline beside the comments. t hides them."
+                .to_owned()
         }
+        Refused::NoOutline => "Only markdown artifacts have an outline.".to_owned(),
         Refused::NoComments => "Only markdown artifacts have comments.".to_owned(),
         Refused::NoSessionOpen => "Open a session to change it.".to_owned(),
         Refused::SessionLoading => {
             "The session is still loading. Try again in a moment.".to_owned()
+        }
+        Refused::NoArtifactOpen => "Open an artifact to search its text.".to_owned(),
+        Refused::ArtifactLoading => "Nothing to search until the artifact loads.".to_owned(),
+        Refused::NotSearchable => "Only artifacts with text can be searched.".to_owned(),
+        Refused::NoSearch => "Press / to search the artifact first.".to_owned(),
+        Refused::SearchActive => {
+            "Press Esc in the artifact to end the search, then n to deny.".to_owned()
+        }
+        Refused::NoMatch(query) => format!("No match for {query}."),
+        Refused::UnknownOption(word) if word.is_empty() => {
+            "Name an option after :set, such as nu or rnu.".to_owned()
+        }
+        Refused::UnknownOption(word) => {
+            format!("Could not set {word}. The options are nu and rnu.")
+        }
+        Refused::NoLineNumbers => {
+            "Line numbers work in a conversation and an open artifact.".to_owned()
         }
         Refused::NoTitle => "Type a title after :rename.".to_owned(),
         Refused::NoQueuedMessageToEdit => {

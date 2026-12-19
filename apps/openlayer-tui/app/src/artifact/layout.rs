@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use openlayer_client::view::{BlockIndex, Embed, Markdown};
+use unicode_width::UnicodeWidthChar;
 
 use super::pixels::{EmbedKey, EmbedSize, EmbedSizes};
 
@@ -97,6 +98,9 @@ pub struct DocLayout {
     /// Each block's rows, for the cursor block, `]c`, and placing threads. The cells of a table
     /// row share its one row.
     pub block_rows: Vec<Range<u32>>,
+    /// The lines the cursor stops on and the margin numbers, each as the first block drawn on it:
+    /// the cells of a table row are one line, and a block without rows is none.
+    pub stops: Vec<BlockIndex>,
     /// Columns of the widest row that scrolls sideways.
     pub scroll_columns: u16,
 }
@@ -105,6 +109,25 @@ pub struct DocLayout {
 pub const BOX_ROWS: u32 = 3;
 
 impl DocLayout {
+    fn new(
+        key: LayoutKey,
+        rows: Vec<Row>,
+        block_rows: Vec<Range<u32>>,
+        scroll_columns: u16,
+    ) -> Self {
+        let starts_line = |&block: &BlockIndex| {
+            let rows = &block_rows[block];
+            !rows.is_empty() && (block == 0 || block_rows[block - 1] != *rows)
+        };
+        Self {
+            key,
+            rows,
+            stops: (0..block_rows.len()).filter(starts_line).collect(),
+            block_rows,
+            scroll_columns,
+        }
+    }
+
     /// A markdown document as its polished source (ADR-25): each source line wrapped at
     /// `width` by display width with a hanging indent from its indent and its list or quote
     /// marker. Table rows have their cells padded so the columns line up; they and code lines
@@ -132,8 +155,15 @@ impl DocLayout {
         let mut block_rows: Vec<Range<u32>> = Vec::with_capacity(markdown.document.blocks().len());
         // The start of the first line no block has laid out yet.
         let mut at = 0;
+        // Where the last block's line starts and ends. The cells of a table row share it, and
+        // looking for its start again from each of many cells would not end in time.
+        let mut on = 0..0;
         for (index, block) in markdown.document.blocks().iter().enumerate() {
-            let start = line_start(text, block.source.start);
+            if !(on.start..=on.end).contains(&block.source.start) {
+                let from = block.source.start;
+                on = line_start(text, from)..line_end(text, from);
+            }
+            let start = on.start;
             let in_table = tables.contains_key(&start);
             if start < at {
                 // A block on a line the previous one took, such as a table cell, shares its rows.
@@ -205,12 +235,8 @@ impl DocLayout {
             })
             .max()
             .unwrap_or(0);
-        Self {
-            key,
-            rows,
-            block_rows,
-            scroll_columns: u16::try_from(scroll_columns).unwrap_or(u16::MAX),
-        }
+        let scroll_columns = u16::try_from(scroll_columns).unwrap_or(u16::MAX);
+        Self::new(key, rows, block_rows, scroll_columns)
     }
 
     /// An HTML page or an image opened on its own: one embed, scrolled like text, or a
@@ -220,12 +246,8 @@ impl DocLayout {
             Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
             Some(EmbedSize::Text) | None => embed_rows(None, embed, BOX_ROWS).collect(),
         };
-        Self {
-            key,
-            block_rows: std::iter::once(0..len(&rows)).collect(),
-            rows,
-            scroll_columns: 0,
-        }
+        let whole = 0..len(&rows);
+        Self::new(key, rows, vec![whole], 0)
     }
 
     /// Any other text file: its lines wrapped as one block, which takes no comments.
@@ -234,12 +256,8 @@ impl DocLayout {
         let rows: Vec<Row> = lines(text, 0..text.len())
             .flat_map(|line| Shown::of(text, &[], line).wrapped(width, 0))
             .collect();
-        Self {
-            key,
-            block_rows: std::iter::once(0..len(&rows)).collect(),
-            rows,
-            scroll_columns: 0,
-        }
+        let whole = 0..len(&rows);
+        Self::new(key, rows, vec![whole], 0)
     }
 
     /// How far `left` can scroll: until the widest table row or code line ends at the edge.
@@ -290,8 +308,7 @@ impl DocLayout {
     }
 
     /// The blocks drawn on the same rows as `block`: every cell of a table row, else `block`
-    /// alone. The cursor stops once per line, on its first block, and a selection takes whole
-    /// lines (ADR-53).
+    /// alone. A selection takes whole lines (ADR-53).
     pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
         let alone = block..block + 1;
         let Some(rows) = self.block_rows.get(block).filter(|rows| !rows.is_empty()) else {
@@ -304,13 +321,48 @@ impl DocLayout {
     }
 
     /// How many lines `blocks` cover, as the reader counts them.
-    pub fn lines_in(&self, blocks: std::ops::RangeInclusive<BlockIndex>) -> usize {
-        blocks
-            .filter(|&block| {
-                self.line_of(block).start == block
-                    && self.block_rows.get(block).is_some_and(|r| !r.is_empty())
-            })
+    pub fn lines_in(&self, blocks: &std::ops::RangeInclusive<BlockIndex>) -> usize {
+        self.stops
+            .iter()
+            .filter(|stop| blocks.contains(stop))
             .count()
+    }
+
+    /// The line `block` is on, an index into `stops`. A block without rows is on the line before.
+    pub fn line(&self, block: BlockIndex) -> usize {
+        self.stops
+            .partition_point(|&stop| stop <= block)
+            .saturating_sub(1)
+    }
+
+    /// The row of `block` that shows source byte `at`, and its column in a row that scrolls
+    /// sideways. A byte no row shows, such as one under a picture, is on the block's first row.
+    pub fn place_of(&self, text: &str, block: BlockIndex, at: usize) -> (u32, Option<usize>) {
+        let rows = self.block_rows.get(block).cloned().unwrap_or(0..0);
+        for row in rows.clone() {
+            let Some(Row::Text {
+                pieces, scrolls, ..
+            }) = self.rows.get(row as usize)
+            else {
+                continue;
+            };
+            let shows = |piece: &Piece| matches!(piece, Piece::Source(range) if range.end > at);
+            if let Some(index) = pieces.iter().position(shows) {
+                let mut before = pieces[..index].to_vec();
+                if let Piece::Source(range) = &pieces[index] {
+                    before.push(Piece::Source(range.start..at.max(range.start)));
+                }
+                return (row, scrolls.then(|| columns(text, &before)));
+            }
+        }
+        (rows.start, None)
+    }
+
+    /// The line that starts on row `row`, an index into `stops`. A wrapped line's other rows
+    /// carry no number.
+    pub fn line_starting(&self, row: u32) -> Option<usize> {
+        let block = self.rows.get(row as usize)?.block()?;
+        (self.block_rows.get(block)?.start == row).then(|| self.line(block))
     }
 
     /// The rows of each embed between `rows`, one entry per embed with the range of its own
@@ -430,6 +482,61 @@ fn columns(text: &str, pieces: &[Piece]) -> usize {
         .sum()
 }
 
+/// The pieces of a row in the `width` columns from column `left`, as a table row or a code line
+/// scrolls sideways, and whether text was cut left and right of them. A cut leaves its edge column
+/// to the mark the view draws there.
+pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<Piece>, bool) {
+    let mut total = 0;
+    for piece in row {
+        total += columns(text, std::slice::from_ref(piece));
+        if total > left + width {
+            break;
+        }
+    }
+    let (cut_left, cut_right) = (left > 0 && total > 0, total > left + width);
+    if !cut_left && !cut_right {
+        return (false, row.to_vec(), false);
+    }
+    let shown = left + usize::from(cut_left)..left + width.saturating_sub(usize::from(cut_right));
+    let mut kept = Vec::new();
+    let mut column = 0;
+    for piece in row {
+        if column >= shown.end {
+            break;
+        }
+        match piece {
+            Piece::Fill(c, count) => {
+                let end = column + usize::from(*count);
+                let count = end.min(shown.end).saturating_sub(column.max(shown.start));
+                kept.push(Piece::Fill(*c, u16::try_from(count).unwrap_or(u16::MAX)));
+                column = end;
+            }
+            Piece::Source(range) => {
+                for (at, c) in text[range.clone()].char_indices() {
+                    if column >= shown.end {
+                        break;
+                    }
+                    let start = column;
+                    column += c.width().unwrap_or(0);
+                    if column <= shown.start {
+                        continue;
+                    }
+                    let at = range.start + at;
+                    match kept.last_mut() {
+                        // A wide character only half inside leaves its column blank.
+                        _ if start < shown.start || column > shown.end => {
+                            kept.push(Piece::Fill(' ', 1));
+                        }
+                        Some(Piece::Source(last)) if last.end == at => last.end += c.len_utf8(),
+                        _ => kept.push(Piece::Source(at..at + c.len_utf8())),
+                    }
+                }
+            }
+        }
+    }
+    (cut_left, kept, cut_right)
+}
+
 /// One source line as it reads on screen, tabs expanded and long link destinations cut to `…`,
 /// with the piece each part of it comes from.
 struct Shown {
@@ -535,7 +642,10 @@ fn aligned_tables(
     let text = markdown.text.as_str();
     let mut aligned = HashMap::new();
     for table in &markdown.markup.tables {
-        let range = line_start(text, table.start)..line_end(text, table.end.saturating_sub(1));
+        let end = text[..table.end]
+            .strip_suffix('\n')
+            .map_or(table.end, str::len);
+        let range = line_start(text, table.start)..line_end(text, end);
         let rows: Vec<TableRow> = lines(text, range)
             .map(|line| TableRow::of(markdown, &line, &shown))
             .collect();
@@ -788,12 +898,29 @@ mod tests {
         assert_eq!(layout.block_rows, [0..1, 2..3, 2..3, 4..5, 4..5]);
         assert_eq!(layout.block_at(2), Some(1));
         assert_eq!(layout.block_at(3), None);
+        assert_eq!(layout.stops, [0, 1, 3]);
+        assert_eq!([0, 2, 4].map(|block| layout.line(block)), [0, 1, 2]);
+        assert_eq!(
+            (0..5)
+                .map(|row| layout.line_starting(row))
+                .collect::<Vec<_>>(),
+            [Some(0), None, Some(1), None, Some(2)]
+        );
         assert_eq!(layout.line_of(2), 1..3);
         assert_eq!(layout.line_of(0), 0..1);
-        assert_eq!(layout.lines_in(0..=4), 3);
+        assert_eq!(layout.lines_in(&(0..=4)), 3);
         // Given a table with no body rows, then its delimiter row still shows
         let (doc, layout) = super::tests::layout("| A |\n|---|\n", 40, &EmbedSizes::default());
         assert_eq!(printed(&doc, &layout), ["| A   |", "| --- |"]);
+    }
+
+    #[test]
+    fn a_table_may_end_the_file_in_a_wide_character_without_a_pipe_or_a_line_break() {
+        let (doc, layout) = layout("a | b\n---|---\n1 | ✅", 40, &EmbedSizes::default());
+        assert_eq!(
+            printed(&doc, &layout),
+            ["a   | b  ", "--- | ---", "1   | ✅ "]
+        );
     }
 
     #[test]
@@ -805,6 +932,39 @@ mod tests {
             ["```rust", "    let wide = 12345;", "```"]
         );
         assert_eq!((layout.scroll_columns, layout.max_left()), (21, 11));
+    }
+
+    #[test]
+    fn a_clipped_row_marks_each_cut_edge_and_never_splits_a_wide_character() {
+        let text = "abcdef 日本";
+        let row = [Piece::Source(0..3), Piece::Source(3..text.len())];
+        let cut = |left, width| -> String {
+            let (before, pieces, after) = clip(text, &row, left, width);
+            let mut shown = String::from(if before { "‹" } else { "" });
+            for piece in pieces {
+                match piece {
+                    Piece::Source(range) => shown.push_str(&text[range]),
+                    Piece::Fill(c, count) => shown.extend((0..count).map(|_| c)),
+                }
+            }
+            shown + if after { "›" } else { "" }
+        };
+        assert_eq!(cut(0, 11), "abcdef 日本");
+        assert_eq!(cut(0, 5), "abcd›");
+        assert_eq!(cut(2, 5), "‹def›");
+        assert_eq!(cut(3, 8), "‹ef 日本");
+        // Given a cut in the middle of a wide character, then its column stays blank
+        assert_eq!(cut(0, 9), "abcdef  ›");
+        assert_eq!(cut(7, 4), "‹ 本");
+        // Given a row scrolled past its end, then only the mark shows there is text left of it
+        assert_eq!(cut(20, 5), "‹");
+        // Given a run of padding across both edges, then the part inside stays
+        let padding = [Piece::Fill('-', 20)];
+        let (before, pieces, after) = clip(text, &padding, 5, 6);
+        assert_eq!(
+            (before, pieces, after),
+            (true, vec![Piece::Fill('-', 4)], true)
+        );
     }
 
     #[test]

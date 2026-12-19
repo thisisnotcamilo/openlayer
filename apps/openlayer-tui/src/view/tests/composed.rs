@@ -91,6 +91,44 @@ fn session_screen_shows_turns_the_approval_bar_and_the_queue_under_header_and_st
 }
 
 #[test]
+fn line_numbers_read_alike_beside_bold_and_italic_rows() {
+    // Given a user's name, which is bold, an agent's plain text, and an italic thinking block,
+    // when they are drawn, then their numbers carry no modifier, and the cursor's is not dim
+    let (mut fixture, target) = session_world(2);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    let input = fixtures::live_block(
+        &app.client,
+        &target.session,
+        1,
+        LiveBlockKind::Thinking,
+        "Checking the cookie",
+    );
+    update(
+        &mut app,
+        Msg::Core(input.expect("the session's live reader runs")),
+        Instant::now(),
+    );
+    let mut terminal = Terminal::new(TestBackend::new(60, 12)).expect("a test terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, &app))
+        .expect("a frame");
+    let buffer = terminal.backend().buffer();
+    let numbers: Vec<_> = [(3, 2), (3, 5), (1, 7)]
+        .map(|at| &buffer[at])
+        .map(|cell| (cell.symbol(), cell.fg, cell.modifier))
+        .into();
+    let plain = Modifier::empty();
+    assert_eq!(
+        numbers,
+        [
+            ("2", Color::DarkGray, plain),
+            ("1", Color::DarkGray, plain),
+            ("3", Color::Reset, plain),
+        ]
+    );
+}
+
+#[test]
 fn session_screen_draws_live_blocks_after_the_last_turn() {
     // Given a session of two messages whose stream holds an unsaved thinking block, an
     // unfinished text block, and a thinking block with no text yet, when it is drawn, then
@@ -117,11 +155,13 @@ fn session_screen_draws_live_blocks_after_the_last_turn() {
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 16));
 }
 
-/// The rows of `screen` that carry the cursor bar, without the bar.
+/// The rows of `screen` that carry the cursor bar, without the gutter: the bar, the line number,
+/// and a blank column.
 fn selected_rows(screen: &str) -> Vec<String> {
     screen
         .lines()
-        .filter_map(|line| line.trim_matches('"').strip_prefix("▌ "))
+        .filter_map(|line| line.trim_matches('"').strip_prefix('▌'))
+        .map(|row| row.chars().skip(4).collect::<String>())
         .map(|row| row.trim_end().to_owned())
         .collect()
 }
@@ -205,6 +245,19 @@ fn session_screen_says_where_each_unconfirmed_send_stands() {
     }
     app.client.tick(start + Duration::from_secs(11));
     insta::assert_snapshot!(draw(&mut View::default(), &app, 72, 18));
+}
+
+#[test]
+fn sent_comments_keep_the_indent_that_lines_up_the_quoted_text() {
+    // Given a message as `S` sends it, the commented line marked `>` between its neighbors,
+    // when it is drawn, then the three bars line up, as they do in the text the agent reads.
+    let (mut fixture, target) = session_world(0);
+    fixture.user_message(
+        &target.session,
+        "<comments for=\"plan.md\">\n<comment id=\"c1\">\n  | # Login fix plan\n> | The session cookie expires first.\n  | Ship behind a flag.\n\nAna: Say why.\n</comment>\n</comments>",
+    );
+    let app = app_on(&mut fixture, session_screen(&target));
+    insta::assert_snapshot!(draw(&mut View::default(), &app, 60, 16));
 }
 
 /// The Bash row's line in a 72-column session screen of `fixture`.

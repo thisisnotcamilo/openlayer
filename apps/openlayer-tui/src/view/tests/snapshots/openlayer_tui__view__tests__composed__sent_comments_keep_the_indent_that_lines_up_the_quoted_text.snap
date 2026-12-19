@@ -1,0 +1,20 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "draw(&mut View::default(), &app, 60, 16)"
+---
+"openlayer · devstack-fixture · Fix login › Sessio… · Running"
+"                                                            "
+"▌1   You                                                    "
+"▌    <comments for="plan.md">                               "
+"▌    <comment id="c1">                                      "
+"▌      | # Login fix plan                                   "
+"▌    > | The session cookie expires first.                  "
+"▌      | Ship behind a flag.                                "
+"                                                            "
+"▌    Ana: Say why.                                          "
+"▌    </comment>                                             "
+"▌    </comments>                                            "
+"                                                            "
+"                                                            "
+"                                                            "
+"i write · X interrupt · q back · ? keys                     "

@@ -294,6 +294,28 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_table_cell_at_a_crlf_has_an_empty_source_range() {
+        // Given a row with fewer cells than its table, whose missing cell sits at the line break
+        for markdown in [
+            "| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\nSome note.\r\n\r\nEnd.\r\n",
+            "| a | b |\r\n|---|---|\r\n| 1\r\n\r\nEnd.\r\n",
+        ] {
+            let doc = Document::parse(markdown);
+            let sources: Vec<Option<&str>> = doc
+                .blocks
+                .iter()
+                .map(|block| markdown.get(block.source.clone()))
+                .collect();
+            assert_eq!(
+                sources[sources.len() - 2..],
+                [Some(""), Some("End.")],
+                "{markdown:?}"
+            );
+            assert!(sources.iter().all(Option::is_some), "{markdown:?}");
+        }
+    }
+
+    #[test]
     fn range_anchors_reject_atoms_collapsed_selections_and_split_surrogates() {
         let doc = Document::parse("a 🎉 b\n\n![x](y.png)\n\nlast\n");
         assert!(

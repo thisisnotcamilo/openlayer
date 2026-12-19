@@ -62,7 +62,7 @@ impl HomeState {
     }
 }
 
-pub(super) fn list(app: &mut App, action: HomeAction, count: u32) -> Flow {
+pub(super) fn list(app: &mut App, action: HomeAction, count: Option<u32>) -> Flow {
     if action == HomeAction::Scope {
         change_scope(app);
         return Flow::Continue;
@@ -84,10 +84,7 @@ pub(super) fn list(app: &mut App, action: HomeAction, count: u32) -> Flow {
         // Handled above: it rereads the rows after refocusing the client.
         HomeAction::Scope => {}
         HomeAction::Help => {
-            app.overlay = Some(Overlay::Help {
-                layer: Layer::HomeList,
-                scroll: 0,
-            });
+            app.overlay = Some(Overlay::help(Layer::HomeList));
         }
     }
     Flow::Continue

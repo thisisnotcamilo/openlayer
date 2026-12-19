@@ -24,10 +24,11 @@ use ratatui::widgets::Paragraph;
 
 use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
-use openlayer_tui_app::artifact::takes_comments;
+use openlayer_tui_app::artifact::{Viewer, takes_comments};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
-    App, ArtifactPane, Connection, Overlay, PaneFocus, Screen, SessionScreen, TranscriptCursor,
+    App, ArtifactPane, Connection, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
+    TranscriptCursor,
 };
 
 use self::copy::Tone;
@@ -98,7 +99,7 @@ impl View {
                 draw_header(frame, header, &environment, title, None, &view.health, None);
                 let approvals = task::cursor_session(screen, &view)
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
-                let pane = (&screen.artifacts, screen.pane, &screen.task);
+                let pane = (&screen.artifacts, &screen.task);
                 if let Some(main) = with_pane(frame, body, app, pane, now_ms, &mut out) {
                     task::draw(frame, main, screen, &view, approvals, now_ms);
                 }
@@ -130,7 +131,7 @@ impl View {
             Some(Overlay::OwnerPicker { cursor, selected }) => {
                 overlay::owner_picker(frame, body, app, *cursor, selected);
             }
-            Some(Overlay::CommandLine(_)) | None => {}
+            Some(Overlay::CommandLine(_) | Overlay::Search(_)) | None => {}
         }
         if let Connection::Failed(error) = &app.connection {
             overlay::disconnected(frame, frame.area(), error, &environment);
@@ -188,9 +189,10 @@ impl View {
             &view.health(),
             view.live_status(),
         );
-        let pane = (&screen.artifacts, screen.pane, &screen.target.task);
+        let pane = (&screen.artifacts, &screen.target.task);
         if let Some(main) = with_pane(frame, body, app, pane, now_ms, out) {
-            session::draw(frame, main, screen, &view, turns, &written, now_ms);
+            let content = (&view, &written, (app.numbers, app.side()));
+            session::draw(frame, main, screen, content, turns, now_ms);
         }
     }
 }
@@ -201,13 +203,14 @@ fn with_pane(
     frame: &mut Frame<'_>,
     body: Rect,
     app: &App,
-    (pane, focus, task): (&ArtifactPane, PaneFocus, &openlayer_client::TaskId),
+    (pane, task): (&ArtifactPane, &openlayer_client::TaskId),
     now_ms: i64,
     out: &mut artifact::Out<'_>,
 ) -> Option<Rect> {
-    let (main, beside) = artifact::areas(body, pane, focus, app.pane_geometry());
+    let side = app.side();
+    let (main, beside) = artifact::areas(body, pane, side, app.pane_geometry());
     if let Some(area) = beside {
-        let focused = focus == PaneFocus::Artifact;
+        let focused = side == PaneFocus::Artifact;
         artifact::draw(frame, area, (app, pane, task), focused, now_ms, out);
     }
     main
@@ -282,10 +285,16 @@ fn draw_header(
     }
 }
 
-/// The command line while it is open, else the last notice, else the layer's hint.
+/// The command line or the search while one is typed, else the last notice, else the layer's
+/// hint.
 fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) {
-    if let Some(Overlay::CommandLine(line)) = &app.overlay {
-        overlay::command_line(frame, area, line);
+    let prompt = match &app.overlay {
+        Some(Overlay::CommandLine(line)) => Some((':', line)),
+        Some(Overlay::Search(query)) => Some(('/', query)),
+        _ => None,
+    };
+    if let Some((key, typed)) = prompt {
+        overlay::prompt(frame, area, key, typed);
         return;
     }
     let line = match app.notice() {
@@ -317,7 +326,8 @@ fn hint(app: &App) -> String {
         | Layer::Help
         | Layer::ConfirmQuit
         | Layer::ConfirmInterrupt
-        | Layer::CommandLine => "",
+        | Layer::CommandLine
+        | Layer::Search => "",
         Layer::SessionList if session_list_waits(app) => {
             "y approve · n deny · Y approve all · ? keys · :q quits"
         }
@@ -327,14 +337,27 @@ fn hint(app: &App) -> String {
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
         Layer::CommentEditor => "-- INSERT --  Enter posts · ctrl-j new line · Esc keeps the draft",
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
+        Layer::Outline => "Enter goes to the heading · Esc back to the document · ? keys",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     };
     keys.to_owned()
 }
 
-/// The viewer's keys. `f` is named where the screen can split, which is where it does something
-/// and the line has room.
+/// The artifact viewer of the screen on view.
+fn viewer(app: &App) -> Option<&Viewer> {
+    match &app.screen {
+        Screen::Session(screen) => screen.artifacts.viewer(),
+        Screen::Task(screen) => screen.artifacts.viewer(),
+        Screen::Home => None,
+    }
+}
+
+/// The viewer's keys, fewer of them where the line is narrower than all. `f` is named where the
+/// screen can split, which is where it does something.
 fn document_hint(app: &App) -> String {
+    if viewer(app).is_some_and(|viewer| viewer.search.is_some()) {
+        return "n next match · N previous match · Esc clears the search · ? keys".to_owned();
+    }
     let full = match (app.can_split(), app.pane_geometry().split) {
         (false, _) => None,
         (true, true) => Some("f full screen"),
@@ -344,7 +367,9 @@ fn document_hint(app: &App) -> String {
     let keys = [
         comments.then_some("c comment"),
         comments.then_some("v select"),
+        comments.then_some("o outline"),
         comments.then_some("t comments"),
+        comments.then_some("/ search"),
         (!comments).then_some("q back"),
         (!comments).then_some("Tab conversation"),
         full,
@@ -355,7 +380,13 @@ fn document_hint(app: &App) -> String {
         }),
         Some("? keys"),
     ];
-    keys.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    let mut keys: Vec<&str> = keys.into_iter().flatten().collect();
+    for spare in ["v select", "/ search", "o outline"] {
+        if text::width(&keys.join(" · ")) > usize::from(app.size.0) {
+            keys.retain(|key| *key != spare);
+        }
+    }
+    keys.join(" · ")
 }
 
 /// Whether the composer shows the slash command menu.
@@ -418,6 +449,24 @@ fn cursor_style(selected: bool) -> (Span<'static>, Style) {
         )
     } else {
         (Span::raw("  "), Style::new())
+    }
+}
+
+/// The number in the margin of a row: that of the line starting there, or blank. The cursor
+/// line's stands out from the rest.
+fn number(numbers: Numbers, line: Option<usize>, cursor: usize, columns: u16) -> Span<'static> {
+    match line {
+        Some(line) => {
+            let style = if line == cursor {
+                Style::new().fg(Color::Reset)
+            } else {
+                tone_style(Tone::Quiet)
+            };
+            // A row may be bold or italic as a whole, its margin included.
+            let style = style.remove_modifier(Modifier::all());
+            Span::styled(numbers.label(line, cursor, columns), style)
+        }
+        None => Span::raw(" ".repeat(usize::from(columns))),
     }
 }
 

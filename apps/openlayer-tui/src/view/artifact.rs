@@ -3,6 +3,7 @@
 //! styles them, each text row from the core's `SourceMarkup` (ADR-25).
 
 use std::num::NonZeroU16;
+use std::ops::Range;
 
 use ratatui::Frame;
 use ratatui::buffer::{Buffer, CellDiffOption};
@@ -12,25 +13,24 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{
-    AnchorPlacement, ArtifactKind, ArtifactView, BodyState, Embed, EmbedBody, Markup, Thread,
+    AnchorPlacement, ArtifactKind, ArtifactView, Body, BodyState, Embed, EmbedBody, Markup, Thread,
     Visibility,
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
-use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row};
+use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row, clip};
+use openlayer_tui_app::artifact::outline::{headings, section_index};
 use openlayer_tui_app::artifact::{
-    ArtifactPane, EmbedStatus, MARGIN, PaneFocus, PaneGeometry, Shown, Viewer, ViewerMode,
+    ArtifactPane, EDITOR_ROWS, EmbedStatus, MARGIN_WITHOUT_NUMBERS, PaneFocus, PaneGeometry, Shown,
+    Viewer, ViewerMode,
 };
 use openlayer_tui_app::{App, EmbedKey};
 
 use super::copy::{self, Tone};
-use super::{cursor_style, text, tone_style};
+use super::{cursor_style, number, text, tone_style};
 
 /// The cursor bar and the blank column left of every list row, and of the editor's text.
 const GUTTER: u16 = 2;
-/// Rows of the comment editor at the bottom of the viewer: its title and two lines of text.
-const EDITOR_ROWS: u16 = 3;
-
 /// The row above a page the static render could not finish (ADR 0019).
 pub(super) const STATIC_PREVIEW: &str = "Static preview, scripts did not run";
 
@@ -186,7 +186,9 @@ fn draw_viewer(
 ) {
     let view = app.client.artifact_view(task, &viewer.artifact);
     let editor = matches!(viewer.mode, ViewerMode::Composing(_));
-    let [area, rule, comments] = Layout::horizontal([
+    let [outline, outline_rule, area, rule, comments] = Layout::horizontal([
+        Constraint::Length(geometry.outline.saturating_sub(1)),
+        Constraint::Length(geometry.outline.min(1)),
         Constraint::Fill(1),
         Constraint::Length(geometry.comments.min(1)),
         Constraint::Length(geometry.comments.saturating_sub(1)),
@@ -223,9 +225,15 @@ fn draw_viewer(
             .into_iter()
             .flat_map(|projection| projection.visible(Visibility::Open));
         let marks = Marks::of(layout, open.map(|thread| &thread.placement));
-        let lines = doc_lines(app, layout, viewer, &view, &marks, (doc, focused));
+        let place = (doc, geometry.margin, focused);
+        let lines = doc_lines(app, layout, viewer, &view, &marks, place);
         frame.render_widget(Paragraph::new(lines), doc);
-        embeds_drawn(layout, viewer, &view, doc, frame.buffer_mut(), out);
+        let text = Rect {
+            x: doc.x + geometry.margin.min(doc.width),
+            width: doc.width.saturating_sub(geometry.margin),
+            ..doc
+        };
+        embeds_drawn(layout, viewer, &view, text, frame.buffer_mut(), out);
     }
     if let ViewerMode::Composing(draft) = &viewer.mode {
         draw_editor(
@@ -233,16 +241,84 @@ fn draw_viewer(
             editor_area,
             &draft.text,
             viewer.layout().map_or(1, |layout| {
-                layout.lines_in(draft.selection.first..=draft.selection.last)
+                layout.lines_in(&(draft.selection.first..=draft.selection.last))
             }),
         );
     }
     if !rule.is_empty() {
-        let line = Line::styled("│", tone_style(Tone::Quiet));
-        let lines = vec![line; usize::from(rule.height)];
-        frame.render_widget(Paragraph::new(lines), rule);
+        draw_rule(frame, rule);
         draw_comments(frame, comments, viewer, &view);
     }
+    if !outline_rule.is_empty() {
+        draw_rule(frame, outline_rule);
+        draw_outline(frame, outline, viewer, &view);
+    }
+}
+
+/// The line between the document and a column beside it.
+fn draw_rule(frame: &mut Frame<'_>, area: Rect) {
+    let line = Line::styled("│", tone_style(Tone::Quiet));
+    let lines = vec![line; usize::from(area.height)];
+    frame.render_widget(Paragraph::new(lines), area);
+}
+
+/// The outline: every heading, indented by its level, under the pane's title row. The bar marks
+/// the one under the cursor while the outline has the keys; otherwise `›` marks the section of the
+/// document's cursor.
+fn draw_outline(frame: &mut Frame<'_>, area: Rect, viewer: &Viewer, view: &ArtifactView<'_>) {
+    let [title, _, list] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    frame.render_widget(
+        Paragraph::new(title_line("Outline".to_owned(), None)),
+        title,
+    );
+    let blocks = view.markdown().map(|markdown| markdown.document.blocks());
+    let headings = blocks.map(headings).unwrap_or_default();
+    let Some(blocks) = blocks.filter(|_| !headings.is_empty()) else {
+        let message = match view.body() {
+            Some(BodyState::Ready(_)) => "  No headings",
+            // The pane's title says why.
+            Some(BodyState::Failed(_)) => "",
+            Some(BodyState::Loading { .. }) | None => "  Loading…",
+        };
+        let message = Line::styled(message, tone_style(Tone::Quiet));
+        frame.render_widget(Paragraph::new(message), list);
+        return;
+    };
+    let keys = match viewer.mode {
+        ViewerMode::Outline { cursor } => Some(cursor.min(headings.len() - 1)),
+        _ => None,
+    };
+    let at = keys.or_else(|| section_index(&headings, viewer.cursor));
+    let accent = Style::new().fg(Color::Cyan);
+    let room = usize::from(list.height);
+    // The marker's two columns, and a blank one before the rule.
+    let width = usize::from(list.width.saturating_sub(GUTTER + 1));
+    let lines: Vec<Line> = headings
+        .iter()
+        .enumerate()
+        .skip(at.unwrap_or(0).saturating_sub(room.saturating_sub(1)))
+        .take(room)
+        .map(|(index, &heading)| {
+            let block = &blocks[heading];
+            let indent = usize::from(block.heading_level.unwrap_or(1).saturating_sub(1)) * 2;
+            let text = format!("{:indent$}{}", "", text::one_line(&block.text));
+            let (marker, style) = match (at == Some(index), keys) {
+                (true, Some(_)) => cursor_style(true),
+                (true, None) => (Span::styled("› ", accent), accent),
+                (false, _) => cursor_style(false),
+            };
+            Line::from(vec![
+                marker,
+                Span::styled(text::truncate(&text, width), style),
+            ])
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(lines), list);
 }
 
 /// The document rows on screen, from the viewer's block-anchored top.
@@ -252,16 +328,23 @@ fn doc_lines(
     viewer: &Viewer,
     view: &ArtifactView<'_>,
     marks: &Marks,
-    (area, focused): (Rect, bool),
+    (area, margin, focused): (Rect, u16, bool),
 ) -> Vec<Line<'static>> {
     let markdown = view.markdown();
+    let source = match view.body() {
+        Some(BodyState::Ready(Body::Markdown(markdown))) => markdown.text.as_str(),
+        Some(BodyState::Ready(Body::Text(text))) => text,
+        _ => "",
+    };
     let selected = match &viewer.mode {
         ViewerMode::Selecting { from } => Some(viewer.cursor.min(*from)..=viewer.cursor.max(*from)),
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
-        ViewerMode::Normal | ViewerMode::Threads { .. } => None,
+        ViewerMode::Normal | ViewerMode::Threads { .. } | ViewerMode::Outline { .. } => None,
     };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let width = usize::from(area.width.saturating_sub(MARGIN));
+    let width = usize::from(area.width.saturating_sub(margin));
+    let number_columns = margin.saturating_sub(MARGIN_WITHOUT_NUMBERS);
+    let cursor_line = layout.line(viewer.cursor);
     layout
         .rows
         .iter()
@@ -271,17 +354,17 @@ fn doc_lines(
         .map(|(index, row)| {
             let block = row.block();
             let cursor = block == Some(viewer.cursor) && focused;
-            let mark = match marks.at(u32::try_from(index).unwrap_or(u32::MAX)) {
+            let row_index = u32::try_from(index).unwrap_or(u32::MAX);
+            let mark = match marks.at(row_index) {
                 Some(Mark::Start) => "●",
                 Some(Mark::Covered) => "│",
                 Some(Mark::Approximate) => "○",
-                None => "",
+                None => " ",
             };
             let bar = if cursor { "▌" } else { " " };
-            let margin = Span::styled(
-                format!("{bar}{mark:<width$}", width = usize::from(MARGIN) - 1),
-                Style::new().fg(Color::Cyan),
-            );
+            // A page or a text file is one line, which needs no number.
+            let line = markdown.and_then(|_| layout.line_starting(row_index));
+            let number = number(app.numbers, line, cursor_line, number_columns);
             let highlight =
                 block.is_some_and(|b| selected.as_ref().is_some_and(|s| s.contains(&b)));
             let base = if highlight {
@@ -289,31 +372,38 @@ fn doc_lines(
             } else {
                 Style::new()
             };
-            let mut spans = vec![margin];
+            let mut spans = vec![
+                Span::styled(format!("{bar}{mark}"), Style::new().fg(Color::Cyan)),
+                number,
+                Span::raw(" "),
+            ];
             match row {
                 Row::Text {
                     pieces, scrolls, ..
                 } => {
-                    let text = pieces.iter().flat_map(|piece| match (piece, markdown) {
-                        (Piece::Fill(c, count), _) => vec![Span::styled(
-                            c.to_string().repeat(usize::from(*count)),
+                    let (cut_left, pieces, cut_right) = if *scrolls {
+                        clip(source, pieces, usize::from(viewer.left), width)
+                    } else {
+                        (false, pieces.clone(), false)
+                    };
+                    let cut = |mark| Span::styled(mark, Style::new().fg(Color::DarkGray));
+                    spans.extend(cut_left.then(|| cut("‹")));
+                    spans.extend(pieces.into_iter().flat_map(|piece| match piece {
+                        Piece::Fill(c, count) => vec![Span::styled(
+                            c.to_string().repeat(usize::from(count)),
                             base.fg(Color::DarkGray),
                         )],
-                        (Piece::Source(source), Some(markdown)) => styled(
-                            &markdown.text[source.clone()],
-                            &markdown.markup.bytes[source.clone()],
-                            base,
-                        ),
-                        (Piece::Source(source), None) => {
-                            plain_text(view, source.clone(), base).into_iter().collect()
-                        }
-                    });
-                    if *scrolls {
-                        let text: Vec<Span> = text.collect();
-                        spans.extend(text::clip(&text, usize::from(viewer.left), width));
-                    } else {
-                        spans.extend(text);
-                    }
+                        Piece::Source(range) => styled(source, range, |at| {
+                            let style = markdown.map_or(base, |markdown| {
+                                markup_style(markdown.markup.bytes[at], base)
+                            });
+                            match viewer.search.as_ref().and_then(|search| search.covers(at)) {
+                                Some(current) => match_style(style, current),
+                                None => style,
+                            }
+                        }),
+                    }));
+                    spans.extend(cut_right.then(|| cut("›")));
                 }
                 Row::Embed { block, row, key } => {
                     let label = embed_label(app, view, *block, key);
@@ -333,25 +423,12 @@ fn doc_lines(
         .collect()
 }
 
-/// A text artifact's row: its own bytes, unstyled.
-fn plain_text(
-    view: &ArtifactView<'_>,
-    source: std::ops::Range<usize>,
-    base: Style,
-) -> Option<Span<'static>> {
-    match view.body()? {
-        BodyState::Ready(openlayer_client::view::Body::Text(text)) => {
-            Some(Span::styled(text.get(source)?.to_owned(), base))
-        }
-        _ => None,
-    }
-}
-
-/// Spans of `text` by the markup of each byte: syntax dim, the rest by its inline style.
-fn styled(text: &str, markup: &[Markup], base: Style) -> Vec<Span<'static>> {
+/// Spans of the bytes `range` of `source`, each character in its byte's `style`.
+fn styled(source: &str, range: Range<usize>, style: impl Fn(usize) -> Style) -> Vec<Span<'static>> {
     let mut spans: Vec<Span<'static>> = Vec::new();
+    let text = source.get(range.clone()).unwrap_or_default();
     for (at, c) in text.char_indices() {
-        let style = markup.get(at).map_or(base, |m| markup_style(*m, base));
+        let style = style(range.start + at);
         match spans.last_mut() {
             Some(span) if span.style == style => span.content.to_mut().push(c),
             _ => spans.push(Span::styled(c.to_string(), style)),
@@ -360,6 +437,13 @@ fn styled(text: &str, markup: &[Markup], base: Style) -> Vec<Span<'static>> {
     spans
 }
 
+/// Text a search found, the match `n` went to last apart from the others.
+fn match_style(style: Style, current: bool) -> Style {
+    let back = if current { Color::Cyan } else { Color::Yellow };
+    style.fg(Color::Black).bg(back)
+}
+
+/// Syntax dim, the rest by its inline style.
 fn markup_style(markup: Markup, base: Style) -> Style {
     if markup.marker || markup.label {
         return base.fg(Color::DarkGray);
@@ -461,14 +545,13 @@ fn embeds_drawn(
     layout: &DocLayout,
     viewer: &Viewer,
     view: &ArtifactView<'_>,
-    doc: Rect,
+    text_area: Rect,
     buffer: &mut Buffer,
     out: &mut Out<'_>,
 ) {
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
-    let x = doc.x + MARGIN;
-    let width = doc.width.saturating_sub(MARGIN);
-    for (y, row) in (doc.y..doc.bottom()).zip(layout.rows.iter().skip(top)) {
+    let Rect { x, width, .. } = text_area;
+    for (y, row) in (text_area.y..text_area.bottom()).zip(layout.rows.iter().skip(top)) {
         match row {
             Row::Embed { key, row, .. } => match out.placements.last_mut() {
                 Some(last)
@@ -532,12 +615,10 @@ fn draw_editor(frame: &mut Frame<'_>, area: Rect, draft: &str, blocks: usize) {
     };
     let width = usize::from(area.width.saturating_sub(GUTTER)).max(1);
     let mut lines: Vec<String> = text::wrap(&format!("{draft}▏"), width);
-    let keep = usize::from(EDITOR_ROWS - 1);
+    let keep = usize::from(EDITOR_ROWS - 2);
     let lines = lines.split_off(lines.len().saturating_sub(keep));
-    let mut rows = vec![Line::styled(
-        title,
-        Style::new().add_modifier(Modifier::BOLD),
-    )];
+    let title = Line::styled(title, Style::new().add_modifier(Modifier::BOLD));
+    let mut rows = vec![Line::default(), title];
     rows.extend(lines.into_iter().map(|line| Line::raw(format!("  {line}"))));
     frame.render_widget(Paragraph::new(rows), area);
 }

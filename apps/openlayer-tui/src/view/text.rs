@@ -1,8 +1,8 @@
 //! Terminal-width text: measuring and greedy word wrap.
 
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::Span;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
 pub(super) fn width(text: &str) -> usize {
     openlayer_tui_app::text::width(text)
@@ -118,49 +118,14 @@ pub(super) fn truncate(text: &str, width: usize) -> String {
     let Some(room) = width.checked_sub(1) else {
         return String::new();
     };
-    let mut end = 0;
-    for (at, c) in text.char_indices() {
-        let next = at + c.len_utf8();
-        if text[..next].width() > room {
-            break;
-        }
-        end = next;
-    }
+    // Measuring every prefix in turn would take minutes on a long run of zero-width characters.
+    let ends: Vec<usize> = text
+        .char_indices()
+        .map(|(at, c)| at + c.len_utf8())
+        .collect();
+    let kept = ends.partition_point(|&end| text[..end].width() <= room);
+    let end = kept.checked_sub(1).map_or(0, |last| ends[last]);
     format!("{}…", text[..end].trim_end())
-}
-
-/// The part of a row from column `left` that fits `width` columns, with `‹` and `›` where text
-/// was cut, as a table row or a code line scrolls sideways.
-pub(super) fn clip(row: &[Span<'static>], left: usize, width: usize) -> Vec<Span<'static>> {
-    let total: usize = row.iter().map(Span::width).sum();
-    let (cut_left, cut_right) = (left > 0 && total > 0, total > left + width);
-    if !cut_left && !cut_right {
-        return row.to_vec();
-    }
-    let shown = left + usize::from(cut_left)..left + width.saturating_sub(usize::from(cut_right));
-    let cut = |mark| Span::styled(mark, Style::new().fg(Color::DarkGray));
-    let mut out = Vec::new();
-    if cut_left {
-        out.push(cut("‹"));
-    }
-    let mut column = 0;
-    for span in row {
-        let mut kept = String::new();
-        for c in span.content.chars() {
-            let columns = c.width().unwrap_or(0);
-            if column + columns > shown.start && column < shown.end {
-                // A wide character only half inside leaves its column blank.
-                let whole = column >= shown.start && column + columns <= shown.end;
-                kept.push(if whole { c } else { ' ' });
-            }
-            column += columns;
-        }
-        out.push(Span::styled(kept, span.style));
-    }
-    if cut_right {
-        out.push(cut("›"));
-    }
-    out
 }
 
 #[cfg(test)]
@@ -218,25 +183,6 @@ mod tests {
     }
 
     #[test]
-    fn clip_marks_each_cut_edge_and_never_splits_a_wide_character() {
-        let row = [Span::raw("abc"), Span::raw("def 日本")];
-        let cut = |left, width| -> String {
-            clip(&row, left, width)
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect()
-        };
-        assert_eq!(cut(0, 11), "abcdef 日本");
-        assert_eq!(cut(0, 5), "abcd›");
-        assert_eq!(cut(2, 5), "‹def›");
-        assert_eq!(cut(3, 8), "‹ef 日本");
-        // Given a cut in the middle of a wide character, then its column stays blank
-        assert_eq!(cut(0, 9), "abcdef  ›");
-        // Given a row scrolled past its end, then only the mark shows there is text left of it
-        assert_eq!(cut(20, 5), "‹");
-    }
-
-    #[test]
     fn truncate_marks_the_cut_and_leaves_short_text_alone() {
         assert_eq!(truncate("short", 10), "short");
         assert_eq!(truncate("a longer title", 8), "a longe…");
@@ -246,5 +192,17 @@ mod tests {
         assert_eq!(truncate("a longer title", 0), "");
         // Given an emoji with its presentation selector, then it counts two columns
         assert_eq!(truncate("⚠\u{fe0f} alert", 3), "⚠\u{fe0f}…");
+        // Given zero-width characters before the text, or after the cut's last one, then they stay
+        assert_eq!(truncate("\u{200b}\u{200b}abc", 2), "\u{200b}\u{200b}a…");
+        assert_eq!(truncate("ae\u{301}bc", 3), "ae\u{301}…");
+    }
+
+    #[test]
+    fn truncate_takes_a_long_run_of_zero_width_characters_in_one_frame() {
+        let run = "\u{200b}".repeat(300_000);
+        let started = std::time::Instant::now();
+        assert_eq!(truncate(&format!("{run}abcd"), 3), format!("{run}ab…"));
+        // A prefix measured per character takes over a minute here, even in a release build
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 }

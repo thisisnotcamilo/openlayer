@@ -4,9 +4,9 @@ Vim-style modal keys for slices A and B. The source of truth is the key tables i
 
 Exactly one layer takes the keys at a time: the unreachable-server panel while the server cannot be reached, sign-in while signed out, else the open overlay (command line, key help, quit question, interrupt question), else the screen. A key bound nowhere in that layer does nothing, and the bottom line says so.
 
-A count typed before a motion repeats it: `3j` moves down three rows. A leading `0` is not a count. A sequence that matches no binding is dropped, with its count. A sequence or count is also dropped when the layer changes, so a `g` typed on one screen never joins an `h` typed on the next.
+A count typed before a motion repeats it: `3j` moves down three rows. Before `gg` or `G` it is the row to go to: `12G` goes to row 12. A leading `0` is not a count. A sequence that matches no binding is dropped, with its count. A sequence or count is also dropped when the layer changes, so a `g` typed on one screen never joins an `h` typed on the next.
 
-A paste is text, never keys. In the composer it keeps its line breaks. On the filter and the command line its line breaks become spaces. Anywhere else it is dropped.
+A paste is text, never keys. In the composer and the comment editor it keeps its line breaks. On the filter, the command line, and the artifact search its line breaks become spaces. Anywhere else it is dropped.
 
 ## Key rules
 
@@ -19,6 +19,14 @@ From prototype ADR-59.
 5. Rare, cascading, or irreversible actions are `:` commands only: `:logout`.
 6. One key per action. Arrow and page keys may repeat a letter's motion.
 7. A single letter may show or hide a view: `o` on Home.
+
+## Line numbers
+
+From prototype ADR-53.
+
+The artifact and the transcript number the rows that `j` and `k` stop on, so `5j` lands on the row that reads 5, and `12G` or `:12` on row 12. The number is on a row's first line. In the artifact a row is a block, and all cells of a table row are one. In the transcript it is an item, the folded turns before a compaction, the text still streaming with the messages not yet confirmed, or a queued message.
+
+At start the cursor's row shows its own number and the others their distance from it. `:set nu` and `:set rnu` turn each kind on for this run, `nonu` and `nornu` turn them off, and `nu!` and `rnu!` flip them. The long names `number` and `relativenumber` work in the same forms.
 
 ## Esc, ctrl-c, and colon
 
@@ -38,10 +46,12 @@ From prototype ADR-59.
 | Quit question | Stay | Quit | Nothing |
 | Interrupt question | Cancel | Quit | Nothing |
 | Artifact list | Nothing | Quit | Command line |
-| Artifact viewer | Nothing | Quit | Command line |
+| Artifact viewer | Clear the search | Quit | Command line |
 | Block selection | Back to the viewer | As `Esc` | Nothing |
 | Comment editor (insert mode) | Back to the viewer, keeping the draft | As `Esc` | Type it |
 | Comments column | Back to the viewer | Quit | Command line |
+| Outline | Back to the viewer | Quit | Command line |
+| Artifact search | Cancel | As `Esc` | Type it |
 | Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
@@ -101,6 +111,7 @@ The filter matches a task's name or slug, ignoring case.
 | `?` | Show these keys |
 | `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
+| `/` | Search the open artifact's text |
 
 A task opens on its sessions, most recently active first, archived last (ADR-58). `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.
 
@@ -131,6 +142,7 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `?` | Show these keys |
 | `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
+| `/` | Search the open artifact's text |
 | `ga` | Open the artifact the tool call wrote |
 | `e` | Edit the queued message under the cursor |
 | `A` | Turn auto-accept edits on or off |
@@ -167,6 +179,7 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `j`, `Down` | Scroll down |
 | `k`, `Up` | Scroll up |
 | `q` | Close |
+| `/` | Close, and search the open artifact's text |
 
 `?` lists the keys of the layer it was pressed in.
 
@@ -197,6 +210,7 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `Enter` | Open the artifact |
 | `q` | Close the artifact pane |
 | `Tab` | Back to the conversation; the list stays |
+| `/` | Search the open artifact's text |
 | `?` | Show these keys |
 
 ## Artifact viewer
@@ -222,13 +236,20 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `t` | Show or hide the comments |
 | `f` | Show the artifact full screen, or split the screen again |
 | `gc` | Move through every comment |
+| `o` | Show or hide the outline |
+| `go` | Move through the headings |
+| `/` | Search the artifact's text |
+| `n` | Next match |
+| `N` | Previous match |
 | `Enter` | Open the embedded artifact |
 | `q` | Back to the artifact this one was opened from, else the list |
 | `S` | Send the open comments to the agent and resolve them; copies them on a task |
 | `Tab` | Back to the conversation; the artifact stays |
 | `?` | Show these keys |
 
-From 120 columns the artifact sits beside the conversation. It fills the screen instead while `f` holds, until `f` again or the pane closes, and while the comments show where the split would leave the document under 60 columns of text. `Tab` then swaps to the conversation, which fills the screen too. Where the screen is too narrow to split, `f` changes nothing and says so.
+From 120 columns the artifact sits beside the conversation. It fills the screen instead while `f` holds, until `f` again or the pane closes, and while the outline or the comments show where the split would leave the document under 60 columns of text. `Tab` then swaps to the conversation, which fills the screen too. Where the screen is too narrow to split, `f` changes nothing and says so.
+
+The outline and the comments show together while the document keeps those 60 columns, from 128 columns on a full screen. On a narrower one the comments show and the outline waits, and `o` says so; the one that has the keys always shows.
 
 ## Block selection
 
@@ -237,6 +258,7 @@ From 120 columns the artifact sits beside the conversation. It fills the screen 
 | `j` | Select the next block too |
 | `k` | Select the previous block too |
 | `c` | Comment on the selected blocks |
+| `/` | Search the artifact's text |
 
 ## Comment editor (insert mode)
 
@@ -259,6 +281,38 @@ A draft left with `Esc` comes back when `c` starts a comment on the same blocks,
 | `r` | Resolve the thread |
 | `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
+| `/` | Search the artifact's text |
+
+## Outline
+
+| Keys | Action |
+|---|---|
+| `j` | Next heading |
+| `k` | Previous heading |
+| `gg` | First heading |
+| `G` | Last heading |
+| `ctrl-d` | Half a screen down |
+| `ctrl-u` | Half a screen up |
+| `ctrl-f` | A screen down |
+| `ctrl-b` | A screen up |
+| `Enter` | Go to the heading, at the top of the screen |
+| `q` | Back to the document |
+| `/` | Search the artifact's text |
+| `?` | Show these keys |
+
+While the document has the keys, the outline marks the section the cursor is in. `go` on a hidden outline shows it until the keys go back.
+
+## Artifact search
+
+| Keys | Action |
+|---|---|
+| Any character | Type it |
+| `Backspace` | Delete the last character; on an empty search, leave it |
+| `Enter` | Go to the next match |
+
+`/` opens the search from the artifact, a selection in it, its outline, its comments, the artifact list, the transcript, the session list, and the key help. `Enter` moves the keys to the document, where they stay with or without a match. `Esc` gives them back to the side `/` was pressed on. On a screen too narrow for both sides the artifact shows while the search is typed. With no artifact open, on a page or an image, or before the text has loaded, the search still takes what is typed, so no letter runs as a key; `Enter` then says why there is nothing to search, and the keys go back.
+
+The search reads the artifact's text without its markdown syntax, ignoring case, and starts below the cursor's row. Every match is highlighted until `Esc`. `n` and `N` take counts and go on from the other end with a notice. They work while the artifact has the keys. In the transcript and the session list `n` denies a tool call, but not while a search is on: there it only says to end the search first.
 
 ## Owner picker
 
@@ -287,5 +341,7 @@ A draft left with `Esc` comes back when `c` starts a comment on the same blocks,
 | `:unarchive` | Unarchive the open session |
 | `:owners` | Pick whose tasks Home lists in everyone's scope |
 | `:rename` | Rename the open session: `:rename <title>` |
+| `:{number}` | Go to the line with that number in the artifact or the transcript |
+| `:set` | Line numbers for this run: `:set nu` (or `number`) each line's own, `:set rnu` (or `relativenumber`) the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them |
 
 Commands ignore case. An unknown command does nothing, and the bottom line says so.

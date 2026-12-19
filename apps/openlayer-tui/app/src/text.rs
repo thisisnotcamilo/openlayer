@@ -12,9 +12,9 @@ pub fn width(text: &str) -> usize {
     text.width()
 }
 
-/// Wraps each `\n`-separated line of `text` at word boundaries to `width` columns. Spaces
-/// between words that share a row are kept; spaces at a break and before a line's first word
-/// are dropped. A word wider than a row is split. An empty line is one empty row.
+/// Wraps each `\n`-separated line of `text` at word boundaries to `width` columns. A line's
+/// indent and the spaces between words that share a row are kept; spaces at a break and at a
+/// line's end are dropped. A word wider than a row is split. An empty line is one empty row.
 pub fn wrap(text: &str, width: usize) -> Vec<Range<usize>> {
     let mut rows = Vec::new();
     let mut start = 0;
@@ -35,7 +35,11 @@ pub fn wrap_line(line: &str, width: usize) -> Vec<Range<usize>> {
     let mut rows = Vec::new();
     let mut row: Option<Range<usize>> = None;
     let mut used = 0;
-    for word in words(line) {
+    for mut word in words(line) {
+        // Only spaces come before the first word. An indent wider than the row is dropped.
+        if rows.is_empty() && row.is_none() && word.start < width {
+            word.start = 0;
+        }
         let word_width = line[word.clone()].width();
         if let Some(current) = &mut row {
             let gap = word.start - current.end;
@@ -142,9 +146,10 @@ mod tests {
             rows("one\n\ntwo", wrap("one\n\ntwo", 10)),
             ["one", "", "two"]
         );
-        // Given spaces at the start and between words, then a row keeps inner spaces only
-        assert_eq!(rows("  a  b", wrap("  a  b", 10)), ["a  b"]);
-        assert_eq!(rows("a  b", wrap("a  b", 2)), ["a", "b"]);
+        // Given an indent and spaces between words, then they stay, except at a break
+        assert_eq!(rows("  a  b ", wrap("  a  b ", 10)), ["  a  b"]);
+        assert_eq!(rows("  a  b", wrap("  a  b", 3)), ["  a", "b"]);
+        assert_eq!(rows("    a", wrap("    a", 3)), ["a"]);
         // Given wide characters, then columns are counted, not chars
         assert_eq!(
             rows("日本語の文", wrap("日本語の文", 4)),

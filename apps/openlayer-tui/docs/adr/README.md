@@ -27,3 +27,4 @@ Changing a budget number requires a new ADR.
 | [0019](0019-review-journey-product-rules.md) | The review journey's product rules | revises ADR-10, ADR-17 |
 | [0020](0020-re-sent-page-slices.md) | A page slice sent again has its own budget, 150 ms | revises 0018 |
 | [0021](0021-comments-column-and-width.md) | Comments in a column, and one rule for the screen's width | revises 0016, 0019; carries over ADR-24's comments, ADR-25, ADR-47, ADR-57 |
+| [0022](0022-line-numbers-search-and-outline.md) | Line numbers, search, and the outline | builds on 0012 and 0021; carries over ADR-53, ADR-24's outline, ADR-59 |

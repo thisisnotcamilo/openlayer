@@ -63,7 +63,7 @@ impl TaskScreen {
     }
 }
 
-pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow {
+pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let Screen::Task(screen) = &mut app.screen else {
         return Flow::Continue;
@@ -102,9 +102,7 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
                 .map(|a| a.id.clone());
             match approval {
                 Some(approval) => {
-                    if let Err(refused) = app.client.answer(target, approval, decision) {
-                        app.notify(Notice::Refused(Refused::Answer(refused)));
-                    }
+                    super::session::answer_approval(app, target, approval, decision);
                 }
                 None => app.notify(Notice::Refused(Refused::OpenTheSession)),
             }
@@ -145,11 +143,9 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: u32) -> Flow
             screen.pane = PaneFocus::Artifact;
         }
         SessionListAction::Artifacts => crate::artifact::show_list(app),
+        SessionListAction::Search => crate::artifact::open_search(app),
         SessionListAction::Help => {
-            app.overlay = Some(super::Overlay::Help {
-                layer: crate::keys::Layer::SessionList,
-                scroll: 0,
-            });
+            app.overlay = Some(super::Overlay::help(crate::keys::Layer::SessionList));
         }
     }
     Flow::Continue

@@ -18,7 +18,7 @@
  */
 import { join } from 'node:path'
 
-import { check, literal, openDevstack, repoRoot, stackRootOf, step } from './devstack-journey'
+import { check, literal, openDevstack, repoRoot, stackRootOf, startsPendingRow, step } from './devstack-journey'
 import {
 	type Terminal,
 	WaitTimeout,
@@ -211,7 +211,7 @@ async function tuiSteps(tui: Terminal, runId: string, session: string) {
 		'the queued message as one saved row',
 		15_000,
 	)
-	check(!afterQueue.some((line) => line.startsWith('  › ')), 'no pending row stays under the transcript')
+	check(!afterQueue.some(startsPendingRow), 'no pending row stays under the transcript')
 
 	step('TUI: send a message while the agent is idle')
 	await tui.send('i')
@@ -234,7 +234,7 @@ async function tuiSteps(tui: Terminal, runId: string, session: string) {
 	check(count(final, IDLE_TEXT) === 1, 'the idle message shows once')
 	check(count(final, QUEUED_TEXT) === 1, 'the queued message shows once')
 	check(count(final, replyStart) === 1, "the agent's last reply shows once")
-	check(!final.some((line) => line.startsWith('  › ')), 'no pending row stays under the transcript')
+	check(!final.some(startsPendingRow), 'no pending row stays under the transcript')
 	await Bun.write('/tmp/tui-gate3/journey-final-screen.txt', `${final.join('\n')}\n`)
 
 	step('TUI: quit with :q')

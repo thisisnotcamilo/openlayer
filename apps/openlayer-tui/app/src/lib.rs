@@ -10,6 +10,7 @@
 pub mod artifact;
 mod home;
 pub mod keys;
+mod numbers;
 mod overlay;
 mod session;
 mod task;
@@ -28,8 +29,11 @@ pub use artifact::pixels::{EmbedKey, EmbedSize, PixelDemand};
 pub use artifact::{ArtifactPane, PaneFocus};
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
+pub use numbers::Numbers;
 pub use overlay::{Interrupting, Overlay, owner_rows};
-pub use session::{Composer, SessionMode, SessionScreen, TranscriptCursor, written_artifact};
+pub use session::{
+    Composer, SessionMode, SessionScreen, Stops, TranscriptCursor, written_artifact,
+};
 pub use task::TaskScreen;
 
 /// What the user is on. One variant at a time; each carries what that screen needs and
@@ -66,6 +70,10 @@ pub struct App {
     /// `t`: the comments column, hidden at start at every width (ADR-47); the choice holds for
     /// the run.
     pub comments_shown: bool,
+    /// `o`: the outline, hidden at start; the choice holds for the run.
+    pub outline_shown: bool,
+    /// `:set nu` and its forms: the line numbers of the artifact and the transcript, for the run.
+    pub numbers: Numbers,
     /// The embed sizes the shell reported. They live as long as the shell's renders, which
     /// reports each size once, so a viewer opened again lays its embeds out at once.
     embed_sizes: artifact::pixels::EmbedSizes,
@@ -125,6 +133,10 @@ pub enum Notice {
     UnknownCommand(String),
     /// A submit or an answer the client refused, with why.
     Refused(Refused),
+    /// `n` or `N` went past the last match, or the first, and on from the other end.
+    SearchWrapped {
+        forward: bool,
+    },
     /// Feedback was copied because no session can take it (S9 D2), with why.
     Copied(openlayer_client::CopyReason),
 }
@@ -153,19 +165,39 @@ pub enum Refused {
     NothingToOpen,
     /// A review key on a markdown artifact whose body or comments have not loaded.
     CommentsLoading,
-    /// `f` where the artifact already fills the screen: too few columns to split at all, or
-    /// with the `comments` shown.
+    /// `f` where the artifact already fills the screen: too few columns to split at all, or with
+    /// the columns shown beside the document.
     TooNarrowToSplit {
+        outline: bool,
         comments: bool,
     },
+    /// `o` where the screen has no room for the outline beside the comments.
+    TooNarrowForOutline,
     /// `t` or `gc` on an artifact other than markdown.
     NoComments,
+    /// `o` or `go` on an artifact other than markdown.
+    NoOutline,
+    /// A search with no artifact open.
+    NoArtifactOpen,
+    /// `/`, `n`, or `N` before the artifact's body has loaded.
+    ArtifactLoading,
+    /// `/`, `n`, or `N` on a page or an image.
+    NotSearchable,
+    /// `n` outside the artifact during a search, where it would deny a tool call.
+    SearchActive,
+    /// `n` or `N` with nothing searched for.
+    NoSearch,
+    NoMatch(String),
     /// A session command with no session open.
     NoSessionOpen,
     /// A session command before the session's row has loaded.
     SessionLoading,
     /// `:rename` with no title after it.
     NoTitle,
+    /// `:set` with a word that names no option, or with none.
+    UnknownOption(String),
+    /// `:12` on a screen without line numbers.
+    NoLineNumbers,
     /// `e` with the cursor off the queue.
     NoQueuedMessageToEdit,
 }
@@ -181,6 +213,8 @@ impl App {
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
             comments_shown: false,
+            outline_shown: false,
+            numbers: Numbers::default(),
             embed_sizes: artifact::pixels::EmbedSizes::default(),
             render_retry: 0,
             notice: None,
@@ -362,6 +396,8 @@ fn route_key(app: &mut App, key: Key) -> Flow {
             dispatch!(keys::COMMENT_EDITOR_KEYS, |a, _n| artifact::editor(app, a))
         }
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
+        Layer::Outline => dispatch!(keys::OUTLINE_KEYS, |a, n| artifact::outline(app, a, n)),
+        Layer::Search => dispatch!(keys::SEARCH_KEYS, |a, _n| artifact::search(app, a)),
         Layer::OwnerPicker => {
             dispatch!(keys::OWNER_PICKER_KEYS, |a, n| overlay::owner_picker(
                 app, a, n
@@ -389,11 +425,16 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::ArtifactList
             | Layer::Document
             | Layer::Threads
+            | Layer::Outline
             | Layer::OwnerPicker,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
         (
-            Layer::HomeFilter | Layer::Composer | Layer::CommandLine | Layer::CommentEditor,
+            Layer::HomeFilter
+            | Layer::Composer
+            | Layer::CommandLine
+            | Layer::CommentEditor
+            | Layer::Search,
             ModeKey::Command,
         ) => None,
         (
@@ -402,7 +443,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Transcript
             | Layer::ArtifactList
             | Layer::Document
-            | Layer::Threads,
+            | Layer::Threads
+            | Layer::Outline,
             ModeKey::Command,
         ) => {
             app.overlay = Some(Overlay::command_line());
@@ -419,16 +461,19 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             ModeKey::Command,
         )
         | (
-            Layer::Disconnected
-            | Layer::SessionList
-            | Layer::Transcript
-            | Layer::ArtifactList
-            | Layer::Document,
+            Layer::Disconnected | Layer::SessionList | Layer::Transcript | Layer::ArtifactList,
             ModeKey::Escape,
         ) => done,
+        (Layer::Document, ModeKey::Escape) => {
+            artifact::clear_search(app);
+            done
+        }
         // `Esc` cancels the selection, the draft (kept in the viewer's history of one), or the
-        // comments column's keys; it never pops the back stack (ADR-59).
-        (Layer::Selecting | Layer::CommentEditor | Layer::Threads, ModeKey::Escape)
+        // keys of the outline or the comments column; it never pops the back stack (ADR-59).
+        (
+            Layer::Selecting | Layer::CommentEditor | Layer::Threads | Layer::Outline,
+            ModeKey::Escape,
+        )
         | (Layer::Selecting | Layer::CommentEditor, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);
             done
@@ -454,13 +499,14 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
         }
         (
             Layer::CommandLine
+            | Layer::Search
             | Layer::Help
             | Layer::ConfirmQuit
             | Layer::ConfirmInterrupt
             | Layer::OwnerPicker,
             ModeKey::Escape,
         )
-        | (Layer::CommandLine, ModeKey::Interrupt) => {
+        | (Layer::CommandLine | Layer::Search, ModeKey::Interrupt) => {
             app.overlay = None;
             done
         }
@@ -479,8 +525,8 @@ fn paste(app: &mut App, text: &str) {
             }
         }
         Layer::HomeFilter => app.home.type_filter(&one_line(text)),
-        Layer::CommandLine => {
-            if let Some(Overlay::CommandLine(line)) = &mut app.overlay {
+        Layer::CommandLine | Layer::Search => {
+            if let Some(Overlay::CommandLine(line) | Overlay::Search(line)) = &mut app.overlay {
                 line.push_str(&one_line(text));
             }
         }
@@ -497,6 +543,7 @@ fn paste(app: &mut App, text: &str) {
         | Layer::Document
         | Layer::Selecting
         | Layer::Threads
+        | Layer::Outline
         | Layer::OwnerPicker => return,
     }
     app.dirty = true;

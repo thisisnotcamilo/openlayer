@@ -219,9 +219,9 @@ fn ask(frame: &mut Frame<'_>, area: Rect, title: &str, question: &str, yes: &str
     );
 }
 
-/// The `:` line in the status row, with the terminal cursor at its end.
-pub(super) fn command_line(frame: &mut Frame<'_>, area: Rect, line: &str) {
-    frame.render_widget(Paragraph::new(format!(":{line}")), area);
+/// What is typed after a `:` or a `/` in the status row, with the terminal cursor at its end.
+pub(super) fn prompt(frame: &mut Frame<'_>, area: Rect, key: char, line: &str) {
+    frame.render_widget(Paragraph::new(format!("{key}{line}")), area);
     let column = u16::try_from(1 + text::width(line)).unwrap_or(u16::MAX);
     frame.set_cursor_position((area.x + column.min(area.width.saturating_sub(1)), area.y));
 }

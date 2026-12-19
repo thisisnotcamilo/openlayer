@@ -64,7 +64,7 @@ fn session_pane(size: (u16, u16)) -> Pane {
     pane(size, |target| Screen::Session(SessionScreen::open(target)))
 }
 
-/// Types `keys`, a `<Tab>` or `<Enter>` named, syncing what the client wants after each.
+/// Types `keys`, a `<Tab>`, `<Enter>`, or `<Esc>` named, syncing what the client wants after each.
 fn keys(pane: &mut Pane, keys: &str) {
     let mut rest = keys;
     while let Some(c) = rest.chars().next() {
@@ -72,6 +72,8 @@ fn keys(pane: &mut Pane, keys: &str) {
             (KeyCode::Tab, 5)
         } else if rest.starts_with("<Enter>") {
             (KeyCode::Enter, 7)
+        } else if rest.starts_with("<Esc>") {
+            (KeyCode::Esc, 5)
         } else {
             (KeyCode::Char(c), c.len_utf8())
         };
@@ -192,6 +194,54 @@ fn the_comments_column_groups_threads_by_section_at_every_width() {
 }
 
 #[test]
+fn the_outline_marks_the_cursors_section_beside_the_document_at_every_width() {
+    // Given the plan with the cursor in its second section, then the outline shows both headings,
+    // the section's marked: alone, full screen and beside the transcript, and with the comments
+    // only where the document keeps 60 columns
+    for (name, columns, typed) in [
+        ("outline_80", 80, "Go"),
+        ("outline_206", 206, "Go"),
+        ("outline_comments_80", 80, "Got"),
+        ("outline_comments_160", 160, "Got"),
+    ] {
+        let mut pane = reviewed_plan((columns, 20));
+        keys(&mut pane, typed);
+        insta::assert_snapshot!(name, draw(&pane.app));
+    }
+}
+
+#[test]
+fn the_outline_indents_by_level_cuts_long_headings_and_scrolls_to_its_cursor() {
+    // Given headings of every level, one longer than the column, and more than the screen's rows
+    let levels: Vec<String> = (1..=6)
+        .map(|level| format!("{} Level {level}\n\n", "#".repeat(level)))
+        .collect();
+    let long = "# A heading much longer than the outline's column\n\nText.\n\n";
+    let mut pane = session_pane((80, 14));
+    open_plan(
+        &mut pane,
+        &format!("{long}{}{}", levels.concat(), "## More\n\n".repeat(6)),
+    );
+    keys(&mut pane, "go");
+    insta::assert_snapshot!("outline_keys", draw(&pane.app));
+    keys(&mut pane, "G");
+    insta::assert_snapshot!("outline_keys_last", draw(&pane.app));
+}
+
+#[test]
+fn the_outline_of_an_artifact_that_could_not_load_says_nothing_of_its_own() {
+    // Given the outline shown for an artifact whose body could not load, then the title says why
+    // and nothing claims to be loading
+    let mut pane = session_pane((120, 12));
+    let plan = plan_of(&pane.app);
+    pane.fixture.lose_body(&plan);
+    keys(&mut pane, "a<Enter>go");
+    let screen = draw(&pane.app);
+    assert!(screen.contains("Outline"), "{screen}");
+    assert!(!screen.contains("Loading"), "{screen}");
+}
+
+#[test]
 fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
     // Given the plan at each width, when the user presses f, then it fills the screen, with the
     // comments shown and hidden; at 80 columns it did already, and the bottom line says so
@@ -203,6 +253,83 @@ fn f_shows_the_artifact_alone_and_the_hint_names_the_way_back() {
     let mut pane = reviewed_plan((206, 16));
     keys(&mut pane, "ft");
     insta::assert_snapshot!("full_with_comments_206", draw(&pane.app));
+}
+
+#[test]
+fn set_shows_the_numbers_it_names_and_only_the_transcript_takes_the_room_back() {
+    // Given a comment on a range, the cursor below its first block, and the plan beside the
+    // transcript, when the user sets both, one, or none, then the document's text stays in its column
+    // and the transcript's returns to the bar's
+    let mut pane = session_pane((120, 16));
+    keys(&mut pane, "a<Enter>jvjjcTighten this.<Enter>gg2j");
+    for (name, set) in [
+        ("numbers_hybrid_120", "nu rnu"),
+        ("numbers_absolute_120", "nu nornu"),
+        ("numbers_off_120", "nonu nornu"),
+    ] {
+        keys(&mut pane, &format!(":set {set}<Enter>"));
+        insta::assert_snapshot!(name, draw(&pane.app));
+    }
+}
+
+/// The text drawn in `back`, a run per entry, without the empty ones.
+fn drawn_in(app: &App, back: ratatui::style::Color) -> Vec<String> {
+    let mut terminal =
+        Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
+    terminal
+        .draw(|frame| View::default().draw(frame, app))
+        .expect("a frame");
+    let mut runs = vec![String::new()];
+    for cell in terminal.backend().buffer().content() {
+        if cell.bg == back {
+            runs.last_mut().expect("a run").push_str(cell.symbol());
+        } else if runs.last().is_some_and(|run| !run.is_empty()) {
+            runs.push(String::new());
+        }
+    }
+    runs.retain(|run| !run.is_empty());
+    runs
+}
+
+#[test]
+fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
+    use ratatui::style::Color;
+    // Given the plan, when the user types a search, then the bottom line holds it
+    let mut pane = session_pane((80, 16));
+    keys(&mut pane, "a<Enter>/the");
+    insta::assert_snapshot!("search_typed_80", draw(&pane.app));
+    // When it runs, then every match is marked, the one under the cursor apart, and the bottom
+    // line names the keys that move between them
+    keys(&mut pane, "<Enter>");
+    insta::assert_snapshot!("search_80", draw(&pane.app));
+    assert_eq!(drawn_in(&pane.app, Color::Cyan), ["The"]);
+    assert_eq!(drawn_in(&pane.app, Color::Yellow), ["the", "the", "the"]);
+    // When it goes past the last match, then the bottom line says so
+    keys(&mut pane, "4n");
+    let wrapped = draw(&pane.app);
+    assert!(
+        wrapped.contains("\"Continued from the top of the artifact. "),
+        "{wrapped}"
+    );
+}
+
+#[test]
+fn a_search_from_the_transcript_shows_the_artifact_while_it_is_typed() {
+    // Given the plan open on a screen too narrow to split, and the keys in the transcript
+    let mut pane = session_pane((80, 16));
+    keys(&mut pane, "a<Enter><Tab>");
+    let transcript = draw(&pane.app);
+    assert!(!transcript.contains("plan.md"), "{transcript}");
+    // When the user types a search, then the plan shows over the prompt
+    keys(&mut pane, "/the");
+    let screen = draw(&pane.app);
+    assert!(
+        screen.contains("plan.md") && screen.contains("/the"),
+        "{screen}"
+    );
+    // And Esc brings the transcript back as it was
+    keys(&mut pane, "<Esc>");
+    assert_eq!(draw(&pane.app), transcript);
 }
 
 #[test]
@@ -463,4 +590,64 @@ fn an_outdated_thread_marks_where_its_text_was_without_a_highlight() {
     open_plan(&mut pane, &edited);
     keys(&mut pane, "t");
     insta::assert_snapshot!(draw(&pane.app));
+}
+
+#[test]
+fn no_document_ends_the_client_at_any_size() {
+    // Given documents put together from parts that break lines, columns, tables, and fences in
+    // every order, when the reader opens one, searches it, shows the columns beside it, scrolls,
+    // and comments on it, then every frame draws
+    #[rustfmt::skip]
+    const PARTS: &[&str] = &[
+        "a", "word ", " ", "\n", "\n\n", "\r\n", "\r\n\r\n", "\r", "\t", "\0", "\u{1b}[31m",
+        "✅", "日本", "e\u{301}", "\u{200b}\u{200b}", "👩\u{200d}👩", "⚠\u{fe0f}", "\u{202e}",
+        "# ", "\n### ", "**", "_", "~~", "`", "\\", "&amp;", "<br>", "<b", "==a==", "$$x$$",
+        "[a](", "](b)", "![a](before.png)", "\n- ", "\n1. ", "\n- [ ] ", "\n> ", "\n\n---\n",
+        "---\na: b\n---\n", "\n```\n", "\n```mermaid\n", "\n~~~task-artifact\nmockup.html\n~~~\n",
+        "|", " | ", "\n| a | b |\n|---|:-:|\n", "\na | b\n---|---\n",
+        "\r\n| a | b |\r\n|---|---|\r\n| 1\r\n",
+    ];
+    const SIZES: [(u16, u16); 7] = [
+        (1, 1),
+        (2, 3),
+        (9, 6),
+        (30, 8),
+        (80, 12),
+        (130, 14),
+        (206, 16),
+    ];
+    let mut state = 0x5eed_u64;
+    let mut random = |below: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % below as u64).expect("below a usize")
+    };
+    for round in 0..105 {
+        let content: String = (0..=random(24))
+            .map(|_| PARTS[random(PARTS.len())])
+            .collect();
+        let size = SIZES[round % SIZES.len()];
+        // Shown only when the test fails, the last line naming what failed.
+        println!("{size:?} {content:?}");
+        let mut pane = session_pane(size);
+        open_plan(&mut pane, &content);
+        for typed in [
+            "",
+            "/a<Enter>",
+            "nn",
+            "N",
+            "zlzl",
+            "o",
+            "goG<Enter>",
+            "t",
+            "gcj<Enter>",
+            "G",
+            "vggcodd<Enter>",
+            "jj",
+        ] {
+            keys(&mut pane, typed);
+            draw(&pane.app);
+        }
+    }
 }

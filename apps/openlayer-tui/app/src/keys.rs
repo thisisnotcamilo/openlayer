@@ -68,12 +68,16 @@ pub enum Layer {
     CommentEditor,
     /// `gc`: the comments column has the keys.
     Threads,
+    /// `go`: the outline has the keys.
+    Outline,
+    /// Typing what to search the artifact for, after `/`.
+    Search,
     /// `:owners`: whose tasks Home lists in everyone's scope.
     OwnerPicker,
 }
 
 impl Layer {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -90,13 +94,19 @@ impl Layer {
         Self::Selecting,
         Self::CommentEditor,
         Self::Threads,
+        Self::Outline,
+        Self::Search,
         Self::OwnerPicker,
     ];
 
     /// An editor layer takes printable characters as text, `:` included.
     pub fn is_editor(self) -> bool {
         match self {
-            Self::HomeFilter | Self::Composer | Self::CommandLine | Self::CommentEditor => true,
+            Self::HomeFilter
+            | Self::Composer
+            | Self::CommandLine
+            | Self::CommentEditor
+            | Self::Search => true,
             Self::Disconnected
             | Self::SignIn
             | Self::HomeList
@@ -109,6 +119,7 @@ impl Layer {
             | Self::Document
             | Self::Selecting
             | Self::Threads
+            | Self::Outline
             | Self::OwnerPicker => false,
         }
     }
@@ -217,6 +228,8 @@ pub enum SessionListAction {
     Pane,
     /// `a`: show the task's artifact list (ADR 0019).
     Artifacts,
+    /// `/`: search the open artifact, from this side.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,6 +257,8 @@ pub enum TranscriptAction {
     Pane,
     /// `a`: show the artifact list (ADR 0019).
     Artifacts,
+    /// `/`: search the open artifact, from this side.
+    Search,
     /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
     OpenWritten,
     /// `e` on a queued message: edit its text in the composer.
@@ -260,6 +275,8 @@ pub enum ArtifactListAction {
     Close,
     /// `Tab`: the keys back to the transcript or the session list; the list stays.
     Leave,
+    /// `/`: the prompt, though no artifact is open here to search.
+    Search,
     Help,
 }
 
@@ -287,6 +304,16 @@ pub enum DocumentAction {
     FullScreen,
     /// `gc`: the keys to the comments column.
     FocusThreads,
+    /// `o`: show or hide the outline (ADR-24).
+    ToggleOutline,
+    /// `go`: the keys to the outline, shown for as long as it has them.
+    FocusOutline,
+    /// `/`: search the artifact's text.
+    Search,
+    /// `n` and `N`: the next or previous match. On the transcript `n` denies a tool call, so the
+    /// layers must not share a table.
+    NextMatch,
+    PreviousMatch,
     /// `Enter` on an embed: open that artifact, pushing this one (ADR-29).
     OpenEmbed,
     /// `q`: pop the back stack, then the list.
@@ -304,6 +331,8 @@ pub enum SelectingAction {
     Move(Motion),
     /// `c`: a range comment over the selected blocks.
     Comment,
+    /// `/`: search the artifact's text.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -325,6 +354,27 @@ pub enum ThreadsAction {
     Filter,
     /// `q`: the keys back to the viewer.
     Leave,
+    /// `/`: search the artifact's text.
+    Search,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutlineAction {
+    Move(Motion),
+    /// `Enter`: the heading to the top of the screen, the keys back to the viewer.
+    Jump,
+    /// `q`: the keys back to the viewer.
+    Leave,
+    /// `/`: search the artifact's text.
+    Search,
+    Help,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchAction {
+    Type(char),
+    Backspace,
+    Run,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -373,6 +423,8 @@ pub enum SignInAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelpAction {
     Close,
+    /// `/`: search the open artifact instead.
+    Search,
     Move(Motion),
 }
 
@@ -410,7 +462,9 @@ pub struct KeyTable<A: 'static> {
 pub enum Feed<A> {
     Act {
         action: A,
-        count: u32,
+        /// The count typed before the keys, if any: `G` alone goes to the last row and `5G` to
+        /// the fifth.
+        count: Option<u32>,
     },
     /// A prefix of a longer binding (`g` of `gg`); wait for the next key.
     Pending,
@@ -452,7 +506,7 @@ impl KeySeq {
             .iter()
             .find(|b| b.keys == self.keys.as_slice())
         {
-            let count = self.count.unwrap_or(1);
+            let count = self.count;
             self.reset();
             return Feed::Act {
                 action: binding.action,
@@ -478,7 +532,7 @@ impl KeySeq {
                 },
             ) if alone => Feed::Act {
                 action: text(c),
-                count: 1,
+                count: None,
             },
             _ => Feed::Unbound(key),
         }
@@ -504,21 +558,23 @@ fn count_digit(key: Key, counting: bool) -> Option<u32> {
 }
 
 impl Motion {
-    /// The row `count` motions from `cursor` in a list of `len` rows, `page` rows on screen.
-    /// Clamps at both ends; an empty list stays at 0.
-    pub fn apply(self, cursor: usize, len: usize, count: u32, page: usize) -> usize {
+    /// The row `count` motions from `cursor` in a list of `len` rows, `page` rows on screen. A
+    /// count before `gg` or `G` is the row to go to, from 1. Clamps at both ends; an empty list
+    /// stays at 0.
+    pub fn apply(self, cursor: usize, len: usize, count: Option<u32>, page: usize) -> usize {
         let Some(last) = len.checked_sub(1) else {
             return 0;
         };
-        let count = usize::try_from(count).unwrap_or(usize::MAX);
+        let given = count.map(|count| usize::try_from(count).unwrap_or(usize::MAX));
+        let count = given.unwrap_or(1);
         let page = page.max(1);
         let down = |step: usize| cursor.saturating_add(step.saturating_mul(count)).min(last);
         let up = |step: usize| cursor.saturating_sub(step.saturating_mul(count)).min(last);
         match self {
             Self::Down => down(1),
             Self::Up => up(1),
-            Self::Top => 0,
-            Self::Bottom => last,
+            Self::Top => given.map_or(0, |row| row.saturating_sub(1).min(last)),
+            Self::Bottom => given.map_or(last, |row| row.saturating_sub(1).min(last)),
             Self::HalfDown => down((page / 2).max(1)),
             Self::HalfUp => up((page / 2).max(1)),
             Self::PageDown => down(page),
@@ -583,6 +639,7 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('?')], action: TranscriptAction::Help, help: "Show these keys" },
         Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
+        Binding { keys: &[ch('/')], action: TranscriptAction::Search, help: "Search the open artifact's text" },
         Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
         Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
         Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
@@ -603,6 +660,7 @@ pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
         Binding { keys: &[code(KeyCode::Enter)], action: ArtifactListAction::Open, help: "Open the artifact" },
         Binding { keys: &[ch('q')], action: ArtifactListAction::Close, help: "Close the artifact pane" },
         Binding { keys: &[code(KeyCode::Tab)], action: ArtifactListAction::Leave, help: "Back to the conversation; the list stays" },
+        Binding { keys: &[ch('/')], action: ArtifactListAction::Search, help: "Search the open artifact's text" },
         Binding { keys: &[ch('?')], action: ArtifactListAction::Help, help: "Show these keys" },
     ],
 };
@@ -633,6 +691,11 @@ pub static DOCUMENT_KEYS: KeyTable<DocumentAction> = KeyTable {
         Binding { keys: &[ch('t')], action: DocumentAction::ToggleThreads, help: "Show or hide the comments" },
         Binding { keys: &[ch('f')], action: DocumentAction::FullScreen, help: "Show the artifact full screen, or split the screen again" },
         Binding { keys: &[ch('g'), ch('c')], action: DocumentAction::FocusThreads, help: "Move through every comment" },
+        Binding { keys: &[ch('o')], action: DocumentAction::ToggleOutline, help: "Show or hide the outline" },
+        Binding { keys: &[ch('g'), ch('o')], action: DocumentAction::FocusOutline, help: "Move through the headings" },
+        Binding { keys: &[ch('/')], action: DocumentAction::Search, help: "Search the artifact's text" },
+        Binding { keys: &[ch('n')], action: DocumentAction::NextMatch, help: "Next match" },
+        Binding { keys: &[ch('N')], action: DocumentAction::PreviousMatch, help: "Previous match" },
         Binding { keys: &[code(KeyCode::Enter)], action: DocumentAction::OpenEmbed, help: "Open the embedded artifact" },
         Binding { keys: &[ch('q')], action: DocumentAction::Back, help: "Back to the artifact this one was opened from, else the list" },
         Binding { keys: &[ch('S')], action: DocumentAction::SendFeedback, help: "Send the open comments to the agent and resolve them; copies them on a task" },
@@ -651,6 +714,7 @@ pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
         Binding { keys: &[ch('j')], action: SelectingAction::Move(Motion::Down), help: "Select the next block too" },
         Binding { keys: &[ch('k')], action: SelectingAction::Move(Motion::Up), help: "Select the previous block too" },
         Binding { keys: &[ch('c')], action: SelectingAction::Comment, help: "Comment on the selected blocks" },
+        Binding { keys: &[ch('/')], action: SelectingAction::Search, help: "Search the artifact's text" },
     ],
 };
 
@@ -680,6 +744,41 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
         Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
         Binding { keys: &[ch('f')], action: ThreadsAction::Filter, help: "Show open, resolved, or all comments" },
         Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
+        Binding { keys: &[ch('/')], action: ThreadsAction::Search, help: "Search the artifact's text" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static OUTLINE_KEYS: KeyTable<OutlineAction> = KeyTable {
+    layer: Layer::Outline,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: OutlineAction::Move(Motion::Down), help: "Next heading" },
+        Binding { keys: &[ch('k')], action: OutlineAction::Move(Motion::Up), help: "Previous heading" },
+        Binding { keys: &[ch('g'), ch('g')], action: OutlineAction::Move(Motion::Top), help: "First heading" },
+        Binding { keys: &[ch('G')], action: OutlineAction::Move(Motion::Bottom), help: "Last heading" },
+        Binding { keys: &[ctrl('d')], action: OutlineAction::Move(Motion::HalfDown), help: "Half a screen down" },
+        Binding { keys: &[ctrl('u')], action: OutlineAction::Move(Motion::HalfUp), help: "Half a screen up" },
+        Binding { keys: &[ctrl('f')], action: OutlineAction::Move(Motion::PageDown), help: "A screen down" },
+        Binding { keys: &[ctrl('b')], action: OutlineAction::Move(Motion::PageUp), help: "A screen up" },
+        Binding { keys: &[code(KeyCode::Enter)], action: OutlineAction::Jump, help: "Go to the heading, at the top of the screen" },
+        Binding { keys: &[ch('q')], action: OutlineAction::Leave, help: "Back to the document" },
+        Binding { keys: &[ch('/')], action: OutlineAction::Search, help: "Search the artifact's text" },
+        Binding { keys: &[ch('?')], action: OutlineAction::Help, help: "Show these keys" },
+    ],
+};
+
+// One row per binding reads as the keys table it mirrors.
+#[rustfmt::skip]
+pub static SEARCH_KEYS: KeyTable<SearchAction> = KeyTable {
+    layer: Layer::Search,
+    counts: false,
+    text: Some(SearchAction::Type),
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Backspace)], action: SearchAction::Backspace, help: "Delete the last character; on an empty search, leave it" },
+        Binding { keys: &[code(KeyCode::Enter)], action: SearchAction::Run, help: "Go to the next match" },
     ],
 };
 
@@ -773,6 +872,7 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
         Binding { keys: &[code(KeyCode::Tab)], action: SessionListAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: SessionListAction::Artifacts, help: "Show the task's artifacts" },
+        Binding { keys: &[ch('/')], action: SessionListAction::Search, help: "Search the open artifact's text" },
     ],
 };
 
@@ -822,6 +922,7 @@ pub static HELP_KEYS: KeyTable<HelpAction> = KeyTable {
         Binding { keys: &[ch('k')], action: HelpAction::Move(Motion::Up), help: "Scroll up" },
         Binding { keys: &[code(KeyCode::Up)], action: HelpAction::Move(Motion::Up), help: "Scroll up" },
         Binding { keys: &[ch('q')], action: HelpAction::Close, help: "Close" },
+        Binding { keys: &[ch('/')], action: HelpAction::Search, help: "Close, and search the open artifact's text" },
     ],
 };
 
@@ -872,6 +973,10 @@ pub enum Command {
     Rename,
     /// Picks whose tasks Home lists (ADR 0017).
     Owners,
+    /// Goes to the line of this number, as a count before `G` does.
+    Line,
+    /// Turns the line numbers on or off for the run (prototype ADR-53).
+    Set,
 }
 
 /// One command with every name that runs it.
@@ -932,23 +1037,42 @@ pub static COMMANDS: &[CommandBinding] = &[
         command: Command::Rename,
         help: "Rename the open session: `:rename <title>`",
     },
+    CommandBinding {
+        names: &[LINE_NUMBER],
+        command: Command::Line,
+        help: "Go to the line with that number in the artifact or the transcript",
+    },
+    CommandBinding {
+        names: &["set"],
+        command: Command::Set,
+        help: "Line numbers for this run: `:set nu` (or `number`) each line's own, `:set rnu` (or `relativenumber`) the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them",
+    },
 ];
+
+/// How the command table and its docs name a line number, which is typed as digits.
+const LINE_NUMBER: &str = "{number}";
 
 impl Command {
     /// The command a `:` line names, ignoring case and surrounding spaces, with the rest of
-    /// the line as its argument. Only `:rename` takes one; any other command with text after
-    /// its name is not a command.
+    /// the line as its argument. A line number is its own argument. Only `:rename` and `:set`
+    /// take one after their name; any other command with text after its name is not a command.
     pub fn parse(line: &str) -> Option<(Self, &str)> {
         let line = line.trim();
+        if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) {
+            return Some((Self::Line, line));
+        }
         let (name, argument) = line
             .split_once(char::is_whitespace)
             .map_or((line, ""), |(name, rest)| (name, rest.trim()));
         let name = name.to_lowercase();
         let command = COMMANDS
             .iter()
-            .find(|binding| binding.names.contains(&name.as_str()))?
+            .find(|binding| binding.names.contains(&name.as_str()))
+            // Its name in the table stands for the digits taken above.
+            .filter(|binding| binding.command != Self::Line)?
             .command;
-        (command == Self::Rename || argument.is_empty()).then_some((command, argument))
+        let takes_one = matches!(command, Self::Rename | Self::Set);
+        (takes_one || argument.is_empty()).then_some((command, argument))
     }
 }
 
@@ -994,6 +1118,8 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Selecting => rows(&SELECTING_KEYS),
         Layer::CommentEditor => rows(&COMMENT_EDITOR_KEYS),
         Layer::Threads => rows(&THREADS_KEYS),
+        Layer::Outline => rows(&OUTLINE_KEYS),
+        Layer::Search => rows(&SEARCH_KEYS),
         Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
     }
 }
@@ -1012,7 +1138,7 @@ impl Action for ArtifactListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::Close | Self::Leave | Self::Help => Reach::Mode,
+            Self::Open | Self::Close | Self::Leave | Self::Search | Self::Help => Reach::Mode,
         }
     }
 }
@@ -1020,18 +1146,42 @@ impl Action for ArtifactListAction {
 impl Action for DocumentAction {
     fn reach(self) -> Reach {
         match self {
-            Self::Move(_) | Self::Right | Self::Left | Self::NextThread | Self::PreviousThread => {
-                Reach::Move
-            }
+            Self::Move(_)
+            | Self::Right
+            | Self::Left
+            | Self::NextThread
+            | Self::PreviousThread
+            | Self::NextMatch
+            | Self::PreviousMatch => Reach::Move,
             Self::Select
+            | Self::Search
+            | Self::FocusOutline
             | Self::FocusThreads
             | Self::OpenEmbed
             | Self::Back
             | Self::Leave
             | Self::Help => Reach::Mode,
             Self::Comment | Self::Approve | Self::Resolve => Reach::Item,
-            Self::ToggleThreads | Self::FullScreen => Reach::View,
+            Self::ToggleOutline | Self::ToggleThreads | Self::FullScreen => Reach::View,
             Self::SendFeedback => Reach::Session,
+        }
+    }
+}
+
+impl Action for OutlineAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Jump | Self::Leave | Self::Search | Self::Help => Reach::Mode,
+        }
+    }
+}
+
+impl Action for SearchAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Type(_) | Self::Backspace => Reach::Text,
+            Self::Run => Reach::Mode,
         }
     }
 }
@@ -1041,6 +1191,7 @@ impl Action for SelectingAction {
         match self {
             Self::Move(_) => Reach::Move,
             Self::Comment => Reach::Item,
+            Self::Search => Reach::Mode,
         }
     }
 }
@@ -1058,7 +1209,7 @@ impl Action for ThreadsAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Jump | Self::Leave => Reach::Mode,
+            Self::Jump | Self::Leave | Self::Search => Reach::Mode,
             Self::Resolve => Reach::Item,
             Self::Filter => Reach::View,
         }
@@ -1074,6 +1225,7 @@ impl Action for TranscriptAction {
             | Self::GoHome
             | Self::Help
             | Self::Pane
+            | Self::Search
             | Self::OpenWritten => Reach::Mode,
             Self::Artifacts => Reach::View,
             Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
@@ -1112,7 +1264,7 @@ impl Action for SessionListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::GoHome | Self::Help | Self::Pane => Reach::Mode,
+            Self::Open | Self::GoHome | Self::Help | Self::Pane | Self::Search => Reach::Mode,
             Self::Approve | Self::Deny => Reach::Item,
             Self::ApproveAll => Reach::Session,
             Self::Artifacts => Reach::View,
@@ -1149,7 +1301,7 @@ impl Action for HelpAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Close => Reach::Mode,
+            Self::Close | Self::Search => Reach::Mode,
         }
     }
 }
@@ -1413,6 +1565,8 @@ mod tests {
             Layer::Selecting => SELECTING_KEYS.text.is_some(),
             Layer::CommentEditor => COMMENT_EDITOR_KEYS.text.is_some(),
             Layer::Threads => THREADS_KEYS.text.is_some(),
+            Layer::Outline => OUTLINE_KEYS.text.is_some(),
+            Layer::Search => SEARCH_KEYS.text.is_some(),
             Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
@@ -1429,7 +1583,7 @@ mod tests {
             seq.feed(&TRANSCRIPT_KEYS, ch('j')),
             Feed::Act {
                 action: TranscriptAction::Move(Motion::Down),
-                count: 10
+                count: Some(10)
             }
         );
         assert_eq!(seq.feed(&TRANSCRIPT_KEYS, ch('0')), Feed::Unbound(ch('0')));
@@ -1437,7 +1591,7 @@ mod tests {
             seq.feed(&TRANSCRIPT_KEYS, ch('k')),
             Feed::Act {
                 action: TranscriptAction::Move(Motion::Up),
-                count: 1
+                count: None
             }
         );
     }
@@ -1452,7 +1606,7 @@ mod tests {
             seq.feed(&HOME_KEYS, ch('j')),
             Feed::Act {
                 action: HomeAction::Move(Motion::Down),
-                count: 1
+                count: None
             }
         );
         assert_eq!(seq.feed(&HOME_KEYS, ch('g')), Feed::Pending);
@@ -1460,7 +1614,7 @@ mod tests {
             seq.feed(&HOME_KEYS, ch('g')),
             Feed::Act {
                 action: HomeAction::Move(Motion::Top),
-                count: 1
+                count: None
             }
         );
     }
@@ -1475,7 +1629,7 @@ mod tests {
             seq.feed(&TRANSCRIPT_KEYS, ch('j')),
             Feed::Act {
                 action: TranscriptAction::Move(Motion::Down),
-                count: 1
+                count: None
             }
         );
     }
@@ -1488,7 +1642,7 @@ mod tests {
                 seq.feed(&COMPOSER_KEYS, ch(c)),
                 Feed::Act {
                     action: ComposerAction::Type(c),
-                    count: 1
+                    count: None
                 }
             );
         }
@@ -1500,27 +1654,41 @@ mod tests {
             seq.feed(&COMPOSER_KEYS, code(KeyCode::Enter)),
             Feed::Act {
                 action: ComposerAction::Submit,
-                count: 1
+                count: None
             }
         );
     }
 
     #[test]
     fn motions_clamp_at_both_ends_and_page_by_the_screen() {
-        assert_eq!(Motion::Down.apply(0, 0, 1, 10), 0);
-        assert_eq!(Motion::Down.apply(8, 10, 5, 10), 9);
-        assert_eq!(Motion::Up.apply(2, 10, 5, 10), 0);
-        assert_eq!(Motion::Bottom.apply(0, 10, 1, 10), 9);
-        assert_eq!(Motion::Top.apply(7, 10, 1, 10), 0);
-        assert_eq!(Motion::HalfDown.apply(0, 100, 1, 20), 10);
-        assert_eq!(Motion::PageDown.apply(0, 100, 2, 20), 40);
-        assert_eq!(Motion::PageUp.apply(50, 100, 1, 20), 30);
-        assert_eq!(Motion::Down.apply(0, 10, u32::MAX, 10), 9);
+        assert_eq!(Motion::Down.apply(0, 0, None, 10), 0);
+        assert_eq!(Motion::Down.apply(8, 10, Some(5), 10), 9);
+        assert_eq!(Motion::Up.apply(2, 10, Some(5), 10), 0);
+        assert_eq!(Motion::Bottom.apply(0, 10, None, 10), 9);
+        assert_eq!(Motion::Top.apply(7, 10, None, 10), 0);
+        assert_eq!(Motion::HalfDown.apply(0, 100, None, 20), 10);
+        assert_eq!(Motion::PageDown.apply(0, 100, Some(2), 20), 40);
+        assert_eq!(Motion::PageUp.apply(50, 100, None, 20), 30);
+        assert_eq!(Motion::Down.apply(0, 10, Some(u32::MAX), 10), 9);
         assert_eq!(
-            Motion::Up.apply(15, 10, 1, 10),
+            Motion::Up.apply(15, 10, None, 10),
             9,
             "a cursor past a shrunk list"
         );
+    }
+
+    #[test]
+    fn a_count_before_gg_or_g_is_the_row_to_go_to() {
+        for motion in [Motion::Top, Motion::Bottom] {
+            assert_eq!(motion.apply(7, 10, Some(3), 10), 2);
+            assert_eq!(motion.apply(7, 10, Some(1), 10), 0);
+            assert_eq!(motion.apply(7, 10, Some(99), 10), 9);
+            assert_eq!(
+                motion.apply(7, 10, Some(0), 10),
+                0,
+                "`:0` is the first line"
+            );
+        }
     }
 
     #[test]
@@ -1535,13 +1703,20 @@ mod tests {
     }
 
     #[test]
-    fn only_rename_takes_the_rest_of_the_line() {
+    fn only_rename_and_set_take_the_rest_of_the_line_and_a_number_is_a_line() {
         assert_eq!(
             Command::parse("rename  Fix the  cookie "),
             Some((Command::Rename, "Fix the  cookie"))
         );
         assert_eq!(Command::parse("rename"), Some((Command::Rename, "")));
         assert_eq!(Command::parse("q now"), None);
+        assert_eq!(
+            Command::parse("set nonu rnu!"),
+            Some((Command::Set, "nonu rnu!"))
+        );
+        assert_eq!(Command::parse(" 12 "), Some((Command::Line, "12")));
+        assert_eq!(Command::parse("-3"), None);
+        assert_eq!(Command::parse("{number}"), None);
     }
 
     /// A key as `docs/keys.md` writes it.
@@ -1589,6 +1764,8 @@ mod tests {
             Layer::Selecting => "Block selection",
             Layer::CommentEditor => "Comment editor (insert mode)",
             Layer::Threads => "Comments column",
+            Layer::Outline => "Outline",
+            Layer::Search => "Artifact search",
             Layer::OwnerPicker => "Owner picker",
         }
     }
@@ -1642,8 +1819,8 @@ mod tests {
         let sections = doc.matches("\n## ").count();
         assert_eq!(
             sections,
-            Layer::ALL.len() + 3,
-            "one section per layer, plus the rules, the mode keys, and the commands"
+            Layer::ALL.len() + 4,
+            "one section per layer, plus the rules, the line numbers, the mode keys, and the commands"
         );
     }
 }

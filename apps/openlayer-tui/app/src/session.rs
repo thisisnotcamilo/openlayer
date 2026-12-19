@@ -1,19 +1,20 @@
 //! The session screen: the transcript in normal mode and the composer in insert mode.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use openlayer_client::view::{
     Artifact, ArtifactId, Decision, ItemKey, PermissionsMode, QueuedMessage, Session,
-    SessionStatus, ToolCall, ToolOutcome, TranscriptItem, Turn,
+    SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
 };
 use openlayer_client::{ApprovalId, Delivery, SessionPatch, SessionTarget};
 
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
 };
-use crate::artifact::{ArtifactPane, PaneFocus, Shown};
-use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
+use crate::artifact::{self, ArtifactPane, PaneFocus, Shown};
+use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, TranscriptAction};
 
 /// Normal or insert, the only two modes of this screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,55 +206,127 @@ pub(super) fn key_of_approval(turns: &[Arc<Turn>], approval: &ApprovalId) -> Opt
     })
 }
 
-/// The cursor after `count` motions over the items, then the queued messages, in order. The
-/// last item is the tail, which follows new items; a key that left the transcript stands at
-/// the next item after it, and a message that left the queue at the tail.
-fn moved(
-    cursor: &TranscriptCursor,
-    turns: &[Arc<Turn>],
-    queued: &[std::borrow::Cow<'_, QueuedMessage>],
-    motion: Motion,
-    count: u32,
-    page: usize,
-) -> TranscriptCursor {
-    let keys: Vec<&ItemKey> = turns.iter().flat_map(|turn| &turn.keys).collect();
-    let tail = keys.len().saturating_sub(1);
-    let at = match cursor {
-        TranscriptCursor::At(key) => keys.iter().position(|k| *k >= key).unwrap_or(tail),
-        TranscriptCursor::Queued(id) => queued
-            .iter()
-            .position(|message| message.id == *id)
-            .map_or(tail, |index| keys.len() + index),
-        TranscriptCursor::Entering | TranscriptCursor::Tail => tail,
-    };
-    match motion.apply(at, keys.len() + queued.len(), count, page) {
-        to if to >= keys.len() => queued
-            .get(to - keys.len())
-            .map_or(TranscriptCursor::Tail, |message| {
-                TranscriptCursor::Queued(message.id.clone())
-            }),
-        to if to == tail => TranscriptCursor::Tail,
-        to => TranscriptCursor::At(keys[to].clone()),
+/// The rows `j` and `k` stop on, in order, which the line numbers count: the compacted turns
+/// as the one row that stands for them, each item of the open turns, the text still streaming
+/// and the sends not yet confirmed as one, then each queued message.
+pub struct Stops<'a> {
+    turns: &'a [Arc<Turn>],
+    /// Turns before this one are compacted (they are always a prefix).
+    pub first_open: usize,
+    live: bool,
+    /// The pending queued messages, oldest first.
+    pub queue: Vec<Cow<'a, QueuedMessage>>,
+}
+
+impl<'a> Stops<'a> {
+    pub fn of(view: &SessionView<'a>) -> Self {
+        let turns = view.turns();
+        Self {
+            turns,
+            first_open: turns
+                .iter()
+                .position(|turn| !turn.compacted)
+                .unwrap_or(turns.len()),
+            live: !view.live_blocks().is_empty() || view.writes().next().is_some(),
+            queue: view.queued(),
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.transcript() + self.queue.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The stop of item `item` of open turn `turn`.
+    pub fn item(&self, turn: usize, item: usize) -> usize {
+        let before = self.turns.get(self.first_open..turn).unwrap_or_default();
+        usize::from(self.first_open > 0)
+            + before.iter().map(|turn| turn.items.len()).sum::<usize>()
+            + item
+    }
+
+    /// The stop after the last item, where the live text and the unconfirmed sends are.
+    pub fn live(&self) -> usize {
+        self.item(self.turns.len(), 0)
+    }
+
+    /// The stop of queued message `index`.
+    pub fn queued(&self, index: usize) -> usize {
+        self.transcript() + index
+    }
+
+    /// Stops above the queue.
+    fn transcript(&self) -> usize {
+        self.live() + usize::from(self.live)
+    }
+
+    /// The stop `cursor` is on. A key that left the transcript stands at the next item after it,
+    /// and a message that left the queue at the tail.
+    pub fn index(&self, cursor: &TranscriptCursor) -> usize {
+        let tail = self.transcript().saturating_sub(1);
+        match cursor {
+            TranscriptCursor::At(key) => self
+                .turns
+                .iter()
+                .enumerate()
+                .find_map(|(turn, of)| Some((turn, of.keys.iter().position(|k| k >= key)?)))
+                .map_or(tail, |(turn, item)| {
+                    if turn < self.first_open {
+                        0
+                    } else {
+                        self.item(turn, item)
+                    }
+                }),
+            TranscriptCursor::Queued(id) => self
+                .queue
+                .iter()
+                .position(|message| message.id == *id)
+                .map_or(tail, |index| self.queued(index)),
+            TranscriptCursor::Entering | TranscriptCursor::Tail => tail,
+        }
+    }
+
+    /// The cursor on stop `index`. The last one above the queue is the tail, which follows new
+    /// items.
+    fn cursor(&self, index: usize) -> TranscriptCursor {
+        if let Some(queued) = index.checked_sub(self.transcript()) {
+            return self
+                .queue
+                .get(queued)
+                .map_or(TranscriptCursor::Tail, |message| {
+                    TranscriptCursor::Queued(message.id.clone())
+                });
+        }
+        if index + 1 == self.transcript() {
+            return TranscriptCursor::Tail;
+        }
+        let folded = usize::from(self.first_open > 0);
+        let key = if index < folded {
+            self.turns.iter().find_map(|turn| turn.keys.first())
+        } else {
+            let mut open = self.turns[self.first_open..].iter().flat_map(|t| &t.keys);
+            open.nth(index - folded)
+        };
+        key.map_or(TranscriptCursor::Tail, |key| {
+            TranscriptCursor::At(key.clone())
+        })
     }
 }
 
 /// Normal mode.
-pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) -> Flow {
+pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<u32>) -> Flow {
     let page = app.page();
     let Screen::Session(screen) = &mut app.screen else {
         return Flow::Continue;
     };
     match action {
         TranscriptAction::Move(motion) => {
-            let view = app.client.session_view(&screen.target);
-            screen.cursor = moved(
-                &screen.cursor,
-                view.turns(),
-                &view.queued(),
-                motion,
-                count,
-                page,
-            );
+            let stops = Stops::of(&app.client.session_view(&screen.target));
+            let at = stops.index(&screen.cursor);
+            screen.cursor = stops.cursor(motion.apply(at, stops.len(), count, page));
         }
         TranscriptAction::Insert => screen.mode = SessionMode::Insert,
         TranscriptAction::Toggle => {
@@ -305,10 +378,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
             app.screen = Screen::Home;
         }
         TranscriptAction::Help => {
-            app.overlay = Some(Overlay::Help {
-                layer: Layer::Transcript,
-                scroll: 0,
-            });
+            app.overlay = Some(Overlay::help(Layer::Transcript));
         }
         TranscriptAction::Pane => {
             if matches!(screen.artifacts.shown, Shown::Hidden) {
@@ -317,6 +387,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: u32) ->
             screen.pane = PaneFocus::Artifact;
         }
         TranscriptAction::Artifacts => crate::artifact::show_list(app),
+        TranscriptAction::Search => artifact::open_search(app),
         TranscriptAction::OpenWritten => open_written(app),
         TranscriptAction::EditQueued => edit_queued(app),
         TranscriptAction::AutoAccept => toggle_auto_accept(app),
@@ -680,7 +751,24 @@ fn answer(app: &mut App, decision: Decision) {
         return;
     };
     let target = screen.target.clone();
-    if let Err(refused) = app.client.answer(target, approval, decision) {
-        app.notify(Notice::Refused(Refused::Answer(refused)));
+    answer_approval(app, target, approval, decision);
+}
+
+/// Answers one approval. `n` means the next match while a search is on, and a denial cannot be
+/// taken back, so it denies nothing then.
+pub(super) fn answer_approval(
+    app: &mut App,
+    target: SessionTarget,
+    approval: ApprovalId,
+    decision: Decision,
+) {
+    let refused = if decision == Decision::Deny && artifact::searching(app) {
+        Some(Refused::SearchActive)
+    } else {
+        let answered = app.client.answer(target, approval, decision);
+        answered.err().map(Refused::Answer)
+    };
+    if let Some(refused) = refused {
+        app.notify(Notice::Refused(refused));
     }
 }

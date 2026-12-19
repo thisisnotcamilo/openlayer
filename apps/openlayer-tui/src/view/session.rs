@@ -21,16 +21,18 @@ use openlayer_client::view::{
     Turn, WriteRow,
 };
 use openlayer_tui_app::{
-    PaneFocus, SessionMode, SessionScreen, TranscriptCursor, written_artifact,
+    Numbers, PaneFocus, SessionMode, SessionScreen, Stops, TranscriptCursor, written_artifact,
 };
 
 use super::copy::{self, Tone};
-use super::{markdown, text, tone_style};
+use super::{markdown, number, text, tone_style};
 
 /// Lines of a tool's input or result shown when it is expanded.
 const EXPANDED_LINES: usize = 30;
 /// Composer lines shown in insert mode before it scrolls.
 const COMPOSER_LINES: usize = 8;
+/// The cursor bar and a blank column. With the line numbers on, the transcript and the queue put
+/// them between the two.
 const GUTTER: usize = 2;
 /// Lines of each note above the composer (why it failed, its host); the rest is cut.
 const NOTE_LINES: usize = 3;
@@ -179,13 +181,22 @@ pub(super) fn draw(
     frame: &mut Frame<'_>,
     area: Rect,
     screen: &SessionScreen,
-    view: &SessionView<'_>,
+    (view, written, (numbers, side)): (&SessionView<'_>, &Written<'_>, (Numbers, PaneFocus)),
     cache: &mut TurnCache,
-    written: &Written<'_>,
     now_ms: i64,
 ) {
+    let stops = Stops::of(view);
+    let gutter = Gutter {
+        numbers,
+        columns: if numbers.shown() {
+            Numbers::columns(stops.len())
+        } else {
+            0
+        },
+        cursor: stops.index(&screen.cursor),
+    };
     let approvals = view.pending_approvals();
-    let queued = view.queued();
+    let queued = &stops.queue;
     // Why it failed, then whether its host can take a message: what a send now would meet.
     let notes: Vec<(String, Tone)> = view
         .session()
@@ -233,11 +244,24 @@ pub(super) fn draw(
             TranscriptCursor::Queued(id) => queued.iter().position(|message| message.id == *id),
             TranscriptCursor::Entering | TranscriptCursor::Tail | TranscriptCursor::At(_) => None,
         };
-        draw_queued(frame, queue, &queued, selected);
+        draw_queued(frame, queue, queued, selected, (gutter, stops.queued(0)));
     }
     draw_composer(frame, composer, screen);
+    let content = (view, written, side);
+    draw_transcript(frame, transcript, screen, content, cache, (&stops, gutter));
+}
 
-    let width = usize::from(transcript.width).saturating_sub(GUTTER).max(1);
+fn draw_transcript(
+    frame: &mut Frame<'_>,
+    transcript: Rect,
+    screen: &SessionScreen,
+    (view, written, side): (&SessionView<'_>, &Written<'_>, PaneFocus),
+    cache: &mut TurnCache,
+    (stops, gutter): (&Stops<'_>, Gutter),
+) {
+    let width = usize::from(transcript.width)
+        .saturating_sub(GUTTER + usize::from(gutter.columns))
+        .max(1);
     let mut tail: Vec<Vec<Line<'static>>> = view
         .live_blocks()
         .iter()
@@ -262,10 +286,8 @@ pub(super) fn draw(
     }
     let mut walker = Walker {
         turns,
-        first_open: turns
-            .iter()
-            .position(|turn| !turn.compacted)
-            .unwrap_or(turns.len()),
+        stops,
+        gutter,
         tail: &tail,
         cache,
         width,
@@ -282,7 +304,7 @@ pub(super) fn draw(
             }),
     };
     // The bar shows where keys act, so it goes while the artifact pane has them.
-    let marked = screen.pane == PaneFocus::Main;
+    let marked = side == PaneFocus::Main;
     let lines = walker.window(&screen.cursor, usize::from(transcript.height), marked);
     walker.cache.end_frame();
     frame.render_widget(Paragraph::new(lines), transcript);
@@ -297,10 +319,47 @@ enum Pos {
     Tail(usize),
 }
 
+/// What the columns left of the transcript and the queue show.
+#[derive(Clone, Copy)]
+pub(super) struct Gutter {
+    pub(super) numbers: Numbers,
+    /// The line numbers' columns, 0 with them off.
+    pub(super) columns: u16,
+    /// The stop the cursor is on.
+    pub(super) cursor: usize,
+}
+
+impl Gutter {
+    /// The gutter of a row: the cursor's bar, and the number of the `stop` that starts there.
+    fn spans(self, stop: Option<usize>, bar: bool) -> [Span<'static>; 3] {
+        [
+            Span::styled(if bar { "▌" } else { " " }, Style::new().fg(Color::Cyan)),
+            number(self.numbers, stop, self.cursor, self.columns),
+            Span::raw(" "),
+        ]
+    }
+
+    /// Puts the gutter left of a block whose first row starts `stop`. The bar runs along its
+    /// rows that have text.
+    fn around(
+        self,
+        block: Vec<Line<'static>>,
+        stop: Option<usize>,
+        selected: bool,
+    ) -> impl Iterator<Item = Line<'static>> {
+        block.into_iter().enumerate().map(move |(row, mut line)| {
+            let bar = selected && line.width() > 0;
+            let gutter = self.spans(stop.filter(|_| row == 0), bar);
+            line.spans.splice(0..0, gutter);
+            line
+        })
+    }
+}
+
 struct Walker<'a> {
     turns: &'a [Arc<Turn>],
-    /// Turns before this one are compacted (they are always a prefix).
-    first_open: usize,
+    stops: &'a Stops<'a>,
+    gutter: Gutter,
     tail: &'a [Vec<Line<'static>>],
     cache: &'a mut TurnCache,
     width: usize,
@@ -312,23 +371,25 @@ struct Walker<'a> {
 
 impl Walker<'_> {
     fn first_item_from(&self, turn: usize) -> Option<Pos> {
-        (turn.max(self.first_open)..self.turns.len())
+        (turn.max(self.stops.first_open)..self.turns.len())
             .find(|&t| !self.turns[t].items.is_empty())
             .map(|t| Pos::Item(t, 0))
     }
 
     fn last_item_before(&self, turn: usize) -> Option<Pos> {
-        (self.first_open..turn)
+        (self.stops.first_open..turn)
             .rev()
             .find(|&t| !self.turns[t].items.is_empty())
             .map(|t| Pos::Item(t, self.turns[t].items.len() - 1))
-            .or((self.first_open > 0).then_some(Pos::Compacted))
+            .or((self.stops.first_open > 0).then_some(Pos::Compacted))
     }
 
     fn next(&self, pos: Pos) -> Option<Pos> {
         let after_items = || (!self.tail.is_empty()).then_some(Pos::Tail(0));
         match pos {
-            Pos::Compacted => self.first_item_from(self.first_open).or_else(after_items),
+            Pos::Compacted => self
+                .first_item_from(self.stops.first_open)
+                .or_else(after_items),
             Pos::Item(t, i) if i + 1 < self.turns[t].items.len() => Some(Pos::Item(t, i + 1)),
             Pos::Item(t, _) => self.first_item_from(t + 1).or_else(after_items),
             Pos::Tail(k) => (k + 1 < self.tail.len()).then_some(Pos::Tail(k + 1)),
@@ -356,12 +417,22 @@ impl Walker<'_> {
     fn find(&self, key: &ItemKey) -> Option<Pos> {
         self.turns.iter().enumerate().find_map(|(t, turn)| {
             let i = turn.keys.iter().position(|k| k >= key)?;
-            Some(if t < self.first_open {
+            Some(if t < self.stops.first_open {
                 Pos::Compacted
             } else {
                 Pos::Item(t, i)
             })
         })
+    }
+
+    /// The stop at `pos`. The live blocks and pending writes are one, at the last of them, where
+    /// the tail's cursor bar is.
+    fn stop(&self, pos: Pos) -> Option<usize> {
+        match pos {
+            Pos::Compacted => Some(0),
+            Pos::Item(t, i) => Some(self.stops.item(t, i)),
+            Pos::Tail(k) => (k + 1 == self.tail.len()).then(|| self.stops.live()),
+        }
     }
 
     fn lines(&mut self, pos: Pos) -> Vec<Line<'static>> {
@@ -370,7 +441,7 @@ impl Walker<'_> {
                 Line::styled(
                     format!(
                         "{} before the last compaction are folded",
-                        copy::plural(self.first_open, "turn", "turns")
+                        copy::plural(self.stops.first_open, "turn", "turns")
                     ),
                     tone_style(Tone::Quiet).add_modifier(Modifier::ITALIC),
                 ),
@@ -413,6 +484,21 @@ impl Walker<'_> {
         blocks
     }
 
+    /// The blocks' lines behind their gutters, with the bar on the one at `marked`.
+    fn with_gutter(
+        &self,
+        blocks: Vec<(Pos, Vec<Line<'static>>)>,
+        marked: Option<Pos>,
+    ) -> Vec<Line<'static>> {
+        blocks
+            .into_iter()
+            .flat_map(|(pos, block)| {
+                let stop = self.stop(pos);
+                self.gutter.around(block, stop, marked == Some(pos))
+            })
+            .collect()
+    }
+
     /// The `height` lines to show. On the tail they end at the bottom; on an item, the item
     /// sits a third of the way down, or lower when there is too little below it. `marked`
     /// draws the cursor's bar.
@@ -430,27 +516,24 @@ impl Walker<'_> {
                 (pos, pos)
             }
         };
-        let gutter = |blocks: Vec<(Pos, Vec<Line<'static>>)>| -> Vec<Line<'static>> {
-            blocks
-                .into_iter()
-                .flat_map(|(pos, block)| with_gutter(block, marked && Some(pos) == highlight))
-                .collect()
-        };
+        let marked = highlight.filter(|_| marked);
         let Some(anchor) = anchor else {
             let last = self.last();
             let mut blocks = self.collect(last, Self::prev, height);
             blocks.reverse();
-            let lines = gutter(blocks);
+            let lines = self.with_gutter(blocks, marked);
             let skip = lines.len().saturating_sub(height);
             return lines.into_iter().skip(skip).collect();
         };
-        let current = with_gutter(self.lines(anchor), marked);
+        let current = vec![(anchor, self.lines(anchor))];
+        let current = self.with_gutter(current, marked);
         let above_from = self.prev(anchor);
         let mut above = self.collect(above_from, Self::prev, height);
         above.reverse();
-        let above = gutter(above);
+        let above = self.with_gutter(above, marked);
         let below_from = self.next(anchor);
-        let below = gutter(self.collect(below_from, Self::next, height));
+        let below = self.collect(below_from, Self::next, height);
+        let below = self.with_gutter(below, marked);
         let room = height.saturating_sub(current.len());
         let wanted_above = (height / 3).min(room);
         let shown_above = wanted_above
@@ -462,22 +545,6 @@ impl Walker<'_> {
         lines.truncate(height);
         lines
     }
-}
-
-/// Indents a block by the gutter; the cursor's block gets a bar on its non-blank lines.
-fn with_gutter(block: Vec<Line<'static>>, selected: bool) -> Vec<Line<'static>> {
-    block
-        .into_iter()
-        .map(|mut line| {
-            let gutter = if selected && line.width() > 0 {
-                Span::styled("▌ ", Style::new().fg(Color::Cyan))
-            } else {
-                Span::raw("  ")
-            };
-            line.spans.insert(0, gutter);
-            line
-        })
-        .collect()
 }
 
 fn plain(text: &str, width: usize, style: Style) -> impl Iterator<Item = Line<'static>> {
@@ -723,6 +790,7 @@ pub(super) fn draw_queued(
     area: Rect,
     queued: &[std::borrow::Cow<'_, QueuedMessage>],
     selected: Option<usize>,
+    (gutter, first_stop): (Gutter, usize),
 ) {
     let quiet = tone_style(Tone::Quiet);
     let width = usize::from(area.width);
@@ -747,18 +815,16 @@ pub(super) fn draw_queued(
                 Some(author) => format!("{author}: {first}"),
                 None => first.to_owned(),
             };
-            let room = width.saturating_sub(GUTTER + 2 + text::width(tag));
-            let gutter = if selected == Some(index) {
-                Span::styled("▌ ", Style::new().fg(Color::Cyan))
-            } else {
-                Span::raw("  ")
-            };
-            Line::from(vec![
-                gutter,
+            let stop = Some(first_stop + index);
+            let mut spans = gutter.spans(stop, selected == Some(index)).to_vec();
+            let used: usize = spans.iter().map(Span::width).sum();
+            let room = width.saturating_sub(used + 2 + text::width(tag));
+            spans.extend([
                 Span::styled("◷ ", quiet),
                 Span::raw(text::truncate(&text, room)),
                 Span::styled(tag, quiet),
-            ])
+            ]);
+            Line::from(spans)
         },
     ));
     frame.render_widget(Paragraph::new(lines), area);

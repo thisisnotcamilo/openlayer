@@ -1,0 +1,24 @@
+---
+source: apps/openlayer-tui/src/view/tests/artifact_pane.rs
+expression: draw(&pane.app)
+---
+"openlayer · devstack-fixture · Fix login › Session 1 · Idle · 3 artifacts                                                                                                                                     "
+"                                                                                                                                                                                                              "
+"   1 You                                                                                               Outline                 │plan.md · 5 open comments                                                     "
+"     Message 1                                                                                                                 │                                                                              "
+"                                                                                                         Login fix plan        │ ●  6 For the login team.                                                     "
+" 2   Message 2                                                                                         ›   Steps that change…  │                                                                              "
+"                                                                                                                               │    5 # Login fix plan                                                        "
+"                                                                                                                               │                                                                              "
+"                                                                                                                               │ ●  4 The session cookie expires before the refresh token, so users are signed"
+"                                                                                                                               │ │    out mid-task.                                                           "
+"                                                                                                                               │                                                                              "
+"                                                                                                                               │    3 ## Steps that change the cookie and the refresh token                   "
+"                                                                                                                               │                                                                              "
+"                                                                                                                               │ ●  2 1. Extend the cookie to match the token                                 "
+"                                                                                                                               │ ○  1 2. Refresh on focus                                                     "
+"                                                                                                                               │                                                                              "
+"                                                                                                                               │▌ 7   Ship behind a flag.                                                     "
+"                                                                                                                               │                                                                              "
+"                                                                                                                               │                                                                              "
+"c comment · v select · o outline · t comments · / search · f full screen · S sends comments · ? keys                                                                                                          "

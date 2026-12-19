@@ -321,6 +321,15 @@ impl ClientFixture {
         self.message(session, Role::Assistant, text);
     }
 
+    /// A compaction of `session`'s context: the turns up to this one fold into one row.
+    pub fn compaction(&mut self, session: &SessionId) {
+        let event = self.event(session, EventType::System, Role::System);
+        self.events.push(ConversationEvent {
+            content: Some(r#"{"kind":"context_compaction"}"#.to_owned()),
+            ..event
+        });
+    }
+
     fn message(&mut self, session: &SessionId, role: Role, text: &str) {
         let event = self.event(session, EventType::Message, role);
         self.events.push(ConversationEvent {
@@ -393,6 +402,13 @@ impl ClientFixture {
             resource_owner_user_id: USER.to_owned(),
         });
         id
+    }
+
+    /// Makes the body of `artifact` one whose load fails.
+    pub fn lose_body(&mut self, artifact: &ArtifactId) {
+        if let Some(row) = self.artifacts.iter_mut().find(|row| &row.id == artifact) {
+            row.body = ArtifactBody::Remote;
+        }
     }
 
     /// A new version of `artifact`: its content and hash change, as when the agent edits it.
