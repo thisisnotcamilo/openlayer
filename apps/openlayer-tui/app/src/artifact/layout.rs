@@ -278,9 +278,15 @@ impl DocLayout {
         let Some(rows) = self.block_rows.get(top.block) else {
             return self.len().saturating_sub(1);
         };
-        (rows.start + top.row)
-            .min(rows.end.max(rows.start + 1) - 1)
-            .min(self.len().saturating_sub(1))
+        let row = rows.start + top.row;
+        let next = self.block_rows.get(top.block + 1);
+        let row = if next.is_some_and(|next| row < next.start) {
+            // The blank row after a block counts as its own, as `top_of` names it.
+            row
+        } else {
+            row.min(rows.end.max(rows.start + 1) - 1)
+        };
+        row.min(self.len().saturating_sub(1))
     }
 
     /// The `Top` of an absolute row: the block it falls in and the rows into it.
@@ -1052,5 +1058,9 @@ mod tests {
         assert_eq!(layout.block_at(5), None);
         assert_eq!(layout.block_at(6), Some(2));
         assert_eq!(layout.row_of(Top { block: 1, row: 9 }), 4);
+        // And every row is the top of its own screen, a blank one too
+        for row in 0..7 {
+            assert_eq!(layout.row_of(layout.top_of(row)), row);
+        }
     }
 }
