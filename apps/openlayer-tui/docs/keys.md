@@ -179,6 +179,7 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `j`, `Down` | Scroll down |
 | `k`, `Up` | Scroll up |
 | `q` | Close |
+| `/` | Close, and search the open artifact's text |
 
 `?` lists the keys of the layer it was pressed in.
 
@@ -257,6 +258,7 @@ The outline and the comments show together while the document keeps those 60 col
 | `j` | Select the next block too |
 | `k` | Select the previous block too |
 | `c` | Comment on the selected blocks |
+| `/` | Search the artifact's text |
 
 ## Comment editor (insert mode)
 
@@ -308,7 +310,7 @@ While the document has the keys, the outline marks the section the cursor is in.
 | `Backspace` | Delete the last character; on an empty search, leave it |
 | `Enter` | Go to the next match |
 
-`/` opens the search from the artifact, its outline, its comments, the artifact list, the transcript, and the session list. `Enter` moves the keys to the document, where they stay with or without a match. `Esc` gives them back to the side `/` was pressed on. On a screen too narrow for both sides the artifact shows while the search is typed. With no artifact open, on a page or an image, or before the text has loaded, the search still takes what is typed, so no letter runs as a key; `Enter` then says why there is nothing to search, and the keys go back.
+`/` opens the search from the artifact, a selection in it, its outline, its comments, the artifact list, the transcript, the session list, and the key help. `Enter` moves the keys to the document, where they stay with or without a match. `Esc` gives them back to the side `/` was pressed on. On a screen too narrow for both sides the artifact shows while the search is typed. With no artifact open, on a page or an image, or before the text has loaded, the search still takes what is typed, so no letter runs as a key; `Enter` then says why there is nothing to search, and the keys go back.
 
 The search reads the artifact's text without its markdown syntax, ignoring case, and starts below the cursor's row. Every match is highlighted until `Esc`. `n` and `N` take counts and go on from the other end with a notice. They work while the artifact has the keys. In the transcript and the session list `n` denies a tool call, but not while a search is on: there it only says to end the search first.
 

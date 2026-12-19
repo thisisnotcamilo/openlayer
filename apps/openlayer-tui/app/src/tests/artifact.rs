@@ -809,6 +809,53 @@ fn what_is_typed_after_slash_answers_no_tool_call_on_any_side() {
 }
 
 #[test]
+fn slash_in_the_key_help_takes_the_text_and_answers_no_tool_call() {
+    for on_list in [false, true] {
+        // Given the key help over a waiting tool call
+        let mut review = waiting_review(on_list);
+        let app = &mut review.app;
+        let side = app.layer();
+        press(app, "?");
+        assert_eq!(app.layer(), Layer::Help);
+        calls(app);
+        // When the user types a search whose q would close the help and y approve
+        press(app, "/query");
+        // Then the prompt took it, and Esc gives the keys back to the screen
+        assert_eq!(app.layer(), Layer::Search);
+        assert_eq!(calls(app).iter().filter_map(answered).count(), 0);
+        press(app, "<Esc>");
+        assert_eq!(app.layer(), side);
+    }
+}
+
+#[test]
+fn slash_while_selecting_searches_and_posts_no_comment() {
+    // Given two blocks of the plan selected
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    press(app, "vj");
+    let from = |app: &App| match viewer(app).mode {
+        ViewerMode::Selecting { from } => Some((from, viewer(app).cursor)),
+        _ => None,
+    };
+    let selected = from(app);
+    assert!(selected.is_some());
+    calls(app);
+
+    // When the user types a search and leaves it with Esc, then the selection stands
+    press(app, "/cond<Esc>");
+    assert_eq!(from(app), selected);
+
+    // When the user runs one, then it goes to the match and no comment is posted
+    press(app, "/cond<Enter>");
+    assert_eq!(app.layer(), Layer::Document);
+    assert!(viewer(app).search.is_some());
+    assert_eq!(calls(app), []);
+}
+
+#[test]
 fn slash_beside_an_open_artifact_searches_it_and_esc_gives_the_keys_back() {
     for on_list in [false, true] {
         let main = if on_list {

@@ -331,6 +331,8 @@ pub enum SelectingAction {
     Move(Motion),
     /// `c`: a range comment over the selected blocks.
     Comment,
+    /// `/`: search the artifact's text.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -421,6 +423,8 @@ pub enum SignInAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelpAction {
     Close,
+    /// `/`: search the open artifact instead.
+    Search,
     Move(Motion),
 }
 
@@ -710,6 +714,7 @@ pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
         Binding { keys: &[ch('j')], action: SelectingAction::Move(Motion::Down), help: "Select the next block too" },
         Binding { keys: &[ch('k')], action: SelectingAction::Move(Motion::Up), help: "Select the previous block too" },
         Binding { keys: &[ch('c')], action: SelectingAction::Comment, help: "Comment on the selected blocks" },
+        Binding { keys: &[ch('/')], action: SelectingAction::Search, help: "Search the artifact's text" },
     ],
 };
 
@@ -917,6 +922,7 @@ pub static HELP_KEYS: KeyTable<HelpAction> = KeyTable {
         Binding { keys: &[ch('k')], action: HelpAction::Move(Motion::Up), help: "Scroll up" },
         Binding { keys: &[code(KeyCode::Up)], action: HelpAction::Move(Motion::Up), help: "Scroll up" },
         Binding { keys: &[ch('q')], action: HelpAction::Close, help: "Close" },
+        Binding { keys: &[ch('/')], action: HelpAction::Search, help: "Close, and search the open artifact's text" },
     ],
 };
 
@@ -1185,6 +1191,7 @@ impl Action for SelectingAction {
         match self {
             Self::Move(_) => Reach::Move,
             Self::Comment => Reach::Item,
+            Self::Search => Reach::Mode,
         }
     }
 }
@@ -1294,7 +1301,7 @@ impl Action for HelpAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Close => Reach::Mode,
+            Self::Close | Self::Search => Reach::Mode,
         }
     }
 }

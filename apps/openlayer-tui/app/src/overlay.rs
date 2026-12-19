@@ -2,7 +2,7 @@
 
 use openlayer_client::view::{Member, ScopeMode};
 
-use super::{App, Flow, Notice, Refused, Screen};
+use super::{App, Flow, Notice, Refused, Screen, artifact};
 use crate::keys::{
     Command, CommandLineAction, ConfirmAction, DocumentAction, HelpAction, Layer, Motion,
     OwnerPickerAction, TranscriptAction, table_rows,
@@ -131,6 +131,7 @@ pub(super) fn help(app: &mut App, action: HelpAction, count: Option<u32>) -> Flo
     let page = app.page();
     match action {
         HelpAction::Close => app.overlay = None,
+        HelpAction::Search => artifact::open_search(app),
         HelpAction::Move(motion) => {
             if let Some(Overlay::Help { layer, scroll }) = &mut app.overlay {
                 *scroll = motion.apply(*scroll, table_rows(*layer).len(), count, page);

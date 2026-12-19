@@ -1467,6 +1467,7 @@ pub(super) fn selecting(app: &mut App, action: SelectingAction, count: Option<u3
                 viewer.compose(selection, page);
             }
         }
+        SelectingAction::Search => open_search(app),
     }
     Flow::Continue
 }
