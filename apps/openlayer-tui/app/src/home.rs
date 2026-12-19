@@ -2,15 +2,18 @@
 
 use openlayer_client::view::{ListRow, ScopeMode, TaskScope};
 
-use super::{App, Flow, Overlay, Screen, TaskScreen, focus_of};
+use openlayer_client::TaskId;
+
+use super::{App, Flow, Overlay, Screen, TaskScreen};
 use crate::keys::{HomeAction, HomeFilterAction, Layer};
 
 /// Home's memory across visits to a task. Not a screen identity: Home has no target.
 #[derive(Debug)]
 pub struct HomeState {
     pub scope: TaskScope,
-    /// Row index into the filtered list.
-    pub cursor: usize,
+    cursor: Option<TaskId>,
+    /// Where `cursor` was when it was set, for when its task leaves the list.
+    row: usize,
     /// `/` text; `editing` while the filter layer has the keys.
     pub filter: String,
     editing: bool,
@@ -22,7 +25,8 @@ impl HomeState {
     pub fn new(scope: TaskScope) -> Self {
         Self {
             scope,
-            cursor: 0,
+            cursor: None,
+            row: 0,
             filter: String::new(),
             editing: false,
             open_when_loaded: None,
@@ -49,31 +53,50 @@ impl HomeState {
             .collect()
     }
 
+    /// The row of `rows`, which [`Self::visible`] returned, that has the cursor.
+    pub fn cursor_row(&self, rows: &[&ListRow]) -> usize {
+        self.cursor
+            .as_ref()
+            .and_then(|task| rows.iter().position(|row| &row.task.id == task))
+            .unwrap_or_else(|| self.row.min(rows.len().saturating_sub(1)))
+    }
+
+    pub fn select(&mut self, task: TaskId, row: usize) {
+        self.cursor = Some(task);
+        self.row = row;
+    }
+
+    pub(super) fn select_first(&mut self) {
+        self.cursor = None;
+        self.row = 0;
+    }
+
     pub(super) fn type_filter(&mut self, text: &str) {
         self.filter.push_str(text);
-        self.cursor = 0;
+        self.select_first();
     }
 
     /// `Esc`: drops the filter and leaves it.
     pub(super) fn clear_filter(&mut self) {
         self.filter.clear();
         self.editing = false;
-        self.cursor = 0;
+        self.select_first();
     }
 }
 
 pub(super) fn list(app: &mut App, action: HomeAction, count: Option<u32>) -> Flow {
-    if action == HomeAction::Scope {
-        change_scope(app);
-        return Flow::Continue;
-    }
     let page = app.page();
     let home = &mut app.home;
     let view = app.client.home();
     let rows = view.rows.map(|rows| home.visible(rows)).unwrap_or_default();
-    let cursor = home.cursor.min(rows.len().saturating_sub(1));
+    let cursor = home.cursor_row(&rows);
     match action {
-        HomeAction::Move(motion) => home.cursor = motion.apply(cursor, rows.len(), count, page),
+        HomeAction::Move(motion) => {
+            let to = motion.apply(cursor, rows.len(), count, page);
+            if let Some(row) = rows.get(to) {
+                home.select(row.task.id.clone(), to);
+            }
+        }
         HomeAction::Open => {
             if let Some(row) = rows.get(cursor) {
                 let task = row.task.id.clone();
@@ -81,36 +104,21 @@ pub(super) fn list(app: &mut App, action: HomeAction, count: Option<u32>) -> Flo
             }
         }
         HomeAction::Filter => home.editing = true,
-        // Handled above: it rereads the rows after refocusing the client.
-        HomeAction::Scope => {}
+        HomeAction::Scope => {
+            // The other list may have this task on another row, or not at all.
+            if let Some(row) = rows.get(cursor) {
+                home.select(row.task.id.clone(), cursor);
+            }
+            home.scope.mode = match home.scope.mode {
+                ScopeMode::Mine => ScopeMode::Everything,
+                ScopeMode::Everything => ScopeMode::Mine,
+            };
+        }
         HomeAction::Help => {
             app.overlay = Some(Overlay::help(Layer::HomeList));
         }
     }
     Flow::Continue
-}
-
-/// `o`: the other scope's list, with the cursor on the same task when that list has it, else
-/// on the same row, or the last one.
-fn change_scope(app: &mut App) {
-    let under_cursor = app.client.home().rows.and_then(|rows| {
-        let rows = app.home.visible(rows);
-        let row = rows.get(app.home.cursor.min(rows.len().saturating_sub(1)))?;
-        Some(row.task.id.clone())
-    });
-    app.home.scope.mode = match app.home.scope.mode {
-        ScopeMode::Mine => ScopeMode::Everything,
-        ScopeMode::Everything => ScopeMode::Mine,
-    };
-    // The list for the new scope is rebuilt from rows the client already holds.
-    app.client.focus(focus_of(app));
-    if let Some(rows) = app.client.home().rows {
-        let rows = app.home.visible(rows);
-        app.home.cursor = under_cursor
-            .and_then(|task| rows.iter().position(|row| row.task.id == task))
-            .unwrap_or(app.home.cursor)
-            .min(rows.len().saturating_sub(1));
-    }
 }
 
 pub(super) fn filter(app: &mut App, action: HomeFilterAction) -> Flow {
@@ -121,7 +129,7 @@ pub(super) fn filter(app: &mut App, action: HomeFilterAction) -> Flow {
         HomeFilterAction::Backspace if home.filter.is_empty() => home.editing = false,
         HomeFilterAction::Backspace => {
             home.filter.pop();
-            home.cursor = 0;
+            home.select_first();
         }
         HomeFilterAction::Keep => home.editing = false,
     }

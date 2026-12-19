@@ -111,16 +111,7 @@ pub async fn run(start: Start) -> io::Result<()> {
             }
             connected = finished(&mut connecting) => {
                 connecting = None;
-                app.dirty = true;
-                match connected {
-                    Ok((mut driver, inbox)) => {
-                        app.connection = Connection::Connected;
-                        view.app_origin = Some(driver.app_origin().to_string());
-                        drain_cmds(&mut app, Some(&mut driver));
-                        link = Some((driver, inbox));
-                    }
-                    Err(error) => app.connection = Connection::Failed(error),
-                }
+                link = link_up(&mut app, &mut view, connected);
                 Flow::Continue
             }
             Some(input) = recv(&mut link) => match link.as_mut() {
@@ -172,7 +163,7 @@ pub async fn run(start: Start) -> io::Result<()> {
 /// What the frame just drawn leaves behind: where the transcript's items were, for the keys that
 /// scroll it, and the cursor's shape in a message box.
 fn after_frame(app: &mut App, view: &mut View, guard: &TerminalGuard) -> io::Result<()> {
-    app.transcript_frame = view.transcript.take();
+    view.report_to(app);
     match view.inserting {
         Some(true) => guard.set_cursor_style(SetCursorStyle::SteadyBar),
         Some(false) => guard.set_cursor_style(SetCursorStyle::SteadyBlock),
@@ -457,21 +448,50 @@ fn copy_to_clipboard(out: &mut impl io::Write, text: &str) -> io::Result<()> {
 }
 
 /// Discovery and the driver it builds, polled by the loop beside the keys.
-type Connecting = Pin<Box<dyn Future<Output = Result<(Driver, Inbox), DiscoveryError>>>>;
+type Connecting = Pin<Box<dyn Future<Output = Result<Connected, DiscoveryError>>>>;
+
+struct Connected {
+    link: (Driver, Inbox),
+    /// The server was to be remembered and could not be.
+    not_saved: bool,
+}
 
 fn connect(environment: &Environment, remember: bool) -> Connecting {
     let environment = environment.clone();
     Box::pin(async move {
-        let connected = Driver::connect(&environment).await?;
-        if remember {
-            // Failing to save the default costs only a --server on the next start.
-            let _ = environment.remember();
-        }
-        Ok(connected)
+        let link = Driver::connect(&environment).await?;
+        let not_saved = remember && environment.remember().is_err();
+        Ok(Connected { link, not_saved })
     })
 }
 
-async fn finished(connecting: &mut Option<Connecting>) -> Result<(Driver, Inbox), DiscoveryError> {
+fn link_up(
+    app: &mut App,
+    view: &mut View,
+    connected: Result<Connected, DiscoveryError>,
+) -> Option<(Driver, Inbox)> {
+    app.dirty = true;
+    match connected {
+        Ok(Connected {
+            link: (mut driver, inbox),
+            not_saved,
+        }) => {
+            app.connection = Connection::Connected;
+            view.app_origin = Some(driver.app_origin().to_string());
+            drain_cmds(app, Some(&mut driver));
+            if not_saved {
+                step(app, Some(&mut driver), Msg::ServerNotSaved);
+            }
+            Some((driver, inbox))
+        }
+        Err(error) => {
+            app.connection = Connection::Failed(error);
+            None
+        }
+    }
+}
+
+async fn finished(connecting: &mut Option<Connecting>) -> Result<Connected, DiscoveryError> {
     match connecting {
         Some(connecting) => connecting.as_mut().await,
         None => std::future::pending().await,
@@ -777,6 +797,7 @@ mod tests {
             | Msg::Tick
             | Msg::EmbedSized { .. }
             | Msg::Edited(_)
+            | Msg::ServerNotSaved
             | Msg::Clipboard(_) => Seen::Other,
         })
     }

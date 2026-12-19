@@ -10,8 +10,8 @@ use openlayer_client::view::{
     TranscriptItem,
 };
 use openlayer_client::{
-    AnswerRefused, ApprovalId, AuthState, Client, Delivery, Focus, QuitRisk, SessionId,
-    SessionPatch, SessionTarget, Settled, TaskId,
+    AnswerRefused, ApprovalId, AuthState, Client, Delivery, Focus, QueuedRefused, QuitRisk,
+    SessionId, SessionPatch, SessionTarget, Settled, TaskId,
 };
 
 use super::*;
@@ -83,7 +83,10 @@ fn target(task: usize, session: usize) -> SessionTarget {
 
 /// An app on `screen` over the world's rows, synced for the focus that screen implies.
 fn app_on(screen: Screen) -> App {
-    let World { mut fixture, .. } = world();
+    app_with(&mut world().fixture, screen)
+}
+
+fn app_with(fixture: &mut ClientFixture, screen: Screen) -> App {
     let (_, home) = first_screen(None);
     let mut app = App::new(
         Client::new(fixtures::environment(), Ok(None), Focus::Home(scope())),
@@ -164,6 +167,11 @@ fn answered(call: &Call) -> Option<(ApprovalId, Decision)> {
     }
 }
 
+fn home_cursor(app: &App) -> usize {
+    let rows = app.client.home().rows.unwrap_or_default();
+    app.home.cursor_row(&app.home.visible(rows))
+}
+
 fn home_names(app: &App) -> Vec<String> {
     app.home
         .visible(app.client.home().rows.unwrap_or_default())
@@ -236,11 +244,15 @@ fn home_moves_with_counts_and_clamps_then_opens_the_task_under_the_cursor() {
     let mut app = home_app();
     // When the user moves past both ends and back
     press(&mut app, "5j");
-    assert_eq!(app.home.cursor, 2, "5j clamps at the last row");
+    assert_eq!(home_cursor(&app), 2, "5j clamps at the last row");
     press(&mut app, "gg");
-    assert_eq!(app.home.cursor, 0);
+    assert_eq!(home_cursor(&app), 0);
     press(&mut app, "G2k");
-    assert_eq!(app.home.cursor, 0, "2k from the last of three is the first");
+    assert_eq!(
+        home_cursor(&app),
+        0,
+        "2k from the last of three is the first"
+    );
     press(&mut app, "j<Enter>");
     // Then the second task opens and the client is told to follow it alone
     assert!(matches!(&app.screen, Screen::Task(screen) if screen.task == task_id(2)));
@@ -525,20 +537,88 @@ fn y_n_and_capital_y_on_the_session_list_act_on_the_cursors_session() {
 }
 
 #[test]
-fn y_on_a_session_whose_approvals_have_not_loaded_says_to_open_it() {
-    // Given the cursor on a working session with no approvals shape
+fn y_says_nothing_waits_once_the_approvals_are_known_and_that_they_load_before() {
+    // Given the cursor on a working session, which waits on nothing
     let mut app = task_app();
-    press(&mut app, "y");
+    // Given one that waits, before its approvals load; given one whose approval was answered
+    // elsewhere before its status says so
+    let mut loading = task_app();
+    press(&mut loading, "j");
+    let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+    let task = fixture.task("alpha", "alpha-1");
+    fixture.session(&task, SessionStatus::NeedsApproval, 1);
+    let mut answered = app_with(&mut fixture, Screen::Task(TaskScreen::new(task)));
+    send(&mut answered, Msg::Tick);
+    for input in fixture.inputs(&answered.client) {
+        send(&mut answered, Msg::Core(input));
+    }
+    for (app, expected) in [
+        (&mut app, Refused::NothingWaits),
+        (&mut loading, Refused::ApprovalsLoading),
+        (&mut answered, Refused::NothingWaits),
+    ] {
+        for key in ["y", "n", "Y"] {
+            press(app, key);
+            assert_eq!(app.notice(), Some(&Notice::Refused(expected.clone())));
+            assert_eq!(calls(app), []);
+        }
+    }
+}
+
+#[test]
+fn home_keeps_the_cursor_on_its_task_when_a_sync_reorders_the_list() {
+    // Given the cursor on beta
+    let World {
+        mut fixture, tasks, ..
+    } = world();
+    let mut app = app_with(&mut fixture, Screen::Home);
+    press(&mut app, "j");
+    let before = home_names(&app);
+    assert_eq!(before[1], "beta");
+    // When gamma's new session moves it to the top
+    fixture.session(&tasks[2], SessionStatus::Running, 1);
+    for input in fixture.inputs(&app.client) {
+        send(&mut app, Msg::Core(input));
+    }
+    assert_ne!(home_names(&app), before);
+    // Then Enter opens beta
+    press(&mut app, "<Enter>");
+    let Screen::Task(screen) = &app.screen else {
+        panic!("expected the session list");
+    };
+    assert_eq!(screen.task, tasks[1]);
+}
+
+#[test]
+fn an_edit_of_a_message_delivered_meanwhile_stays_in_the_composer() {
+    let mut app = queue_app(false, &["Then lint"]);
+    let id = queued_ids(&app).remove(0);
+    press(&mut app, "ikeep this<Esc>qje and test");
+    // Given the message leaves the queue while it is edited
+    let target = session_screen(&app).target.clone();
+    app.client.send_queued_now(target, &id).expect("queued");
+    calls(&mut app);
+    press(&mut app, "<Enter>");
     assert_eq!(
-        app.notice().cloned(),
-        Some(Notice::Refused(Refused::OpenTheSession))
+        app.notice(),
+        Some(&Notice::Refused(Refused::Queued(QueuedRefused::NotPending)))
     );
-    press(&mut app, "Y");
-    assert_eq!(
-        app.notice().cloned(),
-        Some(Notice::Refused(Refused::OpenTheSession))
-    );
-    assert_eq!(calls(&mut app), []);
+    assert_eq!(session_screen(&app).composer.text(), "Then lint and test");
+    assert_eq!(app.layer(), Layer::Composer);
+    press(&mut app, "<Esc>q");
+    assert_eq!(session_screen(&app).composer.text(), "keep this");
+}
+
+#[test]
+fn a_send_refused_while_a_queued_message_is_edited_comes_back_as_the_draft() {
+    let mut app = queue_app(false, &["Then lint"]);
+    press(&mut app, "ifix it<Enter>");
+    let refused = fixtures::refuse(&calls(&mut app)[0]).expect("a send");
+    press(&mut app, "je");
+    send(&mut app, Msg::Core(refused));
+    assert_eq!(session_screen(&app).composer.text(), "Then lint");
+    press(&mut app, "<Esc>q");
+    assert_eq!(session_screen(&app).composer.text(), "fix it");
 }
 
 #[test]
@@ -829,8 +909,12 @@ fn help_opens_for_the_layer_scrolls_and_closes() {
             scroll: 0
         })
     ));
+    // Given a frame that had room for all but five rows of it
+    app.help_scroll_max = 5;
     press(&mut app, "3j");
     assert!(matches!(app.overlay, Some(Overlay::Help { scroll: 3, .. })));
+    press(&mut app, "9j");
+    assert!(matches!(app.overlay, Some(Overlay::Help { scroll: 5, .. })));
     press(&mut app, "<Esc>");
     assert!(app.overlay.is_none());
     press(&mut app, "?q");
@@ -1200,7 +1284,7 @@ fn home_with_owners(tasks: &[(&str, bool)]) -> App {
 
 fn task_under_cursor(app: &App) -> String {
     let names = home_names(app);
-    names[app.home.cursor.min(names.len() - 1)].clone()
+    names[home_cursor(app).min(names.len() - 1)].clone()
 }
 
 #[test]
@@ -1216,13 +1300,13 @@ fn changing_scope_keeps_the_cursor_on_its_task() {
     press(&mut app, "o");
     assert_eq!(app.home.scope.mode, ScopeMode::Mine);
     assert_eq!(
-        (app.home.cursor, task_under_cursor(&app).as_str()),
+        (home_cursor(&app), task_under_cursor(&app).as_str()),
         (0, "mine")
     );
     // And when it changes back, then it is on that task's row again
     press(&mut app, "o");
     assert_eq!(
-        (app.home.cursor, task_under_cursor(&app).as_str()),
+        (home_cursor(&app), task_under_cursor(&app).as_str()),
         (2, "mine")
     );
 }
@@ -1236,7 +1320,7 @@ fn changing_scope_off_a_task_the_new_list_lacks_clamps_the_cursor() {
     // When the scope changes to the user's two tasks, then the cursor is on the last of them
     press(&mut app, "o");
     assert_eq!(
-        (app.home.cursor, task_under_cursor(&app).as_str()),
+        (home_cursor(&app), task_under_cursor(&app).as_str()),
         (1, "mine-a")
     );
 }

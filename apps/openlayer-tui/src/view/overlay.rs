@@ -27,8 +27,8 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
 }
 
 /// The keys of the layer that had them when `?` was pressed, one row per action, as
-/// `docs/keys.md` lists them.
-pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usize) {
+/// `docs/keys.md` lists them. Returns the furthest it scrolls.
+pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usize) -> usize {
     let mut rows: Vec<(String, Vec<String>, &str)> = Vec::new();
     for row in table_rows(layer) {
         let keys: String = row.keys.iter().map(|key| copy::key_name(*key)).collect();
@@ -63,12 +63,11 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
     let height = u16::try_from(lines.len() + 2)
         .unwrap_or(u16::MAX)
         .min(area.height);
-    // The app scrolls over bindings; stopping at the last full page keeps the box filled.
-    let skip = scroll.min(
-        lines
-            .len()
-            .saturating_sub(usize::from(height.saturating_sub(2))),
-    );
+    // Stopping at the last full page keeps the box filled.
+    let last = lines
+        .len()
+        .saturating_sub(usize::from(height.saturating_sub(2)));
+    let skip = scroll.min(last);
     let rect = centered(area, width, height);
     frame.render_widget(Clear, rect);
     frame.render_widget(
@@ -80,6 +79,7 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
         ),
         rect,
     );
+    last
 }
 
 pub(super) fn confirm_quit(frame: &mut Frame<'_>, area: Rect, unknown_outcome: usize) {

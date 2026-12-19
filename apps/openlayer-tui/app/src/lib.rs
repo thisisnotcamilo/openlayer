@@ -76,6 +76,7 @@ pub struct App {
     pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
     /// The message left unsent in each session left in this run.
     drafts: std::collections::HashMap<openlayer_client::SessionId, Composer>,
+    comment_drafts: artifact::drafts::CommentDrafts,
     /// The tasks whose artifact list was closed with `q` on the session list, so it stays closed
     /// for the run. A session's own pane remembers the same of itself.
     closed_lists: std::collections::HashSet<TaskId>,
@@ -99,6 +100,8 @@ pub struct App {
     pub size: (u16, u16),
     /// The screen changed since the last frame.
     pub dirty: bool,
+    /// How far the key help on screen scrolls, in rows; set from each frame, which wraps it.
+    pub help_scroll_max: usize,
     /// shift+enter arrives as [`keys::KeyCode::ShiftEnter`], not as enter. The shell sets it
     /// before the first key, from what the terminal answered.
     pub reports_shift_enter: bool,
@@ -121,6 +124,8 @@ pub enum Msg {
     },
     /// The answer to [`Flow::EditExternally`]: the text as the user left it.
     Edited(Result<String, EditorFault>),
+    /// The server is open, but could not be saved as the one a bare start opens.
+    ServerNotSaved,
     /// The answer to [`Flow::ReadClipboard`], before any later key: `None` when there is no
     /// text on the clipboard or no way to read it.
     Clipboard(Option<String>),
@@ -183,6 +188,12 @@ pub enum Notice {
     },
     /// Feedback was copied because no session can take it, with why.
     Copied(openlayer_client::CopyReason),
+    ServerNotSaved,
+    /// `reopened`: the comment is back in the editor, not only kept for its blocks.
+    CommentRefused {
+        why: openlayer_client::Refusal,
+        reopened: bool,
+    },
 }
 
 /// Why an action did nothing, for the copy module.
@@ -192,8 +203,7 @@ pub enum Refused {
     Answer(openlayer_client::AnswerRefused),
     /// `y`, `n`, or `Y` with no approval waiting.
     NothingWaits,
-    /// On the session list, the cursor's approvals have not loaded: open the session.
-    OpenTheSession,
+    ApprovalsLoading,
     /// A remove or send-now of a message that is no longer queued.
     Queued(openlayer_client::QueuedRefused),
     /// `dd` with the cursor off the queue.
@@ -265,6 +275,7 @@ impl App {
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
             drafts: std::collections::HashMap::new(),
+            comment_drafts: artifact::drafts::CommentDrafts::default(),
             closed_lists: std::collections::HashSet::new(),
             transcript_frame: None,
             comments_shown: false,
@@ -276,6 +287,7 @@ impl App {
             now,
             size: (80, 24),
             dirty: true,
+            help_scroll_max: 0,
             reports_shift_enter: false,
         }
     }
@@ -368,6 +380,10 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
             Flow::Continue
         }
         Msg::Clipboard(text) => message_box::clipboard_read(app, text),
+        Msg::ServerNotSaved => {
+            app.notify(Notice::ServerNotSaved);
+            Flow::Continue
+        }
     };
     follow_entry(app);
     artifact::show_by_default(app);
@@ -409,7 +425,10 @@ impl App {
 fn route_key(app: &mut App, key: Key) -> Flow {
     app.dirty = true;
     // What the last key did says nothing of this one. The server's answers stay their time.
-    if !matches!(app.notice(), Some(Notice::Settled(_))) {
+    if !matches!(
+        app.notice(),
+        Some(Notice::Settled(_) | Notice::CommentRefused { .. })
+    ) {
         app.notice = None;
     }
     let layer = app.layer();
@@ -661,8 +680,13 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
             };
             composer.restore_if_empty(text);
         }
-        if let Settled::CommentRefused { write, .. } = &event {
-            artifact::comment_refused(app, *write);
+        if let Settled::CommentRefused { write, why, .. } = event {
+            let reopened = artifact::comment_refused(app, write);
+            app.notify(Notice::CommentRefused { why, reopened });
+            continue;
+        }
+        if let Settled::Confirmed { write } = &event {
+            app.comment_drafts.settle(*write);
         }
         // The web shows no toast when a message is sent or an approval answered; the
         // transcript shows it.

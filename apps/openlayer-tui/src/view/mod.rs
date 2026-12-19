@@ -50,7 +50,8 @@ pub struct View {
     /// `$NO_COLOR` is set. crossterm then drops colors, and with them the modifiers of their cell.
     pub no_color: bool,
     /// What the last frame showed of the transcript, for the app's keys that move by screens.
-    pub transcript: Option<TranscriptFrame>,
+    transcript: Option<TranscriptFrame>,
+    help_scroll_max: usize,
     /// The TUI runs inside tmux, where a copy reaches the clipboard only with `set-clipboard`.
     pub inside_tmux: bool,
     /// Where the web app is, once the driver knows; with `hyperlinks`, a page drawn as a
@@ -65,6 +66,12 @@ pub struct View {
 }
 
 impl View {
+    /// Tells the app what only the frame just drawn knows: how far its keys can scroll.
+    pub fn report_to(&mut self, app: &mut App) {
+        app.transcript_frame = self.transcript.take();
+        app.help_scroll_max = self.help_scroll_max;
+    }
+
     pub fn draw(&mut self, frame: &mut Frame<'_>, app: &App) {
         let now_ms = self.fixed_now_ms.unwrap_or_else(|| {
             SystemTime::now()
@@ -139,7 +146,9 @@ impl View {
         }
         draw_status(frame, status, app, self.inside_tmux);
         match &app.overlay {
-            Some(Overlay::Help { layer, scroll }) => overlay::help(frame, body, *layer, *scroll),
+            Some(Overlay::Help { layer, scroll }) => {
+                self.help_scroll_max = overlay::help(frame, body, *layer, *scroll);
+            }
             Some(Overlay::ConfirmQuit) => {
                 let risk = app
                     .client

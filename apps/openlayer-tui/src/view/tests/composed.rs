@@ -1102,7 +1102,7 @@ fn a_slash_word_shows_the_menu_over_the_composer_with_the_choice_marked() {
 fn drive(app: &mut App, view: &mut View, keys: &str) -> String {
     let (width, height) = app.size;
     let mut screen = draw(view, app, width, height);
-    app.transcript_frame = view.transcript.take();
+    view.report_to(app);
     for c in keys.chars() {
         let key = match c {
             '\n' => openlayer_tui_app::keys::Key {
@@ -1120,7 +1120,7 @@ fn drive(app: &mut App, view: &mut View, keys: &str) -> String {
         };
         update(app, Msg::Key(key), Instant::now());
         screen = draw(view, app, width, height);
-        app.transcript_frame = view.transcript.take();
+        view.report_to(app);
     }
     screen
 }
@@ -1310,4 +1310,20 @@ fn without_color_a_filled_title_and_a_match_are_in_reverse_video() {
             .iter()
             .all(|cell| cell.fg == Color::Reset && cell.bg == Color::Reset)
     );
+}
+
+#[test]
+fn the_key_help_scrolls_to_its_end_and_back_at_once() {
+    // Given help too long for the screen, with descriptions that wrap
+    let (mut fixture, target) = session_world(1);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (40, 14);
+    let mut view = View::default();
+    let first = drive(&mut app, &mut view, "?");
+    let end = drive(&mut app, &mut view, "99j");
+    assert_ne!(first, end);
+    assert_eq!(drive(&mut app, &mut view, "j"), end);
+    let above = drive(&mut app, &mut view, "k");
+    assert_ne!(above, end);
+    assert_eq!(drive(&mut app, &mut view, "j"), end);
 }

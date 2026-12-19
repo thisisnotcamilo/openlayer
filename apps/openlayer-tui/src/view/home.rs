@@ -59,7 +59,7 @@ pub(super) fn draw(
         empty(frame, list, &message);
         return;
     }
-    let cursor = home.cursor.min(rows.len() - 1);
+    let cursor = home.cursor_row(&rows);
     let height = usize::from(list.height);
     let first = (cursor + 1).saturating_sub(height);
     let width = usize::from(list.width);

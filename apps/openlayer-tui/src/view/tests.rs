@@ -278,7 +278,7 @@ fn home_lists_tasks_with_the_cursor_on_the_second() {
         health: live(),
     };
     let mut home = mine();
-    home.cursor = 1;
+    home.select(rows[1].task.id.clone(), 1);
     let terminal = render(72, 5, |frame| {
         home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });
@@ -298,8 +298,9 @@ fn home_filter_shows_only_matching_tasks_and_keeps_the_cursor_in_them() {
     };
     let mut home = mine();
     home.filter = "LOGIN".to_owned();
-    // Given a cursor left past the end of the filtered rows, then it stands on the last one
-    home.cursor = 5;
+    // Given a cursor on a task the filter hides, past the filtered rows, then it stands on the
+    // last one
+    home.select(rows[1].task.id.clone(), 5);
     let matching = render(60, 4, |frame| {
         home::draw(frame, frame.area(), &home, &view, &[], NOW_MS);
     });

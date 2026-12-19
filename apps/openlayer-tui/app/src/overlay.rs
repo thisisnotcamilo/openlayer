@@ -5,7 +5,7 @@ use openlayer_client::view::{Member, ScopeMode};
 use super::{App, Flow, Notice, Refused, Screen, artifact};
 use crate::keys::{
     Command, CommandLineAction, ConfirmAction, DocumentAction, HelpAction, Layer, Motion,
-    OwnerPickerAction, TranscriptAction, table_rows,
+    OwnerPickerAction, TranscriptAction,
 };
 
 #[derive(Debug)]
@@ -98,7 +98,7 @@ pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Opti
         OwnerPickerAction::Apply => {
             app.home.scope.mode = ScopeMode::Everything;
             app.home.scope.selected_user_ids = std::mem::take(selected);
-            app.home.cursor = 0;
+            app.home.select_first();
             app.overlay = None;
             app.screen = Screen::Home;
         }
@@ -129,12 +129,13 @@ pub(super) fn confirm(app: &mut App, action: ConfirmAction) -> Flow {
 
 pub(super) fn help(app: &mut App, action: HelpAction, count: Option<u32>) -> Flow {
     let page = app.page();
+    let stops = app.help_scroll_max + 1;
     match action {
         HelpAction::Close => app.overlay = None,
         HelpAction::Search => artifact::open_search(app),
         HelpAction::Move(motion) => {
-            if let Some(Overlay::Help { layer, scroll }) = &mut app.overlay {
-                *scroll = motion.apply(*scroll, table_rows(*layer).len(), count, page);
+            if let Some(Overlay::Help { scroll, .. }) = &mut app.overlay {
+                *scroll = motion.apply(*scroll, stops, count, page);
             }
         }
     }

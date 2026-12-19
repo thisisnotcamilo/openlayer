@@ -7,12 +7,11 @@
 //! can be stale or inferred.
 
 pub mod comments;
+pub(crate) mod drafts;
 pub mod layout;
 pub mod outline;
 pub mod pixels;
 pub mod search;
-
-use std::collections::HashMap;
 
 use openlayer_client::view::{
     AnchorPlacement, ArtifactId, ArtifactKind, Body, BodyState, CommentId, CommentKind, EmbedBody,
@@ -157,8 +156,6 @@ pub struct ArtifactPane {
     closed: bool,
     /// What `/` looked for in the list's names, until `Esc`.
     pub search: Option<String>,
-    /// The comments left unposted on each artifact whose viewer closed.
-    drafts: HashMap<ArtifactId, Vec<CommentDraft>>,
     /// `Enter` on an embed pushes the viewer on screen; `q` pops it back with its
     /// cursor and scroll exactly as they were, skipping artifacts deleted since.
     back: Vec<Viewer>,
@@ -192,10 +189,6 @@ pub struct Viewer {
     pub search: Option<Search>,
     /// Derived from the document, the width, and the app's embed sizes; see `refresh`.
     layout: Option<DocLayout>,
-    /// The drafts `Esc` left, each restored when `c` starts on its blocks again.
-    kept: Vec<CommentDraft>,
-    /// The last draft posted, put back in the editor if the server refuses it.
-    posted: Option<(WriteId, CommentDraft)>,
 }
 
 /// The viewer's modes, one at a time. Each maps to one layer.
@@ -280,40 +273,13 @@ impl ArtifactPane {
     /// Opens `artifact` from the list: the back stack is cleared. One open action
     /// for every entry point.
     pub fn open(&mut self, artifact: ArtifactId) {
-        for viewer in std::mem::take(&mut self.back) {
-            self.keep_drafts(viewer);
-        }
-        let viewer = self.viewer_of(artifact);
-        self.show(Shown::Viewer(Box::new(viewer)));
-    }
-
-    fn viewer_of(&mut self, artifact: ArtifactId) -> Viewer {
-        let kept = self.drafts.remove(&artifact).unwrap_or_default();
-        Viewer {
-            kept,
-            ..Viewer::new(artifact)
-        }
-    }
-
-    /// Shows `shown` in place of a viewer that closes, keeping the comments left in it.
-    fn show(&mut self, shown: Shown) {
-        if let Shown::Viewer(closed) = std::mem::replace(&mut self.shown, shown) {
-            self.keep_drafts(*closed);
-        }
-    }
-
-    fn keep_drafts(&mut self, closed: Viewer) {
-        if !closed.kept.is_empty() {
-            self.drafts
-                .entry(closed.artifact)
-                .or_default()
-                .extend(closed.kept);
-        }
+        self.back.clear();
+        self.shown = Shown::Viewer(Box::new(Viewer::new(artifact)));
     }
 
     /// `Enter` on an embed: opens `artifact`, keeping the viewer on screen to come back to.
     fn push(&mut self, artifact: ArtifactId) {
-        let opened = Shown::Viewer(Box::new(self.viewer_of(artifact)));
+        let opened = Shown::Viewer(Box::new(Viewer::new(artifact)));
         if let Shown::Viewer(previous) = std::mem::replace(&mut self.shown, opened) {
             self.back.push(*previous);
         }
@@ -338,8 +304,6 @@ impl Viewer {
             visibility: Visibility::Open,
             search: None,
             layout: None,
-            kept: Vec::new(),
-            posted: None,
         }
     }
 
@@ -564,17 +528,17 @@ impl Viewer {
         })
     }
 
-    /// Starts a draft on `selection`, with the text `Esc` left on the same blocks, and keeps the
-    /// cursor block on the rows the editor leaves.
-    fn compose(&mut self, selection: Selection, geometry: PaneGeometry) {
-        let kept = self
-            .kept
-            .iter()
-            .position(|kept| kept.selection == selection);
-        let mut editor = kept.map_or_else(Box::default, |at| self.kept.swap_remove(at).editor);
-        editor.start_insert();
-        self.mode = ViewerMode::Composing(CommentDraft { selection, editor });
+    /// Opens the editor on `draft`, keeping the cursor block on the rows the editor leaves.
+    fn compose(&mut self, mut draft: CommentDraft, geometry: PaneGeometry) {
+        draft.editor.start_insert();
+        self.mode = ViewerMode::Composing(draft);
         self.keep_reading(geometry);
+    }
+
+    /// `selection` on the version the layout shows: the same blocks, or the last ones left.
+    fn reselect(&self, selection: &Selection) -> Option<Selection> {
+        let last = self.layout.as_ref()?.block_rows.len().checked_sub(1)?;
+        self.selection(selection.first.min(last), selection.last.min(last))
     }
 
     /// The draft being written, leaving normal mode.
@@ -585,13 +549,6 @@ impl Viewer {
                 self.mode = mode;
                 None
             }
-        }
-    }
-
-    /// A refused draft back into the editor, only if no newer draft was started.
-    pub fn restore(&mut self, draft: CommentDraft) {
-        if matches!(self.mode, ViewerMode::Normal | ViewerMode::Threads { .. }) {
-            self.mode = ViewerMode::Composing(draft);
         }
     }
 }
@@ -760,7 +717,7 @@ pub(super) fn show_list(app: &mut App) {
         app.closed_lists.remove(&screen.task);
     }
     if let Some((pane, _)) = pane_mut(app) {
-        pane.show(Shown::List { cursor: None });
+        pane.shown = Shown::List { cursor: None };
         pane.closed = false;
     }
     give_keys(app, PaneFocus::Artifact);
@@ -1174,7 +1131,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
         }
         DocumentAction::Comment => {
             if let Some(selection) = viewer.selection(viewer.cursor, viewer.cursor) {
-                viewer.compose(selection, geometry);
+                compose(app, selection, geometry);
             }
         }
         DocumentAction::Approve => {
@@ -1589,12 +1546,11 @@ fn back(app: &mut App) {
     let current = pane.viewer().map(|viewer| viewer.artifact.clone());
     while let Some(previous) = pane.back.pop() {
         if live.contains(&previous.artifact) {
-            pane.show(Shown::Viewer(Box::new(previous)));
+            pane.shown = Shown::Viewer(Box::new(previous));
             return;
         }
-        pane.keep_drafts(previous);
     }
-    pane.show(Shown::List { cursor: current });
+    pane.shown = Shown::List { cursor: current };
 }
 
 /// Sends the open artifact's threads to the screen's route, or copies them where no session
@@ -1627,7 +1583,7 @@ pub(super) fn selecting(app: &mut App, action: SelectingAction, count: Option<u3
         SelectingAction::Move(motion) => viewer.scroll(motion, count, page),
         SelectingAction::Comment => {
             if let Some(selection) = viewer.selection(from, viewer.cursor) {
-                viewer.compose(selection, geometry);
+                compose(app, selection, geometry);
             }
         }
         SelectingAction::Search => open_search(app),
@@ -1645,7 +1601,7 @@ pub(super) fn submit_comment(app: &mut App) {
         app.notify(Notice::Refused(refused));
         return;
     }
-    let Some(draft) = pane_mut(app)
+    let Some(mut draft) = pane_mut(app)
         .and_then(|(pane, _)| pane.viewer_mut())
         .and_then(Viewer::take_draft)
     else {
@@ -1659,13 +1615,41 @@ pub(super) fn submit_comment(app: &mut App) {
         return;
     };
     match posted {
-        Ok(write) => viewer.posted = Some((write, draft)),
+        Ok(write) => app.comment_drafts.post(write, draft),
         Err(refused) => {
-            if !matches!(refused, CommentRefused::Empty) {
-                viewer.restore(draft);
+            if matches!(refused, CommentRefused::Stale { .. })
+                && let Some(selection) = viewer.reselect(&draft.selection)
+            {
+                draft.selection = selection;
             }
+            reopen(app, draft);
             app.notify(Notice::Refused(Refused::Comment(refused)));
         }
+    }
+}
+
+fn compose(app: &mut App, selection: Selection, geometry: PaneGeometry) {
+    let editor = app.comment_drafts.take(&selection).unwrap_or_default();
+    if let Some((pane, _)) = pane_mut(app)
+        && let Some(viewer) = pane.viewer_mut()
+    {
+        viewer.compose(CommentDraft { selection, editor }, geometry);
+    }
+}
+
+/// Puts a refused draft back in the editor, or keeps it for its blocks where that would take the
+/// reader from something else. Says whether the editor has it.
+fn reopen(app: &mut App, draft: CommentDraft) -> bool {
+    if let Some((pane, _)) = pane_mut(app)
+        && let Some(viewer) = pane.viewer_mut()
+        && viewer.artifact == draft.selection.artifact
+        && matches!(viewer.mode, ViewerMode::Normal | ViewerMode::Threads { .. })
+    {
+        viewer.mode = ViewerMode::Composing(draft);
+        true
+    } else {
+        app.comment_drafts.keep(draft);
+        false
     }
 }
 
@@ -1763,25 +1747,16 @@ pub(super) fn reload(app: &mut App) {
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
         let draft = viewer.take_draft();
-        viewer
-            .kept
-            .extend(draft.filter(|draft| !draft.editor.is_empty()));
         viewer.mode = ViewerMode::Normal;
+        if let Some(draft) = draft {
+            app.comment_drafts.keep(draft);
+        }
     }
 }
 
-/// A comment the server refused goes back into the editor of the viewer that posted it, if
-/// that viewer is not writing a newer one (comment-v2-optimistic).
-pub(super) fn comment_refused(app: &mut App, write: WriteId) {
-    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
-        return;
-    };
-    if viewer
-        .posted
-        .as_ref()
-        .is_some_and(|(posted, _)| *posted == write)
-        && let Some((_, draft)) = viewer.posted.take()
-    {
-        viewer.restore(draft);
-    }
+/// Says whether the refused comment is back in the editor (comment-v2-optimistic).
+pub(super) fn comment_refused(app: &mut App, write: WriteId) -> bool {
+    app.comment_drafts
+        .settle(write)
+        .is_some_and(|draft| reopen(app, draft))
 }

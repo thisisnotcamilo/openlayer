@@ -568,3 +568,85 @@ fn a_worker_with_nothing_wanted_for_a_minute_exits() {
     pixels.tick(now + IDLE_EXIT);
     assert!(!pixels.worker.running());
 }
+
+/// A page 188 rows tall with its first two slices asked of the worker.
+fn page_with_two_slices_asked(now: Instant) -> Pixels {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    pixels.want(&demand(vec![page(None)]), now);
+    let measured = Reply::Measured {
+        id: JobId(1),
+        height_css: 3000.0,
+        notes: PageNotes {
+            scripts: false,
+            external_resources: false,
+        },
+    };
+    reply(&mut pixels, measured);
+    pixels.want(&demand(vec![page(Some(60..70))]), now);
+    assert_eq!(sent(&pixels), [JobId(2), JobId(3)]);
+    pixels
+}
+
+#[test]
+fn a_crash_counts_once_however_many_slices_it_took_with_it() {
+    let now = Instant::now();
+    let mut pixels = page_with_two_slices_asked(now);
+    let generation = pixels.worker.generation();
+    assert_eq!(pixels.apply(WorkerEvent::Exited { generation }, now), []);
+    // When the restarted worker crashes on the same page again, then the page is text
+    let later = now + Duration::from_secs(60);
+    pixels.want(&demand(vec![page(Some(60..70))]), later);
+    assert_eq!(sent(&pixels).len(), 2);
+    let generation = pixels.worker.generation();
+    assert_eq!(
+        pixels.apply(WorkerEvent::Exited { generation }, later),
+        [(key("page"), EmbedSize::Text)]
+    );
+}
+
+#[test]
+fn a_page_that_fails_leaves_no_slice_in_the_terminal() {
+    let now = Instant::now();
+    let mut pixels = page_with_two_slices_asked(now);
+    let rendered = Reply::Slice {
+        id: JobId(2),
+        slice: slice(2048),
+    };
+    reply(&mut pixels, rendered);
+    let mut out = Vec::new();
+    while pixels.pump(&mut out, usize::MAX).expect("written") {}
+    let uploaded = begun(&out).remove(0);
+    // When the next slice cannot be rendered
+    let failed = Reply::Failed {
+        id: JobId(3),
+        fault: RenderFault::InvalidMermaid,
+    };
+    assert_eq!(reply(&mut pixels, failed), [(key("page"), EmbedSize::Text)]);
+    let mut out = Vec::new();
+    pixels.pump(&mut out, usize::MAX).expect("written");
+    let out = String::from_utf8(out).expect("ascii");
+    assert!(out.contains(&format!("a=d,d=I,i={uploaded}")), "{out:?}");
+}
+
+#[test]
+fn a_picture_drawn_before_the_worker_was_replaced_stays_drawn() {
+    let now = Instant::now();
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    pixels.want(&demand(vec![diagram(None)]), now);
+    let picture = Reply::Picture {
+        id: JobId(1),
+        slices: vec![slice(160)],
+    };
+    reply(&mut pixels, picture);
+    while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
+    // Given a page asked of a worker that then speaks another protocol
+    let both = || demand(vec![diagram(None), page(None)]);
+    pixels.want(&both(), now);
+    let hello = Reply::Hello {
+        protocol: PROTOCOL_VERSION + 1,
+    };
+    assert_eq!(reply(&mut pixels, hello), [(key("page"), EmbedSize::Text)]);
+    assert_eq!(pixels.want(&both(), now), []);
+    let area = Rect::new(0, 0, 40, 5);
+    assert!(pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area)));
+}

@@ -2,7 +2,9 @@
 //! and the writes the client is asked for.
 
 use openlayer_client::view::{ArtifactId, Visibility};
-use openlayer_client::{ArtifactsFocus, CopyReason, DeliverRefused};
+use openlayer_client::{
+    ApiError, ArtifactsFocus, CommentRefused, CopyReason, DeliverRefused, ErrorCode, Refusal,
+};
 
 use super::*;
 use crate::artifact::pixels::{EmbedSource, Urgency};
@@ -158,6 +160,101 @@ fn c_writes_a_whole_block_comment_that_shows_pending_and_q_keeps_the_draft() {
     assert_eq!(posted, ["Rename it"]);
     assert_eq!(open_threads(app, &review.plan), ["Rename it", "Say why."]);
     assert!(matches!(viewer(app).mode, ViewerMode::Normal));
+}
+
+fn comment_text(app: &App) -> &str {
+    let draft = session_screen(app).artifacts.comment_editor();
+    draft.expect("the comment editor").text()
+}
+
+fn forbidden() -> Refusal {
+    Refusal::Api(ApiError::Refused {
+        status: 403,
+        code: ErrorCode::Forbidden,
+        message: "Forbidden".to_owned(),
+    })
+}
+
+/// The refusal of the one comment posted since the last look.
+fn refusal_of_comment(app: &mut App) -> Msg {
+    let posted = calls(app);
+    let comment = posted.iter().find(|call| commented(call).is_some());
+    Msg::Core(fixtures::refuse(comment.expect("a comment")).expect("a post"))
+}
+
+#[test]
+fn a_comment_refused_as_stale_posts_on_the_new_version_when_submitted_again() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    press(&mut review.app, "jcWhich?");
+    // Given the agent changes the plan while the comment is written
+    let plan = PLAN.replace("Second step.", "Another step.");
+    review.fixture.edit_artifact(&review.plan, &plan);
+    sync(&mut review);
+    let app = &mut review.app;
+    press(app, "<Enter>");
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::Refused(Refused::Comment(
+            CommentRefused::Stale { .. }
+        )))
+    ));
+    assert_eq!(comment_text(app), "Which?");
+    press(app, "<Enter>");
+    let posted: Vec<String> = calls(app).iter().filter_map(commented).collect();
+    assert_eq!(posted, ["Which?"]);
+}
+
+#[test]
+fn a_comment_the_server_refuses_is_never_lost() {
+    // Given what the user does between posting a comment on the title and its refusal, and the
+    // keys that lead back to the title after it
+    for (meanwhile, back) in [
+        ("v", "<Esc>"),
+        ("go", "<Esc>"),
+        ("jcnewer", "<Esc>qk"),
+        ("q", "<Enter>"),
+        ("<Tab>q", "<Enter><Tab>"),
+    ] {
+        let mut review = session_review(SessionStatus::ReadyForInput);
+        press(&mut review.app, "a<Enter>");
+        sync(&mut review);
+        press(&mut review.app, "cRename it<Enter>");
+        let refusal = refusal_of_comment(&mut review.app);
+        press(&mut review.app, meanwhile);
+        send(&mut review.app, refusal);
+        assert_eq!(
+            review.app.notice(),
+            Some(&Notice::CommentRefused {
+                why: forbidden(),
+                reopened: false
+            }),
+            "{meanwhile}"
+        );
+        press(&mut review.app, back);
+        sync(&mut review);
+        press(&mut review.app, "ggc");
+        assert_eq!(comment_text(&review.app), "Rename it", "{meanwhile}");
+    }
+}
+
+#[test]
+fn each_of_two_refused_comments_comes_back() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    press(app, "cOne<Enter>");
+    let first = refusal_of_comment(app);
+    press(app, "jcTwo<Enter>");
+    let second = refusal_of_comment(app);
+    send(app, first);
+    assert_eq!(comment_text(app), "One");
+    send(app, second);
+    assert_eq!(comment_text(app), "One");
+    press(app, "<Esc>qggjc");
+    assert_eq!(comment_text(app), "Two");
 }
 
 #[test]

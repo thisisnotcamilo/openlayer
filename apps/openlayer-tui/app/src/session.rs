@@ -44,22 +44,30 @@ pub enum TranscriptCursor {
 /// be sent to another session.
 #[derive(Debug, Default)]
 pub struct Composer {
-    /// Boxed with its like below, so a screen stays small to move.
-    editor: Box<Editor>,
-    /// While a queued message is edited here: its id, and the draft put aside meanwhile.
-    editing: Option<(String, Box<Editor>)>,
+    draft: Box<Editor>,
+    edit: Option<QueuedEdit>,
     /// The slash command chosen in the menu, an index into what the typed `/` word matches;
     /// back to the first whenever the text changes.
     command: usize,
 }
 
+#[derive(Debug)]
+struct QueuedEdit {
+    message: String,
+    editor: Box<Editor>,
+}
+
 impl Composer {
+    /// What the box shows: the queued message being edited, else the draft.
     pub fn editor(&self) -> &Editor {
-        &self.editor
+        self.edit.as_ref().map_or(&self.draft, |edit| &edit.editor)
     }
 
     pub(crate) fn editor_mut(&mut self) -> &mut Editor {
-        &mut self.editor
+        match &mut self.edit {
+            Some(edit) => &mut edit.editor,
+            None => &mut self.draft,
+        }
     }
 
     /// The slash command chosen in the menu.
@@ -69,7 +77,7 @@ impl Composer {
 
     /// The text up to the cursor, whose last word may be a slash command being typed.
     pub fn typed(&self) -> &str {
-        &self.editor.text()[..self.editor.cursor()]
+        &self.text()[..self.editor().cursor()]
     }
 
     /// Completes the `/` word before the cursor with `inserted`, then a space, as picking a
@@ -78,46 +86,41 @@ impl Composer {
         let Some((query, _)) = openlayer_client::view::typed_slash_query(self.typed()) else {
             return;
         };
-        let start = self.editor.cursor() - query.len() - 1;
-        self.editor
+        let start = self.editor().cursor() - query.len() - 1;
+        self.editor_mut()
             .replace_before_cursor(start, &format!("{inserted} "));
         self.command = 0;
     }
 
     /// The queued message being edited, if any.
     pub fn editing(&self) -> Option<&str> {
-        self.editing.as_ref().map(|(queued, _)| queued.as_str())
+        self.edit.as_ref().map(|edit| edit.message.as_str())
     }
 
-    /// Puts the draft aside and holds `text`, the queued message's, for editing.
-    fn start_edit(&mut self, queued: String, text: &str) {
-        self.cancel_edit();
-        let draft = std::mem::replace(&mut self.editor, Box::new(Editor::with_text(text)));
-        self.editing = Some((queued, draft));
+    fn start_edit(&mut self, message: String, text: &str) {
+        let editor = Box::new(Editor::with_text(text));
+        self.edit = Some(QueuedEdit { message, editor });
     }
 
-    /// Ends an edit: the edited text goes, the draft comes back.
     pub(super) fn cancel_edit(&mut self) {
-        if let Some((_, draft)) = self.editing.take() {
-            self.editor = draft;
-        }
+        self.edit = None;
     }
 
     /// Moves the draft out for a submit; the composer is empty after.
     pub fn take(&mut self) -> String {
-        std::mem::take(&mut self.editor).text().to_owned()
+        std::mem::take(&mut self.draft).text().to_owned()
     }
 
     /// A refused send's text comes back only into an empty composer (continue-v2-optimistic),
     /// so a new draft typed meanwhile is never overwritten.
     pub fn restore_if_empty(&mut self, text: &str) {
-        if self.editor.is_empty() {
-            *self.editor = Editor::with_text(text);
+        if self.draft.is_empty() {
+            *self.draft = Editor::with_text(text);
         }
     }
 
     pub fn text(&self) -> &str {
-        self.editor.text()
+        self.editor().text()
     }
 }
 
@@ -524,7 +527,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         }
         TranscriptAction::Insert => {
             screen.mode = SessionMode::Insert;
-            screen.composer.editor.start_insert();
+            screen.composer.editor_mut().start_insert();
         }
         TranscriptAction::Toggle => {
             screen.place = None;
@@ -699,7 +702,7 @@ fn remember_screen(app: &mut App) {
         let pane = std::mem::take(&mut screen.artifacts);
         app.panes.insert(session.clone(), pane);
         let draft = std::mem::take(&mut screen.composer);
-        if !draft.editor.is_empty() {
+        if !draft.draft.is_empty() {
             app.drafts.insert(session.clone(), draft);
         }
     }
@@ -880,7 +883,7 @@ pub(super) fn submit_composer(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
     };
-    if screen.composer.editing.is_some() {
+    if screen.composer.edit.is_some() {
         save_edit(app);
     } else if screen.composer.text().trim().is_empty() {
         let refused = Refused::Submit(openlayer_client::SubmitRefused::Empty);
@@ -901,25 +904,25 @@ pub(super) fn leave_composer(app: &mut App) {
 }
 
 /// `Enter` while editing a queued message: the edit goes to the client, which shows it in the
-/// queue at once, and the draft comes back. An empty edit stays open.
+/// queue at once, and the draft comes back. A refused edit stays open, so its text is not lost.
 fn save_edit(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
     };
-    let Some((queued, _)) = &screen.composer.editing else {
+    let Some(edit) = &screen.composer.edit else {
         return;
     };
     let edited = app.client.edit_queued(
         screen.target.clone(),
-        queued,
-        screen.composer.text().to_owned(),
+        &edit.message,
+        edit.editor.text().to_owned(),
     );
-    if edited != Err(openlayer_client::QueuedRefused::Empty) {
-        screen.composer.cancel_edit();
-        screen.mode = SessionMode::Normal;
-    }
-    if let Err(refused) = edited {
-        app.notify(Notice::Refused(Refused::Queued(refused)));
+    match edited {
+        Ok(_) => {
+            screen.composer.cancel_edit();
+            screen.mode = SessionMode::Normal;
+        }
+        Err(refused) => app.notify(Notice::Refused(Refused::Queued(refused))),
     }
 }
 

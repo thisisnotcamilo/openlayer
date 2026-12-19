@@ -436,13 +436,7 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 ),
                 Tone::Error,
             ),
-            Settled::CommentRefused { why, .. } => (
-                format!(
-                    "Could not post the comment. {} Your text is back in the editor.",
-                    refusal(why)
-                ),
-                Tone::Error,
-            ),
+            Settled::CommentRefused { why, .. } => comment_not_posted(why, false),
             Settled::UpdateRefused { why, .. } => (
                 format!(
                     "Could not change the session. {} The change was undone.",
@@ -491,7 +485,25 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             ("Continued from the end.".to_owned(), Tone::Quiet)
         }
         Notice::Copied(reason) => (copied(*reason).to_owned(), Tone::Quiet),
+        Notice::ServerNotSaved => (
+            "Could not save this server as the default. Pass --server again next time.".to_owned(),
+            Tone::Warn,
+        ),
+        Notice::CommentRefused { why, reopened } => comment_not_posted(why, *reopened),
     }
+}
+
+fn comment_not_posted(why: &Refusal, reopened: bool) -> (String, Tone) {
+    let text = if reopened {
+        "Your text is back in the editor."
+    } else {
+        "Your text is kept. Press c on the same blocks to edit it."
+    };
+    let why = refusal(why);
+    (
+        format!("Could not post the comment. {why} {text}"),
+        Tone::Error,
+    )
 }
 
 /// Why an action did nothing.
@@ -500,7 +512,7 @@ fn refused(refused: &Refused) -> String {
         Refused::Submit(why) => submit_refused(why).to_owned(),
         Refused::Answer(why) => answer_refused(*why).to_owned(),
         Refused::NothingWaits => "No approval is waiting.".to_owned(),
-        Refused::OpenTheSession => {
+        Refused::ApprovalsLoading => {
             "Approvals are still loading. Open the session to answer.".to_owned()
         }
         Refused::Queued(QueuedRefused::NotPending) => {
@@ -723,12 +735,11 @@ pub(super) fn artifact_count(count: usize) -> String {
     }
 }
 
-/// Why an artifact's body is not on screen; it is tried again while the pane shows it.
 pub(super) fn fetch_fault(fault: &FetchFault) -> String {
     match fault {
         FetchFault::Link(error) => format!("Could not load the artifact. {}", api_error(error)),
         FetchFault::Storage { .. } | FetchFault::Unreachable => {
-            "Could not load the artifact. Retrying.".to_owned()
+            "Could not load the artifact. Type :reload to try again.".to_owned()
         }
         FetchFault::NotText => "Could not show the artifact. It is not text.".to_owned(),
         FetchFault::TooLarge { .. } => {

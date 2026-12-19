@@ -110,11 +110,11 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
                 .pending_approvals_of(&session)
                 .and_then(|pending| pending.first())
                 .map(|a| a.id.clone());
-            match approval {
-                Some(approval) => {
-                    super::session::answer_approval(app, target, approval, decision);
-                }
-                None => app.notify(Notice::Refused(Refused::OpenTheSession)),
+            if let Some(approval) = approval {
+                super::session::answer_approval(app, target, approval, decision);
+            } else {
+                let refused = no_approval(screen, &app.client);
+                app.notify(Notice::Refused(refused));
             }
         }
         SessionListAction::GoHome => app.screen = Screen::Home,
@@ -137,7 +137,8 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
                 .pending_approvals_of(&session)
                 .is_none_or(<[_]>::is_empty)
             {
-                app.notify(Notice::Refused(Refused::OpenTheSession));
+                let refused = no_approval(screen, &app.client);
+                app.notify(Notice::Refused(refused));
                 return Flow::Continue;
             }
             let target = SessionTarget {
@@ -155,6 +156,17 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
         }
     }
     Flow::Continue
+}
+
+fn no_approval(screen: &TaskScreen, client: &Client) -> Refused {
+    let loading = screen
+        .cursor_session_needing_approval(client)
+        .is_some_and(|session| client.pending_approvals_of(&session).is_none());
+    if loading {
+        Refused::ApprovalsLoading
+    } else {
+        Refused::NothingWaits
+    }
 }
 
 /// `Enter` after `/` on the session list.

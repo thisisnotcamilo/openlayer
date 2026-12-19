@@ -166,6 +166,12 @@ impl Faults {
 }
 
 impl Embed {
+    /// Whether it can be drawn to its end without the worker.
+    fn complete(&self) -> bool {
+        matches!(&self.state, State::Sized { slices, .. }
+            if slices.iter().all(|slice| matches!(slice, Slice::Held(_))))
+    }
+
     fn new() -> Self {
         Self {
             state: State::New,
@@ -185,8 +191,17 @@ impl Embed {
         }
     }
 
-    fn fail(&mut self, key: &EmbedKey, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
-        self.state = State::Failed;
+    fn fail(&mut self, key: &EmbedKey, kitty: &mut Kitty, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
+        if let State::Sized { slices, .. } = std::mem::replace(&mut self.state, State::Failed) {
+            for slice in slices {
+                if let Slice::Held(Held {
+                    image: Some(image), ..
+                }) = slice
+                {
+                    kitty.forget(image);
+                }
+            }
+        }
         self.report(key, EmbedSize::Text, sizes);
     }
 }
@@ -358,13 +373,13 @@ impl Pixels {
     /// render (every embed is `Text` without kitty graphics), later through `apply`.
     pub fn want(&mut self, demand: &PixelDemand<'_>, now: Instant) -> Vec<(EmbedKey, EmbedSize)> {
         let mut sizes = Vec::new();
-        if !self.graphics || self.mismatched {
+        if !self.graphics {
             for item in &demand.items {
                 let embed = self
                     .embeds
                     .entry(item.key.clone())
                     .or_insert_with(Embed::new);
-                embed.fail(&item.key, &mut sizes);
+                embed.fail(&item.key, &mut self.kitty, &mut sizes);
             }
             return sizes;
         }
@@ -382,8 +397,10 @@ impl Pixels {
         let soon = demand.prewarm || demand.items.iter().any(|i| i.urgency != Urgency::Keep);
         if soon {
             self.idle_since = None;
-            // A worker that cannot start backs off; its embeds keep their text meanwhile.
-            let _ = self.worker.ensure_started(now);
+            if !self.mismatched {
+                // A worker that cannot start backs off; its embeds keep their text meanwhile.
+                let _ = self.worker.ensure_started(now);
+            }
         } else if self.idle_since.is_none() {
             self.idle_since = Some(now);
         }
@@ -406,8 +423,8 @@ impl Pixels {
             if item.urgency == Urgency::Visible {
                 embed.visible = Some(hull(embed.visible.clone(), &rows));
             }
-            if self.faults.contains(&item.key.content) {
-                embed.fail(&item.key, &mut sizes);
+            if self.faults.contains(&item.key.content) || (self.mismatched && !embed.complete()) {
+                embed.fail(&item.key, &mut self.kitty, &mut sizes);
             }
         }
         for item in demand.items.iter().filter(|i| i.urgency != Urgency::Keep) {
@@ -609,15 +626,7 @@ impl Pixels {
                 held_bytes += held.zlib_rgba.len();
             }
             if refused {
-                for slice in slices.iter() {
-                    if let Slice::Held(Held {
-                        image: Some(image), ..
-                    }) = slice
-                    {
-                        kitty.forget(*image);
-                    }
-                }
-                embed.fail(key, sizes);
+                embed.fail(key, kitty, sizes);
             }
         }
         kitty.send_first(&on_screen);
@@ -722,13 +731,16 @@ impl Pixels {
             }
             WorkerEvent::Exited { generation } if generation == self.worker.generation() => {
                 self.worker.exited(generation, now);
+                let mut struck = HashSet::new();
                 for (_, pending) in std::mem::take(&mut self.jobs) {
                     let Some(embed) = self.embeds.get_mut(&pending.key) else {
                         continue;
                     };
-                    embed.strikes += 1;
+                    if struck.insert(pending.key.clone()) {
+                        embed.strikes += 1;
+                    }
                     if embed.strikes >= CRASH_STRIKES {
-                        embed.fail(&pending.key, &mut sizes);
+                        embed.fail(&pending.key, &mut self.kitty, &mut sizes);
                     } else {
                         self.reset(&pending);
                     }
@@ -751,8 +763,8 @@ impl Pixels {
         self.worker.stop();
         self.jobs.clear();
         for (key, embed) in &mut self.embeds {
-            if !matches!(embed.state, State::Sized { .. }) {
-                embed.fail(key, sizes);
+            if !embed.complete() {
+                embed.fail(key, &mut self.kitty, sizes);
             }
         }
     }
@@ -847,7 +859,7 @@ impl Pixels {
                     self.reset(&pending);
                 } else {
                     self.faults.insert(&key.content, fault);
-                    embed.fail(key, sizes);
+                    embed.fail(key, &mut self.kitty, sizes);
                 }
             }
             Reply::Hello { .. } | Reply::Started(_) => {}
@@ -887,7 +899,7 @@ impl Pixels {
             if let Some(pending) = self.jobs.remove(id)
                 && let Some(embed) = self.embeds.get_mut(&pending.key)
             {
-                embed.fail(&pending.key, &mut sizes);
+                embed.fail(&pending.key, &mut self.kitty, &mut sizes);
             }
         }
         if !hung.is_empty() {
