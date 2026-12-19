@@ -619,8 +619,14 @@ fn home_rows_show_each_tasks_sessions_rolled_up_as_the_web_ranks_them() {
     fixture.session(&waiting, SessionStatus::Running, 0);
     fixture.session(&waiting, SessionStatus::NeedsApproval, 0);
     let app = app_on(&mut fixture, Screen::Home);
-    let screen = draw(&mut View::default(), &app, 72, 7);
-    // The ages depend on the wall clock, so the snapshot keeps the names and labels only.
+    // Four days after the fixture's rows: an age's width sets the columns, so a wall clock
+    // would move them as the fixture's date grows older.
+    let mut view = View {
+        fixed_now_ms: Some(1_796_833_496_000 + 4 * 24 * 3_600_000),
+        ..View::default()
+    };
+    let screen = draw(&mut view, &app, 72, 7);
+    // The snapshot keeps the names and labels only.
     let rows: Vec<&str> = screen
         .lines()
         .map(|line| line.split(" · ").next().unwrap_or(line))
