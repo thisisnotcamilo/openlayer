@@ -228,6 +228,8 @@ pub enum SessionListAction {
     Pane,
     /// `a`: show the task's artifact list (ADR 0019).
     Artifacts,
+    /// `/`: search the open artifact, from this side.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,6 +257,8 @@ pub enum TranscriptAction {
     Pane,
     /// `a`: show the artifact list (ADR 0019).
     Artifacts,
+    /// `/`: search the open artifact, from this side.
+    Search,
     /// `ga` on a tool card: open the artifact the call wrote (ADR 0019).
     OpenWritten,
     /// `e` on a queued message: edit its text in the composer.
@@ -271,6 +275,8 @@ pub enum ArtifactListAction {
     Close,
     /// `Tab`: the keys back to the transcript or the session list; the list stays.
     Leave,
+    /// `/`: the prompt, though no artifact is open here to search.
+    Search,
     Help,
 }
 
@@ -346,6 +352,8 @@ pub enum ThreadsAction {
     Filter,
     /// `q`: the keys back to the viewer.
     Leave,
+    /// `/`: search the artifact's text.
+    Search,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -355,6 +363,8 @@ pub enum OutlineAction {
     Jump,
     /// `q`: the keys back to the viewer.
     Leave,
+    /// `/`: search the artifact's text.
+    Search,
     Help,
 }
 
@@ -625,6 +635,7 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('?')], action: TranscriptAction::Help, help: "Show these keys" },
         Binding { keys: &[code(KeyCode::Tab)], action: TranscriptAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: TranscriptAction::Artifacts, help: "Show the task's artifacts" },
+        Binding { keys: &[ch('/')], action: TranscriptAction::Search, help: "Search the open artifact's text" },
         Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
         Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
         Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
@@ -645,6 +656,7 @@ pub static ARTIFACT_LIST_KEYS: KeyTable<ArtifactListAction> = KeyTable {
         Binding { keys: &[code(KeyCode::Enter)], action: ArtifactListAction::Open, help: "Open the artifact" },
         Binding { keys: &[ch('q')], action: ArtifactListAction::Close, help: "Close the artifact pane" },
         Binding { keys: &[code(KeyCode::Tab)], action: ArtifactListAction::Leave, help: "Back to the conversation; the list stays" },
+        Binding { keys: &[ch('/')], action: ArtifactListAction::Search, help: "Search the open artifact's text" },
         Binding { keys: &[ch('?')], action: ArtifactListAction::Help, help: "Show these keys" },
     ],
 };
@@ -727,6 +739,7 @@ pub static THREADS_KEYS: KeyTable<ThreadsAction> = KeyTable {
         Binding { keys: &[ch('r')], action: ThreadsAction::Resolve, help: "Resolve the thread" },
         Binding { keys: &[ch('f')], action: ThreadsAction::Filter, help: "Show open, resolved, or all comments" },
         Binding { keys: &[ch('q')], action: ThreadsAction::Leave, help: "Back to the document" },
+        Binding { keys: &[ch('/')], action: ThreadsAction::Search, help: "Search the artifact's text" },
     ],
 };
 
@@ -747,6 +760,7 @@ pub static OUTLINE_KEYS: KeyTable<OutlineAction> = KeyTable {
         Binding { keys: &[ctrl('b')], action: OutlineAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[code(KeyCode::Enter)], action: OutlineAction::Jump, help: "Go to the heading, at the top of the screen" },
         Binding { keys: &[ch('q')], action: OutlineAction::Leave, help: "Back to the document" },
+        Binding { keys: &[ch('/')], action: OutlineAction::Search, help: "Search the artifact's text" },
         Binding { keys: &[ch('?')], action: OutlineAction::Help, help: "Show these keys" },
     ],
 };
@@ -853,6 +867,7 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
         Binding { keys: &[code(KeyCode::Tab)], action: SessionListAction::Pane, help: "The keys to the artifact pane" },
         Binding { keys: &[ch('a')], action: SessionListAction::Artifacts, help: "Show the task's artifacts" },
+        Binding { keys: &[ch('/')], action: SessionListAction::Search, help: "Search the open artifact's text" },
     ],
 };
 
@@ -1115,7 +1130,7 @@ impl Action for ArtifactListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::Close | Self::Leave | Self::Help => Reach::Mode,
+            Self::Open | Self::Close | Self::Leave | Self::Search | Self::Help => Reach::Mode,
         }
     }
 }
@@ -1149,7 +1164,7 @@ impl Action for OutlineAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Jump | Self::Leave | Self::Help => Reach::Mode,
+            Self::Jump | Self::Leave | Self::Search | Self::Help => Reach::Mode,
         }
     }
 }
@@ -1185,7 +1200,7 @@ impl Action for ThreadsAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Jump | Self::Leave => Reach::Mode,
+            Self::Jump | Self::Leave | Self::Search => Reach::Mode,
             Self::Resolve => Reach::Item,
             Self::Filter => Reach::View,
         }
@@ -1201,6 +1216,7 @@ impl Action for TranscriptAction {
             | Self::GoHome
             | Self::Help
             | Self::Pane
+            | Self::Search
             | Self::OpenWritten => Reach::Mode,
             Self::Artifacts => Reach::View,
             Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
@@ -1239,7 +1255,7 @@ impl Action for SessionListAction {
     fn reach(self) -> Reach {
         match self {
             Self::Move(_) => Reach::Move,
-            Self::Open | Self::GoHome | Self::Help | Self::Pane => Reach::Mode,
+            Self::Open | Self::GoHome | Self::Help | Self::Pane | Self::Search => Reach::Mode,
             Self::Approve | Self::Deny => Reach::Item,
             Self::ApproveAll => Reach::Session,
             Self::Artifacts => Reach::View,

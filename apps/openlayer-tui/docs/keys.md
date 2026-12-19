@@ -111,6 +111,7 @@ The filter matches a task's name or slug, ignoring case.
 | `?` | Show these keys |
 | `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
+| `/` | Search the open artifact's text |
 
 A task opens on its sessions, most recently active first, archived last (ADR-58). `y`, `n`, and `Y` act on the session under the cursor. Until that session's approvals have loaded, they say to open the session.
 
@@ -141,6 +142,7 @@ A task opens on its sessions, most recently active first, archived last (ADR-58)
 | `?` | Show these keys |
 | `Tab` | The keys to the artifact pane |
 | `a` | Show the task's artifacts |
+| `/` | Search the open artifact's text |
 | `ga` | Open the artifact the tool call wrote |
 | `e` | Edit the queued message under the cursor |
 | `A` | Turn auto-accept edits on or off |
@@ -207,6 +209,7 @@ Typing a `/` word opens the slash command menu over the composer: the commands a
 | `Enter` | Open the artifact |
 | `q` | Close the artifact pane |
 | `Tab` | Back to the conversation; the list stays |
+| `/` | Search the open artifact's text |
 | `?` | Show these keys |
 
 ## Artifact viewer
@@ -276,6 +279,7 @@ A draft left with `Esc` comes back when `c` starts a comment on the same blocks,
 | `r` | Resolve the thread |
 | `f` | Show open, resolved, or all comments |
 | `q` | Back to the document |
+| `/` | Search the artifact's text |
 
 ## Outline
 
@@ -291,6 +295,7 @@ A draft left with `Esc` comes back when `c` starts a comment on the same blocks,
 | `ctrl-b` | A screen up |
 | `Enter` | Go to the heading, at the top of the screen |
 | `q` | Back to the document |
+| `/` | Search the artifact's text |
 | `?` | Show these keys |
 
 While the document has the keys, the outline marks the section the cursor is in. `go` on a hidden outline shows it until the keys go back.
@@ -302,6 +307,8 @@ While the document has the keys, the outline marks the section the cursor is in.
 | Any character | Type it |
 | `Backspace` | Delete the last character; on an empty search, leave it |
 | `Enter` | Go to the next match |
+
+`/` opens the search from the artifact, its outline, its comments, the artifact list, the transcript, and the session list. `Enter` moves the keys to the document, where they stay with or without a match. `Esc` gives them back to the side `/` was pressed on. On a screen too narrow for both sides the artifact shows while the search is typed. With no artifact open, on a page or an image, or before the text has loaded, the search still takes what is typed, so no letter runs as a key; `Enter` then says why there is nothing to search, and the keys go back.
 
 The search reads the artifact's text without its markdown syntax, ignoring case, and starts below the cursor's row. Every match is highlighted until `Esc`. `n` and `N` take counts and go on from the other end with a notice. They work while the artifact has the keys; in the transcript `n` denies a tool call.
 

@@ -387,6 +387,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
             screen.pane = PaneFocus::Artifact;
         }
         TranscriptAction::Artifacts => crate::artifact::show_list(app),
+        TranscriptAction::Search => artifact::open_search(app),
         TranscriptAction::OpenWritten => open_written(app),
         TranscriptAction::EditQueued => edit_queued(app),
         TranscriptAction::AutoAccept => toggle_auto_accept(app),

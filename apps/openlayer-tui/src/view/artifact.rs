@@ -339,10 +339,7 @@ fn doc_lines(
     let selected = match &viewer.mode {
         ViewerMode::Selecting { from } => Some(viewer.cursor.min(*from)..=viewer.cursor.max(*from)),
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
-        ViewerMode::Normal
-        | ViewerMode::Threads { .. }
-        | ViewerMode::Outline { .. }
-        | ViewerMode::Searching(_) => None,
+        ViewerMode::Normal | ViewerMode::Threads { .. } | ViewerMode::Outline { .. } => None,
     };
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(margin));

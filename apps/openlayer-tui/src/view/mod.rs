@@ -24,7 +24,7 @@ use ratatui::widgets::Paragraph;
 
 use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
-use openlayer_tui_app::artifact::{Viewer, ViewerMode, takes_comments};
+use openlayer_tui_app::artifact::{Viewer, takes_comments};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
     App, ArtifactPane, Connection, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
@@ -99,7 +99,7 @@ impl View {
                 draw_header(frame, header, &environment, title, None, &view.health, None);
                 let approvals = task::cursor_session(screen, &view)
                     .and_then(|session| app.client.pending_approvals_of(&session.id));
-                let pane = (&screen.artifacts, screen.pane, &screen.task);
+                let pane = (&screen.artifacts, &screen.task);
                 if let Some(main) = with_pane(frame, body, app, pane, now_ms, &mut out) {
                     task::draw(frame, main, screen, &view, approvals, now_ms);
                 }
@@ -131,7 +131,7 @@ impl View {
             Some(Overlay::OwnerPicker { cursor, selected }) => {
                 overlay::owner_picker(frame, body, app, *cursor, selected);
             }
-            Some(Overlay::CommandLine(_)) | None => {}
+            Some(Overlay::CommandLine(_) | Overlay::Search(_)) | None => {}
         }
         if let Connection::Failed(error) = &app.connection {
             overlay::disconnected(frame, frame.area(), error, &environment);
@@ -189,9 +189,9 @@ impl View {
             &view.health(),
             view.live_status(),
         );
-        let pane = (&screen.artifacts, screen.pane, &screen.target.task);
+        let pane = (&screen.artifacts, &screen.target.task);
         if let Some(main) = with_pane(frame, body, app, pane, now_ms, out) {
-            let content = (&view, &written, app.numbers);
+            let content = (&view, &written, (app.numbers, app.side()));
             session::draw(frame, main, screen, content, turns, now_ms);
         }
     }
@@ -203,13 +203,14 @@ fn with_pane(
     frame: &mut Frame<'_>,
     body: Rect,
     app: &App,
-    (pane, focus, task): (&ArtifactPane, PaneFocus, &openlayer_client::TaskId),
+    (pane, task): (&ArtifactPane, &openlayer_client::TaskId),
     now_ms: i64,
     out: &mut artifact::Out<'_>,
 ) -> Option<Rect> {
-    let (main, beside) = artifact::areas(body, pane, focus, app.pane_geometry());
+    let side = app.side();
+    let (main, beside) = artifact::areas(body, pane, side, app.pane_geometry());
     if let Some(area) = beside {
-        let focused = focus == PaneFocus::Artifact;
+        let focused = side == PaneFocus::Artifact;
         artifact::draw(frame, area, (app, pane, task), focused, now_ms, out);
     }
     main
@@ -287,14 +288,13 @@ fn draw_header(
 /// The command line or the search while one is typed, else the last notice, else the layer's
 /// hint.
 fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) {
-    if let Some(Overlay::CommandLine(line)) = &app.overlay {
-        overlay::prompt(frame, area, ':', line);
-        return;
-    }
-    if app.layer() == Layer::Search
-        && let Some(ViewerMode::Searching(query)) = viewer(app).map(|viewer| &viewer.mode)
-    {
-        overlay::prompt(frame, area, '/', query);
+    let prompt = match &app.overlay {
+        Some(Overlay::CommandLine(line)) => Some((':', line)),
+        Some(Overlay::Search(query)) => Some(('/', query)),
+        _ => None,
+    };
+    if let Some((key, typed)) = prompt {
+        overlay::prompt(frame, area, key, typed);
         return;
     }
     let line = match app.notice() {

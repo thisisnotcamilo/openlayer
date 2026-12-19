@@ -1,4 +1,4 @@
-//! Layers drawn over a screen: the command line, help, and the quit question.
+//! Layers drawn over a screen: the command line, the search prompt, help, and the questions.
 
 use openlayer_client::view::{Member, ScopeMode};
 
@@ -11,6 +11,8 @@ use crate::keys::{
 #[derive(Debug)]
 pub enum Overlay {
     CommandLine(String),
+    /// What to search the open artifact for, after `/`.
+    Search(String),
     /// The keys of the layer that was active when `?` was pressed, and the scroll offset.
     Help {
         layer: Layer,
@@ -52,6 +54,7 @@ impl Overlay {
     pub fn layer(&self) -> Layer {
         match self {
             Self::CommandLine(_) => Layer::CommandLine,
+            Self::Search(_) => Layer::Search,
             Self::Help { .. } => Layer::Help,
             Self::ConfirmQuit => Layer::ConfirmQuit,
             Self::ConfirmInterrupt { .. } => Layer::ConfirmInterrupt,

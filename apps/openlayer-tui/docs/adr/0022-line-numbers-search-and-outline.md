@@ -16,6 +16,9 @@
 **Search**
 
 - **`/` searches the artifact's text as the reader sees it**, ignoring case: no markdown syntax, no link addresses, and a line break reads as a space. `Enter` starts below the cursor's line. `n` and `N` go from match to match, take counts, and wrap with a notice. `Esc` clears.
+- **`/` searches the open artifact from every side**: the document, the outline, the comments, the artifact list, the transcript, and the session list. `/` was bound only in the document, so on another side the letters after it ran as keys: with a tool call waiting, `/yaml` in the transcript approved it and `/notes` denied it, and `/retry` in the comments resolved a thread.
+- **The prompt is an overlay, like the command line**, so it stores no side to go back to. `Esc` uncovers the side `/` was pressed on, with its cursor. `Enter` moves the keys to the document, and they stay there without a match too, for the next `/`. `App::side()` puts the artifact on view while a search of it is typed, which a screen too narrow to split needs.
+- **The prompt opens even where there is nothing to search**: with no artifact open, on a page or an image, or before the text has loaded. `Enter` says why, and nothing moved.
 - **`n` denies nothing while a search is on.** Each layer has its own table, so `n` searches only while the artifact has the keys, and in the transcript and the session list it denies a tool call. Pressed on the wrong side of a split it would deny one for good, so there it only says to end the search first. `y` and `Y` are unchanged.
 
 **Outline**
@@ -29,5 +32,7 @@
 - **Numbering the items a compaction folded.** `j` would move with nothing moving on screen, which ADR-53's amendment removed from tables.
 - **`n` by line instead of by match.** A code block is one line, and a match deep in it would be skipped.
 - **Letting the document shrink under 60 columns for `go`.** The width rule would then have an exception to learn.
+- **Dropping what is typed after a `/` that has nothing to search.** The terminal does not say where a search ends and the next key begins, so the app would have to guess when letters are keys again. A prompt shows where the text goes, and `Enter` or `Esc` ends it.
+- **A `/` that only says why it cannot search.** The notice does not stop the next letter from running.
 - **`n` searching from either side**, or a question before every denial. The first breaks the rule that keys belong to the side with the cursor, the second slows every denial that is meant.
 - **The prototype's split, which never hid the session by itself.** With both columns at 160 columns it left the document about 12.

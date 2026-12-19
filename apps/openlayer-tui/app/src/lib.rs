@@ -177,6 +177,8 @@ pub enum Refused {
     NoComments,
     /// `o` or `go` on an artifact other than markdown.
     NoOutline,
+    /// A search with no artifact open.
+    NoArtifactOpen,
     /// `/`, `n`, or `N` before the artifact's body has loaded.
     ArtifactLoading,
     /// `/`, `n`, or `N` on a page or an image.
@@ -466,18 +468,13 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             artifact::clear_search(app);
             done
         }
-        // `Esc` cancels the selection, the draft (kept in the viewer's history of one), the
-        // search being typed, or the keys of the outline or the comments column; it never pops
-        // the back stack (ADR-59).
+        // `Esc` cancels the selection, the draft (kept in the viewer's history of one), or the
+        // keys of the outline or the comments column; it never pops the back stack (ADR-59).
         (
-            Layer::Selecting
-            | Layer::CommentEditor
-            | Layer::Threads
-            | Layer::Outline
-            | Layer::Search,
+            Layer::Selecting | Layer::CommentEditor | Layer::Threads | Layer::Outline,
             ModeKey::Escape,
         )
-        | (Layer::Selecting | Layer::CommentEditor | Layer::Search, ModeKey::Interrupt) => {
+        | (Layer::Selecting | Layer::CommentEditor, ModeKey::Interrupt) => {
             artifact::cancel_mode(app);
             done
         }
@@ -502,13 +499,14 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
         }
         (
             Layer::CommandLine
+            | Layer::Search
             | Layer::Help
             | Layer::ConfirmQuit
             | Layer::ConfirmInterrupt
             | Layer::OwnerPicker,
             ModeKey::Escape,
         )
-        | (Layer::CommandLine, ModeKey::Interrupt) => {
+        | (Layer::CommandLine | Layer::Search, ModeKey::Interrupt) => {
             app.overlay = None;
             done
         }
@@ -527,13 +525,12 @@ fn paste(app: &mut App, text: &str) {
             }
         }
         Layer::HomeFilter => app.home.type_filter(&one_line(text)),
-        Layer::CommandLine => {
-            if let Some(Overlay::CommandLine(line)) = &mut app.overlay {
+        Layer::CommandLine | Layer::Search => {
+            if let Some(Overlay::CommandLine(line) | Overlay::Search(line)) = &mut app.overlay {
                 line.push_str(&one_line(text));
             }
         }
         Layer::CommentEditor => artifact::paste(app, text),
-        Layer::Search => artifact::type_search(app, &one_line(text)),
         Layer::Disconnected
         | Layer::SignIn
         | Layer::HomeList

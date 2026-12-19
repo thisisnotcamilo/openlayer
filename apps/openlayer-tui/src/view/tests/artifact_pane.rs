@@ -64,7 +64,7 @@ fn session_pane(size: (u16, u16)) -> Pane {
     pane(size, |target| Screen::Session(SessionScreen::open(target)))
 }
 
-/// Types `keys`, a `<Tab>` or `<Enter>` named, syncing what the client wants after each.
+/// Types `keys`, a `<Tab>`, `<Enter>`, or `<Esc>` named, syncing what the client wants after each.
 fn keys(pane: &mut Pane, keys: &str) {
     let mut rest = keys;
     while let Some(c) = rest.chars().next() {
@@ -72,6 +72,8 @@ fn keys(pane: &mut Pane, keys: &str) {
             (KeyCode::Tab, 5)
         } else if rest.starts_with("<Enter>") {
             (KeyCode::Enter, 7)
+        } else if rest.starts_with("<Esc>") {
+            (KeyCode::Esc, 5)
         } else {
             (KeyCode::Char(c), c.len_utf8())
         };
@@ -302,6 +304,25 @@ fn a_search_is_typed_on_the_bottom_line_and_marks_each_match_until_esc() {
     // When it goes past the last match, then the bottom line says so
     keys(&mut pane, "4n");
     insta::assert_snapshot!("search_wrapped_80", draw(&pane.app));
+}
+
+#[test]
+fn a_search_from_the_transcript_shows_the_artifact_while_it_is_typed() {
+    // Given the plan open on a screen too narrow to split, and the keys in the transcript
+    let mut pane = session_pane((80, 16));
+    keys(&mut pane, "a<Enter><Tab>");
+    let transcript = draw(&pane.app);
+    assert!(!transcript.contains("plan.md"), "{transcript}");
+    // When the user types a search, then the plan shows over the prompt
+    keys(&mut pane, "/the");
+    let screen = draw(&pane.app);
+    assert!(
+        screen.contains("plan.md") && screen.contains("/the"),
+        "{screen}"
+    );
+    // And Esc brings the transcript back as it was
+    keys(&mut pane, "<Esc>");
+    assert_eq!(draw(&pane.app), transcript);
 }
 
 #[test]

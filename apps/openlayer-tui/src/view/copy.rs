@@ -500,6 +500,7 @@ fn refused(refused: &Refused) -> String {
         Refused::SessionLoading => {
             "The session is still loading. Try again in a moment.".to_owned()
         }
+        Refused::NoArtifactOpen => "Open an artifact to search its text.".to_owned(),
         Refused::ArtifactLoading => "Nothing to search until the artifact loads.".to_owned(),
         Refused::NotSearchable => "Only artifacts with text can be searched.".to_owned(),
         Refused::NoSearch => "Press / to search the artifact first.".to_owned(),

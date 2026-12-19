@@ -143,6 +143,7 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
             screen.pane = PaneFocus::Artifact;
         }
         SessionListAction::Artifacts => crate::artifact::show_list(app),
+        SessionListAction::Search => crate::artifact::open_search(app),
         SessionListAction::Help => {
             app.overlay = Some(super::Overlay::help(crate::keys::Layer::SessionList));
         }

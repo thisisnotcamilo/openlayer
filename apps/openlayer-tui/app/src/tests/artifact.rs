@@ -718,6 +718,188 @@ fn n_denies_no_tool_call_while_a_search_is_on_beside_it() {
     }
 }
 
+/// A session or the task's session list, as `on_list` says, with a tool call waiting, the plan
+/// ("First step." and "Second step."), and a page before it in the list.
+fn waiting_review(on_list: bool) -> Review {
+    let mut review = review(SessionStatus::NeedsApproval, |target| {
+        if on_list {
+            Screen::Task(TaskScreen::new(target.task))
+        } else {
+            Screen::Session(SessionScreen::open(target))
+        }
+    });
+    let task = review.task();
+    review.fixture.artifact(&task, "board.html", "<p>step</p>");
+    let session = review.session.clone();
+    review
+        .fixture
+        .pending_bash_approval(&session, "rm -rf build");
+    sync(&mut review);
+    calls(&mut review.app);
+    review
+}
+
+impl Review {
+    fn task(&self) -> TaskId {
+        match &self.app.screen {
+            Screen::Session(screen) => screen.target.task.clone(),
+            Screen::Task(screen) => screen.task.clone(),
+            Screen::Home => panic!("a task on screen"),
+        }
+    }
+
+    fn artifacts(&self) -> &crate::ArtifactPane {
+        match &self.app.screen {
+            Screen::Session(screen) => &screen.artifacts,
+            Screen::Task(screen) => &screen.artifacts,
+            Screen::Home => panic!("a task on screen"),
+        }
+    }
+}
+
+#[test]
+fn what_is_typed_after_slash_answers_no_tool_call_on_any_side() {
+    for on_list in [false, true] {
+        let main = if on_list {
+            Layer::SessionList
+        } else {
+            Layer::Transcript
+        };
+        for (open, side, refused) in [
+            // Given no artifact open, the list beside, or the list with the keys
+            ("", main, Refused::NoArtifactOpen),
+            ("a<Tab>", main, Refused::NoArtifactOpen),
+            ("a", Layer::ArtifactList, Refused::NoArtifactOpen),
+            // Given a page, whose own keys `/` does not leave either
+            ("a<Enter><Tab>", main, Refused::NotSearchable),
+            ("a<Enter>", Layer::Document, Refused::NotSearchable),
+            // Given the plan, its body still loading
+            ("aG<Enter><Tab>", main, Refused::ArtifactLoading),
+            ("aG<Enter>", Layer::Document, Refused::ArtifactLoading),
+        ] {
+            let mut review = waiting_review(on_list);
+            let loading = refused == Refused::ArtifactLoading;
+            press(&mut review.app, open);
+            if !loading {
+                sync(&mut review);
+            }
+            let app = &mut review.app;
+            assert_eq!(app.layer(), side, "{open}");
+            for word in ["/yaml", "/Yaml", "/notes"] {
+                // When the user types a search, then it answers no tool call
+                press(app, word);
+                let answers: Vec<_> = calls(app).iter().filter_map(answered).collect();
+                assert_eq!(answers, [], "{open} {word}");
+                assert_eq!(app.layer(), Layer::Search, "{open} {word}");
+                // When the user leaves it with Esc, then the keys go back
+                press(app, "<Esc>");
+                assert_eq!(app.layer(), side, "{open} {word}");
+                // When the user runs it, then it says why not, and the keys go back too
+                press(app, &format!("{word}<Enter>"));
+                assert_eq!(
+                    app.notice(),
+                    Some(&Notice::Refused(refused.clone())),
+                    "{open} {word}"
+                );
+                assert_eq!(app.layer(), side, "{open} {word}");
+            }
+            assert!(calls(app).iter().all(|call| answered(call).is_none()));
+        }
+    }
+}
+
+#[test]
+fn slash_beside_an_open_artifact_searches_it_and_esc_gives_the_keys_back() {
+    for on_list in [false, true] {
+        let main = if on_list {
+            Layer::SessionList
+        } else {
+            Layer::Transcript
+        };
+        // Given the plan, which shows comments and no outline, and the keys in each other side
+        for (open, side) in [
+            ("<Tab>", main),
+            ("gc", Layer::Threads),
+            ("go", Layer::Outline),
+        ] {
+            let mut review = waiting_review(on_list);
+            press(&mut review.app, "aG<Enter>");
+            sync(&mut review);
+            let app = &mut review.app;
+            press(app, open);
+            assert_eq!(app.layer(), side);
+
+            // When the prompt opens, then the artifact shows, as after Tab
+            press(app, "/");
+            assert_eq!(app.side(), crate::PaneFocus::Artifact);
+            press(app, "<Esc>");
+            // When Esc, or Backspace on an empty search, then nothing moved
+            for left in ["/second<Esc>", "/<BS>", "/<Enter>"] {
+                press(app, left);
+                assert_eq!(app.layer(), side, "{left}");
+            }
+            // When Enter finds a match, then the document has the keys, on the match
+            press(app, "/second<Enter>");
+            assert_eq!(app.layer(), Layer::Document, "{open}");
+            let found = |review: &Review| review.artifacts().viewer().expect("the plan").cursor;
+            assert_eq!(found(&review), 2, "{open}");
+
+            // When Enter finds none, then the document has the keys too, for n and the next /
+            let app = &mut review.app;
+            press(app, open);
+            press(app, "/zzz<Enter>");
+            assert_eq!(app.layer(), Layer::Document, "{open}");
+            assert_eq!(
+                app.notice(),
+                Some(&Notice::Refused(Refused::NoMatch("zzz".to_owned())))
+            );
+            assert!(calls(app).iter().all(|call| answered(call).is_none()));
+        }
+    }
+}
+
+#[test]
+fn slash_retry_in_the_comments_column_resolves_nothing() {
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter>");
+    sync(&mut review);
+    let app = &mut review.app;
+    calls(app);
+
+    // When the user searches from the comments column, the cursor on an open thread
+    press(app, "gc/retry");
+
+    // Then the thread stays open
+    assert_eq!(open_threads(app, &review.plan), ["Say why."]);
+    assert!(calls(app).is_empty());
+    assert_eq!(app.layer(), Layer::Search);
+}
+
+#[test]
+fn a_search_waits_for_a_body_that_loads_while_it_is_typed_and_keeps_a_draft() {
+    // Given the plan still loading beside the transcript
+    let mut review = session_review(SessionStatus::ReadyForInput);
+    press(&mut review.app, "a<Enter><Tab>/second");
+    sync(&mut review);
+    press(&mut review.app, "<Enter>");
+    assert_eq!(review.app.layer(), Layer::Document);
+    assert_eq!(viewer(&review.app).cursor, 2);
+
+    // Given a comment the server refuses once the keys are in the transcript
+    press(&mut review.app, "cWhich?<Enter><Tab>");
+    let posted = calls(&mut review.app);
+    let input = fixtures::refuse(&posted[0]).expect("a post");
+    send(&mut review.app, Msg::Core(input));
+    assert!(matches!(viewer(&review.app).mode, ViewerMode::Composing(_)));
+    // When the user searches from the transcript, then the draft is kept for its block
+    let app = &mut review.app;
+    press(app, "/second<Enter>c");
+    let ViewerMode::Composing(draft) = &viewer(app).mode else {
+        panic!("the editor");
+    };
+    assert_eq!(draft.text, "Which?");
+}
+
 #[test]
 fn a_search_finds_its_matches_again_in_a_new_version_and_says_where_it_cannot_search() {
     let mut review = session_review(SessionStatus::ReadyForInput);
@@ -725,7 +907,7 @@ fn a_search_finds_its_matches_again_in_a_new_version_and_says_where_it_cannot_se
     review.fixture.artifact(&task, "board.html", "<p>step</p>");
     review.app.client = review.fixture.build(fixtures::environment());
     // Given the plan still loading, then / says so
-    press(&mut review.app, "aj<Enter>/");
+    press(&mut review.app, "aj<Enter>/x<Enter>");
     let notice = |app: &App| app.notice().cloned();
     let refused = |why| Some(Notice::Refused(why));
     assert_eq!(notice(&review.app), refused(Refused::ArtifactLoading));
@@ -743,7 +925,7 @@ fn a_search_finds_its_matches_again_in_a_new_version_and_says_where_it_cannot_se
     // Given a page, now below the plan in the list, then / says what can be searched
     press(&mut review.app, "qj<Enter>");
     sync(&mut review);
-    press(&mut review.app, "/");
+    press(&mut review.app, "/x<Enter>");
     assert_eq!(notice(&review.app), refused(Refused::NotSearchable));
 }
 

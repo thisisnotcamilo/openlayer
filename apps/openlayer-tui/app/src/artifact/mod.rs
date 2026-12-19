@@ -201,8 +201,6 @@ pub enum ViewerMode {
     Outline {
         cursor: usize,
     },
-    /// Typing what to search for.
-    Searching(String),
 }
 
 /// A comment being written. Owned by the viewer of the artifact it is about, so it can only
@@ -235,7 +233,6 @@ impl ArtifactPane {
                 ViewerMode::Composing(_) => Layer::CommentEditor,
                 ViewerMode::Threads { .. } => Layer::Threads,
                 ViewerMode::Outline { .. } => Layer::Outline,
-                ViewerMode::Searching(_) => Layer::Search,
             },
         }
     }
@@ -562,6 +559,20 @@ pub fn thread_block(thread: &Thread) -> Option<BlockIndex> {
 }
 
 impl App {
+    /// The side that has the keys, which fills a screen too narrow for both. The artifact has
+    /// them while a search of it is typed, whichever side `/` was pressed on.
+    pub fn side(&self) -> PaneFocus {
+        let (pane, focus) = match &self.screen {
+            Screen::Session(screen) => (&screen.artifacts, screen.pane),
+            Screen::Task(screen) => (&screen.artifacts, screen.pane),
+            Screen::Home => return PaneFocus::Main,
+        };
+        match (&self.overlay, pane.viewer()) {
+            (Some(Overlay::Search(_)), Some(_)) => PaneFocus::Artifact,
+            _ => focus,
+        }
+    }
+
     /// Where the pane on view draws, for the update and the view alike.
     pub fn pane_geometry(&self) -> PaneGeometry {
         PaneGeometry::of(self.size, self.asked())
@@ -640,13 +651,17 @@ fn task_of(app: &App) -> Option<openlayer_client::TaskId> {
     }
 }
 
-/// Gives the keys back to the transcript or the session list.
-fn leave(app: &mut App) {
+fn give_keys(app: &mut App, side: PaneFocus) {
     match &mut app.screen {
-        Screen::Session(screen) => screen.pane = PaneFocus::Main,
-        Screen::Task(screen) => screen.pane = PaneFocus::Main,
+        Screen::Session(screen) => screen.pane = side,
+        Screen::Task(screen) => screen.pane = side,
         Screen::Home => {}
     }
+}
+
+/// Gives the keys back to the transcript or the session list.
+fn leave(app: &mut App) {
+    give_keys(app, PaneFocus::Main);
 }
 
 /// Shows the list and gives it the keys: `a` on the transcript or the session list.
@@ -1005,6 +1020,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: Option<u32>
             leave(app);
         }
         ArtifactListAction::Leave => leave(app),
+        ArtifactListAction::Search => open_search(app),
         ArtifactListAction::Help => {
             app.overlay = Some(Overlay::help(Layer::ArtifactList));
         }
@@ -1184,6 +1200,7 @@ pub(super) fn outline(app: &mut App, action: OutlineAction, count: Option<u32>) 
             }
         }
         OutlineAction::Leave => viewer.mode = ViewerMode::Normal,
+        OutlineAction::Search => open_search(app),
         OutlineAction::Help => {
             app.overlay = Some(Overlay::help(Layer::Outline));
         }
@@ -1201,55 +1218,57 @@ fn text_of<'a>(view: &openlayer_client::view::ArtifactView<'a>) -> Result<Text<'
     }
 }
 
-/// `/`: the search prompt, over text that can be searched.
-fn open_search(app: &mut App) {
-    let App { client, screen, .. } = app;
-    let Some((viewer, task)) = viewer_on(screen) else {
-        return;
-    };
-    match text_of(&client.artifact_view(task, &viewer.artifact)) {
-        Ok(_) => viewer.mode = ViewerMode::Searching(String::new()),
-        Err(refused) => app.notify(Notice::Refused(refused)),
-    }
+/// `/` on every side of a task or a session. The prompt opens even over nothing to search, so
+/// that no letter typed after it runs as a key.
+pub(super) fn open_search(app: &mut App) {
+    app.overlay = Some(Overlay::Search(String::new()));
 }
 
-/// The search prompt. `Enter` searches from the cursor's line on; with nothing typed it leaves.
+/// The search prompt. It lies over the screen, so leaving it gives the keys back to the side it
+/// was opened on.
 pub(super) fn search(app: &mut App, action: SearchAction) -> Flow {
+    let Some(Overlay::Search(query)) = &mut app.overlay else {
+        return Flow::Continue;
+    };
     match action {
-        SearchAction::Type(c) => type_search(app, c.encode_utf8(&mut [0; 4])),
+        SearchAction::Type(c) => query.push(c),
+        SearchAction::Backspace if query.is_empty() => app.overlay = None,
         SearchAction::Backspace => {
-            if let Some((viewer, _)) = viewer_on(&mut app.screen)
-                && let ViewerMode::Searching(query) = &mut viewer.mode
-                && query.pop().is_none()
-            {
-                viewer.mode = ViewerMode::Normal;
-            }
+            query.pop();
         }
-        SearchAction::Run => run_search(app),
+        SearchAction::Run => {
+            let query = std::mem::take(query);
+            app.overlay = None;
+            run_search(app, query);
+        }
     }
     Flow::Continue
 }
 
-pub(super) fn type_search(app: &mut App, text: &str) {
-    if let Some((viewer, _)) = viewer_on(&mut app.screen)
-        && let ViewerMode::Searching(query) = &mut viewer.mode
-    {
-        query.push_str(text);
+/// `Enter` in the prompt: the keys to the document, on the first match from the cursor's line
+/// on. Nothing moves when nothing was typed or nothing can be searched.
+fn run_search(app: &mut App, query: String) {
+    let searchable = match pane(app).and_then(ArtifactPane::viewer).zip(task_ref(app)) {
+        Some((viewer, task)) => {
+            text_of(&app.client.artifact_view(task, &viewer.artifact)).map(drop)
+        }
+        None => Err(Refused::NoArtifactOpen),
+    };
+    if let Err(refused) = searchable {
+        app.notify(Notice::Refused(refused));
+        return;
     }
-}
-
-fn run_search(app: &mut App) {
+    if query.is_empty() {
+        return;
+    }
+    give_keys(app, PaneFocus::Artifact);
+    cancel_mode(app);
+    // The outline may hide now, which lays the document out at another width.
+    refresh(app);
     let App { client, screen, .. } = app;
     let Some((viewer, task)) = viewer_on(screen) else {
         return;
     };
-    let ViewerMode::Searching(query) = std::mem::replace(&mut viewer.mode, ViewerMode::Normal)
-    else {
-        return;
-    };
-    if query.is_empty() {
-        return;
-    }
     let view = client.artifact_view(task, &viewer.artifact);
     let hash = view
         .artifact()
@@ -1536,6 +1555,7 @@ pub(super) fn threads(app: &mut App, action: ThreadsAction, count: Option<u32>) 
             *cursor = None;
         }
         ThreadsAction::Leave => viewer.mode = ViewerMode::Normal,
+        ThreadsAction::Search => open_search(app),
     }
     Flow::Continue
 }
@@ -1570,8 +1590,8 @@ pub(super) fn reload(app: &mut App) {
     app.client.reload_body(&artifact);
 }
 
-/// `Esc` while selecting, in the comment editor, the search prompt, the outline, or the comments
-/// column: back to normal mode.
+/// `Esc` while selecting, in the comment editor, the outline, or the comments column: back to
+/// normal mode.
 /// A draft is kept, and `c` on the same blocks brings it back.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {

@@ -181,7 +181,7 @@ pub(super) fn draw(
     frame: &mut Frame<'_>,
     area: Rect,
     screen: &SessionScreen,
-    (view, written, numbers): (&SessionView<'_>, &Written<'_>, Numbers),
+    (view, written, (numbers, side)): (&SessionView<'_>, &Written<'_>, (Numbers, PaneFocus)),
     cache: &mut TurnCache,
     now_ms: i64,
 ) {
@@ -247,7 +247,7 @@ pub(super) fn draw(
         draw_queued(frame, queue, queued, selected, (gutter, stops.queued(0)));
     }
     draw_composer(frame, composer, screen);
-    let content = (view, written);
+    let content = (view, written, side);
     draw_transcript(frame, transcript, screen, content, cache, (&stops, gutter));
 }
 
@@ -255,7 +255,7 @@ fn draw_transcript(
     frame: &mut Frame<'_>,
     transcript: Rect,
     screen: &SessionScreen,
-    (view, written): (&SessionView<'_>, &Written<'_>),
+    (view, written, side): (&SessionView<'_>, &Written<'_>, PaneFocus),
     cache: &mut TurnCache,
     (stops, gutter): (&Stops<'_>, Gutter),
 ) {
@@ -304,7 +304,7 @@ fn draw_transcript(
             }),
     };
     // The bar shows where keys act, so it goes while the artifact pane has them.
-    let marked = screen.pane == PaneFocus::Main;
+    let marked = side == PaneFocus::Main;
     let lines = walker.window(&screen.cursor, usize::from(transcript.height), marked);
     walker.cache.end_frame();
     frame.render_widget(Paragraph::new(lines), transcript);
