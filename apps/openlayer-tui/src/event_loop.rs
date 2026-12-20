@@ -103,6 +103,9 @@ pub async fn run(start: Start) -> io::Result<()> {
         };
         let driver = driver_of(&mut link);
         if perform(flow, &mut app, driver, &mut shell, &mut pixels)? {
+            if let Some(driver) = driver_of(&mut link) {
+                driver.finish_sign_out().await;
+            }
             timing.record_peak_memory(Process::Tui);
             return Ok(());
         }
