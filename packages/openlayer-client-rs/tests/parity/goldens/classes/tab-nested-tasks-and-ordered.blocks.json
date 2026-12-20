@@ -1,0 +1,14 @@
+[
+	{
+		"blockType": "paragraph",
+		"blockText": "a"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": " [x] b\n [ ] c"
+	},
+	{
+		"blockType": "paragraph",
+		"blockText": "one\n x\n y"
+	}
+]
