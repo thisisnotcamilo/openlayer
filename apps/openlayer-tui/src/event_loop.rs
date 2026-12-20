@@ -478,7 +478,7 @@ async fn recv(link: &mut Option<(Driver, Inbox)>) -> Option<Input> {
 /// Hands the app's pixel demand to `Pixels` and the sizes it learns back to the app, until
 /// they settle: a size changes the layout, which can change the demand. Each size is
 /// reported once, so this ends.
-fn want_pixels(
+pub(crate) fn want_pixels(
     app: &mut App,
     mut driver: Option<&mut Driver>,
     pixels: &mut Pixels,

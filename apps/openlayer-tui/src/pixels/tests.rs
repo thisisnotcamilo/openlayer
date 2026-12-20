@@ -61,7 +61,7 @@ fn page(rows: Option<Range<u32>>) -> Demand<'static> {
     }
 }
 
-fn reply(pixels: &mut Pixels, reply: Reply) -> Vec<(EmbedKey, EmbedSize)> {
+pub(crate) fn reply(pixels: &mut Pixels, reply: Reply) -> Vec<(EmbedKey, EmbedSize)> {
     let generation = pixels.worker.generation();
     pixels.apply(WorkerEvent::Reply { generation, reply }, Instant::now())
 }

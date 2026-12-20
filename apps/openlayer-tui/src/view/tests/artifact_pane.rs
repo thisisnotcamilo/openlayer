@@ -10,6 +10,8 @@ use openlayer_tui_app::{
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
+use crate::event_loop::want_pixels;
+use crate::pixels::tests::{cell, reply, stand_in};
 use crate::view::View;
 
 /// An hour after the fixture's rows were written, so ages read the same on every run.
@@ -381,23 +383,6 @@ fn a_task_screen_pane_says_s_copies() {
     insta::assert_snapshot!(draw(&pane.app));
 }
 
-/// What the loop does between updates: the demand to `Pixels`, the sizes back to the app.
-fn settle(
-    app: &mut App,
-    pixels: &mut crate::pixels::Pixels,
-    mut sizes: Vec<(openlayer_tui_app::EmbedKey, openlayer_tui_app::EmbedSize)>,
-) {
-    loop {
-        sizes.extend(pixels.want(&app.pixel_demand(), Instant::now()));
-        if sizes.is_empty() {
-            return;
-        }
-        for (key, size) in sizes.drain(..) {
-            update(app, Msg::EmbedSized { key, size }, Instant::now());
-        }
-    }
-}
-
 fn draw_with(app: &App, view: &mut View, pixels: &mut crate::pixels::Pixels) -> String {
     let mut terminal =
         Terminal::new(TestBackend::new(app.size.0, app.size.1)).expect("a test terminal");
@@ -411,7 +396,7 @@ fn kitty() -> crate::terminal::Capabilities {
     crate::terminal::Capabilities {
         kitty_graphics: true,
         unicode_placeholders: true,
-        reported_cell_size: Some(crate::pixels::tests::cell(8, 16)),
+        reported_cell_size: Some(cell(8, 16)),
         ..crate::terminal::Capabilities::default()
     }
 }
@@ -429,23 +414,23 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
     use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, Reply};
     let mut pane = session_pane((80, 30));
     keys(&mut pane, "a<Enter>");
-    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
-    settle(&mut pane.app, &mut pixels, Vec::new());
+    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), stand_in);
+    want_pixels(&mut pane.app, None, &mut pixels, Vec::new(), Instant::now());
     // When the worker answers with a picture 24 columns wide and 4 rows tall at 2x
-    crate::pixels::play(
+    reply(
         &mut pixels,
         Reply::Hello {
             protocol: PROTOCOL_VERSION,
         },
     );
-    let sizes = crate::pixels::play(
+    let sizes = reply(
         &mut pixels,
         Reply::Picture {
             id: JobId(1),
             slices: vec![compressed(384, 128)],
         },
     );
-    settle(&mut pane.app, &mut pixels, sizes);
+    want_pixels(&mut pane.app, None, &mut pixels, sizes, Instant::now());
     let mut view = View {
         fixed_now_ms: Some(FIXTURE_NOW_MS),
         ..View::default()
@@ -474,15 +459,15 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
     use openlayer_render::protocol::{JobId, PROTOCOL_VERSION, PageNotes, Reply};
     let mut pane = session_pane((80, 12));
     keys(&mut pane, "aj<Enter>");
-    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), crate::pixels::tests::stand_in);
-    settle(&mut pane.app, &mut pixels, Vec::new());
-    crate::pixels::play(
+    let mut pixels = crate::pixels::Pixels::with_launch(&kitty(), stand_in);
+    want_pixels(&mut pane.app, None, &mut pixels, Vec::new(), Instant::now());
+    reply(
         &mut pixels,
         Reply::Hello {
             protocol: PROTOCOL_VERSION,
         },
     );
-    let sizes = crate::pixels::play(
+    let sizes = reply(
         &mut pixels,
         Reply::Measured {
             id: JobId(1),
@@ -493,7 +478,7 @@ fn a_page_whose_scripts_did_not_run_says_so_and_links_to_the_web() {
             },
         },
     );
-    settle(&mut pane.app, &mut pixels, sizes);
+    want_pixels(&mut pane.app, None, &mut pixels, sizes, Instant::now());
     let mut view = View {
         fixed_now_ms: Some(FIXTURE_NOW_MS),
         app_origin: Some("https://app.fixture.localhost".to_owned()),
@@ -537,11 +522,9 @@ fn a_page_without_kitty_graphics_is_a_box_one_row_below_its_title() {
     // a labelled box with a blank row between it and the title, as a box in markdown has
     let mut pane = session_pane((80, 10));
     keys(&mut pane, "aj<Enter>");
-    let mut pixels = crate::pixels::Pixels::with_launch(
-        &crate::terminal::Capabilities::default(),
-        crate::pixels::tests::stand_in,
-    );
-    settle(&mut pane.app, &mut pixels, Vec::new());
+    let mut pixels =
+        crate::pixels::Pixels::with_launch(&crate::terminal::Capabilities::default(), stand_in);
+    want_pixels(&mut pane.app, None, &mut pixels, Vec::new(), Instant::now());
     let mut view = View {
         fixed_now_ms: Some(FIXTURE_NOW_MS),
         ..View::default()

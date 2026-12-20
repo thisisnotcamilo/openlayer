@@ -980,10 +980,3 @@ fn slice_range(rows: &Range<u32>, total: u32) -> Range<u32> {
 
 #[cfg(test)]
 pub(crate) mod tests;
-
-/// For the view's snapshots: plays one worker reply into `pixels`.
-#[cfg(test)]
-pub(crate) fn play(pixels: &mut Pixels, reply: Reply) -> Vec<(EmbedKey, EmbedSize)> {
-    let generation = pixels.worker.generation();
-    pixels.apply(WorkerEvent::Reply { generation, reply }, Instant::now())
-}
