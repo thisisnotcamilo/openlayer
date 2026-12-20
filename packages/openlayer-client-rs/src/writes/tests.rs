@@ -478,6 +478,55 @@ fn an_answer_reports_answered_elsewhere_when_the_row_settles_differently() {
 }
 
 #[test]
+fn an_answer_holds_its_approval_until_it_is_refused_or_unresolved() {
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let later = now + Duration::from_secs(60);
+    let approval: ApprovalId = "a1".into();
+    let open = |ledger: &mut Ledger| {
+        let kind = WriteKind::answer(approval.clone(), Decision::Approve, None);
+        ledger.open(target(), kind).0
+    };
+
+    // Given an answer whose post keeps failing, then it holds the approval while it is reposted
+    let first = open(&mut ledger);
+    for _ in 0..POST_RETRIES {
+        ledger.posted(first, Err(server_error()), &shapes, now);
+        assert!(ledger.answering(&approval), "held while it waits to repost");
+        ledger.tick(later);
+        assert!(ledger.answering(&approval), "held while it posts again");
+    }
+    // When it runs out of reposts, then the approval can be answered again
+    ledger.posted(first, Err(server_error()), &shapes, now);
+    assert_eq!(status(&ledger, first), Some(WriteStatus::Unresolved));
+    assert!(!ledger.answering(&approval));
+
+    // Given a second answer that waits for a sign-in and is then accepted but not confirmed
+    let second = open(&mut ledger);
+    ledger.posted(second, Err(ApiError::Unauthorized), &shapes, now);
+    assert!(ledger.answering(&approval), "held until the user signs in");
+    ledger.resume_after_sign_in();
+    ledger.posted(second, Ok(Posted::Txid(TxId(3))), &shapes, now);
+    assert!(ledger.answering(&approval), "held once accepted");
+    ledger.tick(later);
+    assert_eq!(status(&ledger, second), Some(WriteStatus::Unconfirmed));
+    assert!(ledger.answering(&approval), "held while unconfirmed");
+
+    // Given another approval whose answer the server refuses, then it is free at once
+    let approval: ApprovalId = "a2".into();
+    let kind = WriteKind::answer(approval.clone(), Decision::Deny, None);
+    let (refused, _) = ledger.open(target(), kind);
+    let why = ApiError::Refused {
+        status: 403,
+        code: ErrorCode::Forbidden,
+        message: String::new(),
+    };
+    ledger.posted(refused, Err(why), &shapes, now);
+    assert!(!ledger.answering(&approval));
+}
+
+#[test]
 fn an_interrupt_confirms_on_its_txid_on_the_task_sessions_shape_and_is_never_reposted() {
     // Given an interrupt the API accepted at txid 11
     let mut ledger = Ledger::default();

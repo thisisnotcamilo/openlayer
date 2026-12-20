@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use uuid::Uuid;
@@ -1007,9 +1007,6 @@ pub struct QuitRisk {
 #[derive(Debug, Default)]
 pub(crate) struct Ledger {
     entries: BTreeMap<WriteId, Entry>,
-    /// The open answer of each approval, so a second one is refused locally
-    /// (`approval-resolve-once`).
-    answering: HashMap<ApprovalId, WriteId>,
     next: u64,
 }
 
@@ -1045,9 +1042,6 @@ impl Ledger {
     fn open_write(&mut self, write_of: Write, then: Option<FollowUp>) -> (WriteId, Post) {
         let write = WriteId(self.next);
         self.next += 1;
-        if let Some(approval) = write_of.answer() {
-            self.answering.insert(approval.clone(), write);
-        }
         let entry = Entry {
             confirm: confirmation(&write_of, None),
             write: write_of,
@@ -1135,9 +1129,14 @@ impl Ledger {
         })
     }
 
-    /// Whether an answer to `approval` is open, for `approval-resolve-once`.
+    /// For `approval-resolve-once`. An unresolved answer still confirms from the row, but must
+    /// not lock the approval.
     pub(crate) fn answering(&self, approval: &ApprovalId) -> bool {
-        self.answering.contains_key(approval)
+        self.entries.values().any(|entry| {
+            entry.write.answer() == Some(approval)
+                && entry.state.overlays()
+                && !matches!(entry.state, State::Unresolved { .. })
+        })
     }
 
     /// The driver's one reply to a post. A reply to a write that is not posting (it already
@@ -1230,7 +1229,6 @@ impl Ledger {
             }
             Err(cause) => settled.push(entry.refuse(write, Refusal::Api(cause), now)),
         }
-        self.release_answer(write);
         settled
     }
 
@@ -1240,19 +1238,11 @@ impl Ledger {
         evidence: &impl Evidence,
         now: Instant,
     ) -> Vec<Settled> {
-        let settled: Vec<Settled> = self
-            .entries
+        self.entries
             .iter_mut()
             .filter(|(_, entry)| entry.confirm.reads(route))
             .filter_map(|(write, entry)| entry.check(*write, evidence, now))
-            .collect();
-        for change in &settled {
-            if let Settled::Confirmed { write } | Settled::AnsweredElsewhere { write, .. } = change
-            {
-                self.release_answer(*write);
-            }
-        }
-        settled
+            .collect()
     }
 
     pub(crate) fn tick(&mut self, now: Instant) -> Vec<Post> {
@@ -1398,26 +1388,5 @@ impl Ledger {
             .filter_map(|(write, entry)| {
                 Some((*write, entry.text().unwrap_or(""), entry.state.status()?))
             })
-    }
-
-    /// Frees the approval for another answer once this write's answer settled or ran out of
-    /// retries; an unresolved answer still confirms from the row, but must not lock it.
-    fn release_answer(&mut self, write: WriteId) {
-        let Some(entry) = self.entries.get(&write) else {
-            return;
-        };
-        let open = matches!(
-            entry.state,
-            State::Posting
-                | State::RetryAt { .. }
-                | State::WaitingForSignIn
-                | State::Accepted { .. }
-                | State::Unconfirmed
-        );
-        if let (false, Some(approval)) = (open, entry.write.answer())
-            && self.answering.get(approval) == Some(&write)
-        {
-            self.answering.remove(approval);
-        }
     }
 }
