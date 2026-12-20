@@ -539,10 +539,16 @@ impl State {
     }
 
     fn outcome_unknown(&self) -> bool {
-        matches!(
-            self,
-            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved
-        )
+        match self {
+            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved => {
+                true
+            }
+            Self::Accepted { .. }
+            | Self::Unconfirmed
+            | Self::Confirmed { .. }
+            | Self::Refused { .. }
+            | Self::AnsweredElsewhere { .. } => false,
+        }
     }
 
     /// `None` once confirmed, because the saved row replaces it.
