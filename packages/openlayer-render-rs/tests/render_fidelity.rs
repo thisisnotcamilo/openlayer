@@ -25,7 +25,7 @@ use image::{DynamicImage, GenericImageView, RgbaImage};
 use openlayer_render::Theme;
 use openlayer_render::bench::{Raster, RenderRequest, RenderService, RenderSource, Rendered, Work};
 
-/// Lowest band edges of S5: >=0.90, 0.80-0.90, 0.70-0.80, <0.70.
+/// S5's band edges.
 const BANDS: [f64; 3] = [0.9, 0.8, 0.7];
 
 #[derive(Debug, Clone, Copy)]
@@ -109,7 +109,6 @@ fn band(score: f64) -> usize {
     BANDS.iter().position(|edge| score >= *edge).unwrap_or(3)
 }
 
-/// Renders one raster and waits for it.
 fn raster(service: &RenderService, request: RenderRequest) -> Result<Raster, String> {
     let (tx, rx) = mpsc::channel();
     service.request(
@@ -149,7 +148,6 @@ fn source_for(path: &Path) -> RenderSource {
     }
 }
 
-/// Renders each source and scores it against `<refs>/<stem>.png`.
 fn score_all(sources: &[PathBuf], refs: &Path, theme: Theme) -> Vec<(String, Score)> {
     let service = RenderService::start().unwrap();
     sources
@@ -193,7 +191,6 @@ fn references(kind: &str) -> PathBuf {
         .join(kind)
 }
 
-/// Asserts each item stays in its recorded band or better, for both scores.
 fn assert_bands(scores: &[(String, Score)], floors: &[(&str, usize, usize)]) {
     let mut regressions = Vec::new();
     for (stem, s) in scores {
@@ -300,8 +297,6 @@ fn summary(scores: &[f64]) -> ([usize; 3], f64) {
     (at_least, sorted[sorted.len() / 2])
 }
 
-/// Returns why `scores` fall short of a floor: fewer items at or above a band edge than
-/// the floor's count, or a median more than 0.01 below the floor's median.
 fn shortfall(
     label: &str,
     scores: &[f64],
@@ -341,10 +336,8 @@ fn od97_scores_do_not_regress_from_s5() {
     for (i, (_, s)) in mermaid.iter().chain(&html).enumerate() {
         eprintln!("item {i:02} ssim={:.3} banded={:.3}", s.ssim, s.banded);
     }
-    // Floors are S5's table (merman SSIM 0/7/4/3, median 0.799; banded 0/7/3/4, 0.799;
-    // Blitz SSIM 0/6/9/17, 0.691; banded 3/20/9/0, 0.859) as cumulative counts, except
-    // Mermaid: with node borders drawn, merman's node-size differences cost
-    // SSIM, so its floors are the first measurement with bordered references.
+    // The Mermaid floors are the first measurement with bordered references, because borders
+    // expose merman's node sizes; the others are S5's.
     let problems = [
         shortfall(
             "mermaid ssim",

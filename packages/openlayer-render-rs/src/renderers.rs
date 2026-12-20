@@ -1,5 +1,3 @@
-//! The renderers behind `RenderService`.
-
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -23,7 +21,6 @@ use super::{
 /// painted in slices (`Page::slice`) and have no cap.
 pub(super) const MAX_RASTER_HEIGHT_CSS: u32 = 8192;
 
-/// The box a raster must fit, in device pixels.
 struct Target {
     width_css: f32,
     max_height_css: Option<f32>,
@@ -67,7 +64,6 @@ impl Target {
     }
 }
 
-/// Loads every system font once, for resvg text. Shared by all workers.
 static SVG_FONTS: LazyLock<usvg::FontdbResolver> =
     LazyLock::new(|| usvg::FontdbResolver::new(svg_font_db));
 
@@ -99,7 +95,6 @@ const SANS_SERIF: [&str; 4] = [
 static HTML_FONTS: LazyLock<Mutex<blitz_dom::FontContext>> =
     LazyLock::new(|| Mutex::new(blitz_dom::FontContext::default()));
 
-/// Scans system fonts for both text stacks; the first scan costs about 230 ms.
 pub(super) fn preload_fonts() {
     let resolvers = svg_resolvers();
     // A text node forces the lazy font database to load.
@@ -127,13 +122,10 @@ fn svg_resolvers() -> usvg::Resolvers<'static> {
     }
 }
 
-/// One worker's renderers. Each worker owns its own, because merman's engine is not shared
-/// and a Blitz document is not `Send`.
 pub(super) struct Renderers {
     mermaid_light: merman::Renderer,
     mermaid_dark: merman::Renderer,
-    /// The last page laid out, so its next slices skip parsing and layout. One per thread, so
-    /// the pool keeps two live documents.
+    /// One per thread, so the pool keeps two live documents.
     page: Option<(PageKey, Page)>,
 }
 
@@ -156,7 +148,6 @@ impl Renderers {
         })
     }
 
-    /// The laid-out page for `request`, reusing the one this thread holds.
     fn page(&mut self, request: &RenderRequest, target: &Target) -> Result<&mut Page, RenderFault> {
         let (RenderSource::Html { text }, Some(key)) = (&request.source, request.page()) else {
             return Err(RenderFault::NoSuchSlice { index: 0 });
@@ -207,9 +198,8 @@ impl Raster {
     }
 }
 
-/// Held while an image decodes and resizes, so the pool holds at most one full-size decoded
-/// image: OD-97's largest screenshot is 16 MB decoded and two decoding at once set the PNG
-/// peak. Diagrams and HTML never take it.
+/// The pool holds at most one full-size decoded image, because two decoding at once set the PNG
+/// peak.
 pub(super) static IMAGE_DECODE: Mutex<()> = Mutex::new(());
 
 /// Counts image decodes in flight, so a test can show two never overlap. The pause makes
@@ -290,8 +280,6 @@ fn render_image(bytes: &[u8], target: &Target) -> Result<Raster, RenderFault> {
     Ok(rgba_rows(&smaller, height.min(max_height)))
 }
 
-/// The top `rows` rows of `image` as a straight RGBA8 raster, converted straight into the
-/// raster's buffer for the layouts PNG and JPEG screenshots decode to.
 fn rgba_rows(image: &DynamicImage, rows: u32) -> Raster {
     let mut raster = blank(image.width(), rows);
     let bytes = raster.rgba.len();
@@ -506,7 +494,6 @@ impl Page {
             base_url: Some("https://artifact.invalid/".to_owned()),
             ..Default::default()
         };
-        // blitz-html builds no script engine, so `<script>` never runs.
         let mut doc = blitz_html::HtmlDocument::from_html(&html, config);
         doc.resolve_at_time_origin();
         let root = doc.root_element();
@@ -579,8 +566,6 @@ impl Page {
         Ok(raster)
     }
 
-    /// Paints one slice: device rows from `index * height_px`, the last slice only as tall
-    /// as what is left of the page.
     fn slice(&mut self, slice: PageSlice) -> Result<Raster, RenderFault> {
         let height_px = slice.height_px.max(1);
         let top = u64::from(slice.index) * u64::from(height_px);
@@ -593,7 +578,6 @@ impl Page {
     }
 }
 
-/// A whole page in one raster, cut off at the full-height cap, or shrunk whole to fit a box.
 fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, RenderFault> {
     let mut page = Page::lay_out(text, target, theme);
     let full_cap = (MAX_RASTER_HEIGHT_CSS as f32 * target.scale).max(1.0) as u32;
@@ -604,7 +588,6 @@ fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, Rend
     // taller than MAX_RASTER_HEIGHT_CSS loses its bottom when fitted; shrink slice by slice if
     // fitted mockups that tall appear.
     let raster = page.paint(0, height)?;
-    // A page that must fit a shorter box shrinks whole, like an image.
     let shrink = target.fit(target.width_css, page.css_height) / target.scale;
     if shrink >= 1.0 {
         return Ok(raster);
@@ -826,7 +809,6 @@ fn inline_svg_sprites(html: &str) -> Cow<'_, str> {
         .captures_iter(html)
         .filter_map(|c| Some((c.get(1)?.as_str(), c.get(0)?.as_str())))
         .collect();
-    // (offset just past the enclosing `<svg ...>` tag, symbol markup), applied back to front.
     let mut inserts: Vec<(usize, &str)> = USE
         .captures_iter(html)
         .filter_map(|c| {
@@ -913,7 +895,6 @@ mod tests {
             <body><div class="data"></div><div class="file"></div></body>"#,
             file.display()
         );
-        // When it renders at the web's layout width
         let image = render_html(&html, &target(1200, None, 1.0), Theme::Light).unwrap();
         // Then the data: box is red and the file box stays the white canvas
         assert_eq!(pixel(&image, 50, 50), [255, 0, 0, 255]);
@@ -925,7 +906,6 @@ mod tests {
     fn mockups_lay_out_at_the_css_width_and_paint_at_the_scale() {
         // Given a mockup whose box is half of a 600 CSS px layout and a percentage of it
         let html = r#"<body style="margin:0"><div style="width:50%;height:100px;background:#000"></div></body>"#;
-        // When it renders 600 CSS px wide at a scale of 2
         let image = render_html(html, &target(600, None, 2.0), Theme::Light).unwrap();
         // Then the box is 300 CSS px wide, painted as 600 by 200 device pixels
         assert_eq!((image.width, image.height), (1200, 200));
@@ -937,7 +917,6 @@ mod tests {
     fn mockups_taller_than_the_box_shrink_whole_instead_of_cropping() {
         // Given a 400 CSS px tall mockup with a black band at its bottom quarter
         let html = r#"<body style="margin:0"><div style="height:300px"></div><div style="height:100px;background:#000"></div></body>"#;
-        // When it must fit 200 CSS px tall, 600 CSS px wide, at a scale of 2
         let image = render_html(html, &target(600, Some(200), 2.0), Theme::Light).unwrap();
         // Then the whole page is painted at half size, keeping its aspect ratio,
         // and the band is still there at the bottom
@@ -1017,7 +996,6 @@ mod tests {
 
     #[test]
     fn the_tallest_od97_mockup_height_renders_whole_at_2x() {
-        // 5587 CSS px is OD-97's tallest mockup; at 2x it is past the old 8192 px cap.
         let html =
             r#"<body style="margin:0"><div style="height:5587px;background:#000"></div></body>"#;
         let image = render_html(html, &target(800, None, 2.0), Theme::Light).unwrap();
@@ -1036,7 +1014,6 @@ mod tests {
         )
     }
 
-    /// Slice edges in device rows: 256 CSS px at 2x.
     const SLICE_PX: usize = 512;
 
     fn slice(index: u32) -> PageSlice {
@@ -1098,9 +1075,6 @@ mod tests {
 
     #[test]
     fn slices_stitch_into_the_whole_page_with_no_seam() {
-        // Given a page of text and 1 px borders exactly 4 slices tall
-        // When it is painted whole and as slices, and the slices are stacked
-        // Then the two match, with no difference at any seam
         assert_eq!(assert_seamless(&boxes_page(1024)), 4);
     }
 
@@ -1134,7 +1108,6 @@ mod tests {
         };
         let measure = renderers.measure(&request(None)).unwrap();
         assert_eq!(measure.css_height.round() as u32, 40000);
-        // When its last 2048 px slice is painted
         let last = renderers
             .render(&request(Some(PageSlice {
                 height_px: 2048,
@@ -1150,7 +1123,6 @@ mod tests {
 
     #[test]
     fn svg_images_never_read_local_files() {
-        // Given an SVG whose <image> points at a PNG on disk
         let dir = std::env::temp_dir().join(format!("render-svg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let png = dir.join("red.png");
@@ -1161,7 +1133,6 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="{}" width="10" height="10"/></svg>"#,
             png.display()
         );
-        // When it renders
         let image = render_svg(&svg, &target(10, None, 1.0), None).unwrap();
         // Then the image stays transparent
         assert_eq!(pixel(&image, 5, 5)[3], 0);
@@ -1243,16 +1214,13 @@ mod tests {
             ),
         ];
         for (name, png) in cases {
-            // The previous path: a whole RGBA copy, then Lanczos3 on that.
             let rgba = image::load_from_memory(&png).unwrap().into_rgba8();
             // Given a box smaller than the image, then one it already fits
             for (box_, expected_width) in [
                 (target(160, None, 1.0), 160),
                 (target(1000, None, 1.0), 640),
             ] {
-                // When the image path renders it
                 let raster = render_image(&png, &box_).unwrap();
-                // Then the pixels equal resizing the RGBA copy
                 assert_eq!(raster.width, expected_width, "{name}");
                 let expected = if expected_width == 640 {
                     rgba.as_raw().clone()

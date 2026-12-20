@@ -1,10 +1,5 @@
-//! The render worker's main loop: what `openlayer-tui render-worker` runs.
-//!
-//! It reads jobs, runs them on the pool (two threads, page affinity, `catch_unwind` with
-//! fresh renderers after a panic), slices and deflates each raster on the render thread, and
-//! writes replies. It keeps no raster cache and no failure memory: the TUI owns both, so a
-//! worker that crashes, hangs and is killed, or exits when idle loses nothing but its fonts
-//! and the pages it held. All memory the render stack touches lives and dies in this process.
+//! Keeps no raster cache and no failure memory, so a worker that dies loses only its fonts and
+//! the pages it held.
 
 use std::io::{Read, Write};
 use std::sync::mpsc;
@@ -18,9 +13,8 @@ use crate::protocol::{
 };
 use crate::{PageSlice, Raster, RenderRequest, RenderService, RenderSource, Rendered, Work};
 
-/// Serves jobs until `input` ends. The TUI starts it with a lowered CPU priority, so a render
-/// never competes with a key press. Replies still owed by a render in progress when the
-/// input ends are dropped: the TUI closed the pipe because it no longer wants them.
+/// Replies still owed when the input ends are dropped: the TUI closed the pipe because it no
+/// longer wants them.
 pub fn serve(mut input: impl Read + Send, output: impl Write + Send) -> Result<(), FrameError> {
     let service = RenderService::start().map_err(|e| FrameError::Io(e.0.kind()))?;
     // `None` ends the writer even while a hung render still holds a sender.
@@ -146,8 +140,6 @@ fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<
     );
 }
 
-/// The raster cut into horizontal slices of `slicing`, the last one shorter, each deflated
-/// on its own.
 fn slices(raster: &Raster, slicing: Slicing) -> Vec<Compressed> {
     let height = slicing.slice_height_px.get();
     (0..raster.height.div_ceil(height).max(1))
@@ -158,8 +150,7 @@ fn slices(raster: &Raster, slicing: Slicing) -> Vec<Compressed> {
         .collect()
 }
 
-/// Rows `rows` of the raster as straight RGBA8, padded to whole cells, in one zlib stream, at
-/// the fastest level: mockups and diagrams are mostly flat color, and the pipe and the terminal
+/// The fastest level, because the pictures are mostly flat color and the pipe and the terminal
 /// are local.
 fn deflate(raster: &Raster, rows: std::ops::Range<u32>, slicing: Slicing) -> Compressed {
     let (cell_width, cell_height) = slicing.cell_px;
@@ -256,7 +247,6 @@ mod tests {
 
     #[test]
     fn a_session_greets_renders_slices_and_ends_with_its_input() {
-        // Given five jobs, then the end of the input
         let jobs = session_jobs();
         let (jobs_in, mut jobs_out) = std::io::pipe().expect("a pipe");
         let (mut replies_in, replies_out) = std::io::pipe().expect("a pipe");

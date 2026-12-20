@@ -1,10 +1,5 @@
-//! Pixels for content a terminal cannot draw as text, fully in Rust.
-//!
-//! Only the render worker runs this crate (ADR 0015): the TUI binary links it for its
-//! `render-worker` process and speaks to that process through [`protocol`]. The pool below
-//! renders one job per caller id and keeps no raster and no failure: the TUI owns both.
-//! It is public only behind the `bench` feature, for `render_bench` and `render_fidelity`, so
-//! no code in the TUI process can render in process.
+//! Only the render worker runs this crate (ADR 0015). The pool keeps no raster and no failure,
+//! because the TUI owns both.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -30,7 +25,6 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 pub use protocol::{PageNotes, RenderFault};
 use renderers::Renderers;
 
-/// What `render_bench` and `render_fidelity` drive. The TUI process cannot name it.
 #[cfg(feature = "bench")]
 pub mod bench {
     pub use crate::{
@@ -39,7 +33,6 @@ pub mod bench {
     };
 }
 
-/// The render pool could not start.
 #[derive(Debug, thiserror::Error)]
 #[error("could not start the render pool: {0}")]
 pub struct RenderPoolError(#[source] std::io::Error);
@@ -48,19 +41,10 @@ type Result<T, E = RenderPoolError> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RenderSource {
-    Image {
-        bytes: Arc<[u8]>,
-    },
-    Svg {
-        text: Arc<str>,
-    },
-    Mermaid {
-        source: Arc<str>,
-    },
-    /// A self-contained mockup. Scripts never run and the network is never touched.
-    Html {
-        text: Arc<str>,
-    },
+    Image { bytes: Arc<[u8]> },
+    Svg { text: Arc<str> },
+    Mermaid { source: Arc<str> },
+    Html { text: Arc<str> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -121,12 +105,10 @@ struct PageKey {
     theme: Theme,
 }
 
-/// A job for the pool.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Work {
     /// A whole raster, or one slice of a page.
     Raster(RenderRequest),
-    /// Lay an HTML page out and report its height; the thread that did it keeps the page.
     Measure(RenderRequest),
 }
 
@@ -146,7 +128,6 @@ pub struct Raster {
     pub rgba: Arc<[u8]>,
 }
 
-/// A laid-out page: its height and what a static render of it cannot show.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PageMeasure {
     pub css_height: f32,
@@ -159,10 +140,8 @@ pub enum Rendered {
     Page(PageMeasure),
 }
 
-/// Two threads: rendering is CPU-bound, the viewer requests only the visible screen plus
-/// one ahead (a few embeds), and a large mockup peaks near 100 MB while it renders, so
-/// each extra thread adds that much to peak memory against the 400 MB budget. Two lets a
-/// diagram render beside a slow mockup without doubling that peak again.
+/// A large mockup peaks near 100 MB while it renders, so each thread adds that against the 400 MB
+/// budget.
 const WORKERS: usize = 2;
 
 type OnStart = Box<dyn FnOnce() + Send>;
@@ -189,8 +168,6 @@ struct State {
 }
 
 impl State {
-    /// The next job for `worker`: a slice of the page it holds first, then the oldest job
-    /// whose page no other thread holds.
     fn take(&mut self, worker: usize) -> Option<Job> {
         let held = |w: usize, page: &PageKey| self.pages[w].as_ref() == Some(page);
         let index = self
@@ -230,8 +207,7 @@ pub struct RenderService {
 }
 
 impl RenderService {
-    /// Starts the renderer pool and begins loading system fonts in the background,
-    /// because the first font scan costs about 230 ms.
+    /// The first font scan costs about 230 ms.
     pub fn start() -> Result<Self> {
         std::thread::Builder::new()
             .name("render-fonts".into())
@@ -394,7 +370,6 @@ mod tests {
             }
         }
 
-        /// Occupies every thread with a render that waits for `open`.
         fn block_workers(&self, service: &RenderService) {
             let (tx, rx) = mpsc::channel();
             *self.started.lock().unwrap() = Some(tx);
@@ -448,7 +423,6 @@ mod tests {
         }))
     }
 
-    /// Requests and waits for the outcome.
     fn render(service: &RenderService, work: Work) -> std::result::Result<Rendered, RenderFault> {
         let (tx, rx) = mpsc::channel();
         service.request(1, work, || {}, move |outcome| tx.send(outcome).unwrap());
@@ -615,7 +589,6 @@ mod tests {
             });
             service.request(id, work, || {}, move |_| tx.send(()).unwrap());
         }
-        // When both land
         for _ in 0..2 {
             rx.recv_timeout(TIMEOUT).expect("an image lands");
         }
@@ -635,11 +608,9 @@ mod tests {
             || {},
             move |_| image_tx.send(()).unwrap(),
         );
-        // When a diagram and a page are requested
         let svg = request(RenderSource::Svg {
             text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.into(),
         });
-        // Then both finish while the image still waits for the lock
         assert!(render(&service, Work::Raster(svg)).is_ok());
         assert!(render(&service, Work::Measure(page(None, "<p>hi</p>"))).is_ok());
         assert_eq!(
@@ -647,7 +618,6 @@ mod tests {
             Err(mpsc::TryRecvError::Empty),
             "the image waits for the lock"
         );
-        // And the image lands once the lock is free
         drop(decoding);
         image_rx.recv_timeout(TIMEOUT).expect("the image lands");
     }

@@ -1,14 +1,8 @@
-//! The wire between the TUI and its render worker: the same binary started as
-//! `openlayer-tui render-worker`, reading jobs on stdin and writing replies on stdout.
+//! `Started` lets the caller's watchdog time the render and not the queue.
 //!
-//! One reply per job, plus a `Started` when a render thread picks it up, so the caller's
-//! watchdog times the render and not the queue. Geometry is CSS px and device px only. The
-//! caller chooses the slice height; this crate does not know why (it is whole terminal rows
-//! for kitty placeholders), so no terminal concept crosses into it.
-//!
-//! Framing: a `u32` little-endian header length, the header as JSON, a `u32` payload length,
-//! then the payload bytes (a source on the way in, a compressed slice on the way out). Large
-//! bytes never pass through JSON.
+//! Framing: a `u32` little-endian header length, the header as JSON, a `u32` payload length, then
+//! the payload bytes (a source on the way in, a compressed slice on the way out). Large bytes
+//! never pass through JSON.
 
 use std::io::{Read, Write};
 use std::num::NonZeroU32;
@@ -58,7 +52,6 @@ pub enum PictureSource {
     Mermaid(Arc<str>),
 }
 
-/// The box a picture must fit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Fit {
     pub width_css: u32,
@@ -79,7 +72,6 @@ pub struct Page {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Job {
-    /// Diagrams, SVG, and images: rendered whole and returned as every slice.
     Picture {
         source: PictureSource,
         fit: Fit,
@@ -140,9 +132,7 @@ pub enum Reply {
     },
 }
 
-/// Why one job produced no pixels. [`RenderFault::retries`] states the policy. Faults of the
-/// worker process itself (a timeout, a crash, a worker that cannot start) are the caller's to
-/// name and never cross this wire.
+/// Faults of the worker process itself are the caller's to name and never cross this wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 pub enum RenderFault {
     #[error("the image could not be decoded")]
@@ -156,18 +146,14 @@ pub enum RenderFault {
     /// Past the painter's size limit, even scaled down.
     #[error("the picture is too large to paint ({width_px}x{height_px} px)")]
     TooLarge { width_px: u32, height_px: u32 },
-    /// An HTML page `Measure` never laid out, asked for by `PageSlice` past its end.
     #[error("slice {index} is past the end of the page")]
     NoSuchSlice { index: u32 },
-    /// A renderer panicked; the thread rebuilt its renderers.
     #[error("the renderer crashed")]
     Panicked,
 }
 
 impl RenderFault {
-    /// How many more times the caller may ask for the same content after this fault. An input
-    /// fault is a property of the content: kept for its key and never retried, until a new
-    /// version or `:reload`. A panic retries once on fresh renderers.
+    /// How many more times the caller may ask for the same content.
     pub fn retries(&self) -> u32 {
         match self {
             Self::UnreadableImage
@@ -181,14 +167,12 @@ impl RenderFault {
     }
 }
 
-/// The wire could not be read or written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FrameError {
     #[error("the pipe failed: {0:?}")]
     Io(std::io::ErrorKind),
     #[error("a frame did not parse")]
     Malformed,
-    /// Past the cap that keeps one frame from taking the memory budget.
     #[error("a frame of {0} bytes is past the cap")]
     TooLarge(u64),
 }
@@ -284,8 +268,7 @@ fn length(bytes: usize) -> Result<u32, FrameError> {
         .ok_or(FrameError::TooLarge(bytes as u64))
 }
 
-/// One frame: the header's length, the header, the payload's length, then each part of the
-/// payload in order, so a picture's slices are written without joining them first.
+/// A picture's slices are written without joining them first.
 fn write_frame(
     out: &mut impl Write,
     header: &impl Serialize,
@@ -408,7 +391,6 @@ pub fn write_job(out: &mut impl Write, id: JobId, job: &Job) -> Result<(), Frame
     }
 }
 
-/// `Ok(None)` at a clean end of input: the TUI closed the pipe, so the worker exits.
 pub fn read_job(input: &mut impl Read) -> Result<Option<(JobId, Job)>, FrameError> {
     let Some((header, payload)) = read_frame::<JobHeader>(input)? else {
         return Ok(None);
@@ -623,7 +605,6 @@ mod tests {
         for (n, job) in jobs.iter().enumerate() {
             write_job(&mut wire, JobId(n as u64 + 1), job).expect("written");
         }
-        // When the worker reads them, then each arrives whole and in order, then the end
         let mut input = wire.as_slice();
         for (n, job) in jobs.iter().enumerate() {
             let (id, read) = read_job(&mut input).expect("read").expect("a job");

@@ -1,17 +1,11 @@
-//! Render timings over a task export, through the pool `render-worker` runs, in process.
-//! Also the minimal binary for the release size check.
-//!
-//! render_bench items <task-files-dir>   one JSON line per item: first and warm ms
+//! render_bench items <task-files-dir>   one JSON line per item but images: first and warm ms
 //! render_bench slices <mockup.html>     measure, first slice, live and re-parsed slices
 //!
-//! `items` re-runs this binary once per item, so every first raster pays process start,
-//! pool start, and the font scan racing the preload thread, as the worker's first raster does.
-//! Measure a run's peak with `/usr/bin/time -l`: maximum resident set size and peak memory
-//! footprint. The memory budget counts the TUI and its worker together, so it is measured by
-//! the budget harness on the real binary (ADR 0018), not here.
+//! `items` re-runs this binary once per item, so every first raster pays process start, pool
+//! start, and the font scan, as the worker's first raster does.
 //!
 //! `RENDER_BENCH_SCALE` sets the device scale (default 1). `RENDER_BENCH_MAX_HEIGHT_CSS` fits
-//! diagrams and images to that height; mockups and, unset, everything keep full height.
+//! diagrams to that height.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -33,7 +27,6 @@ const WIDTH_CSS: u32 = 1200;
 /// 64 rows of the TUI's fallback 16 CSS px cell, at the device scale.
 const SLICE_CSS: f32 = 64.0 * 16.0;
 
-/// Mockups keep their full height inline, as in the TUI.
 fn max_height_css(source: &RenderSource) -> Option<u32> {
     if matches!(source, RenderSource::Html { .. }) {
         return None;
@@ -84,7 +77,6 @@ impl Item {
     }
 }
 
-/// Embeds in reading order, then every renderable file no markdown references.
 fn document_order(dir: &Path) -> Vec<Item> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .expect("task files dir")
@@ -136,7 +128,6 @@ fn kind(item: &Item) -> &'static str {
     }
 }
 
-/// Runs one job and waits for its outcome; returns the time from request to outcome.
 fn run(service: &RenderService, work: Work) -> (Duration, Result<Rendered, RenderFault>) {
     let start = Instant::now();
     let (tx, rx) = mpsc::channel();
@@ -212,9 +203,7 @@ fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1e3
 }
 
-/// Times one mockup the way the worker serves it: measure, then slice 0; then each slice
-/// with the page still laid out on its thread, and slice 0 of the same page with one byte
-/// changed on a fresh pool, which parses again.
+/// A changed page on a fresh pool forces a re-parse.
 fn slices(path: &Path) {
     let process_start = Instant::now();
     let source = Item::File(path.to_path_buf())
