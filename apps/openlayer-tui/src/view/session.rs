@@ -257,10 +257,10 @@ pub(super) fn draw(
     let name = session
         .as_ref()
         .and_then(|session| session.display_title())
-        .unwrap_or("Untitled session");
+        .map_or_else(|| "Untitled session".to_owned(), text::one_line);
     let focused = side == PaneFocus::Main;
     frame.render_widget(
-        Paragraph::new(side_title(name, None, focused, title.width)),
+        Paragraph::new(side_title(&name, None, focused, title.width)),
         title,
     );
     draw_menu(frame, menu, &commands, screen.composer.command());
@@ -868,6 +868,18 @@ fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
+/// What the user approves, with a mark for each line break: a space would make two commands read as
+/// one.
+fn shown_command(approval: &Approval) -> String {
+    let input = approval.input_summary().unwrap_or_default();
+    let lines: Vec<String> = input
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(text::one_line)
+        .collect();
+    lines.join(" ⏎ ")
+}
+
 pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[Approval]) {
     let Some(first) = approvals.first() else {
         return;
@@ -880,7 +892,7 @@ pub(super) fn draw_approval_bar(frame: &mut Frame<'_>, area: Rect, approvals: &[
     };
     let head = format!("▌ Waiting for approval{count}: {tool} ");
     let room = usize::from(area.width).saturating_sub(text::width(&head));
-    let summary = text::truncate(&first.input_summary().unwrap_or_default(), room);
+    let summary = text::truncate(&shown_command(first), room);
     let warn = Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD);
     let line = Line::from(vec![Span::styled(head, warn), Span::raw(summary)]);
     frame.render_widget(Paragraph::new(line), area);

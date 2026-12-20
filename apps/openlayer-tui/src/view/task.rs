@@ -97,7 +97,8 @@ pub(super) fn draw(
             let status = format!("{status:<status_width$}");
             let facts = format!("  {}", facts[index - first]);
             let room = width.saturating_sub(2 + status_width + text::width(&facts));
-            let title = text::truncate(session.display_title().unwrap_or("Untitled session"), room);
+            let title = text::one_line(session.display_title().unwrap_or("Untitled session"));
+            let title = text::truncate(&title, room);
             let pad = room.saturating_sub(text::width(&title));
             let status_style = if tone == Tone::Quiet {
                 style
