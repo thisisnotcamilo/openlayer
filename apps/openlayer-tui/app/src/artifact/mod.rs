@@ -623,6 +623,7 @@ pub(super) fn enter(app: &mut App) {
 }
 
 pub(super) fn show_list(app: &mut App) {
+    cancel_mode(app);
     if let Screen::Task(screen) = &app.screen {
         app.closed_lists.remove(&screen.task);
     }
@@ -634,6 +635,7 @@ pub(super) fn show_list(app: &mut App) {
 }
 
 pub(super) fn open(app: &mut App, artifact: ArtifactId) {
+    cancel_mode(app);
     match &mut app.screen {
         Screen::Session(screen) => {
             screen.artifacts.open(artifact);
@@ -1601,6 +1603,8 @@ pub(super) fn reload(app: &mut App) {
     app.client.reload_body(&artifact);
 }
 
+/// Keeps the comment being written, which may have come back from the server while the other side
+/// had the keys. Call it before the viewer is replaced.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(ArtifactPane::viewer_mut) {
         let draft = viewer.take_draft();
