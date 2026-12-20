@@ -1,19 +1,3 @@
-/**
- * Dumps goldens for the Rust document and feedback modules by running the real web code: the
- * V2 viewer (`useMarkdownViewerV2Editor` mounted through `MarkdownViewerV2` in a happy-dom React
- * root), then `collectAnchorBlocks`, the anchor creators and resolvers, `projectArtifactComments`,
- * `exportFeedbackMarkdown` and `executeBulkArtifactDelivery`.
- *
- * Usage:
- *   bun dump-goldens.tsx blocks <out-dir> <file.md>...
- *   bun dump-goldens.tsx anchors <fixture.json> <out.json>
- *   bun dump-goldens.tsx feedback <fixture.json> <out-dir>
- *   bun dump-goldens.tsx corpus-placements <task-export-dir> <out.json>
- *   bun dump-goldens.tsx doc <file.md>
- *
- * Placements are written as block positions, `[blockIndex, utf16Offset]`, the form the Rust
- * `AnchorPlacement` uses, instead of ProseMirror positions.
- */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -41,6 +25,7 @@ type ViewerEditor = NonNullable<ReturnType<typeof useMarkdownViewerV2Editor>>
 type ViewerDoc = ViewerEditor['state']['doc']
 type AnchorBlock = ReturnType<typeof collectAnchorBlocks>[number]
 type AnchorV2 = NonNullable<ReturnType<typeof parseAnchorV2>>
+/** `[blockIndex, utf16Offset]`, as the Rust `AnchorPlacement` has it, not a ProseMirror position. */
 type BlockPosition = [number, number]
 
 interface GoldenBlock {

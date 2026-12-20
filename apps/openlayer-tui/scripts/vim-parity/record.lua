@@ -1,6 +1,3 @@
--- Types the keys of each case into Neovim and records what they leave behind. Run by
--- dump-goldens.ts as `nvim --clean --headless -c 'luafile record.lua'`.
---
 -- The keys go through the real main loop, one case per turn of it, and not through `:normal` or
 -- `feedkeys(..., 'x')`: those never refresh the column that `j` and `k` aim for.
 

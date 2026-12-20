@@ -1,6 +1,5 @@
-//! Every user-visible string the shell derives from a core type, in one place: errors are
-//! `Could not <verb> <object>` plus what is true now (ui-copy). Nothing here calls
-//! `to_string()` on an error to show it.
+//! An error reads `Could not <verb> <object>` plus what is true now (ui-copy), so nothing here
+//! shows an error's `to_string()`.
 
 use openlayer_client::view::{
     Health, HealthLine, HostState, HostView, LiveStatus, PermissionsMode, Session,

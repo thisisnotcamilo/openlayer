@@ -1,14 +1,4 @@
-/**
- * Dumps goldens for the Rust transcript fold by running the web's own code on fixture rows:
- * `useSessionEvents` (mounted in a happy-dom React root) for ordering, filtering, tool result
- * pairing, approvals and subagent groups, and `extractOperationsByFilename` with
- * `classifyDbArtifacts` for the per-session artifact grouping and each call's artifact link.
- *
- * Usage: bun dump-goldens.tsx <out-dir> <fixture.json>...
- *
- * A fixture holds raw rows as the shapes deliver them (`events`, `approvals`, `artifacts`).
- * The golden names each web row by the transcript item the TUI draws for it.
- */
+/** The golden names each web row by the transcript item the TUI draws for it. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -132,8 +122,7 @@ function dumpFixture(web: SessionEvents, fixture: Fixture) {
 	}
 
 	// The row the web draws for a root event: `WiredConversationEventRow` checks compaction first,
-	// then `ConversationEventRow` dispatches on tool call, user, assistant (thinking when it opens
-	// with `<thinking>`), and otherwise draws a bare header.
+	// then `ConversationEventRow` dispatches on the rest.
 	// `currentTurn` is the half of the agent group's running rule the web computes here
 	// (`AgentGroupEventRow`): an unfinished call shows running or interrupted only in it.
 	const itemOf = (event: WebEvent) => {
