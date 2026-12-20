@@ -167,9 +167,8 @@ pub enum EnvKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
     kind: EnvKind,
-    /// Directory holding `tui-session-<key>.json` and `tui-state.json`: `$OPENLAYER_HOME`,
-    /// else `~/.openlayer/openlayer`.
-    home: PathBuf,
+    /// `$OPENLAYER_HOME`, else `~/.openlayer/openlayer`.
+    openlayer_home: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,7 +214,7 @@ impl Environment {
         var: impl Fn(&str) -> Option<String>,
         read: impl Fn(&Path) -> Option<String>,
     ) -> Result<Self, EnvError> {
-        let home = match var("OPENLAYER_HOME") {
+        let openlayer_home = match var("OPENLAYER_HOME") {
             Some(home) => PathBuf::from(home),
             None => std::env::home_dir()
                 .ok_or(EnvError::NoHome)?
@@ -225,12 +224,15 @@ impl Environment {
         let kind = match choice {
             EnvChoice::Server(server) => EnvKind::Server(server),
             EnvChoice::Remembered => {
-                EnvKind::Server(remembered_server(&home)?.ok_or(EnvError::NoServer)?)
+                EnvKind::Server(remembered_server(&openlayer_home)?.ok_or(EnvError::NoServer)?)
             }
             EnvChoice::Devstack(Some(stack)) => EnvKind::Devstack(stack),
             EnvChoice::Devstack(None) => EnvKind::Devstack(nearest_devstack_stack(cwd, &read)?),
         };
-        Ok(Self { kind, home })
+        Ok(Self {
+            kind,
+            openlayer_home,
+        })
     }
 
     pub fn kind(&self) -> &EnvKind {
@@ -252,38 +254,49 @@ impl Environment {
             EnvKind::Server(server) => format!("server-{}", server.id()),
             EnvKind::Devstack(stack) => format!("devstack-{}", stack.as_str()),
         };
-        self.home.join(format!("tui-session-{key}.json"))
+        self.openlayer_home.join(format!("tui-session-{key}.json"))
     }
 
     pub fn remember(&self) -> std::io::Result<()> {
         let EnvKind::Server(server) = &self.kind else {
             return Ok(());
         };
-        if remembered_server(&self.home).ok().flatten().as_ref() == Some(server) {
+        if remembered_server(&self.openlayer_home)
+            .ok()
+            .flatten()
+            .as_ref()
+            == Some(server)
+        {
             return Ok(());
         }
         let body = serde_json::to_vec(&StateBody {
             default_server: server.base_url(),
         })?;
-        crate::auth::save_private(&self.home.join(STATE_FILE), &body)
+        crate::auth::save_private(&self.openlayer_home.join(STATE_FILE), &body)
     }
 
     #[cfg(feature = "fixtures")]
     pub(crate) fn fixture() -> Self {
         Self {
             kind: EnvKind::Devstack(StackId("fixture".to_owned())),
-            home: PathBuf::from("/nonexistent/openlayer-fixture"),
+            openlayer_home: PathBuf::from("/nonexistent/openlayer-fixture"),
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn at(kind: EnvKind, home: PathBuf) -> Self {
-        Self { kind, home }
+    pub(crate) fn at(kind: EnvKind, openlayer_home: PathBuf) -> Self {
+        Self {
+            kind,
+            openlayer_home,
+        }
     }
 
     #[cfg(test)]
-    pub(crate) fn scripted(home: PathBuf) -> Self {
-        Self::at(EnvKind::Devstack(StackId("scripted".to_owned())), home)
+    pub(crate) fn scripted(openlayer_home: PathBuf) -> Self {
+        Self::at(
+            EnvKind::Devstack(StackId("scripted".to_owned())),
+            openlayer_home,
+        )
     }
 }
 

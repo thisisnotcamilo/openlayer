@@ -420,7 +420,7 @@ fn a_live_gap_restarts_the_reader_which_hydrates_again() {
     assert!(client.session_view(&target).live_blocks().is_empty());
     assert_eq!(
         client.session_view(&target).live_status(),
-        Some(&LiveStatus::Waiting)
+        Some(&LiveStatus::Starting)
     );
     // And a late reply of the old reader is dropped
     let late = Input(InputKind::Live {

@@ -254,7 +254,7 @@ fn boards_match_the_web_for_every_scope() {
                     (
                         card.task_id.as_str(),
                         card.title.as_str(),
-                        card.age_ms,
+                        card.last_active_at_ms,
                         card.owner_ids.clone(),
                         card.label.clone(),
                         card.status.map(task_status_name),

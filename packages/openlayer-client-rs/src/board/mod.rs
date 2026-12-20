@@ -71,7 +71,7 @@ pub struct Card {
     pub task_id: TaskId,
     pub title: String,
     /// The winning session's last activity, else the task's creation.
-    pub age_ms: i64,
+    pub last_active_at_ms: i64,
     pub owner_ids: Vec<String>,
     pub label: SessionLabel,
     pub status: Option<TaskStatus>,
@@ -240,7 +240,7 @@ pub fn columns(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec<C
         let card = Card {
             task_id: task.id.clone(),
             title: task.name.clone(),
-            age_ms: assignment
+            last_active_at_ms: assignment
                 .as_ref()
                 .map_or(task.created_at_ms, |assignment| assignment.activity),
             owner_ids,

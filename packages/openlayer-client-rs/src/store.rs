@@ -162,7 +162,7 @@ impl Store {
             }
             Want::Live(session) => {
                 self.followed(session).live = Some(Live {
-                    status: LiveStatus::Waiting,
+                    status: LiveStatus::Starting,
                     text: LiveTextState::default(),
                 });
             }

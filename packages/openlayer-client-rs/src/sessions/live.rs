@@ -32,9 +32,7 @@ pub(crate) fn stream_path(session: &SessionId) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveStatus {
-    /// Waiting for the events shape to be live first (hydrating in parallel halves the
-    /// bandwidth of both).
-    Waiting,
+    Starting,
     Hydrating,
     Live,
     Retrying {

@@ -965,7 +965,7 @@ mod tests {
                     LiveStatus::Retrying { attempt, fault, .. } => {
                         format!("retrying {attempt} {fault:?}")
                     }
-                    LiveStatus::Waiting => "waiting".into(),
+                    LiveStatus::Starting => "starting".into(),
                 }
             }
             InputKind::Live { values, .. } => format!("{} values", values.len()),

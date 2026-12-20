@@ -82,7 +82,7 @@ fn sync_fault(fault: &SyncFault) -> &'static str {
 
 fn live_status(status: &LiveStatus) -> Option<(String, Tone)> {
     Some(match status {
-        LiveStatus::Waiting | LiveStatus::Live => return None,
+        LiveStatus::Starting | LiveStatus::Live => return None,
         LiveStatus::Hydrating => ("Loading live text…".to_owned(), Tone::Quiet),
         LiveStatus::Retrying { attempt, fault, .. } => (
             format!(

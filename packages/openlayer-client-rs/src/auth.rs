@@ -201,9 +201,7 @@ pub(crate) struct Auth {
     pub(crate) state: AuthState,
     pub(crate) current: Option<Credential>,
     next_epoch: u32,
-    /// A device login runs in the driver, from `begin_sign_in` until it reports or is
-    /// cancelled.
-    login: bool,
+    login_running: bool,
 }
 
 pub(crate) enum AuthEffect {
@@ -226,7 +224,7 @@ impl Auth {
             state: AuthState::SignedOut(SignedOutReason::NoSession),
             current: None,
             next_epoch: 1,
-            login: false,
+            login_running: false,
         };
         let effects = match saved {
             Ok(Some(saved)) => auth.install(saved),
@@ -261,18 +259,18 @@ impl Auth {
     }
 
     pub(crate) fn begin_sign_in(&mut self) -> Vec<AuthEffect> {
-        if !matches!(self.state, AuthState::SignedOut(_)) || self.login {
+        if !matches!(self.state, AuthState::SignedOut(_)) || self.login_running {
             return Vec::new();
         }
-        self.login = true;
+        self.login_running = true;
         vec![AuthEffect::BeginDeviceLogin]
     }
 
     pub(crate) fn cancel_sign_in(&mut self) -> Vec<AuthEffect> {
-        if !self.login {
+        if !self.login_running {
             return Vec::new();
         }
-        self.login = false;
+        self.login_running = false;
         if matches!(self.state, AuthState::SigningIn(_)) {
             self.state = AuthState::SignedOut(SignedOutReason::NoSession);
         }
@@ -291,21 +289,21 @@ impl Auth {
 
     pub(crate) fn on_input(&mut self, input: AuthInput) -> Vec<AuthEffect> {
         match input {
-            AuthInput::DeviceCode(code) if self.login => {
+            AuthInput::DeviceCode(code) if self.login_running => {
                 self.state = AuthState::SigningIn(code);
                 Vec::new()
             }
             AuthInput::SignedIn(saved) => {
-                self.login = false;
+                self.login_running = false;
                 self.install(saved)
             }
-            AuthInput::LoginFailed(failure) if self.login => {
-                self.login = false;
+            AuthInput::LoginFailed(failure) if self.login_running => {
+                self.login_running = false;
                 self.state = AuthState::SignedOut(SignedOutReason::LoginFailed(failure));
                 Vec::new()
             }
-            AuthInput::SaveFailed(error) if self.login => {
-                self.login = false;
+            AuthInput::SaveFailed(error) if self.login_running => {
+                self.login_running = false;
                 self.state = AuthState::SignedOut(SignedOutReason::File(error));
                 Vec::new()
             }
@@ -325,13 +323,13 @@ impl Auth {
                         effects
                     }
                     Ok(Cleared::Removed | Cleared::Absent) => {
-                        if !self.login {
+                        if !self.login_running {
                             self.state = AuthState::SignedOut(SignedOutReason::Rejected);
                         }
                         Vec::new()
                     }
                     Err(error) => {
-                        if !self.login {
+                        if !self.login_running {
                             self.state = AuthState::SignedOut(SignedOutReason::File(error));
                         }
                         Vec::new()
