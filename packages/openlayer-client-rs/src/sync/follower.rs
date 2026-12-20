@@ -314,7 +314,7 @@ impl<R: ShapeRow> Follower<R> {
                 return Err(SyncFault::Malformed);
             }
             for message in messages.drain(..) {
-                let batch = self.shape.apply_messages(vec![message], handle.clone());
+                let batch = self.shape.apply_messages(vec![message], handle.as_deref());
                 if batch.must_refetch {
                     // The shape restarted on the new handle; the rest of this body is stale.
                     self.enter_refetch().await;
