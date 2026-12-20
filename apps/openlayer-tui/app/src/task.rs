@@ -56,13 +56,10 @@ impl TaskScreen {
     }
 
     pub fn cursor_session_needing_approval(&self, client: &Client) -> Option<SessionId> {
-        let session = self.cursor_session(client)?;
-        client
-            .task_view(&self.task)
-            .sessions
-            .iter()
-            .find(|s| s.id == session && s.status == SessionStatus::NeedsApproval)
-            .map(|s| s.id.clone())
+        let view = client.task_view(&self.task);
+        self.cursor_in(&view)
+            .filter(|session| session.status == SessionStatus::NeedsApproval)
+            .map(|session| session.id.clone())
     }
 }
 
