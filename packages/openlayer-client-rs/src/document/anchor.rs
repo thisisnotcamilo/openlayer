@@ -74,7 +74,7 @@ pub struct AnchorV2 {
 
 /// The web's `parseAnchorV2` accepts only `v == 2`.
 pub fn parse_anchor_v2(value: &serde_json::Value) -> Option<AnchorV2> {
-    serde_json::from_value::<AnchorV2>(value.clone())
+    AnchorV2::deserialize(value)
         .ok()
         .filter(|anchor| anchor.v == 2)
 }
