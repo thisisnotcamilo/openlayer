@@ -1,6 +1,3 @@
-//! Inline markup of markdown source, for viewers that show the source as written and style
-//! it (the TUI's polished source view). Pure text analysis: no terminal types.
-
 use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
@@ -26,9 +23,7 @@ pub struct Markup {
 pub struct SourceMarkup {
     /// One entry per source byte.
     pub bytes: Vec<Markup>,
-    /// Byte ranges of GFM tables.
     pub tables: Vec<Range<usize>>,
-    /// Destinations of inline links, inside the parentheses.
     pub link_destinations: Vec<Range<usize>>,
 }
 
@@ -43,7 +38,6 @@ impl SourceMarkup {
             bytes: vec![Markup::default(); source.len()],
             ..Self::default()
         };
-        // Bytes the reader sees as text; whatever else sits inside a block is syntax.
         let mut content = vec![false; source.len()];
         let mut inline = Markup::default();
         let mut metadata = false;
@@ -115,7 +109,6 @@ impl SourceMarkup {
     }
 }
 
-/// `[text](destination)`: the bytes between the last `](` and the closing parenthesis.
 fn inline_destination(source: &str, link: &Range<usize>) -> Option<Range<usize>> {
     let text = &source[link.clone()];
     let open = text.rfind("](")?;
@@ -124,7 +117,6 @@ fn inline_destination(source: &str, link: &Range<usize>) -> Option<Range<usize>>
         .filter(|range| !range.is_empty())
 }
 
-/// The language word after an opening fence.
 fn fence_label(source: &str, block: &Range<usize>) -> Option<Range<usize>> {
     let line = source[block.clone()].lines().next()?;
     let after_fence = line.trim_start().trim_start_matches(['`', '~']);

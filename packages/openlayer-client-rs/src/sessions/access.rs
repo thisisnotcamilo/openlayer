@@ -23,7 +23,6 @@ pub(crate) fn cannot_prompt(session: &Session, user: Option<&str>, now_ms: i64) 
         // The creator owns it while they can prompt the task, which the grants decide.
         return false;
     }
-    // Anyone else prompts only while invited, whatever their task access.
     !invited(&session.multiplayer_prompting, user, now_ms)
 }
 

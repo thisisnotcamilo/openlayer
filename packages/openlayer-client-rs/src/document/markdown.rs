@@ -47,7 +47,6 @@ fn parse_frontmatter(content: &str) -> (&str, Option<serde_yaml::Value>) {
     }
 }
 
-/// Parses artifact markdown into its frontmatter and the web's after-mount block list.
 pub(super) fn parse(content: &str) -> (Option<serde_json::Value>, Vec<Block>) {
     let (body, frontmatter) = parse_frontmatter(content);
     let body_start = content.len() - body.len();
@@ -100,15 +99,12 @@ pub(super) fn parse(content: &str) -> (Option<serde_json::Value>, Vec<Block>) {
 /// a `space` token and so Tiptap's implicit empty paragraphs.
 #[derive(Clone, Copy, PartialEq)]
 enum TrailingNewlines {
-    /// The token's raw swallows every following `\n` (headings, indented code, HTML blocks, tables).
     Swallowed,
-    /// The following newlines are left for a `space` token.
     Left,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum ListKind {
-    /// marked's own list tokenizer (bullet lists without a leading task item).
     MarkedBullet,
     /// Tiptap's `taskList` tokenizer: the first line is the item paragraph, the rest is re-lexed.
     TiptapTask,
@@ -119,7 +115,6 @@ enum ListKind {
 /// A list item or blockquote whose children marked lexes with `blockTokens`, so blank lines between
 /// them become Tiptap's implicit empty paragraphs.
 struct ContainerFrame {
-    /// Block depth of the container's children.
     depth: usize,
     /// Whether children gaps produce empty paragraphs (false for Tiptap-tokenized list items).
     implicit_paragraphs: bool,
@@ -131,16 +126,14 @@ struct ContainerFrame {
 
 struct ListFrame {
     kind: ListKind,
-    /// Column of the current item's marker (Tiptap's ordered tokenizer slices continuation lines by it).
+    /// Tiptap's ordered tokenizer slices continuation lines by it.
     item_indent: usize,
-    /// End offset of the previous item's last content, to count blank lines between items.
     prev_item_content_end: Option<usize>,
 }
 
 struct OpenBlock {
     block_type: &'static str,
     text: String,
-    /// Paragraph whose only inline token is an image becomes an `image` block.
     images: usize,
     other_inline: bool,
     top_level: bool,
@@ -151,12 +144,9 @@ struct OpenBlock {
     /// Paragraph inside an item of a list lexed by marked itself.
     in_marked_item: bool,
     code_line_prefix: String,
-    /// Source offset of the block start.
     start: usize,
-    /// Source offset after the last event that touched the block.
     end: usize,
     heading_level: Option<u8>,
-    /// The first image's destination and alt text, for an image-only paragraph.
     image: Option<(String, String)>,
 }
 
@@ -169,11 +159,8 @@ struct Mapper<'a> {
     containers: Vec<ContainerFrame>,
     image_depth: usize,
     in_table_cell: bool,
-    /// Set at a list item start; the item's first paragraph may be a task item's first line.
     in_fresh_item: bool,
-    /// Consecutive plain text events of the open block, not yet appended.
     pending_text: String,
-    /// Whether the document's last top-level node is a paragraph (Tiptap's TrailingNode check).
     last_top_paragraph: bool,
     /// Top-level gap tracking: previous top-level block's content end and trailing behavior.
     prev_top: Option<(usize, TrailingNewlines)>,
@@ -240,10 +227,9 @@ impl<'a> Mapper<'a> {
         self.src[..pos].rfind('\n').map_or(0, |i| i + 1)
     }
 
-    /// Tiptap's implicit empty paragraphs for the source between two sibling blocks (`prev` is the
-    /// previous block's content end and how its token ends; `None` at the container start). The gap
-    /// holds blank lines and link reference definitions, which pulldown reports as no event but
-    /// marked lexes as `def` tokens that swallow the newlines after them.
+    /// Tiptap's implicit empty paragraphs between two sibling blocks, each the content's end and
+    /// how its token ends. Pulldown reports link reference definitions as no event, but marked
+    /// lexes them as `def` tokens that swallow the newlines after them.
     fn gap_empty_paragraphs(
         &self,
         prev: Option<(usize, TrailingNewlines)>,
@@ -305,7 +291,6 @@ impl<'a> Mapper<'a> {
         empties
     }
 
-    /// `at` is the source position the implicit paragraphs stand for (a zero-length range).
     fn push_empty_paragraphs(&mut self, count: usize, at: usize) {
         for _ in 0..count {
             self.out.push(Block {
@@ -533,7 +518,6 @@ impl<'a> Mapper<'a> {
                     return;
                 }
                 if self.open.as_ref().is_some_and(|b| b.task_first_line) {
-                    // Tiptap's taskList tokenizer: only the first line is the item paragraph.
                     self.close_block();
                     self.open_block("paragraph", range.end);
                     return;
@@ -1025,7 +1009,6 @@ fn is_block_math(raw: &str) -> bool {
         && !raw[2..raw.len() - 2].contains('$')
 }
 
-/// Code fences the web renders as pictures instead of code.
 fn fence_embed(info: &str, code: &str) -> Option<Embed> {
     // marked passes the whole trimmed info string as the language.
     match info.trim() {

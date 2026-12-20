@@ -209,8 +209,7 @@ fn fed_as_deltas(rows: &Rows, seed: u64) -> (EventLog, TranscriptCache) {
     (log, cache)
 }
 
-/// Asserts the three folds agree. Returns how many candidate boundaries a crossing reference
-/// merged away, for the report on the ADR's open question.
+/// Returns the candidate boundaries, and those a crossing reference merged away.
 fn assert_differential(name: &str, rows: &Rows) -> (usize, usize) {
     let expected = whole(&rows.events, &rows.approvals);
 
@@ -348,7 +347,6 @@ fn compaction(id: &str, at: i64) -> ConversationEvent {
     }
 }
 
-/// Upserts one row the way the store does and applies its change.
 fn upsert(log: &mut EventLog, cache: &mut TranscriptCache, row: ConversationEvent) {
     let position = log.upsert(row);
     cache.update(
@@ -395,7 +393,6 @@ fn snapshot_rows_arriving_unsorted_are_held_in_created_at_then_id_order() {
 
 #[test]
 fn a_tail_change_keeps_every_earlier_turn_pointer() {
-    // Given two turns
     let (mut log, mut cache) = loaded(vec![user("u1", 1), reply("a1", 2), user("u2", 3)]);
     let before: Vec<Arc<Turn>> = cache.turns().to_vec();
     // When the agent replies in the last turn
@@ -408,7 +405,6 @@ fn a_tail_change_keeps_every_earlier_turn_pointer() {
     // When a new user message opens a third turn
     let before: Vec<Arc<Turn>> = cache.turns().to_vec();
     upsert(&mut log, &mut cache, user("u3", 5));
-    // Then both earlier turns keep their pointers
     assert!(Arc::ptr_eq(&before[0], &cache.turns()[0]));
     assert!(Arc::ptr_eq(&before[1], &cache.turns()[1]));
     assert_eq!(cache.turns().len(), 3);
@@ -416,7 +412,6 @@ fn a_tail_change_keeps_every_earlier_turn_pointer() {
 
 #[test]
 fn a_rebuild_with_the_same_rows_keeps_every_turn_pointer() {
-    // Given two folded turns
     let (log, mut cache) = loaded(vec![user("u1", 1), user("u2", 3)]);
     let before: Vec<Arc<Turn>> = cache.turns().to_vec();
     // When a Replace delta brings the same rows
@@ -460,7 +455,6 @@ fn skill_prompts_local_commands_and_interrupts_do_not_open_a_turn() {
         injected("stop", 4, "[Request interrupted by user]"),
         user("u2", 5),
     ]);
-    // Then only the typed messages start turns
     assert_eq!(
         turn_ids(&cache),
         [vec!["u1", "cmd", "stop"], vec!["u2"]],
@@ -470,7 +464,6 @@ fn skill_prompts_local_commands_and_interrupts_do_not_open_a_turn() {
 
 #[test]
 fn a_backdated_insert_moves_no_key_of_an_unchanged_item() {
-    // Given three turns
     let (mut log, mut cache) = loaded(vec![user("u1", 10), user("u2", 20), user("u3", 30)]);
     let before: Vec<Arc<Turn>> = cache.turns().to_vec();
     // When a row lands inside the first turn with an earlier timestamp than the rest
@@ -506,7 +499,6 @@ fn turns_up_to_the_last_compaction_are_compacted() {
     assert_eq!(flags, [true, true, false]);
     // When a later compaction arrives in the last turn
     upsert(&mut log, &mut cache, compaction("c2", 5));
-    // Then every turn is behind it
     assert!(cache.turns().iter().all(|t| t.compacted));
 }
 
@@ -528,7 +520,6 @@ fn an_approval_change_refolds_only_the_turn_holding_its_call() {
     cache.update(change(), &log, std::slice::from_ref(&approval), &[]);
     assert_eq!(cache.pending_approvals().len(), 1);
     let before: Vec<Arc<Turn>> = cache.turns().to_vec();
-    // When it is approved
     approval.status = ApprovalStatus::Approved;
     cache.update(change(), &log, std::slice::from_ref(&approval), &[]);
     // Then the first turn keeps its pointer, the second refolds, and nothing waits
@@ -539,7 +530,6 @@ fn an_approval_change_refolds_only_the_turn_holding_its_call() {
 
 #[test]
 fn a_queued_row_hides_once_its_event_is_saved() {
-    // Given a pending queued message
     let queued = [QueuedMessage {
         id: "m".into(),
         session_id: "s1".into(),
@@ -569,7 +559,6 @@ fn a_queued_row_hides_once_its_event_is_saved() {
 
 #[test]
 fn an_update_in_place_refolds_its_turn() {
-    // Given two turns
     let (mut log, mut cache) = loaded(vec![user("u1", 1), reply("a1", 2), user("u2", 3)]);
     let before: Vec<Arc<Turn>> = cache.turns().to_vec();
     // When the first turn's reply is updated with the same created_at

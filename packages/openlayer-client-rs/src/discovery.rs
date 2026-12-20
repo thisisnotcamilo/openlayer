@@ -1,6 +1,5 @@
-//! A server's discovery document (ADR 0014), read with the native app's rules from `connect`
-//! in `apps/openlayer-native/src/server_registry.rs`: no redirect, 5 seconds, 64 KiB, the
-//! contract hash, and every origin on the server's own host.
+//! A server's discovery document (ADR 0014), read with the native app's rules from `connect` in
+//! `apps/openlayer-native/src/server_registry.rs`.
 
 use std::time::Duration;
 
@@ -9,7 +8,6 @@ use reqwest::redirect;
 use crate::env::{Origins, Server, parse_origin};
 use crate::error::{DiscoveryError, OriginRefusal};
 
-/// The hash of the API contract this build was generated from (`build.rs`).
 pub(crate) const CONTRACT_HASH: &str = env!("OPENLAYER_CONTRACT_HASH");
 
 /// Covers DNS, TLS and the whole response, so a server that stalls reads as unreachable.
@@ -116,7 +114,6 @@ mod tests {
         .unwrap()
     }
 
-    /// The API and sync origins, or why the document is refused.
     type Expected = Result<(&'static str, &'static str), DiscoveryError>;
 
     #[test]

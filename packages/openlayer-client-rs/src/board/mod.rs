@@ -1,7 +1,4 @@
-//! Home's board, list, and drafts: pure functions over the global task and session
-//! shapes, ported from the web's `buildKanbanColumns`, `aggregateTaskStatus`, `tasksByRecency`,
-//! and drafts query. `check-board-parity.sh` compares them with the web's own functions, and
-//! generates `rpi.json`, the label ranking and columns compiled in here.
+//! `check-board-parity.sh` compares this with the web's own functions and generates `rpi.json`.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -13,7 +10,6 @@ use crate::domain::{Session, SessionLabel, SessionStatus, Task, TaskId};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Rpi {
-    /// `RPI_LABELS`: the index is the progression rank.
     labels: Vec<SessionLabel>,
     columns: Vec<ColumnDef>,
     label_to_column: HashMap<String, String>,
@@ -37,14 +33,11 @@ pub fn rpi_labels() -> &'static [SessionLabel] {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScopeMode {
-    /// The web board's default scope.
     #[default]
     Everything,
-    /// Tasks the user owns or has a session on.
     Mine,
 }
 
-/// The web's `TaskScope`: whose tasks Home shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskScope {
     pub mode: ScopeMode,
@@ -53,18 +46,15 @@ pub struct TaskScope {
     pub current_user_id: Option<String>,
 }
 
-/// A task's sessions rolled up, as the web's sidebar and board badges show it.
-/// `Queued` and `Starting` together are the web's `pending`: it draws one icon for both, and a
-/// terminal needs a word that agrees with the session list's label.
+/// `Queued` and `Starting` together are the web's `pending`: a terminal needs a word that agrees
+/// with the session list's label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskStatus {
     NeedsApproval,
     Failed,
     Lost,
     Running,
-    /// Every pending session is `ready_for_launch`.
     Queued,
-    /// At least one pending session is `launching` or `resuming`.
     Starting,
     InterruptRequested,
 }
@@ -82,24 +72,21 @@ pub struct Card {
     pub title: String,
     /// The winning session's last activity, else the task's creation.
     pub age_ms: i64,
-    /// The task's owner, then each active session's owner, once each. The shell resolves names.
     pub owner_ids: Vec<String>,
     pub label: SessionLabel,
     pub status: Option<TaskStatus>,
 }
 
-/// One row of the list view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListRow {
     pub task: Task,
     pub latest_session_activity_ms: Option<i64>,
     /// Every session of the task, archived ones included, as the web counts them.
     pub session_count: usize,
-    /// `aggregateTaskStatus` over its active sessions, as the web's sidebar row shows it.
     pub status: Option<TaskStatus>,
 }
 
-/// `activityMinute`: rows active within one minute sort as equals.
+/// Rows active within one minute sort as equals.
 pub fn activity_minute(timestamp_ms: i64) -> i64 {
     timestamp_ms.div_euclid(60_000)
 }
@@ -122,7 +109,6 @@ pub fn aggregate_task_status<'a>(
             SessionStatus::InterruptRequested => interrupt_requested = true,
             _ => {}
         }
-        // A session without activity never counts as the most recent, as with the web's -Infinity.
         if let Some(activity) = session.last_activity_at_ms
             && most_recent.is_none_or(|(best, _)| activity > best)
         {
@@ -190,18 +176,15 @@ fn assign<'a>(sessions: &[&'a Session]) -> Option<Assignment<'a>> {
     })
 }
 
-/// `assignColumn`: the id of the column a task with these sessions sits in.
 pub fn assign_column(sessions: &[&Session]) -> &'static str {
     &RPI.columns[assign(sessions).map_or(0, |assignment| assignment.column)].id
 }
 
-/// `isTaskEligible`: an active task, or an active draft the current user owns.
 fn is_eligible(task: &Task, scope: &TaskScope) -> bool {
     !task.archived
         && (!task.is_draft || scope.current_user_id.as_ref() == Some(&task.resource_owner_user_id))
 }
 
-/// `matchesTaskScope`.
 fn matches_scope(task: &Task, sessions: &[&Session], scope: &TaskScope) -> bool {
     match scope.mode {
         ScopeMode::Mine => scope.current_user_id.as_ref().is_some_and(|user| {
@@ -227,8 +210,7 @@ fn sessions_by_task(sessions: &[Session]) -> HashMap<&str, Vec<&Session>> {
     by_task
 }
 
-/// The board for `scope`: `useKanbanColumns` and `buildKanbanColumns`, without unread markers
-/// and avatars. Drafts and archived tasks never show.
+/// The web's `buildKanbanColumns`, without unread markers and avatars.
 pub fn columns(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec<Column> {
     let mut by_task = sessions_by_task(sessions);
     for task_sessions in by_task.values_mut() {
@@ -300,8 +282,7 @@ pub fn columns(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec<C
         .collect()
 }
 
-/// The list view for `scope`: `tasksByRecency` with the scope filter, most recently active
-/// first. The current user's drafts show here, as on the web.
+/// The web's `tasksByRecency` with the scope filter.
 pub fn task_list(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec<ListRow> {
     let by_task = sessions_by_task(sessions);
     let mut rows: Vec<ListRow> = tasks
@@ -338,8 +319,7 @@ pub fn task_list(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec
     rows
 }
 
-/// The drafts view: `user`'s active drafts, last edited first. The web's query breaks ties by
-/// row key, which is the task id.
+/// The web's query breaks ties by row key, which is the task id.
 pub fn drafts(tasks: &[Task], user: &str) -> Vec<Task> {
     let mut drafts: Vec<Task> = tasks
         .iter()

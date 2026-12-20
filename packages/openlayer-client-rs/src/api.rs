@@ -1,9 +1,4 @@
-//! The API procedures the client calls, typed on both sides. Private: only the driver calls
-//! them, and only with requests the write ledger built.
-//!
-//! A leaf module: it imports domain types and errors, never the ledger or the store, so no
-//! api <-> sessions cycle can form. Every body is
-//! a generated progenitor type; no `serde_json::json!` request bodies (clippy.toml).
+//! No `serde_json::json!` request bodies (clippy.toml): every body is a generated type.
 
 #[allow(
     clippy::all,
@@ -34,7 +29,6 @@ use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
 use crate::sessions::SessionPatch;
 
-/// `sessions.v2.continue` intents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ContinueIntent {
     Queue,
@@ -42,9 +36,8 @@ pub(crate) enum ContinueIntent {
     InterruptAndSend,
 }
 
-/// One `continue` call, built once at compose time. `message_id` is sent as both `messageId`
-/// and `eventId`, so the queued row and the event the daemon drains from it share one id
-/// (ADR 0011). It is never posted twice by the client.
+/// `message_id` is sent as both `messageId` and `eventId`, so the queued row and its event share
+/// one id (ADR 0011).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContinueRequest {
     pub(crate) session: SessionId,
@@ -95,7 +88,6 @@ pub(crate) struct ResolveCommentsRequest {
     pub(crate) roots: Vec<CommentId>,
 }
 
-/// `auth.device.begin` with `client: 'tui'`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DeviceGrant {
     pub(crate) device_code: String,
@@ -113,7 +105,6 @@ pub(crate) enum DevicePoll {
     Complete(SavedSession),
 }
 
-/// One procedure client per credential epoch; the driver builds a new one on each sign-in.
 #[derive(Clone)]
 pub(crate) struct Api {
     client: generated::Client,
@@ -126,11 +117,8 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl Api {
-    /// `{api_origin}/rpc/api/v1` with the credential as a sensitive Bearer header, or no header
-    /// for the device grant. Builds no connection; the first call does.
-    ///
-    /// The generated client has no per-request hook, so the header is a default of a
-    /// `reqwest::Client` built for this credential.
+    /// The generated client has no per-request hook, so the header is a default of a client built
+    /// for this credential.
     pub(crate) fn new(
         origins: &Origins,
         credential: Option<&Credential>,
@@ -155,7 +143,6 @@ impl Api {
         })
     }
 
-    /// The credential this client sends, so a 401 names its epoch.
     pub(crate) fn credential(&self) -> Option<&Credential> {
         self.credential.as_ref()
     }
@@ -194,8 +181,8 @@ impl Api {
         })
     }
 
-    /// `approvals.resolve`. Never called for a row the store already shows as answered: the
-    /// server returns a txid that never arrives for that case (resolve.effect.ts:63-67).
+    /// Never called for a row the store already shows as answered: the server then returns a txid
+    /// that never arrives.
     pub(crate) async fn resolve_approval(
         &self,
         request: &ResolveRequest,
@@ -219,8 +206,7 @@ impl Api {
         parse_txid(&call(self.client.sessions_interrupt(&body).await)?.transaction_id)
     }
 
-    /// `sessions.queuedMessages.delete`: removes a message still pending. A delivered one is
-    /// `NOT_FOUND`.
+    /// A delivered one is `NOT_FOUND`.
     pub(crate) async fn delete_queued(
         &self,
         session: &SessionId,
@@ -233,8 +219,7 @@ impl Api {
         parse_txid(&call(self.client.sessions_queued_messages_delete(&body).await)?.transaction_id)
     }
 
-    /// `sessions.queuedMessages.sendNow`: delivers a pending message now, interrupting a
-    /// working session. `QUEUED_MESSAGE_SEND_FAILED` means it was already delivered.
+    /// `QUEUED_MESSAGE_SEND_FAILED` means it was already delivered.
     pub(crate) async fn send_queued_now(
         &self,
         session: &SessionId,
@@ -249,8 +234,7 @@ impl Api {
         )
     }
 
-    /// `sessions.queuedMessages.update`: replaces a pending message's text. A delivered one is
-    /// `QUEUED_MESSAGE_UPDATE_FAILED`.
+    /// A delivered one is `QUEUED_MESSAGE_UPDATE_FAILED`.
     pub(crate) async fn update_queued(
         &self,
         session: &SessionId,
@@ -267,7 +251,6 @@ impl Api {
         parse_txid(&call(self.client.sessions_queued_messages_update(&body).await)?.transaction_id)
     }
 
-    /// `sessions.update` with only the fields the patch sets, as each web action sends one.
     pub(crate) async fn update_session(
         &self,
         session: &SessionId,
@@ -330,7 +313,6 @@ impl Api {
         parse_txid(&call(self.client.comments_create(&body).await)?.transaction_id)
     }
 
-    /// `comments.resolveBatch`; the txid of its transaction.
     pub(crate) async fn resolve_comments(
         &self,
         request: &ResolveCommentsRequest,
@@ -346,8 +328,7 @@ impl Api {
         parse_txid(&call(self.client.comments_resolve_batch(&body).await)?.transaction_id)
     }
 
-    /// `uploads.downloadUrl`, then a GET of the presigned URL with no credential, capped at
-    /// `limit` bytes. The caller checks the bytes against the row's hash.
+    /// The caller checks the bytes against the row's hash.
     pub(crate) async fn download(
         &self,
         artifact: &ArtifactId,
@@ -387,8 +368,6 @@ impl Api {
         Ok(bytes)
     }
 
-    /// `durableStreams.sessions.getOrHydrate`, retrying `ErrorCode::NotFound` up to ten times
-    /// at 150 ms doubling to 500 ms (useStreamDB). Branches on the typed code, not on text.
     pub(crate) async fn hydrate_stream(&self, session: &SessionId) -> Result<(), ApiError> {
         let body = types::DurableStreamsSessionsGetOrHydrateBody {
             session_ids: vec![uuid(session.as_str())?],
@@ -427,8 +406,6 @@ impl Api {
         })
     }
 
-    /// `IDENTITY_PROVIDER_UNAVAILABLE` is returned as `Server`; the poll loop keeps polling.
-    /// `LOGIN_REJECTED` is a `Refused` whose message is the server's reason.
     pub(crate) async fn device_poll(&self, device_code: &str) -> Result<DevicePoll, ApiError> {
         let body = types::AuthDevicePollBody {
             client: types::AuthDevicePollBodyClient::Tui,
@@ -460,7 +437,6 @@ impl Api {
         })
     }
 
-    /// `auth.session.me`: the signed-in user's id.
     pub(crate) async fn session_me(&self) -> Result<crate::client::Me, ApiError> {
         let user = call(self.client.auth_session_me().await)?.user;
         Ok(crate::client::Me {
@@ -487,7 +463,6 @@ impl Api {
         call(self.client.agent_commands_discover_workspace(&body).await).map(drop)
     }
 
-    /// `organization.members.list`: every member of the user's organization.
     pub(crate) async fn members(&self) -> Result<Vec<Member>, ApiError> {
         let body = serde_json::Map::new();
         let members = call(self.client.organization_members_list(&body).await)?.members;
@@ -500,7 +475,6 @@ impl Api {
             .collect())
     }
 
-    /// `hosts.alias.list`: the user's nickname for each host that has one.
     pub(crate) async fn host_aliases(&self) -> Result<HashMap<String, String>, ApiError> {
         let body = serde_json::Map::new();
         let aliases = call(self.client.hosts_alias_list(&body).await)?.aliases;
@@ -510,7 +484,6 @@ impl Api {
             .collect())
     }
 
-    /// `auth.session.end`. `UNAUTHORIZED` means already signed out and returns `Ok`.
     pub(crate) async fn end_session(&self) -> Result<(), ApiError> {
         let body = types::AuthSessionEndBody::default();
         match call(self.client.auth_session_end(&body).await) {
@@ -540,7 +513,6 @@ fn member_name(first: Option<String>, last: Option<String>, email: String) -> St
     if name.is_empty() { email } else { name }
 }
 
-/// Ids in the client are validated UUID strings; one that is not cannot be sent.
 fn uuid(id: &str) -> Result<Uuid, ApiError> {
     Uuid::parse_str(id).map_err(|_| invalid("an id is not a UUID"))
 }
@@ -730,7 +702,6 @@ mod tests {
                 "data": {"fieldErrors": {"anchorJson": ["start.offset exceeds start.blockText length"]}}
             }),
         );
-        // When it is mapped, then the code, status, and field reason all survive
         let ApiError::Refused {
             status,
             code,
@@ -818,7 +789,6 @@ mod tests {
             send(ContinueIntent::Send, "b"),
             send(ContinueIntent::InterruptAndSend, "c"),
         ];
-        // When each is posted
         let mut outcomes = Vec::new();
         for request in &requests {
             outcomes.push(api.continue_session(request).await.unwrap());
@@ -925,7 +895,6 @@ mod tests {
                 ..
             })
         ));
-        // And every body names the session and the queued message
         let seen = seen.lock().unwrap();
         let targets: Vec<&str> = seen.iter().map(|s| s.target.as_str()).collect();
         assert_eq!(
@@ -982,7 +951,6 @@ mod tests {
     async fn hydration_retries_not_found_until_the_session_is_visible() {
         // Given a session the API does not see yet on the first two calls
         let (api, seen) = scripted_api(vec![not_found(), not_found(), hydrated()]).await;
-        // When the stream is hydrated, then it succeeds on the third call
         api.hydrate_stream(&SESSION.into()).await.unwrap();
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 3);
@@ -1001,7 +969,6 @@ mod tests {
             &serde_json::json!({"defined": false, "code": "BAD_REQUEST", "status": 400, "message": "Bad request"}),
         )])
         .await;
-        // Then the first error is returned without a retry
         let error = api.hydrate_stream(&SESSION.into()).await.unwrap_err();
         assert!(
             matches!(&error, ApiError::Refused { code: ErrorCode::Other(code), .. } if code == "BAD_REQUEST"),
@@ -1047,7 +1014,6 @@ mod tests {
             grant.expires_at,
             SystemTime::UNIX_EPOCH + Duration::from_secs(1_900_000_000)
         );
-        // A rejection is a refusal with the server's reason, never a refused credential
         let rejected = api.device_poll("dc").await;
         assert!(
             matches!(&rejected, Err(ApiError::Refused { status: 401, code: ErrorCode::LoginRejected, message }) if message == "no_account"),

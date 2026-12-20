@@ -15,16 +15,13 @@ use crate::domain::{
 };
 use crate::sessions::live::{LiveBlockKind, LiveText};
 
-/// Everything the fold reads. Rows come straight from the shape snapshots.
 #[derive(Clone, Copy)]
 pub struct FoldInput<'a> {
     pub session: Option<&'a Session>,
     pub events: &'a [ConversationEvent],
     pub queued: &'a [QueuedMessage],
     pub approvals: &'a [Approval],
-    /// The task's artifacts, to link tool calls by `tool_input_json.file_path`.
     pub artifacts: &'a [Artifact],
-    /// In-progress blocks from the stream; a block whose saved row exists is dropped.
     pub live: Option<&'a LiveText>,
 }
 
@@ -56,7 +53,6 @@ pub enum TranscriptItem {
     Assistant {
         id: EventId,
         text: String,
-        /// Still arriving on the stream, not yet saved.
         live: bool,
     },
     Thinking {
@@ -81,15 +77,12 @@ pub struct ToolCall {
     /// The user denied this call's approval. Kept apart from `outcome`, which follows the web's
     /// fold: there a denied call that got a result is done, so the denial would be lost.
     pub denied: bool,
-    /// The artifact this call wrote or read, when its path matches one of the task's.
     pub artifact: Option<ArtifactRef>,
-    /// Calls a subagent made inside this one (`parent_tool_use_id`).
     pub children: Vec<ToolCall>,
 }
 
 impl ToolCall {
-    /// The path this call wrote or edited first, for `ga` (ADR 0019); `None` for a read or
-    /// any other tool.
+    /// For `ga` (ADR 0019).
     pub fn written_path(&self) -> Option<&str> {
         let path = match normalize_tool_name(&self.name).as_str() {
             "write" | "edit" | "multiedit" => self.input.get("file_path")?.as_str()?,
@@ -98,8 +91,7 @@ impl ToolCall {
         Some(path.strip_prefix("./").unwrap_or(path)).filter(|path| !path.is_empty())
     }
 
-    /// A subagent the agent started that has made calls and not finished: the web's running
-    /// agent group (`groupAgentEvents`, `!parentAgent.isCompleted`).
+    /// The web's `runningSubAgents`.
     pub fn is_running_subagent(&self) -> bool {
         is_agent_tool(&self.name)
             && !self.children.is_empty()
@@ -134,7 +126,6 @@ pub enum ArtifactChange {
     Read,
 }
 
-/// The web's grouping of a task's artifacts beside one session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(
     not(feature = "parity"),
@@ -241,8 +232,7 @@ pub fn fold(input: FoldInput<'_>, revision: u64) -> Transcript {
     }
 }
 
-/// Classes the task's live artifacts by this transcript's file operations, newest first in
-/// each group, as the session's artifact list does.
+/// Newest first in each group, as the session's artifact list.
 #[cfg_attr(
     not(feature = "parity"),
     expect(dead_code, reason = "the grouped artifact list is not built yet")
@@ -294,8 +284,7 @@ struct Folder<'a> {
 }
 
 impl<'a> Folder<'a> {
-    /// The row `WiredConversationEventRow` draws: compaction first, then tool call, user,
-    /// assistant (thinking when it opens with `<thinking>`), and a bare header otherwise.
+    /// The row `WiredConversationEventRow` draws.
     fn item(&self, event: &'a ConversationEvent) -> TranscriptItem {
         let id = event.id.clone();
         let text = event.content.clone().unwrap_or_default();
@@ -377,7 +366,6 @@ impl<'a> Folder<'a> {
         }
     }
 
-    /// The first task artifact the call's operations name, matched by file name.
     fn artifact_ref(&self, name: &str, input: &Value) -> Option<ArtifactRef> {
         let mut first_op: Vec<(String, Operation)> = Vec::new();
         for (key, op) in operations(name, input) {
@@ -768,7 +756,7 @@ mod tests {
     #[test]
     fn delivered_queued_messages_hide_before_their_row_turns_delivered() {
         // Given a pending message whose event already synced, one still pending, and one
-        // delivered (useSessionQueuedMessages.ts:9-39 filters inside live queries, so no golden)
+        // delivered. No golden: the web filters inside live queries.
         let events = [message("q-sent", 1)];
         let rows = [
             queued("q-late", QueuedMessageStatus::Pending, 30),
@@ -776,7 +764,6 @@ mod tests {
             queued("q-early", QueuedMessageStatus::Pending, 20),
             queued("q-done", QueuedMessageStatus::Delivered, 5),
         ];
-        // When the transcript folds
         let transcript = fold(input(&events, &rows, None), 3);
         // Then only the undelivered pending messages remain, oldest first
         let ids: Vec<&str> = transcript.queued.iter().map(|m| m.id.as_str()).collect();
@@ -796,7 +783,6 @@ mod tests {
             ],
             received_at: None,
         };
-        // When the transcript folds
         let transcript = fold(input(&events, &[], Some(&live)), 1);
         // Then the saved row shows once, followed by the in-progress blocks in stream order
         assert_eq!(
@@ -832,7 +818,6 @@ mod tests {
         child.id = "child".into();
         child.parent_tool_use_id = Some("tc".into());
         let events = [call, child];
-        // When the transcript folds
         let transcript = fold(input(&events, &[], None), 1);
         // Then the call shows its child once and stops there
         let [TranscriptItem::Tool(root)] = transcript.items.as_slice() else {
@@ -855,7 +840,6 @@ mod tests {
         result.tool_result_content = Some("The user denied this tool call".into());
         let events = [call, result];
         let approvals = [approval("no", ApprovalStatus::Denied, 1)];
-        // When the transcript folds
         let transcript = fold(
             FoldInput {
                 approvals: &approvals,

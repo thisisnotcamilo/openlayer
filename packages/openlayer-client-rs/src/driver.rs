@@ -1,14 +1,4 @@
-//! The I/O edge. Runs the client's commands on the tokio runtime and sends what it learns back
-//! as inputs. It decides nothing: retry and confirmation policy, auth transitions, and which
-//! readers run all live in the client.
-//!
-//! Every spawn goes through one wrapper that turns a panic into a terminal state report
-//! (`StopCause::Panicked`), so no reader can vanish unseen.
-//!
-//! Every task it spawns is one of: a shape follower (never returns), a live reader (never
-//! returns), a post (always returns exactly one `Posted`), the device-login poll (returns one
-//! auth input), or a session-file operation (returns one auth input). A task that cannot end
-//! cannot end silently; a task that can end always reports.
+//! The I/O edge: runs the client's commands on tokio and sends what it learns back as inputs.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -53,7 +43,7 @@ impl Inbox {
         self.0.recv().await
     }
 
-    /// Drains what is already waiting, so one frame covers a burst.
+    /// So one frame covers a burst.
     pub fn try_recv(&mut self) -> Option<Input> {
         self.0.try_recv().ok()
     }
@@ -65,7 +55,6 @@ pub struct Driver {
     /// Built on the first command, after the first frame: loading TLS roots is not free.
     http: Option<reqwest::Client>,
     credential: watch::Sender<Option<Credential>>,
-    /// The procedure client for the current credential, rebuilt on each `Use`.
     api: watch::Sender<Option<Api>>,
     out: mpsc::Sender<Input>,
     readers: HashMap<SubId, AbortHandle>,
@@ -73,9 +62,7 @@ pub struct Driver {
 }
 
 impl Driver {
-    /// The driver for `environment`'s origins: derived for a devstack, read from the server's
-    /// discovery document for a server (ADR 0014). Call it after the first frame. No shape,
-    /// stream, or post can start before it returns, since only it builds a driver.
+    /// Call it after the first frame: it may read the server's discovery document (ADR 0014).
     pub async fn connect(environment: &Environment) -> Result<(Self, Inbox), DiscoveryError> {
         let origins = match environment.kind() {
             EnvKind::Devstack(stack) => Origins::of_devstack(stack),
@@ -84,8 +71,6 @@ impl Driver {
         Ok(Self::new(environment, origins))
     }
 
-    /// The web app's origin: from discovery for a server, the stack's `app` route for a
-    /// devstack. The TUI links to artifacts there.
     pub fn app_origin(&self) -> &url::Url {
         &self.origins.app
     }
@@ -109,7 +94,7 @@ impl Driver {
         )
     }
 
-    /// Runs one command without blocking. Must be called inside the runtime.
+    /// Must be called inside the runtime.
     pub fn run(&mut self, cmd: Cmd) {
         match cmd.0 {
             CmdKind::Start { sub, want } => {
@@ -386,8 +371,7 @@ impl Driver {
         }
     }
 
-    /// The one spawn: a task that panics reports `on_panic`, so no task vanishes unseen. An
-    /// aborted task reports nothing; the client already stopped wanting it.
+    /// An aborted task reports nothing; the client already stopped wanting it.
     fn spawn(
         &self,
         task: impl Future<Output = ()> + Send + 'static,
@@ -449,9 +433,6 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
     }
 }
 
-/// One body: its bytes, fetched first when they live in object storage, then parsed by kind on
-/// a blocking task. Reports `Loading { attempt }` before each retry and ends with one `Ready` or
-/// `Failed`. Aborted by `Stop` when the want goes.
 async fn load_body(
     sub: SubId,
     key: BodyKey,
@@ -500,7 +481,6 @@ async fn load_body(
 
 /// A body past this is refused, so one artifact cannot take the memory budget (ADR 0018).
 const BODY_LIMIT: u64 = 32 * 1024 * 1024;
-/// Transport faults on a remote body are retried this many times with backoff, then drawn.
 const BODY_RETRIES: u32 = 4;
 
 /// Whether `bytes` are the version the row names. Ticket images imported by older servers carry
@@ -531,8 +511,7 @@ async fn clear_if(
         .unwrap_or(Err(SessionFileError::Unwritable(std::io::ErrorKind::Other)))
 }
 
-/// Asks who holds the credential of `epoch`, retrying with backoff until it answers, it is
-/// refused, or a newer credential replaces it (that one asks for itself).
+/// A newer credential asks for itself.
 async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Sender<Input>) {
     let mut attempt = 0;
     loop {
@@ -558,9 +537,7 @@ async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Se
     }
 }
 
-/// A label lookup for the credential of `epoch`, retried with backoff while its outcome is
-/// unknown. A refusal (an older server without the procedure) gives up quietly, a 401 reports
-/// the credential, and a newer credential runs its own lookup.
+/// An older server without the procedure refuses, so a refusal gives up quietly.
 async fn fetch_label<T>(
     api: watch::Receiver<Option<Api>>,
     epoch: Epoch,
@@ -597,10 +574,8 @@ const PROBE_EVERY: Duration = Duration::from_secs(30);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY_FIRST: Duration = Duration::from_millis(500);
 const RETRY_MAX: Duration = Duration::from_secs(30);
-/// The durable stream's start offset.
 const STREAM_START: &str = "-1";
 
-/// How one long-poll, or the probe that interrupted it, ended.
 enum Read {
     Values {
         values: Vec<StreamValue>,
@@ -614,15 +589,7 @@ enum Read {
     Fault(LiveFault),
 }
 
-/// Follows a session's durable stream until aborted (the live-text half of session follow).
-///
-/// Hydrate (`Api::hydrate_stream`, bounded `NOT_FOUND` retries), then long-poll
-/// `{sync}/streams/sessions/{id}?offset&live=long-poll&cursor`. Every 30 s a HEAD probe with a
-/// 10 s timeout checks liveness (stream-liveness, stream-probe); HEAD does not extend the TTL.
-/// A 404 on a read or a probe reports `Gone` and re-hydrates. An early EOF reconnects. A 401
-/// reports `AuthRejected` and `WaitingForSignIn`, then waits for a new credential epoch.
-/// Every other failure reports `Retrying` with backoff. A value that does not parse is
-/// skipped. Nothing here returns.
+/// The HEAD probe does not extend the stream's TTL.
 async fn read_live(
     session: SessionId,
     sub: SubId,
@@ -722,13 +689,11 @@ async fn read_live(
     }
 }
 
-/// Where the next long-poll starts.
 struct Position {
     offset: String,
     cursor: Option<String>,
 }
 
-/// What a reply's headers say about the next read.
 struct Next {
     offset: Option<String>,
     cursor: Option<String>,
@@ -752,8 +717,6 @@ impl Position {
     }
 }
 
-/// The long-poll, interrupted only by a probe that finds the stream gone or the credential
-/// refused.
 async fn read_or_probe(
     http: &reqwest::Client,
     url: &Url,
@@ -775,7 +738,6 @@ async fn read_or_probe(
     }
 }
 
-/// The current client, unless it carries no credential or the one a 401 refused.
 fn usable(api: &watch::Receiver<Option<Api>>, refused: Option<Epoch>) -> Option<Api> {
     api.borrow()
         .as_ref()
@@ -921,11 +883,7 @@ async fn liveness(http: &reqwest::Client, url: &Url, credential: &Credential) ->
     }
 }
 
-/// `auth.device.begin {client: 'tui'}`, then `auth.device.poll` at the interval until
-/// `expiresAt`: `slow_down` raises the interval for good (`auth::next_poll_interval`),
-/// `IDENTITY_PROVIDER_UNAVAILABLE` keeps polling, `LOGIN_REJECTED` ends with its reason. On
-/// `complete` the session is saved to the TUI's file before `SignedIn` is reported, so a
-/// crash after sign-in never asks again.
+/// The session is saved before `SignedIn` is reported, so a crash after sign-in never asks again.
 async fn device_login(api: Api, file: SessionFile, out: mpsc::Sender<Input>) {
     let grant = match api.device_begin().await {
         Ok(grant) => grant,
@@ -1041,7 +999,6 @@ mod tests {
         Reply::json(200, &json!([value])).header("stream-next-offset", next_offset)
     }
 
-    /// Starts a live reader against a scripted server that is both the API and the sync origin.
     async fn live(
         script: Vec<Reply>,
     ) -> (
@@ -1091,7 +1048,6 @@ mod tests {
                 .expect("a uuid"),
             content_hash: sha256_hex(document.as_bytes()),
         };
-        // When the body loads from storage
         tokio::spawn(load_body(
             SUB,
             key,
@@ -1209,7 +1165,6 @@ mod tests {
             stream_reply("9"),
         ])
         .await;
-        // Then the reader reports each step and never stops
         expect_inputs(
             &mut inbox,
             &[
@@ -1397,7 +1352,6 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let server = crate::env::Server::parse(base.as_str()).unwrap();
         let environment = Environment::at(EnvKind::Server(server), home.path().to_owned());
-        // When the driver connects and the client begins a sign-in
         let Ok((mut driver, mut inbox)) = Driver::connect(&environment).await else {
             panic!("discovery passes");
         };

@@ -2,9 +2,6 @@ use serde::Deserialize;
 
 use super::*;
 
-/// Dumped from the web's own functions by
-/// `apps/openlayer-tui/scripts/model-parity/dump-goldens.ts`;
-/// `check-model-parity.sh` beside it re-dumps them and runs this module.
 const GOLDENS: &str = include_str!("../../tests/parity/models/goldens.json");
 
 #[derive(Deserialize)]
@@ -82,7 +79,6 @@ fn registries(goldens: &Goldens) -> HashMap<&str, ModelRegistry> {
         .collect()
 }
 
-/// Collects every mismatch, so one run shows all the answers that drifted.
 fn assert_all(mismatches: &[String]) {
     assert!(
         mismatches.is_empty(),

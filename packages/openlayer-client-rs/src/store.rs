@@ -1,12 +1,5 @@
-//! Every synced row the client holds, owned by one writer: `Store::apply`.
-//!
-//! The store is only a dispatcher. Each journey owns the tables of its routes (`home` owns
-//! `Tasks`, `Sessions`, and `TaskSessions`; `sessions` owns a followed session's events,
-//! queued messages, approvals, and live text), and `Store` routes a delta to its owner with
-//! one exhaustive match on [`Route`]. Two routes that carry the same row type (Home's
-//! `Sessions` and a task's `TaskSessions`) never write one shared table; readers prefer the
-//! scoped one at the read boundary. Derived state (the transcript cache, Home's list) is
-//! updated inside `apply`, right after the rows, so no view sees them disagree.
+//! Two routes that carry the same row type (Home's `Sessions` and a task's `TaskSessions`) never
+//! write one shared table; readers prefer the scoped one.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -64,8 +57,7 @@ impl<R: Keyed> Table<R> {
         }
     }
 
-    /// One delta's rows: a `Replace` is the whole table, anything else merges into it. The
-    /// follower keeps `rows` and `removed` disjoint, so their order does not matter.
+    /// The follower keeps `rows` and `removed` disjoint, so their order does not matter.
     pub(crate) fn apply(&mut self, kind: DeltaKind, rows: Vec<R>, removed: &[String]) {
         if kind == DeltaKind::Replace {
             *self = Self::default();
@@ -78,7 +70,6 @@ impl<R: Keyed> Table<R> {
         }
     }
 
-    /// `swap_remove`, fixing the moved row's slot.
     pub(crate) fn remove(&mut self, key: &str) -> Option<R> {
         let index = self.slot.remove(key)?;
         let row = self.rows.swap_remove(index);
@@ -89,7 +80,6 @@ impl<R: Keyed> Table<R> {
     }
 }
 
-/// Health of one route as the view summarizes it.
 #[derive(Debug, Clone)]
 pub(crate) struct ShapeHealth {
     pub(crate) state: SyncState,
@@ -100,7 +90,6 @@ pub(crate) struct ShapeHealth {
     pub(crate) loaded: bool,
 }
 
-/// One running route's table with what every route keeps beside its rows.
 #[derive(Debug)]
 pub(crate) struct Synced<T> {
     pub(crate) table: T,
@@ -127,7 +116,6 @@ impl<T: Default> Synced<T> {
 }
 
 impl<T> Synced<T> {
-    /// What every route keeps beside its rows, without the row type.
     fn bookkeeping(&mut self) -> Bookkeeping<'_> {
         Bookkeeping {
             health: &mut self.health,
@@ -155,7 +143,6 @@ pub(crate) struct Store {
 }
 
 impl Store {
-    /// A reader started: an empty table for it. Replaces a stale one.
     pub(crate) fn open(&mut self, want: &Want) {
         let home = &mut self.home;
         match want {
@@ -196,7 +183,7 @@ impl Store {
         }
     }
 
-    /// A reader stopped: its rows go, so memory follows what the user is looking at.
+    /// Its rows go, so memory follows what the user is looking at.
     pub(crate) fn close(&mut self, want: &Want) {
         let home = &mut self.home;
         let session = match want {
@@ -240,10 +227,8 @@ impl Store {
         }
     }
 
-    /// The single writer of rows: hands the delta to the journey that owns `route`.
-    ///
     /// A delta for a route with no open table comes from a reader that was stopped, so it is
-    /// dropped; the client drops a stale generation of a reopened route before this.
+    /// dropped.
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         let Some(book) = self.bookkeeping(route) else {
             return;
@@ -273,7 +258,6 @@ impl Store {
         }
     }
 
-    /// Ignored for a route with no open table, like a stopped reader's delta.
     pub(crate) fn set_state(&mut self, route: &Route, state: SyncState) {
         if let Some(book) = self.bookkeeping(route) {
             book.health.state = state;
@@ -284,7 +268,6 @@ impl Store {
         self.status(route).map(|(health, _)| health)
     }
 
-    /// Whether `key` is a row of `route` now, for a write's row-presence confirmation.
     pub(crate) fn has_row(&self, route: &Route, key: &str) -> bool {
         let home = &self.home;
         let followed = |session: &SessionId| self.sessions.followed(session);
@@ -332,7 +315,6 @@ impl Store {
         }
     }
 
-    /// Whether `route` has delivered `txid`, in `headers.txids` or `snapshot-end` visibility.
     pub(crate) fn has_txid(&self, route: &Route, txid: TxId) -> bool {
         self.status(route)
             .is_some_and(|(_, txids)| txids.contains(txid))

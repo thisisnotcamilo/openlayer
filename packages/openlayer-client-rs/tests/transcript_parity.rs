@@ -1,9 +1,6 @@
-//! The transcript fold against goldens the web's own `useSessionEvents` and artifact
-//! classification produced. Regenerate them with
-//! `apps/openlayer-tui/scripts/check-transcript-parity.sh --write`.
-//!
-//! Real sessions captured with `--capture` are checked too when
-//! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory; they stay out of git.
+//! Regenerate the goldens with `apps/openlayer-tui/scripts/check-transcript-parity.sh --write`.
+//! Captured sessions, which stay out of git, are checked too when
+//! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory.
 
 #![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
 
@@ -114,7 +111,6 @@ fn decode(fixture: &Value) -> Rows {
     }
 }
 
-/// The golden's form of a fold: what each row is, never how the shell draws it.
 fn to_golden(transcript: &Transcript, artifacts: &[Artifact]) -> Value {
     fn tool(call: &ToolCall) -> Value {
         let outcome = match &call.outcome {
@@ -200,7 +196,6 @@ fn fold_fixture(path: &Path) -> Value {
     to_golden(&transcript, &rows.artifacts)
 }
 
-/// Names of the fixtures whose fold differs from their golden, with the first difference.
 fn mismatches(fixtures: &Path, goldens: &Path) -> (usize, Vec<String>) {
     let mut files: Vec<PathBuf> = std::fs::read_dir(fixtures)
         .expect("fixtures dir")

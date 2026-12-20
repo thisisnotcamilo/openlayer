@@ -63,7 +63,6 @@ fn rows(golden: &[GoldenRow]) -> Vec<ReportedCommands> {
 #[test]
 fn merges_match_the_web() {
     for golden in goldens().merges {
-        // Given a host's reports for the case, when merged with the composer's fallback
         let merged = available(
             &rows(&golden.rows),
             "host",
@@ -72,7 +71,6 @@ fn merges_match_the_web() {
             composer_fallback(),
             golden.omit,
         );
-        // Then the list is the web's, in its order
         assert_eq!(merged, golden.expected, "{}", golden.case);
     }
 }
@@ -85,7 +83,6 @@ fn reports_for_another_host_or_agent_are_ignored() {
     for row in &mut other {
         row.host_id = "other".into();
     }
-    // Then the fallback list shows, as for a host with no report
     let merged = available(
         &other,
         "host",
@@ -111,12 +108,10 @@ fn matches_match_the_web() {
         false,
     );
     for golden in goldens.matches {
-        // When a query is typed at or away from the start of the message
         let names: Vec<String> = matching(&commands, &golden.query, golden.at_start_of_message)
             .into_iter()
             .map(|c| c.name)
             .collect();
-        // Then the same commands come back in the same order
         assert_eq!(
             names, golden.expected,
             "{:?} at start {}",
@@ -128,7 +123,6 @@ fn matches_match_the_web() {
 #[test]
 fn message_text_matches_the_web() {
     for golden in goldens().rewrites {
-        // Given a draft holding picked commands, then the text sent is the web's
         assert_eq!(
             message_text(&golden.input),
             golden.expected,
@@ -154,7 +148,6 @@ fn the_list_opens_on_a_slash_word_being_typed() {
 
 #[test]
 fn an_alias_inserts_its_target() {
-    // Given the fallback's aliases, then picking one inserts the command it stands for
     let alias = composer_fallback()
         .iter()
         .find(|c| c.insert_text.is_some())

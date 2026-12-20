@@ -1,9 +1,3 @@
-//! The home journey: Home's task list and a task's session list (ADR 0007).
-//!
-//! It owns the `Tasks`, `Sessions`, and `TaskSessions` tables, the `Focus::Home` and
-//! `Focus::Task` variants, and Home's list in the web's order. It has no writes
-//! yet: archive and rename are in `apps/openlayer-tui/TODO.md`.
-
 use std::collections::HashMap;
 
 use crate::board::{ListRow, ScopeMode, TaskScope, activity_minute};
@@ -17,22 +11,18 @@ pub(crate) struct HomeTables {
     pub(crate) tasks: Option<Synced<Table<Task>>>,
     pub(crate) sessions: Option<Synced<Table<Session>>>,
     pub(crate) task_sessions: HashMap<TaskId, Synced<Table<Session>>>,
-    /// The organization's members, for owner names and the owner filter; `None` until
-    /// `organization.members.list` answers for this credential.
+    /// For owner names and the owner filter.
     pub(crate) members: Option<Vec<Member>>,
-    /// The user's nicknames for hosts, by host id (`hosts.alias.list`).
     pub(crate) host_aliases: HashMap<String, String>,
     /// Home's list for the scope last asked for, rebuilt when tasks or sessions change.
     list: Option<(TaskScope, Vec<ListRow>)>,
 }
 
-/// `Focus::Home`: every task and every session, for the list and its status roll-up.
 pub(crate) fn wanted_for_home() -> Vec<Want> {
     vec![Want::Shape(Route::Tasks), Want::Shape(Route::Sessions)]
 }
 
-/// `Focus::Task`: the task's scoped sessions, plus the approvals of the session under the
-/// cursor while it needs approval, from the sessions journey's table.
+/// `approvals_of` is the session under the cursor while it needs approval.
 pub(crate) fn wanted_for_task(task: &TaskId, approvals_of: Option<&SessionId>) -> Vec<Want> {
     let mut wants = vec![Want::Shape(Route::TaskSessions(task.clone()))];
     wants.extend(approvals_of.map(|session| Want::Shape(Route::SessionApprovals(session.clone()))));
@@ -62,12 +52,8 @@ impl HomeTables {
         }
     }
 
-    /// Rebuilds Home's list in the web's order (`board::task_list`: tasksByRecency,
-    /// isTaskEligible, matchesTaskScope). O(n log n) when the scope, the tasks, or the
-    /// sessions changed; nothing per frame.
-    ///
-    /// `None` until both shapes delivered a first batch, and while the mine scope does not
-    /// know the user yet: an empty list there would read as "you have no tasks".
+    /// `None` until both shapes delivered a first batch, and while the mine scope does not know
+    /// the user yet: an empty list there would read as "you have no tasks".
     pub(crate) fn rebuild_list(&mut self, scope: &TaskScope) {
         let started = |received: Option<_>| received.is_some();
         self.list = match (&self.tasks, &self.sessions) {
@@ -110,9 +96,8 @@ impl HomeTables {
             .or_else(|| self.sessions.as_ref()?.table.get(session.as_str()))
     }
 
-    /// A task's sessions, most recently active first, archived last
-    /// (compareSessionsByActivityMinute). From the task's scoped shape once it has
-    /// loaded, else from Home's, so opening a task shows its sessions at once.
+    /// From Home's shape until the scoped one has loaded, so opening a task shows its sessions at
+    /// once (compareSessionsByActivityMinute).
     pub(crate) fn sessions_of(&self, task: &TaskId) -> Vec<&Session> {
         let scoped = self
             .task_sessions

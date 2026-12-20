@@ -1,18 +1,11 @@
-//! Typed failures, one enum per boundary. None carries presentation: the shell maps each
-//! variant to copy in one place (`apps/openlayer-tui/src/view/copy.rs`), and nothing in the
-//! client compares error text.
-//!
-//! The boundaries fail differently, so they get different types instead of one flat `Error`:
-//! a shape follower retries and reports a [`SyncFault`] inside its state; the live reader does
-//! the same with a [`LiveFault`]; an API call returns an [`ApiError`] whose variant says whether
-//! the outcome is known; the session file returns a [`SessionFileError`].
+//! None carries presentation: the shell maps each variant to copy in
+//! `apps/openlayer-tui/src/view/copy.rs`.
 
 /// Why a shape follower is retrying. A follower never stops on one of these.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SyncFault {
     #[error("the sync service could not be reached")]
     Unreachable,
-    /// A status the protocol gives no meaning to: 5xx, 403, an unexpected 4xx.
     #[error("the sync service answered {status}")]
     Status { status: u16 },
     /// The body ended early. The proxy does this when its 30 s re-auth fails.
@@ -24,10 +17,9 @@ pub enum SyncFault {
     Schema,
 }
 
-/// Why a shape follower stopped for good. Each one is loud in the health line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum StopCause {
-    /// 404: the proxy has no such route, a deploy without the scoped routes.
+    /// A deploy without this route, or a route id the proxy refused.
     #[error("the sync service has no route for this shape")]
     RouteMissing,
     /// The reader panicked. The driver's spawn wrapper reports it, so even a bug is loud.
@@ -35,23 +27,20 @@ pub enum StopCause {
     Panicked,
 }
 
-/// Why the durable-stream reader is retrying or re-hydrating.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LiveFault {
     #[error("the stream could not be reached")]
     Unreachable,
     #[error("the stream answered {status}")]
     Status { status: u16 },
-    /// Early EOF: reconnect. If the credential is the cause, the next request gets the 401.
     #[error("the stream response broke off")]
     BodyBroken,
     /// 404 on a read or on the liveness HEAD: the stream expired, so the reader re-hydrates.
     #[error("the stream is gone")]
     Gone,
-    /// `durableStreams.sessions.getOrHydrate` failed after its bounded `NOT_FOUND` retries.
     #[error("the stream could not be hydrated")]
     HydrateFailed(ApiError),
-    /// A value the reader could not parse. Counted and skipped; the reader goes on.
+    /// The reply was no JSON array or named no next offset; the reader retries.
     #[error("a stream value did not parse")]
     Malformed,
     /// More than `MAX_HELD_DELTAS` deltas waited behind a missing `delta_seq`; the reader
@@ -60,8 +49,7 @@ pub enum LiveFault {
     Gap,
 }
 
-/// A contract error code the client branches on. An unknown code keeps its text for display
-/// only.
+/// An unknown code keeps its text for display only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorCode {
     NotFound,
@@ -79,7 +67,6 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
-    /// The oRPC error's `code`, as the server's `errors.<CODE>()` names it.
     pub(crate) fn parse(code: &str) -> Self {
         match code {
             "NOT_FOUND" => Self::NotFound,
@@ -100,11 +87,8 @@ impl ErrorCode {
 /// all the write ledger needs to tell a refusal from an unknown outcome.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ApiError {
-    /// Connect error, timeout, or broken body: the outcome is unknown.
     #[error("the API could not be reached")]
     Unreachable,
-    /// 5xx: the outcome is unknown. A retried `continue` whose first attempt committed lands
-    /// here as a primary-key violation.
     #[error("the API failed with {status}")]
     Server { status: u16, code: ErrorCode },
     /// 401, or a 403 without data: the credential is not accepted.
@@ -117,13 +101,11 @@ pub enum ApiError {
         code: ErrorCode,
         message: String,
     },
-    /// A 2xx body that does not match the contract. The outcome is unknown.
     #[error("the API answer did not match the contract")]
     Contract,
 }
 
 impl ApiError {
-    /// Whether the server may have committed the write.
     pub fn outcome_unknown(&self) -> bool {
         matches!(
             self,
@@ -132,33 +114,24 @@ impl ApiError {
     }
 }
 
-/// An artifact body could not be loaded (slice B). Typed per cause, so the view says what is
-/// true and what to do; a `Loading` body retries the transient ones itself.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FetchFault {
-    /// `uploads.downloadUrl` failed; the API's own reason is kept.
     #[error("the download link could not be made")]
     Link(ApiError),
-    /// The presigned GET answered with an error status (an expired link is retried once).
     #[error("object storage answered {status}")]
     Storage { status: u16 },
     #[error("object storage could not be reached")]
     Unreachable,
-    /// A markdown, HTML, or text artifact whose bytes are not UTF-8.
     #[error("the body is not text")]
     NotText,
-    /// Past the per-body cap that keeps one artifact from taking the memory budget.
     #[error("the body is larger than {limit} bytes")]
     TooLarge { limit: u64 },
-    /// The stored bytes do not match the row's hash: a newer version replaced them meanwhile.
     #[error("the body changed while it loaded")]
     Changed,
 }
 
-/// The TUI's own session file (`tui-session-<server or stack>.json`) could not be used.
-///
-/// A missing file is not an error: it means signed out. An unreadable or corrupt file is one,
-/// so "permission denied" never reads as "not signed in" (triage, environment.rs).
+/// A missing file means signed out. An unreadable one is an error, so "permission denied" never
+/// reads as "not signed in".
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SessionFileError {
     #[error("the session file could not be read: {0:?}")]
@@ -169,7 +142,6 @@ pub enum SessionFileError {
     Unwritable(std::io::ErrorKind),
 }
 
-/// The environment the user asked for cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EnvError {
     #[error("no server was named; run openlayer-tui --server <url> once, and later runs reuse it")]
@@ -213,7 +185,6 @@ pub enum OriginRefusal {
 /// native app's `ConnectError`: unreachable, not openlayer, or another contract.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DiscoveryError {
-    /// Connect error, TLS failure, timeout, or a broken body.
     #[error("the server could not be reached")]
     Unreachable,
     #[error("the server failed with {status}")]
@@ -225,7 +196,6 @@ pub enum DiscoveryError {
     Status { status: u16 },
     #[error("the discovery document is larger than 64 KiB")]
     TooLarge,
-    /// Not JSON, or a field missing.
     #[error("the answer is not an openlayer discovery document")]
     Malformed,
     #[error("the discovery document's {field} is refused: {refusal}")]
@@ -237,8 +207,6 @@ pub enum DiscoveryError {
     IncompatibleContract { server_hash: String },
 }
 
-/// One synced row this client cannot read. The follower skips and counts it, and the shape
-/// stays live.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("could not decode {what}: {detail}")]
 pub struct DecodeError {

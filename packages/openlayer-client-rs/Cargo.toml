@@ -13,19 +13,17 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true
-# sync and api
 progenitor-client = "0.17.1"
 regress = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "gzip", "rustls"] }
 sha2 = "0.11"
 uuid = { version = "1", features = ["serde", "v7"] }
-# document (slice B, pure)
 pulldown-cmark = { version = "0.13", default-features = false }
 serde_yaml = "0.9"
 regex = "1"
 
 [features]
-# Exposes the pure modules to the parity tests and the render bench. The shell never sets it.
+# For the parity tests and resolve_bench.
 parity = []
 # A builder that feeds synthetic deltas through the real store, for the shell's insta view
 # tests. Dev-dependency only; resolver 3 keeps it out of the shipped binary.

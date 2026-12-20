@@ -1,8 +1,3 @@
-//! The V2 comment anchor, stored verbatim in `artifact_comments.anchor_json`.
-//!
-//! zod `.refine()` rules never reach the OpenAPI document, so the offset bounds the
-//! server enforces are mirrored by `AnchorV2::validate`.
-
 #![allow(
     clippy::cast_possible_truncation,
     reason = "UTF-16 offsets index one document's text, far below u32::MAX, as JavaScript numbers do"
@@ -45,7 +40,6 @@ impl Utf16Offset {
         Self(units as u32)
     }
 
-    /// The length of `text` in UTF-16 code units, JavaScript's `text.length`.
     pub fn len_of(text: &str) -> Self {
         Self(text.encode_utf16().count() as u32)
     }
@@ -78,8 +72,7 @@ pub struct AnchorV2 {
     pub end: AnchorPoint,
 }
 
-/// A stored `anchor_json` as the web's `parseAnchorV2` reads it: the V2 shape with `v == 2`,
-/// else `None`, so any other anchor shows as a legacy thread.
+/// The web's `parseAnchorV2` accepts only `v == 2`.
 pub fn parse_anchor_v2(value: &serde_json::Value) -> Option<AnchorV2> {
     serde_json::from_value::<AnchorV2>(value.clone())
         .ok()
@@ -106,7 +99,6 @@ impl AnchorV2 {
     }
 }
 
-/// The rules of the server's `ArtifactCommentAnchorSchema` an anchor can break.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AnchorInvalid {
     #[error("v must be 2")]
@@ -125,10 +117,11 @@ pub enum AnchorPlacement {
         start: (BlockIndex, Utf16Offset),
         end: (BlockIndex, Utf16Offset),
     },
-    /// The anchor is outdated, but a surviving neighbor block shows where it was: the marker
-    /// sits on the given `edge` of `block`. It never becomes a highlight.
-    Approximate { block: BlockIndex, edge: Edge },
-    /// The commented text is gone from this version; the thread is shown as outdated.
+    /// Never becomes a highlight.
+    Approximate {
+        block: BlockIndex,
+        edge: Edge,
+    },
     Outdated,
 }
 
@@ -142,13 +135,10 @@ pub enum Edge {
 mod tests {
     use super::*;
 
-    /// UTF-16 length of the text before `byte_index`, computed by the standard library encoder.
     fn encoded_prefix_len(text: &str, byte_index: usize) -> u32 {
         text[..byte_index].encode_utf16().count() as u32
     }
 
-    // CJK (3 bytes, 1 unit), emoji (4 bytes, 2 units), a ZWJ family (25 bytes, 11 units), a flag
-    // (two regional indicators) and a combining acute accent (2 bytes, 1 unit).
     const MIXED: &str = "日本 🎉 👨\u{200d}👩\u{200d}👧\u{200d}👦 🇦🇷 e\u{301}!";
 
     #[test]
@@ -175,7 +165,6 @@ mod tests {
         // The ZWJ family is 7 chars and 11 units.
         let family = "👨\u{200d}👩\u{200d}👧\u{200d}👦";
         assert_eq!(Utf16Offset::len_of(family), Utf16Offset(11));
-        // A combining mark is its own unit after the base letter.
         assert_eq!(Utf16Offset(1).to_byte_index("e\u{301}x"), Some(1));
         assert_eq!(Utf16Offset(2).to_byte_index("e\u{301}x"), Some(3));
     }

@@ -1,16 +1,5 @@
-//! The artifacts journey (ADR 0016): a task's artifacts and comments, the bodies of the
-//! artifact on screen and of what it embeds, the review of that artifact, and the review
-//! writes.
-//!
-//! It owns the `TaskArtifacts` and `TaskArtifactComments` tables, the `Want::Body` loads, and
-//! the [`ArtifactsFocus`] half of `Focus::Task` and `Focus::Session`. Like the other journeys
-//! it decides what its focus wants and the client only dispatches.
-//!
-//! One [`Review`] for the artifact on screen, rebuilt inside `apply` and after every review
-//! write opens or settles, so the comments column, the gutter, `]c`, and the feedback export
-//! read one thread order (`comment-thread-order`). Comments are stored per task but leave this
-//! module only through a `Review`, which is built for one artifact id, so no caller can export
-//! another artifact's threads.
+//! One [`Review`] per open artifact, so the comments column, the gutter, `]c`, and the feedback
+//! export read one thread order.
 
 #[cfg(test)]
 mod tests;
@@ -33,50 +22,36 @@ use crate::store::{Synced, Table};
 use crate::sync::{Delta, Route, Rows};
 use crate::writes::{ArtifactTarget, ArtifactWrite, Ledger, SessionTarget, WriteId, WriteStatus};
 
-/// What the artifact pane shows, stated by the app inside its focus after every update.
-/// Closed: each variant decides what the journey wants.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum ArtifactsFocus {
-    /// The pane is hidden. The task's artifacts still load once the screen's own shapes have,
-    /// for the header's count and the tool cards' links (ADR 0019); comments do not.
+    /// The task's artifacts still load once the screen's own shapes have, for the header's count
+    /// and the tool cards' links (ADR 0019).
     #[default]
     Hidden,
-    /// The artifact list, with each artifact's open thread count.
     List,
-    /// One artifact on screen. Its body loads, and so do the bodies of the artifacts its
-    /// document embeds (`task-artifact` fences and image paths that name task artifacts).
     Open(ArtifactId),
 }
 
-/// One version of one body. A new `content_hash` is a new key, so an artifact the agent
-/// updates loads again and the old body is dropped with its want.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct BodyKey {
     pub(crate) artifact: ArtifactId,
     pub(crate) content_hash: String,
 }
 
-/// Where a body comes from, given to the driver with the start of its load.
 #[derive(Debug, Clone)]
 pub(crate) enum BodySource {
-    /// The row's `content`: parsed on a blocking task, never on the loop thread.
     Inline(Arc<str>),
-    /// Object storage: `uploads.downloadUrl`, then a GET with no credentials, checked against
-    /// the key's `content_hash` and capped in size.
     Remote,
 }
 
-/// A body as the views read it.
 #[derive(Debug, Clone)]
 pub enum Body {
     Markdown(Arc<Markdown>),
     Html(Arc<str>),
     Image(Arc<[u8]>),
-    /// Any other text file, shown as text.
     Text(Arc<str>),
 }
 
-/// A markdown body parsed once, off the loop thread.
 #[derive(Debug)]
 pub struct Markdown {
     pub text: String,
@@ -84,7 +59,6 @@ pub struct Markdown {
     pub markup: SourceMarkup,
 }
 
-/// One body's load. `Failed` is drawn with its fault and retried with backoff while wanted.
 #[derive(Debug, Clone)]
 pub enum BodyState {
     Loading { attempt: u32 },
@@ -92,111 +66,76 @@ pub enum BodyState {
     Failed(FetchFault),
 }
 
-/// What the signed-in user may do on an artifact: the owner half of `task-permissions` and
-/// `comment-bulk-access` (ADR 0019). Grants from task ACLs are deferred, so a non-owner reads
-/// `false` here and the server's typed 403 says why.
+/// Owner only: grants from task ACLs are deferred (ADR 0019).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReviewAccess {
     pub comment: bool,
     pub resolve: bool,
 }
 
-/// Where the feedback of a pane goes, taken from the screen the pane sits in. A task-level
-/// pane has no session, so it can only copy; a session pane's target is the screen's one
-/// session identity (ADR 0012).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FeedbackRoute {
     Session(SessionTarget),
     Task,
 }
 
-/// How feedback can reach a session (`artifact-delivery-capability`, `send-capable`,
-/// `session-delivery-dispatch`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliveryRoute {
-    /// Ready, interrupted, failed, or lost: `continue` with intent `send`.
     Send,
-    /// Running, needing approval, or waiting on a usage limit: intent `queue`.
     Queue,
     Copy(CopyReason),
 }
 
-/// Why feedback goes to the clipboard instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyReason {
-    /// A task-level pane: there is no session on screen.
     NoSession,
-    /// The session belongs to another task than the artifact.
     OtherTask,
     NoPromptAccess,
-    /// Launching, stopping, or another status that neither sends nor queues.
     CannotDeliver,
 }
 
-/// What a delivery did. Copying is a success: the user gets the export either way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Delivered {
-    /// One send write to the session on screen; `queued` picks the web's toast. With
-    /// send-and-resolve the ledger opens the resolve once the send is known committed.
-    Sending { write: WriteId, queued: bool },
-    /// The export for the clipboard, and why it was not sent.
-    Copy { text: String, why: CopyReason },
+    /// With send-and-resolve the ledger opens the resolve once the send is known committed.
+    Sending {
+        write: WriteId,
+        queued: bool,
+    },
+    Copy {
+        text: String,
+        why: CopyReason,
+    },
 }
 
-/// Why a delivery did nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliverRefused {
-    /// The artifact is not the one under review, or not markdown.
     NotReviewable,
     NoOpenThreads,
     /// A comment of this artifact is posting: `resolveBatch` refuses a batch that names a
     /// missing root, and the export would leave the comment out.
     CommentsSaving,
-    /// The same delivery to this session is posting. An unresolved one never blocks.
     AlreadySending,
-    /// The session's rows have not loaded, so send or queue cannot be decided.
     NotLoaded,
 }
 
-/// Whole blocks the user selected, on the version they saw. The core builds the anchor from
-/// it: one block through `Document::anchor_block`, several through `Document::anchor`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
     pub artifact: ArtifactId,
-    /// The version the selection was made on. A comment on another version is refused as
-    /// [`CommentRefused::Stale`] rather than anchored to blocks that moved.
     pub content_hash: String,
     pub first: BlockIndex,
     pub last: BlockIndex,
 }
 
-/// Why a comment was not posted. Every variant but `Empty` hands the text back, so the editor
-/// keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentRefused {
     Empty,
-    /// The artifact is not the one under review, or not markdown.
-    NotReviewable {
-        text: String,
-    },
-    /// The artifact changed since the selection; the user submits again.
-    Stale {
-        text: String,
-    },
-    NoAccess {
-        text: String,
-    },
-    /// The selection holds no textblock to anchor to.
-    NoAnchor {
-        text: String,
-    },
-    InvalidAnchor {
-        text: String,
-        why: AnchorInvalid,
-    },
+    NotReviewable { text: String },
+    Stale { text: String },
+    NoAccess { text: String },
+    NoAnchor { text: String },
+    InvalidAnchor { text: String, why: AnchorInvalid },
 }
 
-/// Why a resolve was not posted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolveRefused {
     NotReviewable,
@@ -204,7 +143,6 @@ pub enum ResolveRefused {
     NoAccess,
 }
 
-/// The review of the artifact on screen at one version.
 #[derive(Debug)]
 pub(crate) struct Review {
     /// Built from the artifact row, so a comment's task cannot disagree with its artifact.
@@ -213,19 +151,15 @@ pub(crate) struct Review {
     pub(crate) content: ReviewContent,
 }
 
-/// What the review holds, by kind. Only markdown carries threads, so a comment on a mockup or
-/// an image cannot be built, as the web's generic viewer offers none.
 #[derive(Debug)]
 pub(crate) enum ReviewContent {
     Markdown {
         markdown: Arc<Markdown>,
         projection: Projection,
     },
-    /// A mockup, an image, or another file: shown from its body, never commented on.
     Unthreaded,
 }
 
-/// A comment the ledger is posting, merged into the projection until its row arrives.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PendingComment<'a> {
     pub(crate) request: &'a CreateCommentRequest,
@@ -235,19 +169,13 @@ pub(crate) struct PendingComment<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct ArtifactTables {
     pub(crate) artifacts: HashMap<TaskId, Synced<Table<Artifact>>>,
-    /// Every comment of the task. Private to this journey: it leaves only through `Review`.
     comments: HashMap<TaskId, Synced<Table<Comment>>>,
-    /// Bodies while their `Want::Body` runs; dropped when it stops, so memory follows the
-    /// screen.
     pub(crate) bodies: HashMap<BodyKey, BodyState>,
     review: Option<Review>,
-    /// Root placements of the reviewed version, so a new comment resolves one anchor.
     placements: Placements,
 }
 
-/// The journey's wants for a task or session screen, after the screen's own. `screen_loaded`
-/// is whether those have loaded: the artifacts wait for them, so they never delay session
-/// readable (ADR 0005).
+/// Artifacts wait for the screen's own shapes, so they never delay session readable (ADR 0005).
 pub(crate) fn wanted(
     task: &TaskId,
     focus: &ArtifactsFocus,
@@ -281,9 +209,7 @@ pub(crate) fn wanted(
     }
 }
 
-/// The bodies a markdown document embeds: each `task-artifact` fence and image path whose
-/// name resolves to an artifact of `task` (`by_file_name`), at that artifact's hash. External
-/// image URLs are never loaded; the view links them.
+/// External image URLs are never loaded; the view links them.
 fn embedded_bodies<'a>(
     task: &'a TaskId,
     markdown: &'a Markdown,
@@ -322,7 +248,6 @@ pub(crate) fn parse_body(kind: ArtifactKind, bytes: Vec<u8>) -> Result<Body, Fet
 }
 
 impl ArtifactTables {
-    /// The single writer of the journey's rows, called by `Store::apply`.
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         match (route, delta.upserts) {
             (Route::TaskArtifacts(task), Rows::Artifacts(rows)) => {
@@ -386,17 +311,12 @@ impl ArtifactTables {
             .max_by_key(|artifact| artifact.last_updated_at_ms)
     }
 
-    /// The row of `artifact` in whichever task's shape holds it, with that task.
     pub(crate) fn row(&self, artifact: &ArtifactId) -> Option<(&TaskId, &Artifact)> {
         self.artifacts
             .iter()
             .find_map(|(task, rows)| Some((task, rows.table.get(artifact.as_str())?)))
     }
 
-    /// Rebuilds the review of the artifact on screen from its rows, the ledger's pending
-    /// comments and resolves of it, and its body. Called after every delta of its task's
-    /// comments or artifacts, after its body loads, and after a review write opens or settles.
-    /// `None` when nothing is open; `Unthreaded` unless the body is ready markdown.
     pub(crate) fn rebuild_review(
         &mut self,
         focus: &ArtifactsFocus,
@@ -481,8 +401,6 @@ impl ArtifactTables {
         })
     }
 
-    /// How `key`'s bytes parse and where they come from: the row's inline content, else
-    /// object storage.
     pub(crate) fn body_source(&self, key: &BodyKey) -> (ArtifactKind, BodySource) {
         match self.row(&key.artifact) {
             Some((_, row)) => match &row.body {
@@ -502,8 +420,6 @@ impl ArtifactTables {
     }
 }
 
-/// A comment this client is posting, as the row the server will write
-/// (`createV2CommentPersistence`), so the pane shows it at once.
 fn pending_row(request: &CreateCommentRequest, me: Option<&Me>) -> Comment {
     // A v7 id carries its creation time, so the pending row sorts where its saved row will.
     let created_at_ms = Uuid::parse_str(request.id.as_str())
@@ -625,7 +541,6 @@ pub(crate) fn comment_doc(text: &str) -> String {
     serde_json::to_string(&doc).unwrap_or_default()
 }
 
-/// The resolve of `roots` that are open in the review, for `r` and send-and-resolve.
 pub(crate) fn resolve_write(
     review: Option<&Review>,
     roots: &[CommentId],
@@ -655,7 +570,6 @@ pub(crate) fn resolve_write(
     Ok((review.target.clone(), ArtifactWrite::Resolve { request }))
 }
 
-/// `task-permissions` and `comment-bulk-access`, owner half: the owner comments and resolves.
 pub(crate) fn owner_access(artifact: &Artifact, me: Option<&str>) -> ReviewAccess {
     let owner = me == Some(artifact.resource_owner_user_id.as_str());
     ReviewAccess {
@@ -664,8 +578,7 @@ pub(crate) fn owner_access(artifact: &Artifact, me: Option<&str>) -> ReviewAcces
     }
 }
 
-/// `artifact-delivery-capability` and `send-capable`: where feedback for `artifact` goes from
-/// `route`. Never denies a pending approval: feedback is not `submit-with-approval-check`.
+/// Never denies a pending approval: feedback is not `submit-with-approval-check`.
 pub(crate) fn delivery_route(
     artifact: &Artifact,
     route: &FeedbackRoute,
@@ -701,7 +614,6 @@ pub(crate) fn delivery_route(
     })
 }
 
-/// The roots a resolve of the review may name: its open threads, in rail order.
 pub(crate) fn open_roots(review: &Review) -> Vec<CommentId> {
     match &review.content {
         ReviewContent::Markdown { projection, .. } => projection

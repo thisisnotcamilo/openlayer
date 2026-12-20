@@ -1,15 +1,5 @@
-//! `Client`: the deterministic heart of the core.
-//!
-//! It owns the store, the write ledger, the auth state, and the set of readers that should
-//! run. Every method is synchronous and does no I/O. Methods that need I/O queue a [`Cmd`] in
-//! an outbox that the shell's loop drains into the [`crate::Driver`], so an update cannot
-//! "forget" to run an effect, and the core is tested without a runtime.
-//!
-//! What runs is derived, never commanded: the shell states its [`Focus`] after every update,
-//! and `reconcile` diffs the wanted readers against the running ones. Leaving a session stops
-//! its four shapes and its live reader by name, with nothing kept alive by a clone held
-//! elsewhere. The client only dispatches: each journey (`home`, `sessions`, `auth`) decides
-//! what its focus wants, owns its tables, and builds its writes.
+//! Every method is synchronous and does no I/O. A method that needs I/O queues a [`Cmd`] in an
+//! outbox that the shell's loop drains into the [`crate::Driver`].
 
 #[cfg(test)]
 mod tests;
@@ -41,26 +31,16 @@ use crate::writes::{
     WriteId, WriteKind, WriteStatus,
 };
 
-/// What the user is looking at. The shell derives it from its screen after every update
-/// (`focus_of` in the app crate); the screen is the only place a session identity lives.
-///
-/// Closed: each variant belongs to one journey, which decides what it wants. A new journey
-/// adds a variant, and the exhaustive match in `Client::wanted` shows where it plugs in.
+/// What the user is looking at. The shell's screen is the only place a session identity lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Focus {
-    /// Home's list, with whose tasks it shows. The home journey.
     Home(TaskScope),
-    /// A task's session list. `approvals_of` is the session under the cursor when it needs
-    /// approval, so `y`, `n`, and `Y` there answer from that session's approvals shape.
-    /// Declared here, not subscribed by a side effect of moving the cursor. The
-    /// home journey; `artifacts` is the artifacts journey's half (slice B).
+    /// `approvals_of` is the session under the cursor when it needs approval.
     Task {
         task: TaskId,
         approvals_of: Option<SessionId>,
         artifacts: ArtifactsFocus,
     },
-    /// One open session. The task is required: a session's writes never infer it. The
-    /// sessions journey; `artifacts` is the artifact pane beside it (slice B).
     Session {
         target: SessionTarget,
         artifacts: ArtifactsFocus,
@@ -68,7 +48,6 @@ pub enum Focus {
 }
 
 impl Focus {
-    /// A session with its artifact pane hidden: slice A's focus.
     pub fn session(target: SessionTarget) -> Self {
         Self::Session {
             target,
@@ -83,19 +62,16 @@ impl Focus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct SubId(pub(crate) u64);
 
-/// A long-running reader the client may want.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Want {
     Shape(Route),
     Live(SessionId),
-    /// One artifact body at one content hash (slice B): parsed off the loop thread, fetched
-    /// first when it lives in object storage. Runs once, retrying transient faults itself; its
-    /// result stays in the store while the want does.
+    /// Runs once, retrying transient faults itself; its result stays in the store while the want
+    /// does.
     Body(BodyKey),
 }
 
-/// An effect for the driver. Opaque to the shell: it can only pass it on. No `Debug`, since
-/// an auth effect carries the credential.
+/// No `Debug`, since an auth effect carries the credential.
 pub struct Cmd(pub(crate) CmdKind);
 
 pub(crate) enum CmdKind {
@@ -103,8 +79,6 @@ pub(crate) enum CmdKind {
         sub: SubId,
         want: Want,
     },
-    /// Starts a `Want::Body`: the source tells the driver whether to fetch first, and the kind
-    /// how to parse.
     Load {
         sub: SubId,
         key: BodyKey,
@@ -116,27 +90,22 @@ pub(crate) enum CmdKind {
     },
     Post(Post),
     Auth(AuthEffect),
-    /// `auth.session.me` with the credential of `epoch`, for the mine scope and prompt access.
     FetchMe {
         epoch: Epoch,
     },
-    /// `organization.members.list` with the credential of `epoch`, for owner names.
     FetchMembers {
         epoch: Epoch,
     },
-    /// `hosts.alias.list` with the credential of `epoch`, for host labels.
     FetchHostAliases {
         epoch: Epoch,
     },
-    /// `agentCommands.discoverWorkspace`: asks `host` to report Claude Code's commands for
-    /// `workspace`. Its answer arrives as a row of the slash commands shape.
+    /// The answer arrives as a row of the slash commands shape.
     DiscoverCommands {
         host: String,
         workspace: String,
     },
 }
 
-/// Something the driver learned. Opaque to the shell: it can only pass it to `Client::apply`.
 /// No `Debug`, since a sign-in input carries the new session.
 pub struct Input(pub(crate) InputKind);
 
@@ -149,7 +118,6 @@ pub(crate) enum InputKind {
         sub: SubId,
         state: SyncState,
     },
-    /// Parsed durable-stream values, in stream order, from one reply.
     Live {
         sub: SubId,
         values: Vec<StreamValue>,
@@ -159,12 +127,10 @@ pub(crate) enum InputKind {
         sub: SubId,
         status: LiveStatus,
     },
-    /// A body load's progress or end.
     Body {
         sub: SubId,
         state: BodyState,
     },
-    /// The one reply to a post.
     Posted {
         write: WriteId,
         result: Result<Posted, ApiError>,
@@ -180,23 +146,20 @@ pub(crate) enum InputKind {
         epoch: Epoch,
         user: Result<Me, ApiError>,
     },
-    /// `organization.members.list` answered for the credential of `epoch`.
     Members {
         epoch: Epoch,
         members: Vec<Member>,
     },
-    /// `hosts.alias.list` answered for the credential of `epoch`: host id to nickname.
+    /// Host id to nickname.
     HostAliases {
         epoch: Epoch,
         aliases: HashMap<String, String>,
     },
 }
 
-/// The signed-in user, from `auth.session.me`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Me {
     pub(crate) id: String,
-    /// The name the web's member lookup shows on this user's comments.
     pub(crate) display_name: String,
 }
 
@@ -232,7 +195,6 @@ impl Input {
 /// What an apply or a tick did that the shell may react to.
 #[derive(Debug, Default)]
 pub struct Applied {
-    /// The screen may look different; draw.
     pub dirty: bool,
     pub settled: Vec<Settled>,
 }
@@ -240,24 +202,19 @@ pub struct Applied {
 pub struct Client {
     environment: Environment,
     pub(crate) auth: Auth,
-    /// The signed-in user, from `auth.session.me`; `None` until it answers.
     me: Option<Me>,
     store: Store,
     writes: Ledger,
     pub(crate) focus: Focus,
-    /// What the driver runs now, by what it is for.
     pub(crate) running: BTreeMap<Want, SubId>,
     /// The same, by generation, so `apply` drops a stale input in O(1).
     running_by_sub: HashMap<SubId, Want>,
     next_sub: u64,
     outbox: Vec<Cmd>,
-    /// The hosts and workspaces asked to report their commands in this run, so each is asked
-    /// once (useDiscoverWorkspaceAgentCommands, `retry: false`).
     discovered: HashSet<(String, String)>,
 }
 
 impl Client {
-    /// Pure: no I/O. `saved` is the shell's one startup read of the session file.
     pub fn new(
         environment: Environment,
         saved: Result<Option<SavedSession>, SessionFileError>,
@@ -282,12 +239,10 @@ impl Client {
         client
     }
 
-    /// Commands for the driver, in order. Only the loop's edge calls this.
     pub fn drain_cmds(&mut self) -> std::vec::Drain<'_, Cmd> {
         self.outbox.drain(..)
     }
 
-    /// States what the user looks at. Idempotent: the same focus queues nothing.
     pub fn focus(&mut self, focus: Focus) {
         if self.focus != focus {
             self.focus = focus;
@@ -380,7 +335,6 @@ impl Client {
             InputKind::Posted { write, result } => {
                 applied.settled = self.writes.posted(write, result, &self.store, now);
                 self.post_due();
-                // A refused comment leaves the review and a refused resolve reopens its threads.
                 self.rebuild_review();
             }
             InputKind::AuthRejected { epoch } => {
@@ -427,8 +381,6 @@ impl Client {
         true
     }
 
-    /// Timers: the unconfirmed threshold and pruning settled writes. The loop calls it at
-    /// `next_deadline` and at least every second while relative ages are on screen.
     pub fn tick(&mut self, now: Instant) -> Applied {
         let posts = self.writes.tick(now);
         self.outbox
@@ -488,7 +440,6 @@ impl Client {
             .map_err(ResendRefused::Submit)
     }
 
-    /// Answers one approval of `target`'s session.
     pub fn answer(
         &mut self,
         target: SessionTarget,
@@ -499,8 +450,7 @@ impl Client {
         Ok(self.open(target, kind))
     }
 
-    /// `Y`: approves every approval pending now in `target`'s session. Later ones
-    /// still wait.
+    /// Later ones still wait.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "takes its target by value like every other write, though it answers by clones"
@@ -526,8 +476,6 @@ impl Client {
         self.open(target, WriteKind::Interrupt)
     }
 
-    /// Takes a pending queued message off `target`'s queue. It leaves the queue at once and
-    /// comes back if the server refuses.
     pub fn remove_queued(
         &mut self,
         target: SessionTarget,
@@ -538,7 +486,7 @@ impl Client {
         Ok(self.open(target, kind))
     }
 
-    /// Delivers a pending queued message now, interrupting the turn if the agent works.
+    /// Interrupts the turn if the agent works.
     pub fn send_queued_now(
         &mut self,
         target: SessionTarget,
@@ -549,8 +497,6 @@ impl Client {
         Ok(self.open(target, kind))
     }
 
-    /// Replaces a pending queued message's text. The queue shows the edit at once and the
-    /// old text again if the server refuses, as for a message already delivered.
     pub fn edit_queued(
         &mut self,
         target: SessionTarget,
@@ -564,15 +510,11 @@ impl Client {
         Ok(self.open(target, WriteKind::EditQueued { queued, text }))
     }
 
-    /// Changes the session's fields in `patch` (`sessions.update`). Its views show the patch
-    /// at once and the row as it was if the server refuses (`session-mutations-optimistic`).
     pub fn update_session(&mut self, target: SessionTarget, patch: SessionPatch) -> WriteId {
         self.open(target, WriteKind::UpdateSession { patch })
     }
 
-    /// Comments on the blocks of `selection`: a new thread whose anchor the core builds on the
-    /// version the user saw. The comment shows at once in the review, pending, and confirms
-    /// when its row arrives (`comment-v2-optimistic`). A refusal hands the text back.
+    /// The core builds the anchor on the version the user saw.
     pub fn comment(
         &mut self,
         selection: &Selection,
@@ -586,8 +528,6 @@ impl Client {
         Ok(self.open_artifact_write(target, write))
     }
 
-    /// Resolves threads of the artifact under review (`r` on a thread, or again after a
-    /// refused resolve). They show resolved at once and reopen if the server refuses.
     pub fn resolve(
         &mut self,
         artifact: &ArtifactId,
@@ -680,8 +620,6 @@ impl Client {
         })
     }
 
-    /// Loads a body again (`:reload`): restarts the want of each version of `artifact` with a
-    /// fresh generation. The binary forgets its render faults for the artifact on its own.
     pub fn reload_body(&mut self, artifact: &ArtifactId) {
         let stale: Vec<Want> = self
             .running
@@ -724,7 +662,6 @@ impl Client {
         &self.environment
     }
 
-    /// Writes whose outcome is unknown; quitting asks once while there are any.
     pub fn quit_risk(&self) -> Option<QuitRisk> {
         self.writes.quit_risk()
     }
@@ -737,8 +674,6 @@ impl Client {
         &self.writes
     }
 
-    /// Queues auth effects. A new credential also asks who signed in, and reposts the writes
-    /// a 401 parked: a 401 means nothing committed, so the same request is safe.
     fn push_auth(&mut self, effects: Vec<AuthEffect>) {
         for effect in effects {
             let installed = match &effect {
@@ -769,7 +704,6 @@ impl Client {
         write
     }
 
-    /// Opens a comment or resolve and redraws the review with it pending.
     fn open_artifact_write(&mut self, target: ArtifactTarget, kind: ArtifactWrite) -> WriteId {
         let (write, post) = self.writes.open_artifact(target, kind);
         self.outbox.push(Cmd(CmdKind::Post(post)));
@@ -777,12 +711,10 @@ impl Client {
         write
     }
 
-    /// The organization's members, `None` until they load.
     pub fn members(&self) -> Option<&[Member]> {
         self.store.home.members.as_deref()
     }
 
-    /// The signed-in user's id, once `auth.session.me` answered.
     pub fn user_id(&self) -> Option<&str> {
         self.me_id()
     }
@@ -791,8 +723,6 @@ impl Client {
         self.me.as_ref().map(|me| me.id.as_str())
     }
 
-    /// What the signed-in user may do on `artifact`; nothing until its row and the user are
-    /// known.
     pub(crate) fn review_access(&self, artifact: &ArtifactId) -> ReviewAccess {
         self.store.artifacts.row(artifact).map_or(
             ReviewAccess {
@@ -803,8 +733,6 @@ impl Client {
         )
     }
 
-    /// Home's list for the focused scope, the mine scope read as the signed-in user. Only
-    /// while Home is focused; focusing Home rebuilds it.
     fn rebuild_home_list(&mut self) {
         if let Focus::Home(scope) = &self.focus {
             let scope = TaskScope {
@@ -826,8 +754,6 @@ impl Client {
             .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
     }
 
-    /// The review of the artifact on screen, right after anything it derives from changed:
-    /// its task's rows, its body, or one of its review writes.
     fn rebuild_review(&mut self) {
         let artifacts = match &self.focus {
             Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts,
@@ -839,9 +765,7 @@ impl Client {
             .rebuild_review(artifacts, &self.writes, self.me.as_ref(), members);
     }
 
-    /// Asks the open session's host to report the commands of the session's working directory
-    /// when the slash commands shape has loaded without them, once per host and directory
-    /// per run. The web asks only for Claude Code.
+    /// The web asks only for Claude Code.
     fn discover_commands(&mut self) {
         let Focus::Session { target, .. } = &self.focus else {
             return;
@@ -878,8 +802,6 @@ impl Client {
         }
     }
 
-    /// Stops the session's live reader and starts a fresh one, which hydrates the stream again
-    /// and starts from empty live text.
     fn restart_live(&mut self, session: &SessionId) {
         let want = Want::Live(session.clone());
         if let Some(sub) = self.running.remove(&want) {
@@ -890,8 +812,7 @@ impl Client {
         self.reconcile();
     }
 
-    /// The readers this focus needs, in priority order. Each focus variant's journey decides;
-    /// Home's shapes join once everything focused has loaded, and stay warm after.
+    /// Home's shapes stay warm once they run.
     fn wanted(&self) -> Vec<Want> {
         let (mut wants, artifacts) = match &self.focus {
             Focus::Home(_) => (crate::home::wanted_for_home(), None),
@@ -933,9 +854,7 @@ impl Client {
         })
     }
 
-    /// Diffs `wanted` against `running`: starts what is missing with a fresh `SubId`, stops
-    /// what is no longer wanted and drops its rows. Running it twice queues nothing the second
-    /// time.
+    /// Idempotent: a second run queues nothing.
     fn reconcile(&mut self) {
         let wanted = self.wanted();
         let stale: Vec<Want> = self

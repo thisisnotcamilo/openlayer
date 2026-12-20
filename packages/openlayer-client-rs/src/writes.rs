@@ -1,17 +1,6 @@
-//! The write ledger: every write the user makes, from compose to confirmed, in one place.
-//!
-//! A write carries its target explicitly and its client ids from the moment it is composed.
-//! Its state is a machine with no edge from "the server accepted it" to "failed". How it is
-//! confirmed is decided by one function, [`confirmation`]. It holds ids and text, never a
-//! shape handle, so it cannot keep a left session's shapes alive. The quit guard reads it,
-//! so every kind of write counts, slice B's feedback included.
-//!
-//! Retries post the same request, never a new one. `sessions.v2.continue` is idempotent per
-//! message id (ADR 0011, Open), and `approvals.resolve` succeeds on a resolved approval, so a
-//! transport error or 5xx on a send or an answer posts the same request again up to
-//! [`POST_RETRIES`] times with backoff. After that the write is `Unresolved`, still watching
-//! for its rows; sending the text again is the user's choice and a new message. An interrupt
-//! carries no id the server could match a repeat against, so it is never retried.
+//! A repost sends the same request, never a new one: `sessions.v2.continue` is idempotent per
+//! message id (ADR 0011), and `approvals.resolve` succeeds on a resolved approval. An interrupt
+//! carries no id the server could match a repeat against, so it is never reposted.
 
 #[cfg(test)]
 mod tests;
@@ -38,38 +27,29 @@ use crate::sync::Route;
 /// After this long without confirmation an accepted write shows as unconfirmed. It is not a
 /// failure: the server committed it, and it still confirms when its row arrives.
 pub(crate) const CONFIRM_SLOW: Duration = Duration::from_secs(10);
-/// Settled writes are kept this long so the view can say what happened, then pruned.
 pub(crate) const SETTLED_KEPT_FOR: Duration = Duration::from_secs(30);
-/// Same-request reposts of a send or an answer whose outcome is unknown.
 pub(crate) const POST_RETRIES: u32 = 3;
-/// The first repost waits this long; each next one waits twice as long.
 const RETRY_FIRST_DELAY: Duration = Duration::from_millis(500);
 
-/// Identifies one write in the ledger and in the driver's replies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WriteId(u64);
 
-/// The session a write targets. A write never reads "the current session".
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionTarget {
     pub task: TaskId,
     pub session: SessionId,
 }
 
-/// How the user asked to deliver composed text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
-    /// `S` or Enter: what the web's send button does, a queue while the agent runs and a send
-    /// otherwise.
+    /// What the web's send button does: a queue while the agent runs, a send otherwise.
     Send,
-    /// `Q`: queue behind the running turn; a send where the web offers no queue.
+    /// A send where the web offers no queue.
     Queue,
-    /// Interrupt the turn and send.
     InterruptAndSend,
 }
 
-/// What a submit did. `submit-with-approval-check`: with an approval pending, the text
-/// denies the oldest pending approval as feedback instead of sending.
+/// With an approval pending, the text denies the oldest one instead of sending.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Submitted {
     Sending(WriteId),
@@ -79,11 +59,10 @@ pub enum Submitted {
     },
 }
 
-/// Why a submit did nothing. The text comes back so the composer keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SubmitRefused {
     Empty,
-    /// `queue-vs-send-capability`: this status neither sends nor queues (launching, stopping).
+    /// This status neither sends nor queues.
     CannotDeliver {
         text: String,
     },
@@ -91,7 +70,6 @@ pub enum SubmitRefused {
     NoPromptAccess {
         text: String,
     },
-    /// The session's rows have not loaded, so the rules above cannot be checked yet.
     NotLoaded {
         text: String,
     },
@@ -101,21 +79,16 @@ pub enum SubmitRefused {
     },
 }
 
-/// Why removing or sending a queued message now did nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueuedRefused {
-    /// The message is delivered, gone, or already being removed or sent.
+    /// Also when it is already being removed or sent.
     NotPending,
-    /// An edit with no text; removing the message is `dd`.
     Empty,
 }
 
-/// Why a resend did nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResendRefused {
-    /// The write is not an unresolved send: it confirmed, was refused, or is gone.
     NotUnresolved,
-    /// The text could not be submitted again now.
     Submit(SubmitRefused),
 }
 
@@ -124,12 +97,10 @@ pub enum AnswerRefused {
     /// The store shows the approval answered or gone: no call, so no hang on a txid that
     /// never arrives.
     NotPending,
-    /// One answer per approval id in flight (`approval-resolve-once`).
     AlreadyAnswering,
     NotLoaded,
 }
 
-/// What the driver must post. Built once at compose time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Request {
     Continue(ContinueRequest),
@@ -156,46 +127,38 @@ pub(crate) enum Request {
     ResolveComments(ResolveCommentsRequest),
 }
 
-/// What a successful post returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Posted {
     Continue(ContinueOutcome),
     Txid(TxId),
 }
 
-/// Every kind of write, closed. Each variant belongs to one journey, which builds it;
-/// the exhaustive matches in [`confirmation`] and `Ledger::posted` show every place
-/// a new kind must be handled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum WriteKind {
-    /// Send, queue, or interrupt-and-send. The sessions journey builds it from the composer,
-    /// the artifacts journey from an artifact's feedback; `origin` says which, so a feedback
-    /// send is identified by what it is, never by its text.
     Send {
         request: ContinueRequest,
         origin: Origin,
     },
-    /// Approve or deny one approval, a deny maybe with feedback. The sessions journey.
     Answer {
         approval: ApprovalId,
         decision: Decision,
         request: ResolveRequest,
     },
-    /// Interrupt the running turn. The sessions journey.
     Interrupt,
-    /// Take a pending queued message off the queue. The sessions journey.
-    RemoveQueued { queued: QueuedMessageId },
-    /// Deliver a pending queued message now. The sessions journey.
-    SendQueuedNow { queued: QueuedMessageId },
-    /// Replace a pending queued message's text. The sessions journey. Never reposted: a
-    /// delivered row refuses it.
+    RemoveQueued {
+        queued: QueuedMessageId,
+    },
+    SendQueuedNow {
+        queued: QueuedMessageId,
+    },
     EditQueued {
         queued: QueuedMessageId,
         text: String,
     },
-    /// `sessions.update` of the fields in `patch`. The sessions journey. A set is
-    /// idempotent, so it is reposted.
-    UpdateSession { patch: SessionPatch },
+    /// A set is idempotent, so it is reposted.
+    UpdateSession {
+        patch: SessionPatch,
+    },
 }
 
 /// Who composed a send. A refused composer send gives its text back to the composer; a refused
@@ -214,7 +177,6 @@ impl WriteKind {
         Self::send_from(Origin::Composer, session, text, delivery)
     }
 
-    /// A send of `artifact`'s exported feedback, otherwise the same message as a composer send.
     pub(crate) fn feedback(
         artifact: ArtifactId,
         session: SessionId,
@@ -241,9 +203,7 @@ impl WriteKind {
         }
     }
 
-    /// An answer to one approval; a deny may carry the user's text as feedback. The TUI
-    /// never sends permission suggestions, so an approve has no `setMode` one to drop
-    /// (useApprovalActions.ts:56).
+    /// The TUI never sends permission suggestions, so an approve has no `setMode` one to drop.
     pub(crate) fn answer(
         approval: ApprovalId,
         decision: Decision,
@@ -261,7 +221,6 @@ impl WriteKind {
     }
 }
 
-/// The predicate over the store that confirms a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Confirmation {
     /// A send: a row with its id in the queued or the events shape, or its txid on the route
@@ -271,8 +230,7 @@ pub(crate) enum Confirmation {
         rows: [(Route, Uuid); 2],
         txid: Option<(Route, TxId)>,
     },
-    /// The approval row is no longer pending. Equal decision: confirmed; different decision:
-    /// answered elsewhere (last writer wins on the server).
+    /// A different decision means someone else answered first.
     ApprovalSettled {
         route: Route,
         session: SessionId,
@@ -282,10 +240,8 @@ pub(crate) enum Confirmation {
     /// The transaction reached this shape (headers.txids or snapshot-end visibility). `None`
     /// until the post returns the txid.
     Txid { route: Route, txid: Option<TxId> },
-    /// The queued row left the pending state or the shape (removed, or delivered), or the
-    /// txid reached the queued shape. A send-now on a working session only flags the row for
-    /// the interrupt's drain, so the row stays pending until the turn stops; the txid is the
-    /// web's evidence for both kinds (sendQueuedMessageNowAndAwaitSync).
+    /// A send-now on a working session only flags the row, so it stays pending until the turn
+    /// stops and the txid is the evidence (sendQueuedMessageNowAndAwaitSync).
     QueuedSettled {
         route: Route,
         session: SessionId,
@@ -327,7 +283,6 @@ pub(crate) enum Confirmation {
     },
 }
 
-/// The one place that decides how a write confirms. Every write kind, every outcome.
 pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmation {
     let txid = match posted {
         Some(Posted::Txid(txid)) => Some(*txid),
@@ -512,19 +467,15 @@ impl Confirmation {
     }
 }
 
-/// What the ledger reads to confirm a write. The store is the one production reader.
 pub(crate) trait Evidence {
     fn has_row(&self, route: &Route, key: &str) -> bool;
     fn has_txid(&self, route: &Route, txid: TxId) -> bool;
-    /// `None` while the session's approvals are not followed or the row is not in them.
     fn approval_status(&self, session: &SessionId, approval: &ApprovalId)
     -> Option<ApprovalStatus>;
     /// Whether the queued row is still pending; `false` once it is delivered or gone, `None`
     /// while the session's queued messages are not loaded.
     fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool>;
-    /// The queued row's text, while the session's queued messages hold it.
     fn queued_text(&self, session: &SessionId, queued: &str) -> Option<&str>;
-    /// The session row as the task's sessions or Home's shape holds it.
     fn session_row(&self, task: &TaskId, session: &SessionId) -> Option<&Session>;
     /// Where a thread root stands on the task's comments shape. `None` only while that shape
     /// has not loaded: a root missing from a loaded shape is [`RootState::Gone`], never `None`,
@@ -532,17 +483,15 @@ pub(crate) trait Evidence {
     fn root(&self, task: &TaskId, root: &CommentId) -> Option<RootState>;
 }
 
-/// A thread root as a resolve's confirmation reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RootState {
     Open,
     Resolved,
-    /// Deleted, or left the shape: nothing is left to resolve.
+    /// Deleted, or left the shape.
     Gone,
 }
 
 impl RootState {
-    /// Whether a resolve naming this root is done with it.
     pub(crate) fn settles_resolve(self) -> bool {
         match self {
             Self::Resolved | Self::Gone => true,
@@ -607,18 +556,14 @@ enum Outcome {
     AnsweredElsewhere,
 }
 
-/// A write's life. Settled states are pruned after `SETTLED_KEPT_FOR`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum State {
-    /// The post is in flight. Outcome unknown: the quit guard asks.
     Posting,
-    /// The last post's outcome is unknown; the same request posts again at `at`.
     RetryAt {
         at: Instant,
     },
-    /// A 401: nothing committed. The same request posts again on a new credential epoch.
+    /// A 401: nothing committed.
     WaitingForSignIn,
-    /// The server committed it. Waiting for its confirmation on the store.
     Accepted {
         since: Instant,
     },
@@ -627,12 +572,10 @@ enum State {
     Confirmed {
         at: Instant,
     },
-    /// The server refused it; nothing committed. For a send the text went back to the shell.
     Refused {
         at: Instant,
         why: Refusal,
     },
-    /// Another client answered the approval first, differently.
     AnsweredElsewhere {
         at: Instant,
     },
@@ -659,7 +602,6 @@ impl State {
         }
     }
 
-    /// Whether an optimistic change still shows over its row: until it confirms or is refused.
     fn overlays(&self) -> bool {
         match self {
             Self::Posting
@@ -679,7 +621,7 @@ impl State {
         )
     }
 
-    /// What the pending row shows; `None` once confirmed, because the saved row replaces it.
+    /// `None` once confirmed, because the saved row replaces it.
     fn status(&self) -> Option<WriteStatus> {
         Some(match self {
             Self::Posting | Self::RetryAt { .. } => WriteStatus::Posting,
@@ -715,20 +657,16 @@ pub(crate) enum Write {
     },
 }
 
-/// The artifact a comment or resolve writes to, with the task whose comments shape confirms
-/// it. Comments need no session: the task screen comments too.
+/// Comments need no session: the task screen comments too.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArtifactTarget {
     pub task: TaskId,
     pub artifact: ArtifactId,
 }
 
-/// Every artifacts-journey write, closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ArtifactWrite {
-    /// `comments.create` with a client-minted id.
     Comment { request: CreateCommentRequest },
-    /// `comments.resolveBatch` of one artifact's roots.
     Resolve { request: ResolveCommentsRequest },
 }
 
@@ -773,7 +711,6 @@ impl Write {
         }
     }
 
-    /// A send's text, for its pending row under the transcript.
     fn text(&self) -> Option<&str> {
         match self {
             Self::Session {
@@ -794,8 +731,6 @@ impl Write {
         }
     }
 
-    /// Whether the write shows as a pending row under the transcript: what the user sent or
-    /// answered. A queue change shows in the queue, and an update in the session's header.
     fn has_pending_row(&self) -> bool {
         match self {
             Self::Session { kind, .. } => match kind {
@@ -809,8 +744,7 @@ impl Write {
         }
     }
 
-    /// The queued message this write takes off the queue, hidden from the queue while it is
-    /// open, as the web removes it at once.
+    /// Hidden at once, as the web removes it.
     fn queued(&self) -> Option<&str> {
         match self {
             Self::Session {
@@ -843,8 +777,8 @@ impl Write {
                 | WriteKind::SendQueuedNow { .. }
                 | WriteKind::EditQueued { .. } => false,
             },
-            // A repeated create carries the same id, which the primary key refuses, and a
-            // repeated resolve finds the rows resolved: neither can double.
+            // Neither can double: the server answers a repeated id with the first outcome, and a
+            // repeated resolve finds the rows resolved.
             Self::Artifact { .. } => true,
         }
     }
@@ -873,8 +807,7 @@ struct Entry {
     confirm: Confirmation,
     state: State,
     retries: u32,
-    /// Opened once this write is known committed: accepted by the server, or confirmed by its
-    /// rows after an unknown outcome. Dropped if it is refused.
+    /// Opened once this write is known committed.
     then: Option<FollowUp>,
 }
 
@@ -995,8 +928,7 @@ pub enum Settled {
     Confirmed {
         write: WriteId,
     },
-    /// A send refused before acceptance: put `text` back in the composer of `target`
-    /// (continue-v2-optimistic) without overwriting a newer draft.
+    /// Put `text` back without overwriting a newer draft.
     SendRefused {
         write: WriteId,
         target: SessionTarget,
@@ -1011,7 +943,6 @@ pub enum Settled {
         write: WriteId,
         approval: ApprovalId,
     },
-    /// The outcome is unknown; the pending row offers to send the text again.
     Unresolved {
         write: WriteId,
     },
@@ -1019,41 +950,33 @@ pub enum Settled {
     InterruptQueued {
         write: WriteId,
     },
-    /// An artifact's feedback send refused before acceptance. Nothing was sent and no thread
-    /// was resolved; the composer is untouched, and `S` sends the threads again.
+    /// Nothing was sent and no thread was resolved.
     FeedbackRefused {
         write: WriteId,
         artifact: ArtifactId,
         why: Refusal,
     },
-    /// A comment refused before acceptance: its thread leaves the pane, and `text` goes back to
-    /// the comment editor of `artifact` if that editor is empty (comment-v2-optimistic).
+    /// `text` goes back to the comment editor if it can open there, else to the kept drafts.
     CommentRefused {
         write: WriteId,
         artifact: ArtifactId,
         text: String,
         why: Refusal,
     },
-    /// A resolve refused, after a send-and-resolve or `r`: the threads stay open and the pane
-    /// offers to resolve these roots again, as the web's delivery control does.
     ResolveRefused {
         write: WriteId,
         artifact: ArtifactId,
         roots: Vec<CommentId>,
         why: Refusal,
     },
-    /// A session update refused: the session shows its fields as they were.
     UpdateRefused {
         write: WriteId,
         why: Refusal,
     },
-    /// A queued edit refused, such as for a message already delivered: the queue shows the
-    /// text as it was.
     EditRefused {
         write: WriteId,
         why: Refusal,
     },
-    /// The server took an artifact's feedback: sent to the agent, or `queued` behind its turn.
     FeedbackAccepted {
         write: WriteId,
         queued: bool,
@@ -1065,7 +988,6 @@ pub enum Settled {
     },
 }
 
-/// What the view shows for one write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WriteStatus {
     Posting,
@@ -1077,8 +999,6 @@ pub enum WriteStatus {
     Unresolved,
 }
 
-/// Writes whose outcome is unknown or not yet posted. `Some` makes quitting ask once
-/// (key rule 1 in `apps/openlayer-tui/docs/keys.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuitRisk {
     pub unknown_outcome: usize,
@@ -1101,12 +1021,10 @@ pub(crate) struct Post {
 }
 
 impl Ledger {
-    /// Opens a write built by its journey and returns the post to make.
     pub(crate) fn open(&mut self, target: SessionTarget, kind: WriteKind) -> (WriteId, Post) {
         self.open_write(Write::Session { target, kind }, None)
     }
 
-    /// Opens a comment or resolve write built by the artifacts journey.
     pub(crate) fn open_artifact(
         &mut self,
         target: ArtifactTarget,
@@ -1115,8 +1033,6 @@ impl Ledger {
         self.open_write(Write::Artifact { target, kind }, None)
     }
 
-    /// A send whose follow-up the ledger opens once the send is known committed: feedback with
-    /// send-and-resolve. The send itself is the sessions journey's write, unchanged.
     pub(crate) fn open_then(
         &mut self,
         target: SessionTarget,
@@ -1165,7 +1081,6 @@ impl Ledger {
             .collect()
     }
 
-    /// The comments this client is posting on `artifact`, merged into its projection.
     pub(crate) fn pending_comments<'a>(
         &'a self,
         artifact: &'a ArtifactId,
@@ -1319,8 +1234,6 @@ impl Ledger {
         settled
     }
 
-    /// Re-checks every open write whose confirmation reads `route`. Called by the client after
-    /// each delta; O(open writes).
     pub(crate) fn observe(
         &mut self,
         route: &Route,
@@ -1342,8 +1255,6 @@ impl Ledger {
         settled
     }
 
-    /// Timers: accepted writes turn unconfirmed, settled writes are pruned, and reposts that
-    /// are due return as posts of the same request.
     pub(crate) fn tick(&mut self, now: Instant) -> Vec<Post> {
         self.entries.retain(|_, entry| {
             entry
@@ -1370,8 +1281,7 @@ impl Ledger {
         posts
     }
 
-    /// A new credential: writes parked on a 401 post again with the same request. Safe,
-    /// because a 401 means nothing committed.
+    /// Safe, because a 401 means nothing committed.
     pub(crate) fn resume_after_sign_in(&mut self) -> Vec<Post> {
         self.entries
             .iter_mut()
@@ -1386,8 +1296,7 @@ impl Ledger {
             .collect()
     }
 
-    /// Whether a write is taking `queued` off the queue (removing or sending it now). A refused
-    /// or unresolved one gives the row back, so a message that is still queued stays in view.
+    /// A refused or unresolved one gives the row back.
     pub(crate) fn taking_queued(&self, queued: &str) -> bool {
         self.entries.values().any(|entry| {
             entry.queued() == Some(queued)
@@ -1436,7 +1345,6 @@ impl Ledger {
             .next_back()
     }
 
-    /// The text of an unresolved send, for `Client::resend`; the entry is dismissed.
     pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
         let entry = self.entries.get(&write)?;
         if !matches!(entry.state, State::Unresolved { .. }) {

@@ -1,6 +1,4 @@
-//! One task per followed shape. It cannot end on its own: its return type is uninhabited, so
-//! the only way it stops is the driver aborting it when the client's wants drop its route.
-//! Every failure becomes a [`SyncState`] the client stores and the shell shows.
+//! A follower cannot end on its own; it stops only when the driver aborts it.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -23,15 +21,12 @@ use crate::client::{Input, InputKind, SubId};
 use crate::domain::TxId;
 use crate::error::{StopCause, SyncFault};
 
-/// What a follower needs from the driver. Cheap to clone; one per spawn.
 #[derive(Clone)]
 pub(crate) struct FollowerCtx {
     pub(crate) http: reqwest::Client,
     /// Ends in `/`, so relative paths keep the origin's path prefix.
     pub(crate) sync_origin: Url,
-    /// The driver publishes each new credential here; a parked follower wakes on a new epoch.
     pub(crate) credential: watch::Receiver<Option<Credential>>,
-    /// Bounded: a slow app loop applies backpressure to followers instead of growing memory.
     pub(crate) out: mpsc::Sender<Input>,
 }
 
@@ -40,20 +35,14 @@ pub(crate) const RETRY_MAX: Duration = Duration::from_secs(30);
 /// Electric holds a live long-poll about 20 s; leave headroom before calling it broken.
 pub(crate) const LONG_POLL_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// How one request ended, decided from the status line before any body is read.
 #[derive(Debug, PartialEq, Eq)]
 enum Answer {
-    /// 200: stream the body through the splitter.
     Body,
-    /// 204: nothing new.
     Nothing,
-    /// 409: the handle moved; refetch from `-1` with the new handle.
     Refetch,
-    /// 401: wait for a credential with a different epoch, then retry the same offset.
     SignedOut,
     /// 404, or 400 on a scoped route: the proxy lacks the route or refuses its id.
     Missing,
-    /// 403, 5xx, any other 4xx, transport: back off and retry.
     Retry(SyncFault),
 }
 
@@ -97,15 +86,10 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Where the follower is relative to the shape's consistency points, which decides the kind
-/// of delta it sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    /// Before the first `up-to-date`: `Partial` deltas, then one `UpToDate`.
     FirstLoad,
-    /// One `UpToDate` delta per `up-to-date`.
     Live,
-    /// After a 409 or `must-refetch`: everything held until one `Replace`.
     Refetching,
 }
 
@@ -140,7 +124,6 @@ struct Follower<R: ShapeRow> {
     shape: Shape,
     phase: Phase,
     pending: Pending,
-    /// Rows sent during the current load, for `Loading { rows }`.
     loaded_rows: usize,
     reported: Option<SyncState>,
     origin: Url,
@@ -257,8 +240,7 @@ impl<R: ShapeRow> Follower<R> {
         Ok(None)
     }
 
-    /// The current credential, once there is one other than `rejected`. Reports
-    /// `WaitingForSignIn` while there is none; the offset is kept, so it resumes in place.
+    /// The offset is kept, so it resumes in place.
     async fn signed_in(&mut self, rejected: Option<Epoch>) -> Credential {
         loop {
             let current = self.credential.borrow_and_update().clone();
@@ -267,13 +249,12 @@ impl<R: ShapeRow> Follower<R> {
             }
             self.set_state(SyncState::WaitingForSignIn).await;
             if self.credential.changed().await.is_err() {
-                // The driver is gone; it aborts this task next.
+                // The driver is gone.
                 return std::future::pending().await;
             }
         }
     }
 
-    /// The state a successful answer returns to, from where the shape is.
     fn steady(&self) -> SyncState {
         match self.phase {
             Phase::FirstLoad => SyncState::Loading {
@@ -291,13 +272,7 @@ impl<R: ShapeRow> Follower<R> {
         self.set_state(SyncState::Resyncing).await;
     }
 
-    /// Reads one 200 body as it streams. During a first load, flushes a `Partial` delta every
-    /// `PARTIAL_FLUSH_ROWS` rows or `PARTIAL_FLUSH_AFTER`; afterwards, one `UpToDate` delta per
-    /// `up-to-date` control; after a refetch, one `Replace` delta at the next `up-to-date`.
-    ///
-    /// A row that fails `R::decode` becomes a `RowRejection` in the delta; its previous typed
-    /// version, if any, stays in the store. A bad `electric-schema` header is
-    /// `SyncFault::Schema` and retries; it never stops the follower.
+    /// A row that fails to decode keeps its previous version in the store.
     async fn stream_body(&mut self, mut response: reqwest::Response) -> Result<(), SyncFault> {
         let headers = response.headers();
         if let Some(schema) = header(headers, "electric-schema") {
@@ -443,7 +418,6 @@ impl<R: ShapeRow> Follower<R> {
         }
     }
 
-    /// Reports `state` unless it is the one last reported.
     async fn set_state(&mut self, state: SyncState) {
         if self.reported.as_ref() != Some(&state) {
             self.reported = Some(state.clone());
@@ -456,8 +430,6 @@ fn header(headers: &HeaderMap, name: &str) -> Option<String> {
     Some(headers.get(name)?.to_str().ok()?.to_owned())
 }
 
-/// Reported on every state change, deduplicated by the follower. Waits for room in the
-/// bounded inbox: a state report is never dropped.
 pub(crate) async fn report(out: &mpsc::Sender<Input>, sub: SubId, state: SyncState) {
     let _ = out.send(Input(InputKind::ShapeState { sub, state })).await;
 }

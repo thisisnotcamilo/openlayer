@@ -1,9 +1,5 @@
-//! The transcript, folded one turn at a time so a change costs the size of its turn, not the
-//! session (live update 100 ms on a 1,500-event session, ADR 0005).
-//!
-//! `transcript::fold` stays the reference: each turn is folded by calling it
-//! on that turn's contiguous slice of events. A differential test folds every corpus session
-//! whole and by turns and expects equal items, so the parity goldens keep checking both.
+//! The transcript, folded one turn at a time so a change costs its turn, not the session.
+//! `transcript::fold` stays the reference.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -40,7 +36,6 @@ impl EventLog {
         self.created_at.contains_key(id)
     }
 
-    /// The row's position, for a `TranscriptChange::Events` built after a batch of upserts.
     pub(crate) fn position(&self, id: &str) -> Option<usize> {
         let created_at_ms = *self.created_at.get(id)?;
         self.rows
@@ -48,7 +43,7 @@ impl EventLog {
             .ok()
     }
 
-    /// Inserts or replaces; returns the row's position.
+    /// Returns the row's position.
     pub(crate) fn upsert(&mut self, row: ConversationEvent) -> usize {
         if self
             .created_at
@@ -73,7 +68,7 @@ impl EventLog {
         }
     }
 
-    /// Removes by id; returns the position it held.
+    /// Returns the position it held.
     pub(crate) fn remove(&mut self, id: &str) -> Option<usize> {
         let position = self.position(id)?;
         self.rows.remove(position);
@@ -111,9 +106,8 @@ pub struct ItemKey {
 /// pointer and width: an unchanged turn is never laid out again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Turn {
-    /// The fold's items for this turn's events, in display order.
     pub items: Vec<TranscriptItem>,
-    /// One key per item, in the same order, from the event log's `created_at` index.
+    /// One per item, in the same order.
     pub keys: Vec<ItemKey>,
     /// Holds the session's last compaction boundary or is before it: the web folds such
     /// turns behind a reveal control (transcript-compaction-fold).
@@ -127,7 +121,6 @@ impl Turn {
     }
 }
 
-/// A turn's place in the log, plus what tells whether its fold can be kept after a change.
 #[derive(Debug)]
 struct TurnSpan {
     /// `EventLog` positions, half open.
@@ -139,7 +132,6 @@ struct TurnSpan {
     compaction: bool,
 }
 
-/// The folded transcript of one followed session, kept current by the store as deltas land.
 #[derive(Debug, Default)]
 pub(crate) struct TranscriptCache {
     /// `spans[i]` is where `turns[i]` sits in the log.
@@ -152,16 +144,16 @@ pub(crate) struct TranscriptCache {
     queued: Vec<QueuedMessage>,
 }
 
-/// Which session rows changed in one delta.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum TranscriptChange<'a> {
-    /// Rows inserted, updated, or removed at these log positions (after the change).
-    Events { positions: &'a [usize] },
-    /// Approval rows changed; the turns holding these tool calls refold.
-    Approvals { tool_use_ids: &'a [String] },
-    /// Queued rows changed; only the queued list is rebuilt.
+    /// Positions after the change; a removed row's is the one it held.
+    Events {
+        positions: &'a [usize],
+    },
+    Approvals {
+        tool_use_ids: &'a [String],
+    },
     Queued,
-    /// A `Partial` or `Replace` delta: repartition and refold everything once.
     Rebuild,
 }
 
@@ -178,12 +170,8 @@ impl TranscriptCache {
         &self.queued
     }
 
-    /// Applies one change. The only writer of the cache; called by the store right after it
-    /// applied the delta that caused the change, so a view never sees rows and turns disagree.
-    ///
-    /// The log is repartitioned on every events change (one linear pass, no fold). A turn is
-    /// refolded only when its span holds a changed position or no longer has the rows it had;
-    /// every other turn keeps its `Arc`, so the shell's per-turn layout cache stays valid.
+    /// Call it right after applying the delta, so a view never sees rows and turns disagree. An
+    /// unchanged turn keeps its `Arc`, so the shell's per-turn layout cache stays valid.
     pub(crate) fn update(
         &mut self,
         change: TranscriptChange<'_>,
@@ -349,9 +337,7 @@ fn item_id(item: &TranscriptItem) -> &EventId {
     }
 }
 
-/// The web's `getLatestRealRootUserMessage` test: a user message at the root that the user
-/// typed, not a skill prompt, local command output, or interrupt marker (`isForkExcludedMessage`,
-/// `transcript::is_injected_user_text`).
+/// The web's `getLatestRealRootUserMessage` test.
 fn is_real_root_user_message(row: &ConversationEvent) -> bool {
     row.event_type == EventType::Message
         && row.role == Role::User
@@ -359,13 +345,8 @@ fn is_real_root_user_message(row: &ConversationEvent) -> bool {
         && !row.content.as_deref().is_some_and(is_injected_user_text)
 }
 
-/// Splits the log at turn boundaries that no reference crosses.
-///
-/// A boundary is a real root user message (not a synthetic skill prompt, a local command,
-/// or an interrupt marker: transcript-current-turn). It is kept only if no reference crosses
-/// it: every row naming a call id (`tool_call_id`, `tool_result_for_id`,
-/// `parent_tool_use_id`) sits on the same side, so every turn is closed under the fold's
-/// joins and folding it alone equals folding it in place.
+/// A boundary stands only if no call id is named on both sides of it, so folding a turn alone
+/// equals folding it in place.
 fn partition(log: &EventLog) -> Vec<(usize, usize)> {
     let rows = log.rows();
     if rows.is_empty() {

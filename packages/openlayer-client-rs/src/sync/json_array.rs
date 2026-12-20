@@ -1,21 +1,13 @@
-//! Splits a streamed JSON array into its top-level elements as bytes arrive.
-//!
-//! Electric answers with one JSON array per response. Buffering the whole body before
-//! parsing puts the transfer and the decode in series; splitting lets the
-//! follower decode element N while element N+1 is still on the wire, and flush partial
-//! deltas during a first load (session readable 500 ms, ADR 0005).
+//! Splitting lets the follower decode element N while element N+1 is still on the wire (ADR
+//! 0005).
 
-/// Incremental splitter state. Holds at most one partial element.
 #[derive(Debug, Default)]
 pub(crate) struct ArraySplitter {
-    /// Bytes of the element in progress.
     pending: Vec<u8>,
     depth: u32,
     in_string: bool,
     escaped: bool,
-    /// Saw the outer `[`.
     opened: bool,
-    /// Saw the outer `]`.
     closed: bool,
 }
 
@@ -28,7 +20,6 @@ pub(crate) enum SplitError {
 }
 
 impl ArraySplitter {
-    /// Feeds one chunk; calls `element` with each complete top-level element's bytes.
     pub(crate) fn feed(
         &mut self,
         chunk: &[u8],
@@ -78,7 +69,6 @@ impl ArraySplitter {
         Ok(())
     }
 
-    /// The body ended. `Truncated` maps to `SyncFault::BodyBroken`: retry from the last offset.
     pub(crate) fn finish(&self) -> Result<(), SplitError> {
         if self.closed {
             Ok(())
@@ -112,9 +102,7 @@ mod tests {
         Ok(elements)
     }
 
-    /// A body in the shape a devstack recorded: inserts with tags and txids, a
-    /// snapshot-end with an xip list, then up-to-date, with strings that hold every byte the
-    /// scanner treats specially.
+    /// The strings hold every byte the scanner treats specially.
     fn electric_body() -> String {
         let body = json!([
             {"headers": {"operation": "insert", "relation": ["public", "conversation_events"], "txids": [912], "tags": ["a/b"]},

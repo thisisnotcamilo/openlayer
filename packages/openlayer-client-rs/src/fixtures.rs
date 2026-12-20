@@ -1,11 +1,5 @@
-//! Clients in a known state for the shell's view tests. Rows go through `Store::apply` as
-//! deltas, the same path the followers use, so a snapshot test checks the real store and fold,
-//! not a fake.
-//!
-//! A fixture holds rows; [`ClientFixture::build`] signs a client in, answers who the user is,
-//! and syncs every shape the focus wants until nothing new starts. [`ClientFixture::inputs`]
-//! delivers the rows again to whatever a client runs later, as `Input`s the shell's update
-//! takes. [`calls`] reads what the client asked the driver to do, and [`reply`] answers a post.
+//! Rows go through `Store::apply` as deltas, the path the followers use, so view tests check the
+//! real store and fold.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -32,13 +26,10 @@ use crate::sessions::live::{LiveBlockKind, LiveStatus};
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
 
-/// The signed-in user of every fixture: it owns and created every row.
 pub const USER: &str = "fixture-user";
 
-/// Fixture rows start here and step one second each, so their order is their creation order.
 const EPOCH_MS: i64 = 1_796_833_496_000;
 
-/// Builds a signed-in client with rows already synced.
 pub struct ClientFixture {
     focus: Focus,
     tasks: Vec<Task>,
@@ -55,7 +46,6 @@ pub struct ClientFixture {
     next: u64,
 }
 
-/// An environment for a client that never runs a driver.
 pub fn environment() -> Environment {
     Environment::fixture()
 }
@@ -79,7 +69,6 @@ impl ClientFixture {
         }
     }
 
-    /// A member of the user's organization, as `organization.members.list` returns it.
     pub fn member(&mut self, id: &str, name: &str) {
         self.members.push(Member {
             id: id.to_owned(),
@@ -122,7 +111,6 @@ impl ClientFixture {
         });
     }
 
-    /// The user's nickname for the host of `session`, as `hosts.alias.list` returns it.
     pub fn host_alias(&mut self, session: &SessionId, nickname: &str) {
         if let Some(host) = self
             .sessions
@@ -140,7 +128,6 @@ impl ClientFixture {
         self.focus = focus;
     }
 
-    /// A task with this name and slug; returns its id for later rows.
     pub fn task(&mut self, name: &str, slug: &str) -> TaskId {
         let (id, at) = self.mint();
         let id = TaskId::from(id);
@@ -211,22 +198,18 @@ impl ClientFixture {
         id
     }
 
-    /// Changes a task row, as a later shape update would.
     pub fn edit_task(&mut self, task: &TaskId, edit: impl FnOnce(&mut Task)) {
         if let Some(row) = self.tasks.iter_mut().find(|row| &row.id == task) {
             edit(row);
         }
     }
 
-    /// Changes a session row, as a later shape update would.
     pub fn edit_session(&mut self, session: &SessionId, edit: impl FnOnce(&mut Session)) {
         if let Some(row) = self.sessions.iter_mut().find(|row| &row.id == session) {
             edit(row);
         }
     }
 
-    /// Runs `session` on a host named `name`, registered by the session's creator, online or
-    /// offline as the daemon last recorded it at `last_seen_ms`.
     pub fn host(&mut self, session: &SessionId, name: &str, online: bool, last_seen_ms: i64) {
         let (id, _) = self.mint();
         let host_id = id.hyphenated().to_string();
@@ -311,12 +294,10 @@ impl ClientFixture {
         }
     }
 
-    /// A saved user prompt in `session`.
     pub fn user_message(&mut self, session: &SessionId, text: &str) {
         self.message(session, Role::User, text);
     }
 
-    /// A saved agent reply in `session`.
     pub fn agent_message(&mut self, session: &SessionId, text: &str) {
         self.message(session, Role::Assistant, text);
     }
@@ -352,7 +333,6 @@ impl ClientFixture {
         });
     }
 
-    /// A Bash call in `session` that ended with `result`.
     pub fn bash_call(&mut self, session: &SessionId, command: &str, result: &str) {
         self.unfinished_bash_call(session, command);
         let call = self
@@ -367,7 +347,7 @@ impl ClientFixture {
         });
     }
 
-    /// A Write call in `session` that wrote `file_path`, with no result yet.
+    /// With no result yet.
     pub fn write_call(&mut self, session: &SessionId, file_path: &str) {
         let event = self.event(session, EventType::ToolCall, Role::Assistant);
         self.events.push(ConversationEvent {
@@ -381,7 +361,6 @@ impl ClientFixture {
         });
     }
 
-    /// A pending queued message in `session`, as `continue` with `intent: queue` leaves it.
     pub fn queued_message(&mut self, session: &SessionId, text: &str) {
         let (id, at) = self.mint();
         self.queued.push(QueuedMessage {
@@ -426,7 +405,6 @@ impl ClientFixture {
         }
     }
 
-    /// A new version of `artifact`: its content and hash change, as when the agent edits it.
     pub fn edit_artifact(&mut self, artifact: &ArtifactId, content: &str) {
         let (_, at) = self.mint();
         let next = self.next;
@@ -437,7 +415,6 @@ impl ClientFixture {
         }
     }
 
-    /// A whole-block thread by the fixture user on block `block` of `artifact`'s document.
     pub fn comment(&mut self, artifact: &ArtifactId, block: usize, text: &str) -> CommentId {
         let (id, at) = self.mint();
         let id = CommentId::from(id);
@@ -465,7 +442,6 @@ impl ClientFixture {
         id
     }
 
-    /// A reply by the fixture user in the thread of `root`.
     pub fn reply_to(&mut self, root: &CommentId, text: &str) {
         let (id, at) = self.mint();
         if let Some(root) = self.comments.iter().find(|c| &c.id == root).cloned() {
@@ -480,15 +456,12 @@ impl ClientFixture {
         }
     }
 
-    /// Marks a thread root resolved, as a resolve confirmed on the server would.
     pub fn resolve_comment(&mut self, comment: &CommentId) {
         if let Some(row) = self.comments.iter_mut().find(|c| &c.id == comment) {
             row.resolved = true;
         }
     }
 
-    /// A signed-in client, told who its user is, with every shape its focus wants synced and
-    /// live, and an empty outbox.
     pub fn build(&self, environment: Environment) -> Client {
         let mut client = self.build_loading(environment);
         let now = Instant::now();
@@ -647,7 +620,6 @@ impl ClientFixture {
         }
     }
 
-    /// A fresh id and the next second of the fixture's clock.
     fn mint(&mut self) -> (Uuid, i64) {
         self.next += 1;
         let at = EPOCH_MS + i64::try_from(self.next).unwrap_or(i64::MAX / 2) * 1_000;
@@ -665,7 +637,6 @@ pub enum Call {
     Send {
         write: WriteId,
         session: SessionId,
-        /// Sent as both `messageId` and `eventId`.
         message_id: String,
         text: String,
         delivery: Delivery,
@@ -719,7 +690,6 @@ pub enum Call {
     EndSession,
 }
 
-/// Drains the client's outbox into the calls a test asserts on.
 pub fn calls(client: &mut Client) -> Vec<Call> {
     client
         .drain_cmds()
@@ -793,16 +763,12 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
         .collect()
 }
 
-/// How the server answers a post in [`reply`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
-    /// Committed: a send queued, an answer or an interrupt resolved, with this txid.
     Accepted(u64),
-    /// The connection failed: the outcome is unknown.
     Unreachable,
 }
 
-/// The driver's one reply to a posted call. `None` for a call that is not a post.
 pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
     let write = match call {
         Call::Send { write, .. }
@@ -843,8 +809,6 @@ pub fn refuse(call: &Call) -> Option<Input> {
     Some(Input(InputKind::Posted { write, result }))
 }
 
-/// Every shape `client` runs reports that it is retrying since `since`, as a follower does
-/// after a failed request.
 pub fn retrying(client: &Client, attempt: u32, since: Instant, fault: &SyncFault) -> Vec<Input> {
     client
         .running
@@ -896,7 +860,6 @@ pub fn live_block(
     }))
 }
 
-/// `auth.device.begin` answered: the sign-in panel shows `user_code`.
 pub fn device_code(user_code: &str) -> Input {
     Input(InputKind::Auth(AuthInput::DeviceCode(DeviceCode {
         user_code: user_code.to_owned(),
@@ -905,7 +868,6 @@ pub fn device_code(user_code: &str) -> Input {
     })))
 }
 
-/// The focus the client was last told, so a test can check the shell restates it.
 pub fn focus(client: &Client) -> &Focus {
     &client.focus
 }

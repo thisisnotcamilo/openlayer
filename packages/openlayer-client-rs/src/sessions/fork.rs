@@ -9,20 +9,16 @@ use crate::sessions::transcript::{Transcript, TranscriptItem};
 /// (`LAUNCHABLE_CODING_AGENT_VALUES`).
 const FORKABLE_AGENTS: [&str; 3] = ["claude", "codelayer", "fold"];
 
-/// Why the item under the cursor cannot be a fork point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForkRefusal {
-    /// The session runs on an agent the daemon does not launch.
     Agent,
-    /// Not a message the user sent.
     NotUserMessage,
     /// The session's first message; forking there is a new session.
     FirstMessage,
-    /// Injected by the agent, not typed: command output, a skill prompt, an interrupt marker.
     NotTyped,
 }
 
-/// The user message at `index` in `transcript` as a fork point, with its text for the composer.
+/// The event id, and its text for the composer.
 pub fn fork_point(
     transcript: &Transcript,
     index: usize,
@@ -103,7 +99,6 @@ mod tests {
             "[Request interrupted by user]",
         ] {
             let t = transcript(vec![user("e1", "Start"), user("e2", text)]);
-            // Then none can be forked from
             assert_eq!(
                 fork_point(&t, 1, "fold"),
                 Err(ForkRefusal::NotTyped),

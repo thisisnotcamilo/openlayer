@@ -1,10 +1,5 @@
-//! Electric shapes through the openlayer electric proxy: what is followed, what a follower
-//! reports, and how a transaction is recognized.
-//!
-//! A follower is a task the driver spawns per [`Route`]. It owns the protocol state
-//! (`shape::Shape`, the raw rows needed to merge partial updates), decodes changed rows into
-//! typed rows off the app loop thread, and moves them into the client's store as a
-//! [`Delta`]. The store owns the typed rows; nothing is cloned per change.
+//! A follower owns the raw rows needed to merge partial updates, and decodes off the app loop
+//! thread.
 
 pub(crate) mod follower;
 mod json_array;
@@ -24,29 +19,18 @@ use crate::domain::{
 };
 use crate::error::{DecodeError, StopCause, SyncFault};
 
-/// Every shape the client follows: the single list. The path, the row type ([`Rows`]), and
-/// the store table are derived from the variant by exhaustive matches, so a new route
-/// fails to compile until each is handled.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Route {
-    /// Every task the user can see, for Home (ADR-0007).
     Tasks,
-    /// Every session the user can see, for Home's status roll-up and order.
     Sessions,
-    /// The hosts of the sessions the user can see, with their online state (v3).
     SessionHosts,
-    /// The four scoped routes of ADR-0004.
     TaskSessions(TaskId),
     SessionEvents(SessionId),
     SessionQueued(SessionId),
     SessionApprovals(SessionId),
-    /// A task's artifacts (ADR 0016). Rows only: a body loads through `Want::Body`, off the
-    /// loop thread.
+    /// Rows only: a body loads through `Want::Body`.
     TaskArtifacts(TaskId),
-    /// A task's artifact comments (ADR 0019's per-task route). Private to the artifacts
-    /// journey, which projects them one artifact at a time.
     TaskArtifactComments(TaskId),
-    /// The skills and commands the user's hosts reported, for the composer's slash menu.
     AgentSlashCommands,
 }
 
@@ -79,13 +63,11 @@ impl Route {
         }
     }
 
-    /// Home's shapes stay warm once started: returning to Home must not refetch every task.
     pub(crate) fn is_home(&self) -> bool {
         matches!(self, Self::Tasks | Self::Sessions)
     }
 }
 
-/// Upserted rows of one delta, typed by route.
 #[derive(Debug)]
 pub(crate) enum Rows {
     Tasks(Vec<Task>),
@@ -99,35 +81,27 @@ pub(crate) enum Rows {
     SlashCommands(Vec<ReportedCommands>),
 }
 
-/// How a delta relates to the shape's consistency point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DeltaKind {
-    /// Part of the first load, before the first `up-to-date`. Sent every
-    /// `PARTIAL_FLUSH_ROWS` rows or `PARTIAL_FLUSH_AFTER`, so a large session draws before
-    /// its snapshot ends (session readable 500 ms). The view marks the transcript as loading.
+    /// Lets a large session draw before its snapshot ends.
     Partial,
-    /// Ends at an `up-to-date`: transactionally whole. Every delta after the first load is one.
+    /// Ends at an `up-to-date`: transactionally whole.
     UpToDate,
     /// After a 409 or `must-refetch`: the whole table at its next `up-to-date`. The follower
     /// holds the refetch back until then, so the screen never flashes empty.
     Replace,
 }
 
-/// What one follower learned since its last delta. Moved into the store, never cloned.
 #[derive(Debug)]
 pub(crate) struct Delta {
     pub(crate) kind: DeltaKind,
     pub(crate) upserts: Rows,
     /// Primary keys of rows that left the shape.
     pub(crate) removed: Vec<String>,
-    /// From change headers; a write confirms when its txid is here.
     pub(crate) txids: Vec<TxId>,
-    /// The newest `snapshot-end` visibility, which confirms a write that landed before a
-    /// refetch. Older bounds are subsumed, so only one is kept.
+    /// Confirms a write that landed before a refetch.
     pub(crate) bounds: Option<SnapshotBounds>,
-    /// Rows this client could not decode. Skipped and counted; the shape stays live.
     pub(crate) rejected: Vec<RowRejection>,
-    /// When the bytes behind this delta arrived, for the live-to-frame budget.
     pub(crate) received_at: Instant,
 }
 
@@ -137,34 +111,26 @@ pub(crate) struct RowRejection {
     pub(crate) error: DecodeError,
 }
 
-/// A follower's state as it reports it. Every variant but `Stopped` is temporary, and the
-/// follower decides none of them silently.
+/// Every variant but `Stopped` is temporary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncState {
     Connecting,
-    /// First load in progress; `rows` so far.
     Loading {
         rows: usize,
     },
     Live,
-    /// A 409 or `must-refetch`: old rows stay on screen until the refetch is up to date.
     Resyncing,
-    /// Retrying with backoff. Distinct from `Stopped`: "reconnecting" is never "dead".
     Retrying {
         attempt: u32,
         since: Instant,
         fault: SyncFault,
     },
-    /// 401: parked until the driver publishes a different credential epoch, then resumes
-    /// from its offset. No refetch, no restart.
+    /// Resumes from its offset, with no refetch.
     WaitingForSignIn,
-    /// Terminal, and loud.
     Stopped(StopCause),
 }
 
-/// Rows sent per partial delta during a first load.
 pub(crate) const PARTIAL_FLUSH_ROWS: usize = 400;
-/// The longest a decoded row waits in a follower during a first load.
 pub(crate) const PARTIAL_FLUSH_AFTER: std::time::Duration = std::time::Duration::from_millis(40);
 
 /// The primary key inside an Electric key such as `"public"."sessions"/"0193..."`. A

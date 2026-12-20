@@ -6,7 +6,6 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The id was not a UUID. Raised at the boundary that parses it (shape row, CLI argument).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{kind} is not a UUID: {value:?}")]
 pub struct IdError {
@@ -22,7 +21,7 @@ macro_rules! uuid_id {
         pub struct $name(String);
 
         impl $name {
-            /// Parses at a boundary; the stored form is the lowercase hyphenated UUID.
+            /// The stored form is the lowercase hyphenated UUID.
             pub fn parse(value: &str) -> Result<Self, IdError> {
                 uuid::Uuid::parse_str(value)
                     .map(|id| Self(id.hyphenated().to_string()))
@@ -46,7 +45,7 @@ macro_rules! uuid_id {
             }
         }
 
-        /// Fixtures name rows `"s1"`; production code parses.
+        /// Production code parses.
         #[cfg(any(test, feature = "parity"))]
         impl From<&str> for $name {
             fn from(value: &str) -> Self {
@@ -61,7 +60,6 @@ macro_rules! uuid_id {
             }
         }
 
-        /// Goldens list ids as strings.
         #[cfg(any(test, feature = "parity"))]
         impl PartialEq<String> for $name {
             fn eq(&self, other: &String) -> bool {
@@ -71,27 +69,12 @@ macro_rules! uuid_id {
     };
 }
 
-uuid_id!(
-    /// `tasks.id`.
-    TaskId
-);
-uuid_id!(
-    /// `sessions.id`.
-    SessionId
-);
-uuid_id!(
-    /// `approvals.id`.
-    ApprovalId
-);
+uuid_id!(TaskId);
+uuid_id!(SessionId);
+uuid_id!(ApprovalId);
 
-uuid_id!(
-    /// `artifacts.id`. A write target (comments, delivery), so a UUID newtype (ADR 0016).
-    ArtifactId
-);
-uuid_id!(
-    /// `artifact_comments.id`. Client-minted for creates, so row presence confirms (ADR 0016).
-    CommentId
-);
+uuid_id!(ArtifactId);
+uuid_id!(CommentId);
 
 /// A Postgres transaction id (`xid8`), returned by writes and echoed in shape messages.
 /// Kept as `u64`: the web's `Number()` loses precision above 2^53.
@@ -106,8 +89,6 @@ pub enum ArtifactKind {
     Other,
 }
 
-/// Where the bytes live. Binary artifacts and HTML mockups sit in S3 with an empty
-/// `content` column and are fetched through a presigned URL from the API.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtifactBody {
     Inline(String),
@@ -121,11 +102,9 @@ pub struct Artifact {
     pub file_name: String,
     pub kind: ArtifactKind,
     pub body: ArtifactBody,
-    /// ohash for Postgres-stored content, sha256 hex for S3-stored content.
     pub content_hash: String,
     pub last_updated_at_ms: i64,
     pub is_deleted: bool,
-    /// The task owner, who may comment and resolve (`task-permissions`, owner half).
     pub resource_owner_user_id: String,
 }
 
@@ -144,14 +123,8 @@ pub struct Comment {
     pub parent_id: Option<CommentId>,
     pub kind: CommentKind,
     pub content_text: String,
-    /// The web's `commentAuthorKey`: `created_by_user_id`, else `anonymous_author_id`, else the
-    /// comment's own id. The feedback export keys display names by it.
     pub author_key: String,
-    /// The guest name, or `Agent` for an agent row, as decoded. A review names the signed-in
-    /// user's own rows with their display name, as the web's member lookup does; other members
-    /// export as `Unknown` until the TUI reads member names.
     pub author_display_name: Option<String>,
-    /// `None` for legacy (V1) threads, which the TUI shows but never creates.
     pub anchor: Option<crate::document::AnchorV2>,
     pub resolved: bool,
     pub is_deleted: bool,
@@ -163,7 +136,6 @@ pub type QueuedMessageId = String;
 /// The daemon's host id, a UUID kept as text in `online_hosts.host_id`.
 pub type HostId = String;
 
-/// `sessions.status`, the 13 values in `packages/schemas/src/effect/session/session-status.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionStatus {
     ReadyForLaunch,
@@ -181,14 +153,12 @@ pub enum SessionStatus {
     Lost,
 }
 
-/// `sessions.permissions_mode`: how much the agent may do without asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PermissionsMode {
     #[default]
     Default,
     AcceptEdits,
     Auto,
-    /// Never asks for approval.
     Bypass,
 }
 
@@ -199,27 +169,21 @@ pub struct Session {
     pub coding_agent: String,
     pub host_id: Option<HostId>,
     pub title: Option<String>,
-    /// The agent's summary and the first prompt, which name a session with no title.
     pub summary: Option<String>,
     pub prompt: Option<String>,
     pub status: SessionStatus,
     pub permissions_mode: PermissionsMode,
     pub error_message: Option<String>,
-    /// `sessions.error_reason`: why it failed, when the daemon knew. `None` shows
-    /// `error_message` as it is.
     pub error_reason: Option<SessionErrorReason>,
     pub created_at_ms: i64,
     pub last_activity_at_ms: Option<i64>,
-    /// Where the agent runs on its host, for the slash commands reported there.
     pub working_directory: Option<String>,
-    /// The RPI phases the session worked in, which place its task on the board.
     pub labels: Vec<SessionLabel>,
     pub archived: bool,
     pub created_by: String,
     pub resource_owner_user_id: String,
     /// The model the user picked, as the web's picker stores it (an alias or a full id).
     pub model: Option<String>,
-    /// The model the agent reported running, when it differs from `model`.
     pub resolved_model: Option<String>,
     pub provider: Option<String>,
     pub effort: Option<String>,
@@ -231,7 +195,6 @@ pub struct Session {
     pub multiplayer_prompting: MultiplayerPrompting,
 }
 
-/// `SESSION_ERROR_REASONS` in packages/schemas/src/effect/session/session-error-reason.ts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionErrorReason {
     AuthRequired,
@@ -269,8 +232,7 @@ impl Session {
         })
     }
 
-    /// The name the web's session table shows: the title, then the summary, then the first
-    /// prompt (`SessionTableRow.tsx`); `None` when all are empty, which the web shows as "No title".
+    /// The web shows `None` as "No title".
     pub fn display_title(&self) -> Option<&str> {
         [&self.title, &self.summary, &self.prompt]
             .into_iter()
@@ -279,7 +241,6 @@ impl Session {
     }
 }
 
-/// One entry of `sessions.labels`, such as `{ name: "rpi:plan", title: "plan" }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionLabel {
     pub name: String,
@@ -309,7 +270,6 @@ impl SessionLabel {
     }
 }
 
-/// One `tasks` row the user can see, with the columns Home reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
     pub id: TaskId,
@@ -331,7 +291,6 @@ pub struct Task {
     pub auto_advance: AutoAdvanceFlags,
 }
 
-/// The five `auto_advance_*` columns, on `tasks` and as per-user overrides on `task_user_settings`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AutoAdvanceFlags {
     pub questions_to_research: bool,
@@ -341,7 +300,7 @@ pub struct AutoAdvanceFlags {
     pub implementation_to_pr: bool,
 }
 
-/// One `task_user_settings` row: a non-owner's overrides of the task's switches.
+/// A non-owner's overrides of the task's switches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskUserSettings {
     pub id: String,
@@ -366,7 +325,7 @@ pub enum Role {
     System,
 }
 
-/// One saved `conversation_events` row: a whole content block.
+/// A whole content block.
 #[derive(Debug, Clone)]
 #[cfg_attr(
     not(feature = "parity"),
@@ -412,7 +371,6 @@ pub enum ApprovalStatus {
     Denied,
 }
 
-/// The answer to a tool approval (`approvals.resolve`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     Approve,
@@ -431,8 +389,6 @@ pub struct Approval {
 }
 
 impl Approval {
-    /// The part of the tool's input a person decides on: the command, else the file or URL,
-    /// else the whole input as JSON.
     pub fn input_summary(&self) -> Option<String> {
         let input = self.tool_input.as_ref()?;
         Some(
@@ -444,9 +400,6 @@ impl Approval {
     }
 }
 
-/// One `online_hosts` registration behind a session the user can see, through the columns
-/// `/v3/session-hosts` sends (`sessionHostSelectSchema`). Keyed by host and user, as the
-/// table is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionHost {
     /// `host_id/user_id`, the shape's composite key.
@@ -454,10 +407,8 @@ pub struct SessionHost {
     pub host_id: HostId,
     pub user_id: String,
     pub host_name: Option<String>,
-    /// `status = 'online'`, as the daemon last recorded it.
     pub online: bool,
     pub last_seen_ms: i64,
-    /// `update_state = 'installing'`: the daemon is replacing itself.
     pub installing_update: bool,
 }
 
@@ -470,7 +421,7 @@ pub enum HostState {
     Offline,
 }
 
-/// An update that has not reported for this long is stalled (`isHostUpdateStalled`).
+/// The web's `isUpdateStalled` (host-update.ts).
 const UPDATE_STALLED_AFTER_MS: i64 = 5 * 60_000;
 
 impl SessionHost {
@@ -487,7 +438,6 @@ impl SessionHost {
         }
     }
 
-    /// The web's host label: the name, else the first six characters of the id.
     pub fn label(&self) -> &str {
         self.host_name
             .as_deref()
@@ -496,15 +446,12 @@ impl SessionHost {
     }
 }
 
-/// A member of the user's organization, from `organization.members.list`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub id: String,
-    /// First and last name, else the email, as the web names a member everywhere.
     pub name: String,
 }
 
-/// One `online_hosts` row the user can see.
 #[derive(Debug, Clone)]
 #[cfg_attr(
     not(feature = "parity"),

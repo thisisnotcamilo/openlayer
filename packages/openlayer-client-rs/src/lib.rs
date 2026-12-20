@@ -1,31 +1,16 @@
 //! UI-free core of the openlayer terminal client.
 //!
-//! The shell embeds one [`Client`] in its state and drives one [`Driver`] at its edge.
-//!
-//! - `Client` is a deterministic state machine. It owns every synced row, the write ledger,
-//!   the auth state, and which readers should run. Its methods are synchronous and do no I/O;
-//!   they queue [`Cmd`]s that the loop passes to the driver.
-//! - `Driver` runs those commands on a tokio runtime (shape followers, the live text reader,
-//!   API posts, device login, the session file) and sends back [`Input`]s for
+//! - `Client` is a deterministic state machine. Its methods are synchronous and do no I/O; they
+//!   queue [`Cmd`]s that the loop passes to the driver.
+//! - `Driver` runs those commands on a tokio runtime and sends back [`Input`]s for
 //!   [`Client::apply`].
 //!
-//! The internals are split by journey: `home` (the task list and a task's sessions),
-//! `sessions` (one followed session and its writes), `artifacts` (a task's artifacts and their
-//! review), and `auth` (sign-in and the session file). Each journey owns its
-//! tables, its write kinds, and its [`Focus`] variant; the client only dispatches. A new
-//! journey adds variants to the closed `Route`, `WriteKind`, and `Focus` enums, whose
-//! exhaustive matches show every place it must reach.
-//!
-//! Views ([`view`]) borrow the client's rows, so nothing is copied per change. Wire types
-//! (Electric messages, generated API types, durable-stream values) never cross this surface.
-//! The crate must never depend on a terminal crate: `scripts/check-no-terminal-deps.sh` and
-//! the bans in the root `deny.toml` fail the build if one appears.
+//! The crate must never depend on a terminal crate: `scripts/check-no-terminal-deps.sh` and the
+//! bans in the root `deny.toml` fail the build if one appears.
 
 mod api;
 mod artifacts;
 mod auth;
-// Pure modules, some ahead of the features that will call them (`apps/openlayer-tui/TODO.md`).
-// The parity goldens reach them through the `parity` feature.
 #[cfg_attr(
     not(feature = "parity"),
     expect(dead_code, reason = "auto-advance is not built yet")

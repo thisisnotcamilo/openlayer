@@ -1,8 +1,5 @@
-//! Prints the progenitor client for an OpenAPI 3.0 document to stdout.
-//!
-//! Run through `codegen/generate-client.sh`, which first builds the 3.0 document from the
-//! oRPC contract. The output is committed, not built by `build.rs`, so changes are reviewable
-//! and the drift check is a plain diff.
+//! The output is committed, not built by `build.rs`, so changes are reviewable and the drift
+//! check is a plain diff.
 
 use std::process::ExitCode;
 

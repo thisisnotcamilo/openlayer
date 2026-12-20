@@ -1,7 +1,6 @@
 //! Compares the document and feedback modules with goldens dumped from the web's own code by
-//! `apps/openlayer-tui/scripts/anchor-parity/dump-goldens.tsx`. `check-anchor-parity.sh` in the
-//! same directory re-dumps the goldens and runs this test. Run with `--nocapture` to read the
-//! per-file summary.
+//! `apps/openlayer-tui/scripts/anchor-parity/dump-goldens.tsx`.
+//! `apps/openlayer-tui/scripts/check-anchor-parity.sh` dumps them again and runs this test.
 
 #![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
 #![allow(
@@ -38,7 +37,6 @@ const KNOWN_DIVERGENT_CLASSES: &[&str] = &[
     "inline-html-wraps-markdown",
     // marked cuts a paragraph at any `$$`, where a math block could start.
     "math-dollars-split-paragraph",
-    // Tiptap's mention shortcode.
     "mention-shortcode",
     // Tiptap's ordered list reads a fence on the marker line as paragraph text.
     "ordered-code-first-block",
@@ -200,7 +198,6 @@ fn mismatch_class_probes() {
     );
 }
 
-/// The placement JSON the dumper writes.
 fn placement_json(placement: &AnchorPlacement) -> Value {
     match placement {
         AnchorPlacement::Exact { start, end } => json!({
@@ -278,7 +275,6 @@ fn anchors_are_created_and_resolved_like_the_web() {
     assert_eq!(placements.len(), golden.placements.len());
 }
 
-/// An `artifact_comments` row, with only the columns the web projection reads.
 #[derive(Deserialize)]
 struct CommentRow {
     id: String,
@@ -303,7 +299,6 @@ struct FeedbackFixture {
     rows: Vec<CommentRow>,
 }
 
-/// Decodes rows as the sync layer must: the web's `commentAuthorKey` and display identity.
 fn comments_from_rows(fixture: &FeedbackFixture) -> Vec<Comment> {
     fixture
         .rows

@@ -1,5 +1,3 @@
-//! Starting tasks and sessions from the client.
-
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -24,10 +22,8 @@ pub enum Workflow {
     },
 }
 
-/// The launch request's worktree timing and auto-advance fields: the web's
-/// `projectTaskAutoAdvanceFlags` with timing `later`, the browser's default for a directory
-/// task (`now` needs a workspace spec only the desktop app builds). The launch parity golden
-/// checks it against the web's own function.
+/// The web's `projectTaskAutoAdvanceFlags` with timing `later`: `now` needs a workspace spec only
+/// the desktop app builds.
 #[expect(
     clippy::disallowed_macros,
     reason = "becomes a generated type when launches move onto the client"
@@ -52,17 +48,16 @@ pub struct NewTask {
     pub prompt: String,
     pub workflow: Workflow,
     pub host: HostId,
-    /// Absolute; the working directory by default.
+    /// Absolute.
     pub directory: String,
     /// `None` takes the server's stored default.
     pub coding_agent: Option<String>,
     pub model: Option<String>,
-    /// A saved draft task to launch; the launch keeps its id, which `launchDraft` takes as
-    /// `draftId`, instead of making a new task.
+    /// The launch keeps its id (`launchDraft`'s `draftId`).
     pub draft: Option<TaskId>,
 }
 
-/// A fork the user asked for: branch `source` before the user message `at`, with `text`.
+/// Branches before the user message `at`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewFork {
     pub source: SessionId,
@@ -79,7 +74,7 @@ pub struct NewSession {
     pub directory: String,
 }
 
-/// The first session's message and permissions, as the web's `getFirstSessionParams` builds them.
+/// The web's `getFirstSessionParams`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FirstSession {
     pub message: String,
@@ -90,14 +85,12 @@ pub struct FirstSession {
 pub struct Launched {
     pub task: TaskId,
     pub session: SessionId,
-    /// The new task's slug; `None` for a session on an existing task.
+    /// `None` for a session on an existing task.
     pub slug: Option<String>,
 }
 
-/// Why a host cannot take a launch; the shell words it as `Could not start ...`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostProblem {
-    /// No visible `online_hosts` row has this id.
     Unknown,
     Offline,
     DaemonTooOld {
@@ -106,7 +99,6 @@ pub enum HostProblem {
     },
 }
 
-/// The first session for a workflow. Pure; a golden from the web's own function checks it.
 /// A freeform session's `permissions_mode` is `None`: the web takes it from a browser-local
 /// launcher setting, so the caller decides.
 pub fn first_session(workflow: Workflow, slug: &str, prompt: &str) -> FirstSession {
@@ -130,7 +122,6 @@ const SLUG_SUFFIX_LENGTH: usize = 6;
 #[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 const SLUG_SUFFIX_ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
-/// The web's task slug for a title. Pure; checked by the same golden.
 pub fn task_slug(title: &str) -> String {
     let lowered = title.to_lowercase();
     let mut slug = String::new();
@@ -155,7 +146,6 @@ fn is_js_space(c: char) -> bool {
     c != '\u{85}' && (c.is_whitespace() || c == '\u{feff}')
 }
 
-/// The web launcher's slug: the task slug cut to leave room for `-<suffix>`.
 #[cfg_attr(not(test), expect(dead_code, reason = "launch is not built yet"))]
 fn launcher_slug(title: &str, suffix: &str) -> String {
     let base = task_slug(title);
@@ -233,7 +223,6 @@ fn this_host_with(var: impl Fn(&str) -> Option<String>) -> Result<Option<HostId>
     }
 }
 
-/// Whether a host can take a launch now.
 pub fn check_host(host: Option<&Host>) -> std::result::Result<(), HostProblem> {
     let host = host.ok_or(HostProblem::Unknown)?;
     if !host.online {
@@ -268,9 +257,6 @@ fn cli_version(version: &str) -> Option<(u64, u64, u64)> {
     let found = (parts.next()??, parts.next()??, parts.next()??);
     parts.next().is_none().then_some(found)
 }
-
-// TODO: launches move onto `Client` as writes in the ledger, confirmed by row presence like a
-// send (`apps/openlayer-tui/TODO.md`).
 
 #[cfg(test)]
 mod tests {
@@ -322,7 +308,6 @@ mod tests {
         // Given titles with unicode, punctuation, odd spaces, and lengths at the cut
         let goldens = goldens();
         for golden in &goldens.slugs {
-            // Then the task slug and the launcher slug match the web's for each
             assert_eq!(
                 task_slug(&golden.title),
                 golden.task_slug,
@@ -354,7 +339,6 @@ mod tests {
                 other => panic!("unexpected workflow {other}"),
             };
             let first = first_session(workflow, &golden.slug, &golden.prompt);
-            // Then the first message and permissions match the web's launchDraft request
             assert_eq!(first.message, golden.text, "{:?}", golden.prompt);
             let expected_permissions = match workflow {
                 Workflow::Freeform => None,
@@ -363,16 +347,13 @@ mod tests {
                 }
             };
             assert_eq!(first.permissions_mode, expected_permissions);
-            // And the auto-advance flags match the ones the web projected
             assert_eq!(auto_advance_flags(workflow), golden.auto_advance_flags);
-            // And task.md holds the prompt, which launch_task sends as task_prompt
             assert_eq!(golden.task_content, golden.prompt);
         }
     }
 
     #[test]
     fn slug_suffix_uses_the_web_alphabet() {
-        // Given many generated suffixes, then each is six characters from the web's alphabet
         for _ in 0..200 {
             let suffix = slug_suffix();
             assert_eq!(suffix.len(), SLUG_SUFFIX_LENGTH);

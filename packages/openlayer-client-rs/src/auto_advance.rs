@@ -1,14 +1,8 @@
-//! Auto-advance as the web shows it: which switches a task offers, whose values apply, and the
-//! switch a session's own phase hands off through.
-//!
 //! The handoffs run on the server (`check-auto-advance.ts`); this module only decides what to
-//! show and which flag a toggle writes. Sources: `lib/workflow-auto-advance.ts`,
-//! `lib/auto-advance-policy.ts`, `hooks/useTaskSettings.ts`, `hooks/useTaskWorkflowInfo.ts`, and
-//! `hooks/session-detail/useSessionAutoAdvance.ts` in openlayer-ui.
+//! show and which flag a toggle writes.
 
 use crate::domain::{AutoAdvanceFlags, SessionLabel, Task, TaskUserSettings};
 
-/// One switch, named by the phase it hands off from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     QuestionsToResearch,
@@ -29,8 +23,6 @@ impl Step {
         }
     }
 
-    /// The `tasks.update` field that sets this switch; the server writes the owner's task row
-    /// or the caller's `task_user_settings` row.
     pub fn api_field(self) -> &'static str {
         match self {
             Self::QuestionsToResearch => "autoAdvanceQuestionsToResearch",
@@ -41,8 +33,7 @@ impl Step {
         }
     }
 
-    /// The phase the switch launches, short enough for one line of five; the plan switch
-    /// launches implementation directly unless the worktree is set up later.
+    /// Short enough for one line of five.
     pub fn target_name(self, worktree_timing: Option<&str>) -> &'static str {
         match self {
             Self::QuestionsToResearch => "research",
@@ -78,8 +69,6 @@ pub fn visible_steps(workflow_type: Option<&str>, worktree_timing: Option<&str>)
     steps
 }
 
-/// The values that apply for `user_id`: the task's own for its owner, otherwise the user's
-/// override row, falling back to the task's when the user has none.
 pub fn effective_flags(
     task: &Task,
     user_id: &str,
@@ -94,8 +83,6 @@ pub fn effective_flags(
         .map_or(task.auto_advance, |row| row.auto_advance)
 }
 
-/// The switch a session's phase hands off through, and the step it launches, for the composer
-/// bar; `None` for a session outside RPI or at a phase that hands off by hand.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextStep {
     pub step: Step,
@@ -141,7 +128,6 @@ mod tests {
         Step::ImplementationToPr,
     ];
 
-    /// The web's step names and the TUI's shorter ones for the same step.
     const WEB_NEXT_STEP_NAMES: [(&str, &str); 6] = [
         ("research session", "research"),
         ("design session", "design"),
@@ -232,7 +218,6 @@ mod tests {
         serde_json::from_str(GOLDENS).expect("goldens.json parses")
     }
 
-    /// Collects every mismatch, so one run shows all the answers that drifted.
     fn assert_all(mismatches: &[String]) {
         assert!(
             mismatches.is_empty(),
@@ -279,8 +264,7 @@ mod tests {
     fn effective_flags_match_the_web_for_owners_viewers_and_override_rows() {
         let mut mismatches = Vec::new();
         for golden in goldens().settings {
-            // Without an open task the TUI shows no switches (`auto_advance_line`), so the web's
-            // all-off fallback for a missing task has no Rust counterpart.
+            // The web's all-off answer for a missing task has no Rust counterpart.
             let Some(task_golden) = &golden.task else {
                 continue;
             };
@@ -371,7 +355,6 @@ mod tests {
     #[test]
     fn steps_follow_the_workflow_and_worktree_timing() {
         use Step::*;
-        // Given the web's cases: no workflow, oneshot, legacy rpi deferred, prd_tdd never, outline_only later
         assert_eq!(
             visible_steps(None, None),
             [QuestionsToResearch, ResearchToDesign]
@@ -425,7 +408,6 @@ mod tests {
         }];
         assert_eq!(effective_flags(&task, "owner", &settings), task_flags);
         assert_eq!(effective_flags(&task, "viewer", &settings), override_flags);
-        // Given a user with no override row, the task's values apply
         assert_eq!(effective_flags(&task, "stranger", &settings), task_flags);
     }
 

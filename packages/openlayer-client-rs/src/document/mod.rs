@@ -20,27 +20,18 @@ use std::sync::OnceLock;
 
 pub type BlockIndex = usize;
 
-/// Content that needs pixels, discovered while parsing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Embed {
-    Mermaid {
-        source: String,
-    },
-    /// A `task-artifact` code fence naming another artifact (an HTML mockup).
-    TaskArtifact {
-        file_name: String,
-    },
-    Image {
-        target: String,
-        alt: String,
-    },
+    Mermaid { source: String },
+    TaskArtifact { file_name: String },
+    Image { target: String, alt: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     /// The ProseMirror node type name the web uses, for example `paragraph` or `codeBlock`.
     pub block_type: String,
-    /// The node's rendered `textContent`, which anchors fingerprint.
+    /// What anchors fingerprint.
     pub text: String,
     /// Byte range in the markdown the block came from. Implicit empty paragraphs have an empty
     /// range at the blank lines they stand for.
@@ -58,8 +49,7 @@ pub struct Document {
 }
 
 impl Block {
-    /// Textblocks hold text a selection can start or end in; atoms (images, rules, block math)
-    /// are anchored only as whole blocks.
+    /// Atoms are anchored only as whole blocks.
     pub fn is_textblock(&self) -> bool {
         !matches!(
             self.block_type.as_str(),
@@ -82,14 +72,11 @@ impl Document {
         &self.blocks
     }
 
-    /// Places a stored anchor on this document version.
     pub fn resolve(&self, anchor: &AnchorV2) -> AnchorPlacement {
         let text = self.text.get_or_init(|| resolve::Text::new(&self.blocks));
         resolve::resolve(&self.blocks, text, anchor)
     }
 
-    /// A whole-block anchor, as the web's `createWholeBlockAnchor` builds it. `None` when the
-    /// block does not exist.
     pub fn anchor_block(&self, index: BlockIndex) -> Option<AnchorV2> {
         let block = self.blocks.get(index)?;
         Some(AnchorV2 {
@@ -157,7 +144,6 @@ impl Document {
         })
     }
 
-    /// `blockPointAt`: the block's fingerprint with its neighbors' text.
     fn point(&self, index: BlockIndex, offset: Utf16Offset) -> AnchorPoint {
         let text =
             |i: Option<BlockIndex>| i.and_then(|i| self.blocks.get(i)).map(|b| b.text.clone());

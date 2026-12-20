@@ -4,12 +4,10 @@
 
 use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd};
 
-/// One paragraph, heading, code block, or rule, with the quotes and list items around it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
-    /// The containers around the block, outermost first.
+    /// Outermost first.
     pub nesting: Vec<Nest>,
-    /// A blank line separates this block from the one before it.
     pub gap_before: bool,
     pub body: Body,
 }
@@ -37,16 +35,13 @@ pub enum Body {
         heading: Option<u8>,
         inlines: Vec<Inline>,
     },
-    /// A fenced or indented code block's lines, without the fence.
     Code(String),
     Rule,
     Table(Table),
 }
 
-/// A GFM table: the header row and the body rows, each a list of cells.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Table {
-    /// One per column, from the delimiter row.
     pub align: Vec<Align>,
     pub head: Vec<Cell>,
     pub rows: Vec<Vec<Cell>>,
@@ -81,7 +76,6 @@ pub struct InlineStyle {
     pub url: bool,
 }
 
-/// `text` as blocks, in order.
 pub fn parse(text: &str) -> Vec<Block> {
     let mut builder = Builder::default();
     for event in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES) {
@@ -91,7 +85,7 @@ pub fn parse(text: &str) -> Vec<Block> {
     builder.blocks
 }
 
-/// The first line of `text`'s first block with text, without its markup: a one-line preview.
+/// Skips blocks without text.
 pub fn first_line(text: &str) -> String {
     parse(text)
         .into_iter()

@@ -1,6 +1,3 @@
-//! The review journey through a real client: rows sync through the store, writes go to the
-//! outbox, and replies settle them.
-
 use std::time::Instant;
 
 use super::*;
@@ -79,7 +76,6 @@ fn selection(
     }
 }
 
-/// The comments shape delivers `rows` again plus a saved copy of the comment `call` posted.
 fn saved_comment(client: &Client, task: &TaskId, call: &Call) -> Input {
     let Call::Comment {
         id, artifact, text, ..

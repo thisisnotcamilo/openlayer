@@ -3,9 +3,6 @@ use serde::Deserialize;
 use super::*;
 use crate::domain::{AutoAdvanceFlags, PermissionsMode};
 
-/// Dumped from the web's own functions by
-/// `apps/openlayer-tui/scripts/board-parity/dump-goldens.ts`;
-/// `check-board-parity.sh` beside it re-dumps them and runs this module.
 const GOLDENS: &str = include_str!("../../tests/parity/board/goldens.json");
 
 #[derive(Deserialize)]
@@ -230,9 +227,7 @@ fn scope(fixture: &ScopeFixture) -> TaskScope {
 
 #[test]
 fn the_label_ranking_starts_at_todo_and_every_column_label_ranks() {
-    // Given the ranking and column map generated from the web's RPI_LABELS and LABEL_TO_COLUMN
     let labels = rpi_labels();
-    // Then todo ranks lowest and each label the board places has a rank
     assert_eq!(labels[0].name, "rpi:todo");
     for name in RPI.label_to_column.keys() {
         assert!(labels.iter().any(|label| &label.name == name), "{name}");
@@ -246,9 +241,7 @@ fn boards_match_the_web_for_every_scope() {
     let goldens = goldens();
     let (tasks, sessions) = rows(&goldens);
     for golden in &goldens.boards {
-        // When the board is built for each owner scope
         let board = columns(&tasks, &sessions, &scope(&golden.scope));
-        // Then the columns, card order, and every card's fields match the web's
         let ids: Vec<_> = board.iter().map(|column| column.id).collect();
         let expected_ids: Vec<_> = golden.columns.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, expected_ids, "{}", golden.case);
@@ -289,13 +282,10 @@ fn boards_match_the_web_for_every_scope() {
 
 #[test]
 fn lists_match_the_web_for_every_scope() {
-    // Given the same fixtures
     let goldens = goldens();
     let (tasks, sessions) = rows(&goldens);
     for golden in &goldens.lists {
-        // When the list is built for each owner scope
         let list = task_list(&tasks, &sessions, &scope(&golden.scope));
-        // Then the rows, their order, latest activity, and session counts match the web's
         let actual: Vec<_> = list
             .iter()
             .map(|row| {
@@ -333,7 +323,6 @@ fn task_statuses_match_the_web() {
                 session(&index.to_string(), &input.status, input.last_activity_at)
             })
             .collect();
-        // Then the rolled-up status matches the web's
         assert_eq!(
             aggregate_task_status(&sessions).map(task_status_name),
             golden.expected.as_deref(),
@@ -353,7 +342,6 @@ fn drafts_match_the_web_query() {
     let goldens = goldens();
     let (tasks, _) = rows(&goldens);
     for golden in &goldens.drafts {
-        // Then each user's drafts and their order match the web's live query
         let ids: Vec<_> = drafts(&tasks, &golden.user_id)
             .into_iter()
             .map(|task| task.id)
@@ -378,7 +366,6 @@ fn a_minute_starts_at_its_first_millisecond_even_before_the_epoch() {
 
 #[test]
 fn assign_column_places_a_task_by_its_latest_labelled_session() {
-    // Given an older implementation session and a newer research one
     let mut older = session("a", "ready_for_input", Some(1));
     older.labels = vec![SessionLabel {
         name: "rpi:implementation".into(),
@@ -389,7 +376,6 @@ fn assign_column_places_a_task_by_its_latest_labelled_session() {
         name: "rpi:research".into(),
         title: "research".into(),
     }];
-    // Then the newer session places it in research and design, and no sessions mean todo
     assert_eq!(assign_column(&[&older, &newer]), "research-design");
     assert_eq!(assign_column(&[]), "todo");
 }

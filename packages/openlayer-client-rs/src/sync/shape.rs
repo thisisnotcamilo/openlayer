@@ -36,13 +36,11 @@ impl SnapshotBounds {
 /// What one response body changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Batch {
-    /// Keys inserted or updated and still present.
     pub changed: BTreeSet<String>,
     pub removed: BTreeSet<String>,
     pub txids: Vec<u64>,
     pub snapshots: Vec<SnapshotBounds>,
     pub up_to_date: bool,
-    /// The shape was reset; every row is gone until the next `up-to-date`.
     pub must_refetch: bool,
 }
 
@@ -99,7 +97,6 @@ impl Shape {
         self.rows.get(key).map(|row| &row.value)
     }
 
-    /// Starts over from `offset=-1`, as a `409` or a `must-refetch` control requires.
     pub fn reset(&mut self, next_handle: Option<String>) {
         *self = Self {
             handle: next_handle,

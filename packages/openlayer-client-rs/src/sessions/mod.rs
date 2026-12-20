@@ -1,10 +1,3 @@
-//! The sessions journey: following one session and writing to it (ADR 0011).
-//!
-//! It owns, per followed session, the events, queued-messages, and approvals tables, the live
-//! text, and the turn-segmented transcript over the pure fold. It owns the
-//! `Focus::Session` variant and the session write kinds (send, answer, interrupt); the
-//! ledger in `crate::writes` tracks them. The read view over it is in `crate::view`.
-
 pub(crate) mod access;
 #[cfg_attr(
     not(feature = "parity"),
@@ -41,30 +34,27 @@ use crate::writes::{
 use live::{LiveStatus, LiveTextState, StreamValue};
 use turns::{EventLog, TranscriptCache, TranscriptChange};
 
-/// Every followed session's tables. A session is here while its shapes run: the open one,
-/// and the one under the session list's cursor whose approvals are wanted.
+/// A session is here while its shapes run: the open one, and the one under the session list's
+/// cursor.
 #[derive(Debug, Default)]
 pub(crate) struct SessionTables {
     pub(crate) followed: HashMap<SessionId, Followed>,
-    /// Registrations behind visible sessions, while a session is open (`/v3/session-hosts`).
+    /// `Some` while a session is open.
     pub(crate) hosts: Option<Synced<Table<SessionHost>>>,
-    /// What the user's hosts reported for the composer's slash menu, while a session is open.
+    /// `Some` while a session is open.
     pub(crate) slash_commands: Option<Synced<Table<ReportedCommands>>>,
 }
 
-/// One followed session.
 #[derive(Debug, Default)]
 pub(crate) struct Followed {
     pub(crate) events: Option<Synced<EventLog>>,
     pub(crate) queued: Option<Synced<Table<QueuedMessage>>>,
     pub(crate) approvals: Option<Synced<Table<Approval>>>,
     pub(crate) live: Option<Live>,
-    /// Kept current by `apply`, right after the rows it derives from.
     pub(crate) transcript: TranscriptCache,
 }
 
-/// The fields of a session the TUI changes through `sessions.update`, as the web's session
-/// actions set them one at a time (`createSessionActions`). `None` leaves a field alone.
+/// The web's `createSessionActions`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionPatch {
     pub title: Option<String>,
@@ -73,7 +63,6 @@ pub struct SessionPatch {
 }
 
 impl SessionPatch {
-    /// `self`, then `later` over it.
     pub(crate) fn then(self, later: &Self) -> Self {
         Self {
             title: later.title.clone().or(self.title),
@@ -82,7 +71,6 @@ impl SessionPatch {
         }
     }
 
-    /// The row with the patch laid over it, as the web's optimistic update shows it.
     pub(crate) fn apply(&self, session: &mut Session) {
         if let Some(title) = &self.title {
             session.title = Some(title.clone());
@@ -95,7 +83,6 @@ impl SessionPatch {
         }
     }
 
-    /// Whether the row already holds every field the patch sets.
     pub(crate) fn shown_by(&self, session: &Session) -> bool {
         self.title
             .as_ref()
@@ -109,17 +96,14 @@ impl SessionPatch {
     }
 }
 
-/// One followed session's live text and reader state.
 #[derive(Debug)]
 pub(crate) struct Live {
     pub(crate) status: LiveStatus,
     pub(crate) text: LiveTextState,
 }
 
-/// `Focus::Session`: the task's scoped sessions and the session's three shapes first, then
-/// the live reader once the events shape is live (hydrating in parallel halves the
-/// bandwidth of both). "Live" is the first `up-to-date`, not the current state, so a shape
-/// that starts retrying later does not stop the reader.
+/// The live reader waits for the events shape, because hydrating in parallel halves the bandwidth
+/// of both. `loaded` is the first `up-to-date`, so a later retry does not stop the reader.
 pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {
     let session = &target.session;
     let mut wants = vec![
@@ -141,11 +125,9 @@ pub(crate) fn wanted(target: &SessionTarget, store: &Store) -> Vec<Want> {
     wants
 }
 
-/// A session's host as its screen shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostView<'a> {
     pub state: HostState,
-    /// The host's name, else the first six characters of its id.
     pub label: &'a str,
 }
 
@@ -181,7 +163,7 @@ pub(crate) fn host_of<'a>(
     })
 }
 
-/// What submit and answer decide on. `None` while that part has not loaded.
+/// `None` while that part has not loaded.
 struct Facts<'a> {
     session: Option<&'a Session>,
     approvals: Option<&'a [Approval]>,
@@ -203,7 +185,6 @@ impl<'a> Facts<'a> {
         }
     }
 
-    /// The oldest pending approval no open answer already covers.
     fn oldest_pending(&self, ledger: &Ledger) -> Option<&'a Approval> {
         self.approvals?
             .iter()
@@ -245,10 +226,8 @@ fn intent(status: SessionStatus, asked: Delivery) -> Option<Delivery> {
     })
 }
 
-/// What a submit becomes, decided against the session's tables. With an approval pending,
-/// the text denies the oldest one as feedback (`submit-with-approval-check`); otherwise it is
-/// a send with one `UUIDv7` minted here, once, used as both `messageId` and `eventId`. Either
-/// needs prompt access (`session-permissions`), which `user` at `now_ms` provably lacks or not.
+/// With an approval pending, the text denies the oldest one as feedback
+/// (`submit-with-approval-check`).
 pub(crate) fn submit(
     store: &Store,
     ledger: &Ledger,
@@ -367,8 +346,6 @@ fn decide_answer(
 }
 
 impl SessionTables {
-    /// Applies one delta of a followed session's shape, then brings the transcript and the
-    /// live text in line with it before anything reads them.
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         if let (Route::SessionHosts, Some(hosts)) = (route, &mut self.hosts) {
             if let Rows::SessionHosts(rows) = delta.upserts {
@@ -393,8 +370,7 @@ impl SessionTables {
         }
     }
 
-    /// Applies one reply's stream values to the session's live text. `Err(Gap)` when a block
-    /// lost a delta for good: the caller restarts the reader, which re-hydrates.
+    /// On `Err(Gap)` the caller restarts the reader, which hydrates again.
     pub(crate) fn apply_live(
         &mut self,
         session: &SessionId,
@@ -504,8 +480,7 @@ impl Followed {
         }
     }
 
-    /// The one call into the transcript cache, with whichever tables are open; a session
-    /// followed only for its approvals (the session list's cursor) has no events.
+    /// A session followed only for its approvals has no events.
     fn refresh(&mut self, change: TranscriptChange<'_>) {
         let empty = EventLog::default();
         let log = self.events.as_ref().map_or(&empty, |events| &events.table);

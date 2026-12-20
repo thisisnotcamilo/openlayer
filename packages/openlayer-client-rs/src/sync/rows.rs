@@ -36,7 +36,6 @@ pub(crate) fn parse_schema(header: &str) -> Result<Schema> {
         .collect())
 }
 
-/// Parses one raw column value by its Postgres type.
 // shortcut: array types (`dims`) stay as their text form; no synced column here is an array, upgrade
 // with a port of `pgArrayParser` when one is.
 fn parse_value(column_type: Option<&str>, raw: &Value) -> Value {
@@ -74,7 +73,6 @@ fn decode_legacy_jsonb_string(value: Value) -> Value {
     }
 }
 
-/// A raw shape row, typed by `schema`.
 pub(crate) fn typed_row(schema: &Schema, raw: &Map<String, Value>) -> Map<String, Value> {
     raw.iter()
         .map(|(name, value)| {
@@ -86,7 +84,6 @@ pub(crate) fn typed_row(schema: &Schema, raw: &Map<String, Value>) -> Map<String
         .collect()
 }
 
-/// A domain row decoded from a typed shape row.
 pub(crate) trait ShapeRow: Clone + Send + Sync + 'static {
     const WHAT: &'static str;
     fn decode(row: &Map<String, Value>) -> Result<Self>;
@@ -219,8 +216,6 @@ impl ShapeRow for Comment {
             kind,
             content_text: text(row, what, "content_text")?,
             author_key,
-            // shortcut: only guests and agents carry a name on the row; another member's name needs
-            // organization.members.list, upgrade when the TUI reads member names.
             author_display_name: optional_text(row, "anonymous_guest_name").or_else(|| {
                 (row.get("created_by_agent") == Some(&Value::Bool(true)))
                     .then(|| "Agent".to_owned())
@@ -262,8 +257,7 @@ impl ShapeRow for Session {
             "lost" => SessionStatus::Lost,
             _ => SessionStatus::Running,
         };
-        // Only bypass changes what a client shows, and a mode a newer server adds is not bypass,
-        // so unknown values read as default instead of dropping the session.
+        // An unknown value reads as default instead of dropping the session.
         let permissions_mode = match optional_text(row, "permissions_mode").as_deref() {
             Some("accept_edits") => PermissionsMode::AcceptEdits,
             Some("auto") => PermissionsMode::Auto,
@@ -313,7 +307,6 @@ impl ShapeRow for Session {
     }
 }
 
-/// The five switches under their database names; a missing column reads as off.
 fn auto_advance_flags(row: &Map<String, Value>) -> AutoAdvanceFlags {
     let flag = |column: &str| row.get(column).and_then(Value::as_bool).unwrap_or(false);
     AutoAdvanceFlags {
@@ -606,7 +599,6 @@ mod tests {
         let point = json!({"blockType": "paragraph", "blockText": "x", "previousBlockText": null, "nextBlockText": null, "offset": 0});
         let anchor =
             json!({"v": 3, "scope": "block", "selectedText": "x", "start": point, "end": point});
-        // When the row decodes, then the comment has no V2 anchor
         let comment = Comment::decode(&typed_row(
             &schema,
             &comment_value(&Value::Null, &Value::String(anchor.to_string())),
@@ -647,8 +639,6 @@ mod tests {
         assert_eq!(row("notes.txt", "postgres").kind, ArtifactKind::Other);
     }
 
-    /// Decodes a raw Electric row (every value as Postgres text) through `typed_row`, typing the
-    /// listed columns the way their `electric-schema` header does.
     fn decode_raw<T: ShapeRow>(types: &[(&str, &str)], raw: Value) -> Result<T> {
         let schema: Schema = types
             .iter()
@@ -726,9 +716,7 @@ mod tests {
         // Given a session row with one RPI label, archived, created by one user for another
         let mut raw = session_raw("running");
         raw["archived"] = Value::String("t".into());
-        // When it decodes
         let session: Session = decode_raw(SESSION_TYPES, raw.clone()).unwrap();
-        // Then the board sees its label, its archived flag, and both users
         assert_eq!(
             session.labels,
             [SessionLabel {
@@ -772,7 +760,6 @@ mod tests {
         raw["multiplayer_prompting_user_ids"] = json!(r#"["u3"]"#);
         raw["multiplayer_prompting_started_at"] = json!("1796833496000");
         raw["multiplayer_prompting_expires_at"] = Value::Null;
-        // When it decodes, then the roster, start, and open end are read
         let session: Session = decode_raw(&types, raw.clone()).unwrap();
         assert_eq!(
             session.multiplayer_prompting,
@@ -792,7 +779,6 @@ mod tests {
 
     #[test]
     fn a_draft_task_row_decodes_with_its_ticket_and_timestamps() {
-        // Given a raw tasks row as the global shape sends it
         let task: Task = decode_raw(
             &[
                 ("created_at", "int8"),
@@ -807,7 +793,6 @@ mod tests {
                 "workflow_type": "outline_only"}),
         )
         .unwrap();
-        // Then it is a draft with its ticket, directory, and millisecond timestamps
         assert!(task.is_draft && !task.archived);
         assert_eq!(
             (
@@ -835,7 +820,6 @@ mod tests {
         }) else {
             unreachable!()
         };
-        // Then the reported commands and skills keep their names, descriptions, and scopes
         let decoded = ReportedCommands::decode(&row).unwrap();
         assert_eq!(decoded.workspace_path, "");
         assert_eq!(
@@ -875,7 +859,6 @@ mod tests {
 
     #[test]
     fn a_session_row_whose_id_is_not_a_uuid_does_not_decode() {
-        // Given a session row whose id is not a UUID
         let mut raw = session_raw("running");
         raw["id"] = json!("s1");
         // When it decodes, then it is a decode error naming the sessions row, so the follower

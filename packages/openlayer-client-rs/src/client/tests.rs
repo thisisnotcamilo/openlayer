@@ -1,6 +1,3 @@
-//! The client through its facade, fed the inputs a driver would send: Home, a followed
-//! session, writes that confirm from their rows, auth recovery, and reader lifetimes.
-
 #![allow(
     clippy::disallowed_macros,
     reason = "stream values are built as the wire's JSON"
@@ -55,7 +52,6 @@ fn delta(kind: DeltaKind, upserts: Rows, removed: Vec<String>) -> Delta {
     }
 }
 
-/// A delta for the reader of `route` as it runs now.
 fn shape(client: &Client, route: Route, upserts: Rows) -> Input {
     let sub = sub_of(client, &Want::Shape(route));
     let delta = delta(DeltaKind::UpToDate, upserts, Vec::new());
@@ -204,7 +200,6 @@ fn a_user_goes_from_home_to_a_session_answers_its_approval_and_sends_a_confirmed
     assert_eq!(applied.settled, [Settled::Confirmed { write }]);
     assert!(client.session_view(&target).pending_approvals().is_empty());
 
-    // When the user sends a message
     let Ok(Submitted::Sending(write)) =
         client.submit(target.clone(), "ship it".to_owned(), Delivery::Send)
     else {
@@ -309,7 +304,6 @@ fn a_401_parks_shapes_and_writes_and_a_new_credential_resumes_them() {
         }
     }
     assert!(published.is_some_and(|new| new > epoch));
-    // The user, the members' names, and the host nicknames are asked for under it
     assert_eq!(fetched, [published.unwrap(); 3]);
     let Call::Send { message_id, .. } = &first[0] else {
         unreachable!()
@@ -562,7 +556,6 @@ fn home_lists_the_users_tasks_by_recency_once_it_knows_the_user() {
     );
     // Then the list is still loading: an empty mine list would claim the user has no tasks
     assert!(client.home().rows.is_none());
-    // When auth.session.me answers
     client.apply(me(&client), now);
     // Then the user's tasks show, most recent first, and the other user's task does not
     let ids: Vec<TaskId> = client
@@ -783,7 +776,6 @@ fn a_submit_with_an_approval_pending_denies_it_with_the_text() {
 
 #[test]
 fn a_skill_typed_as_a_slash_command_reaches_the_agent_as_the_web_sends_it() {
-    // Given an idle session
     let Opened {
         mut client, target, ..
     } = opened(SessionStatus::ReadyForInput, false);
@@ -838,7 +830,6 @@ fn only_subagents_that_are_still_working_count_as_running() {
     );
 }
 
-/// A running session of `fixture`'s task opened and synced, as the session screen follows it.
 fn open_with(
     mut fixture: ClientFixture,
     task: TaskId,
@@ -881,7 +872,6 @@ fn a_sessions_host_reads_online_updating_or_offline_as_the_web_derives_it() {
         state_with(true, now - 60_000, &none),
         Some((HostState::Online, "studio".to_owned()))
     );
-    // Given a host that recorded itself offline, it is offline
     assert_eq!(
         state_with(false, now, &none).map(|(state, _)| state),
         Some(HostState::Offline)
@@ -900,7 +890,6 @@ fn a_sessions_host_reads_online_updating_or_offline_as_the_web_derives_it() {
 
 #[test]
 fn a_send_to_a_session_whose_host_is_offline_is_refused_with_its_text() {
-    // Given an idle session whose host is offline
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
     let task = fixture.task("Fix login", "fix-login");
     let session = fixture.session(&task, SessionStatus::ReadyForInput, 0);
@@ -1160,7 +1149,6 @@ fn a_host_reads_by_its_nickname() {
 
 #[test]
 fn members_and_nicknames_for_an_old_credential_are_dropped() {
-    // Given a signed-in client
     let mut client = ClientFixture::signed_in(Focus::Home(mine())).build(fixtures::environment());
     let epoch = client.auth.current.as_ref().map(|c| c.epoch).unwrap();
     let stale = Epoch(epoch.0 + 1);
@@ -1176,7 +1164,6 @@ fn members_and_nicknames_for_an_old_credential_are_dropped() {
         }),
         Instant::now(),
     );
-    // Then nothing is known
     assert_eq!(client.members(), None);
 }
 

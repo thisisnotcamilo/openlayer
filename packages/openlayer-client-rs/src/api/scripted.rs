@@ -1,6 +1,5 @@
-//! A minimal HTTP/1.1 server for tests: it answers requests in order from a script and
-//! records each one. Once the script runs out it holds the connection open without replying,
-//! the way an idle long-poll looks.
+//! Once the script runs out it holds the connection open without replying, the way an idle
+//! long-poll looks.
 
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
@@ -18,7 +17,6 @@ pub(crate) struct Reply {
     status: u16,
     headers: Vec<(String, String)>,
     body: String,
-    /// Declares a longer body than it sends, then closes: an early EOF.
     truncated: bool,
 }
 
@@ -55,7 +53,6 @@ impl Reply {
 #[derive(Debug, Clone)]
 pub(crate) struct Seen {
     pub(crate) method: String,
-    /// Path and query, as sent.
     pub(crate) target: String,
     pub(crate) authorization: Option<String>,
     pub(crate) body: serde_json::Value,
@@ -64,7 +61,6 @@ pub(crate) struct Seen {
 
 pub(crate) type Log = Arc<Mutex<Vec<Seen>>>;
 
-/// Starts the server and returns its origin and the request log.
 pub(crate) async fn serve(script: Vec<Reply>) -> (Url, Log) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
@@ -154,7 +150,6 @@ pub(crate) fn credential(session: &str, epoch: u32) -> Credential {
     }
 }
 
-/// A procedure client for the scripted server, which is also its sync origin.
 pub(crate) fn api_at(origin: &Url, credential: Option<&Credential>) -> Api {
     let origins = Origins {
         api: origin.clone(),
@@ -164,7 +159,6 @@ pub(crate) fn api_at(origin: &Url, credential: Option<&Credential>) -> Api {
     Api::new(&origins, credential).unwrap()
 }
 
-/// `getOrHydrate`'s answer for the session the tests follow.
 #[allow(clippy::disallowed_macros, reason = "a wire value written as JSON")]
 pub(crate) fn hydrated() -> Reply {
     Reply::json(

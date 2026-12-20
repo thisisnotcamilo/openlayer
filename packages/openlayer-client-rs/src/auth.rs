@@ -1,10 +1,5 @@
-//! The TUI's own sign-in (ADR-0001): device grant with `client: 'tui'`, its own session file,
-//! and the 401 race guard of `packages/auth-client`.
-//!
-//! The decisions are pure and live in [`Auth`], inside the `Client`. The I/O (polling
-//! `auth.device.poll`, writing and clearing the file) runs in the driver and comes back as
-//! inputs. Signing out of the TUI never touches the CLI's file: a [`SessionFile`] can only be
-//! built from an `Environment`, which only forms `tui-session-<server or stack>.json`.
+//! The TUI's own sign-in (ADR-0001): device grant, its own session file, and the 401 race guard
+//! of `packages/auth-client`.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -28,29 +23,22 @@ pub struct SavedSession {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Epoch(pub(crate) u32);
 
-/// The credential every I/O task uses, published by the driver on a watch channel. No
-/// `Debug` or `Display` (ADR 0013).
 #[derive(Clone)]
 pub(crate) struct Credential {
     pub(crate) saved: SavedSession,
     pub(crate) epoch: Epoch,
 }
 
-/// The TUI's session file. Its constructor takes an `Environment`, so it cannot name the
-/// CLI's file.
 #[derive(Debug, Clone)]
 pub struct SessionFile {
     path: PathBuf,
 }
 
-/// What a guarded clear found.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Cleared {
-    /// The file held the refused session and is gone.
     Removed,
     /// Another TUI process signed in meanwhile: adopt this session instead of signing out.
     Replaced(SavedSession),
-    /// There was no file.
     Absent,
 }
 
@@ -75,7 +63,6 @@ impl SessionFile {
         }
     }
 
-    /// The one startup read, before the first frame. A missing file is `Ok(None)`.
     pub fn load(&self) -> Result<Option<SavedSession>, SessionFileError> {
         let text = match std::fs::read_to_string(&self.path) {
             Ok(text) => text,
@@ -93,9 +80,6 @@ impl SessionFile {
         }))
     }
 
-    /// `fileStore` of packages/auth-client: directory 0700, `<path>.<uuid>.tmp` written at 0600
-    /// and fsynced, then renamed over the file. A crash leaves the old file or the new one,
-    /// and a stale `.tmp` the next save ignores.
     pub(crate) fn save(&self, session: &SavedSession) -> Result<(), SessionFileError> {
         let unwritable = |error: std::io::Error| SessionFileError::Unwritable(error.kind());
         let body = serde_json::to_vec(&FileBody {
@@ -107,9 +91,9 @@ impl SessionFile {
         save_private(&self.path, &body).map_err(unwritable)
     }
 
-    /// The race guard: remove the file only if it still holds `sent`, the session the 401
-    /// answered. Read, compare, remove; a concurrent writer renames atomically, so a reader
-    /// sees the old file or the new one.
+    /// The race guard: `sent` is the session the 401 answered.
+    /// shortcut: another process that saves between the read and the remove loses its session;
+    /// lock the file if users run several TUIs.
     pub(crate) fn clear_if(&self, sent: &SavedSession) -> Result<Cleared, SessionFileError> {
         match self.load()? {
             None => Ok(Cleared::Absent),
@@ -123,8 +107,7 @@ impl SessionFile {
     }
 }
 
-/// Directory 0700, `<path>.<uuid>.tmp` written at 0600 and fsynced, then renamed over `path`.
-/// The session file and the TUI's state file are both written this way.
+/// A temporary file renamed over the path, so a crash leaves the old file or the new one.
 pub(crate) fn save_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;
@@ -163,7 +146,6 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// What `auth.device.begin` returned, as the sign-in panel shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceCode {
     pub user_code: String,
@@ -173,20 +155,14 @@ pub struct DeviceCode {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoginFailure {
-    /// `LOGIN_REJECTED` with the server's reason.
-    Rejected {
-        reason: String,
-    },
-    /// The device code expired before the user approved it.
+    Rejected { reason: String },
     Expired,
     Unavailable(ApiError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignedOutReason {
-    /// No session file: first run, or after `:logout`.
     NoSession,
-    /// The server refused the credential and the file still held it.
     Rejected,
     UserSignedOut,
     /// The user signed out, but the session file could not be cleared, so the next start reads
@@ -196,29 +172,21 @@ pub enum SignedOutReason {
     LoginFailed(LoginFailure),
 }
 
-/// What the shell shows and which keys the sign-in layer takes. Derived by the shell's
-/// `App::layer()` from this value; the shell never stores its own copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthState {
     SignedOut(SignedOutReason),
-    /// The device grant is waiting for the user to approve `user_code` in a browser.
     SigningIn(DeviceCode),
     SignedIn,
-    /// `auth.session.end` is in flight. `UNAUTHORIZED` from it means already signed out.
     SigningOut,
 }
 
-/// Inputs the driver reports about sign-in and the file.
 pub(crate) enum AuthInput {
-    /// `auth.device.begin` answered.
     DeviceCode(DeviceCode),
-    /// `auth.device.poll` completed and the driver saved the file.
     SignedIn(SavedSession),
     LoginFailed(LoginFailure),
     /// `auth.device.poll` completed but the file could not be written, so the next start
     /// would ask again: loud instead of signed in for this process only.
     SaveFailed(SessionFileError),
-    /// A guarded clear ran after a 401 for `epoch`.
     ClearedAfterRejection {
         epoch: Epoch,
         outcome: Result<Cleared, SessionFileError>,
@@ -229,7 +197,6 @@ pub(crate) enum AuthInput {
     },
 }
 
-/// The pure auth state machine. Transitions return what the driver must do next.
 pub(crate) struct Auth {
     pub(crate) state: AuthState,
     pub(crate) current: Option<Credential>,
@@ -239,20 +206,14 @@ pub(crate) struct Auth {
     login: bool,
 }
 
-/// What a transition asks the driver to do; the client turns each into a `Cmd`.
 pub(crate) enum AuthEffect {
-    /// Publish this credential (or none) to every I/O task; parked followers resume.
     Use(Option<Credential>),
     BeginDeviceLogin,
     CancelDeviceLogin,
-    ClearFileIf {
-        epoch: Epoch,
-        sent: SavedSession,
-    },
+    ClearFileIf { epoch: Epoch, sent: SavedSession },
     EndSession(Credential),
 }
 
-/// `slow_down` raises the poll interval and nothing lowers it again (auth-client deviceLogin).
 pub(crate) fn next_poll_interval(current: Duration, slow_down: Option<Duration>) -> Duration {
     slow_down.map_or(current, |asked| asked.max(current))
 }
@@ -278,8 +239,6 @@ impl Auth {
         (auth, effects)
     }
 
-    /// A 401 from any task that used `epoch`. Older epochs are ignored: a newer credential is
-    /// already in place. The current one goes to the guarded clear.
     pub(crate) fn rejected(&mut self, epoch: Epoch) -> Vec<AuthEffect> {
         if self
             .current
@@ -330,8 +289,6 @@ impl Auth {
         }
     }
 
-    /// `Replaced(session)` adopts the other process's session with a new epoch, so the user
-    /// recovers without a restart or a second login.
     pub(crate) fn on_input(&mut self, input: AuthInput) -> Vec<AuthEffect> {
         match input {
             AuthInput::DeviceCode(code) if self.login => {
@@ -504,7 +461,6 @@ mod tests {
             epoch: Epoch(1),
             outcome: Ok(Cleared::Removed),
         });
-        // Then the new sign-in stands
         assert!(effects.is_empty());
         assert_eq!(auth.state, AuthState::SignedIn);
     }
@@ -604,9 +560,7 @@ mod tests {
         std::fs::create_dir(&home).unwrap();
         restrict(&home, 0o755).unwrap();
         let file = file_in(&home);
-        // When a session is saved
         file.save(&saved("a")).unwrap();
-        // Then the directory is 0700, the file 0600, and no temporary file is left
         assert_eq!(mode(&home), 0o700);
         assert_eq!(mode(&file.path), 0o600);
         let names: Vec<_> = std::fs::read_dir(&home)
@@ -626,7 +580,6 @@ mod tests {
         let mut stale = file.path.clone().into_os_string();
         stale.push(".0000.tmp");
         std::fs::write(&stale, "{").unwrap();
-        // When a newer session is saved, then it replaces the old one whole
         file.save(&saved("b")).unwrap();
         assert!(file.load().unwrap() == Some(saved("b")));
     }
@@ -664,7 +617,6 @@ mod tests {
 
     #[test]
     fn signing_out_of_one_server_leaves_every_other_session_file() {
-        // Given sessions saved for two servers and a devstack in one home
         let home = tempfile::tempdir().unwrap();
         let at = |kind| SessionFile::of(&Environment::at(kind, home.path().to_owned()));
         let server = |url| crate::env::EnvKind::Server(crate::env::Server::parse(url).unwrap());
@@ -678,7 +630,6 @@ mod tests {
         stack.save(&saved("d")).unwrap();
         // When the first server's session is cleared, as `:logout` clears it
         assert!(acme.clear_if(&saved("a")).unwrap() == Cleared::Removed);
-        // Then only its file is gone
         assert!(acme.load().unwrap().is_none());
         assert!(globex.load().unwrap() == Some(saved("g")));
         assert!(stack.load().unwrap() == Some(saved("d")));
@@ -692,7 +643,6 @@ mod tests {
         let cli = home.path().join("session-prod.json");
         std::fs::write(&cli, r#"{"session":"cli"}"#).unwrap();
         assert!(file.clear_if(&saved("a")).unwrap() == Cleared::Absent);
-        // When the file still holds the refused session, then it goes
         file.save(&saved("a")).unwrap();
         assert!(file.clear_if(&saved("a")).unwrap() == Cleared::Removed);
         assert!(file.load().unwrap().is_none());
@@ -700,7 +650,6 @@ mod tests {
         file.save(&saved("b")).unwrap();
         assert!(file.clear_if(&saved("a")).unwrap() == Cleared::Replaced(saved("b")));
         assert!(file.load().unwrap() == Some(saved("b")));
-        // And the CLI's file is never touched
         assert_eq!(
             std::fs::read_to_string(&cli).unwrap(),
             r#"{"session":"cli"}"#

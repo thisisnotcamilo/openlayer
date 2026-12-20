@@ -5,17 +5,13 @@ use crate::domain::PermissionsMode;
 use crate::error::ErrorCode;
 use crate::sessions::SessionPatch;
 
-/// The shapes as the ledger sees them: which rows, txids and approval statuses are in.
 #[derive(Default)]
 struct Shapes {
     rows: HashSet<(Route, String)>,
     txids: HashSet<(Route, u64)>,
     approvals: HashMap<ApprovalId, ApprovalStatus>,
-    /// `None` until the queued shape loaded; a missing id is a row that left it.
     queued_rows: Option<HashMap<String, QueuedMessageStatus>>,
-    /// `None` until the task's comments loaded; a missing root is one that left the shape.
     comment_roots: Option<HashMap<CommentId, RootState>>,
-    /// Queued rows' text by id.
     queued_texts: HashMap<String, String>,
 }
 
@@ -204,7 +200,6 @@ fn row_presence_confirms_a_send_while_the_shape_is_retrying() {
 
 #[test]
 fn an_accepted_send_never_fails() {
-    // Given an accepted send
     let mut ledger = Ledger::default();
     let shapes = Shapes::default();
     let now = Instant::now();
@@ -275,7 +270,6 @@ fn an_accepted_send_turns_unconfirmed_after_ten_seconds_and_still_confirms_on_it
 
 #[test]
 fn a_continued_send_confirms_on_its_txid_on_the_events_shape_only() {
-    // Port of SessionFollow a_continued_send_waits_for_its_txid_on_the_events_shape.
     // Given a send the API answered with continued at txid 41
     let mut ledger = Ledger::default();
     let mut shapes = Shapes::default();
@@ -303,7 +297,6 @@ fn a_continued_send_confirms_on_its_txid_on_the_events_shape_only() {
 
 #[test]
 fn a_queued_send_confirms_on_its_txid_on_the_queued_messages_shape_only() {
-    // Port of SessionFollow a_queued_send_waits_for_its_txid_on_the_queued_messages_shape.
     // Given a send the API answered with queued at txid 42
     let mut ledger = Ledger::default();
     let mut shapes = Shapes::default();
@@ -350,7 +343,6 @@ fn a_txid_that_arrived_before_the_reply_confirms_at_once() {
 
 #[test]
 fn a_rejected_send_returns_its_text_at_once() {
-    // Port of SessionFollow a_rejected_send_returns_at_once_without_waiting_for_a_shape.
     // Given shapes that never change, and the API rejecting the send
     let mut ledger = Ledger::default();
     let (write, _) = send(&mut ledger, "hi", Delivery::Send);
@@ -380,7 +372,6 @@ fn a_rejected_send_returns_its_text_at_once() {
 
 #[test]
 fn a_refused_send_is_not_retried() {
-    // Given a send the API refused with a 4xx
     let mut ledger = Ledger::default();
     let (write, _) = send(&mut ledger, "draft", Delivery::Send);
     ledger.posted(
@@ -394,7 +385,6 @@ fn a_refused_send_is_not_retried() {
         Instant::now(),
     );
 
-    // Then no retry follows
     assert!(
         ledger
             .tick(Instant::now() + Duration::from_secs(60))
@@ -404,7 +394,6 @@ fn a_refused_send_is_not_retried() {
 
 #[test]
 fn an_unauthorized_post_waits_for_sign_in_then_posts_the_same_request() {
-    // Given a send whose post got a 401
     let mut ledger = Ledger::default();
     let now = Instant::now();
     let (write, request) = send(&mut ledger, "go on", Delivery::Send);
@@ -518,7 +507,6 @@ fn an_interrupt_confirms_on_its_txid_on_the_task_sessions_shape_and_is_never_rep
 
 #[test]
 fn an_interrupt_and_send_the_server_queued_is_reported() {
-    // Given an interrupt-and-send the API answered with queued
     let mut ledger = Ledger::default();
     let (write, _) = send(&mut ledger, "stop and do this", Delivery::InterruptAndSend);
 
@@ -617,7 +605,6 @@ fn a_confirmed_send_leaves_the_pending_rows_at_once() {
 
 #[test]
 fn refused_writes_are_shown_for_thirty_seconds_then_pruned() {
-    // Given a send the API rejected at t0
     let mut ledger = Ledger::default();
     let t0 = Instant::now();
     let (write, _) = send(&mut ledger, "go on", Delivery::Send);
@@ -627,7 +614,6 @@ fn refused_writes_are_shown_for_thirty_seconds_then_pruned() {
     ledger.posted(write, rejected, &Shapes::default(), t0);
     assert_eq!(ledger.next_deadline(), Some(t0 + SETTLED_KEPT_FOR));
 
-    // Then it shows until thirty seconds pass, then it is gone
     ledger.tick(t0 + Duration::from_millis(29_999));
     assert_eq!(status(&ledger, write), Some(WriteStatus::Refused));
     ledger.tick(t0 + SETTLED_KEPT_FOR);
@@ -873,7 +859,6 @@ fn feedback_reads_as_sent_only_when_the_server_says_how_it_took_it() {
         now,
     );
 
-    // Then the feedback reads as queued
     assert_eq!(
         settled,
         [Settled::FeedbackAccepted {
@@ -945,7 +930,6 @@ fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_reso
     shapes.rows.insert((events(), row));
     ledger.observe(&events(), &shapes, now);
 
-    // Then the resolve is posted
     assert_eq!(
         resolves_in(&ledger.take_due()),
         vec![vec![CommentId::from("c1")]]
@@ -954,13 +938,11 @@ fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_reso
 
 #[test]
 fn a_refused_send_and_resolve_drops_its_resolve() {
-    // Given a feedback send carrying a resolve
     let mut ledger = Ledger::default();
     let shapes = Shapes::default();
     let now = Instant::now();
     let write = send_and_resolve(&mut ledger, &["c1"]);
 
-    // When the server refuses the send
     let refused = ApiError::Refused {
         status: 403,
         code: ErrorCode::Forbidden,
@@ -1084,7 +1066,6 @@ fn a_queued_edit_shows_at_once_confirms_on_the_rows_text_and_is_never_reposted()
 
 #[test]
 fn an_edit_of_a_delivered_message_is_refused_and_the_queue_reads_as_it_was() {
-    // Given an edit posting
     let mut ledger = Ledger::default();
     let shapes = with_pending_queued("q1");
     let (write, _) = ledger.open(
@@ -1103,7 +1084,6 @@ fn an_edit_of_a_delivered_message_is_refused_and_the_queue_reads_as_it_was() {
     };
     let settled = ledger.posted(write, Err(why.clone()), &shapes, Instant::now());
 
-    // Then it settles as a refused edit and the queue shows the old text
     assert_eq!(
         settled,
         [Settled::EditRefused {
@@ -1183,7 +1163,6 @@ fn session_updates_merge_newest_last_until_settled_and_a_refused_one_drops_out()
 
 #[test]
 fn a_session_update_whose_outcome_is_unknown_posts_the_same_patch_again() {
-    // Given an update whose post failed with an unknown outcome
     let mut ledger = Ledger::default();
     let now = Instant::now();
     let kind = WriteKind::UpdateSession {

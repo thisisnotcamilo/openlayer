@@ -1,13 +1,11 @@
 // Writes the OpenAPI 3.0 document progenitor generates the Rust client from.
-// Usage: bun generate-openapi.ts <out-file>
 import { writeFileSync } from 'node:fs'
 
 import { OpenlayerApiContract } from '@openlayer/openlayer-api-contract/contract-router'
 import { OpenAPIGenerator } from '@orpc/openapi'
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
 
-// Every procedure the Rust client calls. Adding a call means adding its operationId here;
-// changes to procedures outside this list do not trip the drift check, by design.
+// Changes to procedures outside this list do not trip the drift check, by design.
 const OPERATIONS = new Set([
 	'tasks.list',
 	'uploads.downloadUrl',
@@ -33,7 +31,6 @@ const OPERATIONS = new Set([
 	'tasks.update',
 	'organization.members.list',
 	'hosts.alias.list',
-	// The TUI's own sign-in (ADR 0013).
 	'auth.device.begin',
 	'auth.device.poll',
 	'auth.session.end',

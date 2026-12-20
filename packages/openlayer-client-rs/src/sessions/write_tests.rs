@@ -86,7 +86,6 @@ fn a_submit_sends_with_one_fresh_uuid_v7_per_message() {
     let idle = session(SessionStatus::ReadyForInput);
     let ledger = Ledger::default();
 
-    // When two messages are submitted
     let first = submitted(&idle, &[], &ledger, "one", Delivery::Send);
     let second = submitted(&idle, &[], &ledger, "two", Delivery::InterruptAndSend);
 
@@ -253,8 +252,6 @@ fn an_answer_to_an_approval_that_is_not_pending_never_posts() {
 
 #[test]
 fn a_session_focus_wants_the_live_reader_only_once_its_events_are_live() {
-    // Port of SessionFollow live_text_waits_until_the_session_shapes_are_up_to_date_then_reaches_the_transcript,
-    // for the part this module owns: when the reader is wanted.
     let session_shapes = [
         Want::Shape(Route::TaskSessions("t1".into())),
         Want::Shape(Route::SessionEvents("s1".into())),

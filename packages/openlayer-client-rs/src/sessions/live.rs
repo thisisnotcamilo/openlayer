@@ -1,13 +1,5 @@
-//! In-progress text from the session's durable stream: the pure block
-//! state. The reader that feeds it is `driver::read_live`.
-//!
 //! The stream is best effort: it expires after an hour, stops at the daemon's first failed
-//! append, and is refilled through the API. Nothing here is the source of truth.
-//!
-//! Growth is bounded: a block leaves when its saved row arrives on
-//! the events shape (`handoff`) or when a newer saved row passes it (`suppress_passed`), the
-//! key index leaves with it, and at most `MAX_LIVE_BLOCKS` are held. A delta appends to its
-//! block in place; nothing republishes a copy of the text.
+//! append, and is refilled through the API.
 
 use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
@@ -26,16 +18,13 @@ pub(crate) const MAX_LIVE_BLOCKS: usize = 64;
 /// `LiveFault::Gap` and re-hydrates, so a lost delta cannot grow memory (ADR 0011).
 pub(crate) const MAX_HELD_DELTAS: usize = 1_024;
 
-/// Stream `conversation_event` rows remembered at most while their saved row is awaited.
 const MAX_UNSAVED_EVENTS: usize = 1_024;
 
-/// The durable stream of one session, relative to the sync origin. The driver's reader
-/// long-polls it, and the HEAD liveness probe asks it.
+/// Relative to the sync origin.
 pub(crate) fn stream_path(session: &SessionId) -> String {
     format!("streams/sessions/{session}")
 }
 
-/// The reader's state as the session's health line shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveStatus {
     /// Waiting for the events shape to be live first (hydrating in parallel halves the
@@ -43,7 +32,6 @@ pub enum LiveStatus {
     Waiting,
     Hydrating,
     Live,
-    /// Reconnecting with backoff; never confused with `Gone`.
     Retrying {
         attempt: u32,
         since: Instant,
@@ -59,7 +47,7 @@ pub enum LiveStatus {
 
 #[derive(Debug, Clone, Default)]
 pub struct LiveText {
-    /// Blocks in stream order, keyed by the `conversation_event_id` their saved row will use.
+    /// In the web's display order.
     pub blocks: Vec<LiveBlock>,
     /// When the stream reply behind this text arrived, so the shell can time it to the screen.
     pub received_at: Option<Instant>,
@@ -69,9 +57,7 @@ pub struct LiveText {
 pub struct LiveBlock {
     pub conversation_event_id: EventId,
     pub kind: LiveBlockKind,
-    /// The deltas released so far, in `delta_seq` order.
     pub text: String,
-    /// `text_block_stop` or `thinking_block_stop` arrived; the saved row is next.
     pub finished: bool,
 }
 
@@ -97,7 +83,6 @@ struct ChangeHeaders {
     operation: String,
 }
 
-/// The fields of a block row or a `conversation_event` row this state reads.
 #[derive(Deserialize)]
 struct BlockValue {
     conversation_event_id: EventId,
@@ -131,8 +116,6 @@ impl From<&BlockValue> for StreamPosition {
     }
 }
 
-/// What a block needs beyond its public text: where it sorts, the stream keys that fed it, and
-/// the deltas waiting behind a missing `delta_seq`.
 #[derive(Debug)]
 struct BlockState {
     /// The web's display order: `(message_seq, block_seq)`, then the id.
@@ -151,7 +134,6 @@ pub(crate) struct LiveTextState {
     pub(crate) text: LiveText,
     block_of_key: HashMap<String, EventId>,
     states: HashMap<EventId, BlockState>,
-    /// Stream positions of `conversation_event` rows whose saved row has not been seen yet.
     unsaved_events: HashMap<EventId, StreamPosition>,
     /// The newest stream position whose saved row has been seen: every unsaved block before
     /// it will never be saved (stream-handoff-suppression).
@@ -159,8 +141,7 @@ pub(crate) struct LiveTextState {
 }
 
 impl LiveTextState {
-    /// The saved row for `event` arrived on the events shape: its live block leaves, with
-    /// its key index entries (in-progress-text-blocks rule).
+    /// The saved row for `event` arrived on the events shape.
     pub(crate) fn handoff(&mut self, event: &str) -> bool {
         self.saw_saved(event);
         self.remove_block(event)
@@ -284,8 +265,6 @@ impl LiveTextState {
         }
     }
 
-    /// Adds an empty block at its place in the web's order, making room under the cap by
-    /// dropping the oldest finished block, else the oldest.
     fn insert_block(&mut self, value: &BlockValue, kind: LiveBlockKind) {
         if self.text.blocks.len() >= MAX_LIVE_BLOCKS {
             let oldest = self
@@ -484,7 +463,6 @@ mod tests {
             delta("text_delta", "k1", OTHER, 0, "once"),
         ])
         .text;
-        // Then only the live block exists and the delta counts once
         assert_eq!(text.blocks.len(), 1);
         assert_eq!(text.blocks[0].text, "once");
     }
@@ -500,7 +478,6 @@ mod tests {
             delete("text_delta", "k2"),
         ])
         .text;
-        // Then only the second block is left
         assert_eq!(text.blocks.len(), 1);
         assert_eq!(text.blocks[0].conversation_event_id, OTHER);
     }
@@ -547,7 +524,6 @@ mod tests {
             assert!(held.is_ok(), "delta {seq} is held");
         }
         assert_eq!(texts(&state), [(BLOCK, "")]);
-        // When one more arrives
         let next = MAX_HELD_DELTAS as u64 + 1;
         let fault = apply(&mut state, delta("text_delta", "over", BLOCK, next, "x"));
         // Then the reader is told to re-hydrate
@@ -590,7 +566,6 @@ mod tests {
             &json!({"block_seq": 1}),
         ));
         let mut state = apply_all(values);
-        // When one more block starts
         let next = MAX_LIVE_BLOCKS;
         apply(
             &mut state,
@@ -620,7 +595,6 @@ mod tests {
 
     #[test]
     fn a_saved_row_hands_its_block_off_with_its_keys() {
-        // Given two blocks
         let mut state = apply_all(vec![
             delta("text_delta", "k1", BLOCK, 0, "done"),
             row(
@@ -655,7 +629,6 @@ mod tests {
         ]);
         // When nothing is saved yet, nothing is suppressed
         assert!(!state.suppress_passed(|_| false));
-        // When the row is saved
         assert!(state.suppress_passed(|id| id == saved_row));
         // Then the passed block leaves and the newer one stays
         assert_eq!(texts(&state), [(OTHER, "")]);
@@ -676,7 +649,6 @@ mod tests {
         ]);
         // When the hydrated row is known saved
         assert!(!state.suppress_passed(|id| id == hydrated));
-        // Then the live block stays
         assert_eq!(texts(&state), [(BLOCK, "")]);
     }
 
@@ -688,7 +660,6 @@ mod tests {
         apply(&mut state, delta("text_delta", "k2", BLOCK, 1, "lo")).unwrap();
         // When the store suppresses after the reply
         state.suppress_passed(|id| id == BLOCK);
-        // Then the block stays gone
         assert!(state.text.blocks.is_empty());
     }
 }

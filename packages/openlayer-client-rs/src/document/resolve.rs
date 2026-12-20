@@ -30,9 +30,7 @@ struct Candidate {
 #[derive(Debug, Clone, Default)]
 pub(super) struct Text {
     blocks: Vec<Units>,
-    /// Each block's `normalizeAnchorText`, for the whitespace-tolerant block matches.
     normalized: OnceLock<Vec<Units>>,
-    /// The joined text the quote search scans, built on the first anchor that needs it.
     joined: OnceLock<Joined>,
 }
 
@@ -58,11 +56,9 @@ impl Text {
 #[derive(Debug, Clone)]
 struct Joined {
     text: Units,
-    /// Where each block starts in `text`; owners of flat offsets come from a binary search.
     starts: Vec<usize>,
     normalized: Units,
     map: Vec<usize>,
-    /// The typography-folded text, `None` when folding changes nothing.
     folded: Option<Units>,
 }
 
@@ -106,7 +102,6 @@ struct Blocks<'a> {
     text: &'a Text,
 }
 
-/// A position as `(block, offset)`, ordered like a ProseMirror position.
 type Position = (BlockIndex, usize);
 
 pub(super) fn resolve(blocks: &[Block], text: &Text, anchor: &AnchorV2) -> AnchorPlacement {
@@ -172,7 +167,6 @@ fn normalize(text: &[u16]) -> Units {
     out[start..end].to_vec()
 }
 
-/// `transformQuoteText`: folds smart quotes, dashes and ellipses, then normalizes.
 fn transform_quote(text: &[u16]) -> Units {
     let mut out = Units::with_capacity(text.len());
     for &unit in text {
@@ -187,7 +181,6 @@ fn transform_quote(text: &[u16]) -> Units {
     normalize(&out)
 }
 
-/// `allIndicesOf`: every, possibly overlapping, occurrence of `needle`.
 fn all_indices_of(haystack: &[u16], needle: &[u16]) -> Vec<usize> {
     let Some((&first, rest)) = needle.split_first() else {
         return Vec::new();
@@ -218,12 +211,10 @@ impl Blocks<'_> {
             .map(|b| b.text.as_str())
     }
 
-    /// `blockOffsetToPos` followed by `posToBlockOffset`: offsets clamp to the text length.
     fn position(&self, index: BlockIndex, offset: usize) -> Position {
         (index, offset.min(self.text.blocks[index].len()))
     }
 
-    /// `contextScore`: neighbor agreement, exact 4, whitespace-normalized 2.
     fn context_score(&self, index: BlockIndex, point: &AnchorPoint) -> u32 {
         let previous = self.text_of(index.checked_sub(1));
         let next = self.text_of(Some(index + 1));
@@ -242,8 +233,6 @@ impl Blocks<'_> {
             + score_one(next, point.next_block_text.as_deref())
     }
 
-    /// `findBlockCandidates`: matching blocks of the stored type, best score first, then
-    /// document order.
     fn candidates(
         &self,
         point: &AnchorPoint,
@@ -298,7 +287,6 @@ impl Blocks<'_> {
             .or_else(|| self.find_quote_range(&units(&anchor.selected_text), &anchor.start))
     }
 
-    /// `resolvePreciseRange`: the stored fingerprints and offsets still reproduce the quote.
     fn resolve_precise_range(&self, anchor: &AnchorV2) -> Option<(Position, Position)> {
         let starts = self.candidates(&anchor.start, |i| {
             self.blocks[i].text == anchor.start.block_text
@@ -330,7 +318,6 @@ impl Blocks<'_> {
         None
     }
 
-    /// `reconstructQuote`: block texts between the offsets, joined by `\n`.
     fn reconstruct_quote(
         &self,
         start_index: BlockIndex,
@@ -350,8 +337,6 @@ impl Blocks<'_> {
         parts.join(&u16::from(b'\n'))
     }
 
-    /// `findQuoteRange`: exact, then whitespace-normalized, then typography-folded search,
-    /// each occurrence scored by its start block's context.
     fn find_quote_range(
         &self,
         selected: &[u16],
@@ -406,7 +391,6 @@ impl Blocks<'_> {
         self.pick_occurrence(joined, hits, start_point)
     }
 
-    /// `pickQuoteOccurrence`: the best context score wins, ties go to the earliest occurrence.
     fn pick_occurrence(
         &self,
         joined: &Joined,
@@ -426,7 +410,6 @@ impl Blocks<'_> {
         best.map(|(range, _)| range)
     }
 
-    /// `mapFlatRange`: a `[start, end)` range of the concatenated text as block positions.
     fn map_flat_range(
         &self,
         joined: &Joined,
@@ -440,7 +423,6 @@ impl Blocks<'_> {
         (to > from).then_some((from, to))
     }
 
-    /// `resolveApproximateAnchor`: where an outdated anchor was, from its surviving neighbors.
     #[allow(
         clippy::match_same_arms,
         reason = "arms mirror resolveApproximateAnchor case by case for parity review"
@@ -457,7 +439,6 @@ impl Blocks<'_> {
         }
     }
 
-    /// `matchNeighbor`: exact text first, then whitespace-normalized; any type of block.
     fn match_neighbor(&self, text: Option<&str>) -> Neighbor {
         let Some(text) = text.filter(|t| !t.is_empty()) else {
             return Neighbor::Missing;
@@ -494,8 +475,6 @@ enum Neighbor {
     Unique(BlockIndex),
 }
 
-/// `normalizeWithMap`: whitespace runs collapsed to one space, with each kept unit's index in
-/// the original text.
 fn normalize_with_map(text: &[u16]) -> (Units, Vec<usize>) {
     let mut out = Units::with_capacity(text.len());
     let mut map = Vec::with_capacity(text.len());

@@ -30,9 +30,7 @@ pub use crate::sessions::transcript::{
 };
 pub use crate::sessions::turns::{ItemKey, Turn};
 
-/// The worst state across the shapes a screen reads, worst first in this order: stopped,
-/// signed out, retrying, resyncing, loading, live. The status line always shows it, so a
-/// frozen shape can never look like a quiet session.
+/// The status line always shows it, so a frozen shape can never look like a quiet session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Health {
     Live,
@@ -49,8 +47,7 @@ pub enum Health {
     Stopped(StopCause),
 }
 
-/// A subagent an interrupt would stop, as the web's interrupt question lists it: its type
-/// (`subagent_type`, else "Agent"), what it was asked to do, and how many calls it made.
+/// As the web's interrupt question lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunningSubagent {
     pub name: String,
@@ -58,7 +55,6 @@ pub struct RunningSubagent {
     pub calls: usize,
 }
 
-/// Health plus the rows skipped because they did not decode.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthLine {
     pub health: Health,
@@ -78,7 +74,6 @@ pub struct TaskView<'a> {
     pub health: HealthLine,
 }
 
-/// One pending write as a row under the transcript.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteRow<'a> {
     pub write: WriteId,
@@ -87,15 +82,13 @@ pub struct WriteRow<'a> {
     pub status: WriteStatus,
 }
 
-/// One followed session as the session pane draws it.
 pub struct SessionView<'a> {
     client: &'a Client,
     target: &'a SessionTarget,
 }
 
 impl<'a> SessionView<'a> {
-    /// The session row: from the task's scoped shape, else from Home's while that loads.
-    /// The session row with its open updates laid over it.
+    /// With its open updates laid over it.
     pub fn session(&self) -> Option<Cow<'a, Session>> {
         let row = self
             .client
@@ -105,8 +98,7 @@ impl<'a> SessionView<'a> {
         Some(self.client.patched(row))
     }
 
-    /// The task's sessions shape and the session's three shapes. The live reader has its
-    /// own `live_status`: the stream is best effort and never the source of truth.
+    /// The live reader has its own `live_status`: the stream is best effort.
     pub fn health(&self) -> HealthLine {
         let session = &self.target.session;
         health_of(
@@ -150,8 +142,7 @@ impl<'a> SessionView<'a> {
             .as_ref()
     }
 
-    /// The session's host and whether it can take messages now. `None` for a session with no
-    /// host, or until the hosts shape has loaded.
+    /// `None` for a session with no host, or until the hosts shape has loaded.
     pub fn host(&self, now_ms: i64) -> Option<HostView<'a>> {
         let row = self
             .client
@@ -190,7 +181,7 @@ impl<'a> SessionView<'a> {
         running
     }
 
-    /// Oldest first; the composer bar shows the first.
+    /// Oldest first.
     pub fn pending_approvals(&self) -> &'a [Approval] {
         self.client
             .store()
@@ -199,9 +190,7 @@ impl<'a> SessionView<'a> {
             .map_or(&[], |followed| followed.transcript.pending_approvals())
     }
 
-    /// Pending queued messages, oldest first, without those being removed or sent now.
-    /// Pending queued messages, oldest first, without those being removed or sent now, and
-    /// with the text of an open edit.
+    /// Oldest first, without those being removed or sent now, and with the text of an open edit.
     pub fn queued(&self) -> Vec<Cow<'a, QueuedMessage>> {
         let ledger = self.client.ledger();
         self.client
@@ -221,10 +210,7 @@ impl<'a> SessionView<'a> {
             .collect()
     }
 
-    /// The slash commands the composer offers for `draft`, best first, while its last word is
-    /// a `/` command: the host's report for the session's agent and working directory, else
-    /// its host-wide report, else the web's fallback list (`slash-command-merge`), matched as
-    /// the web's menu matches (`slash-command-match`). Empty when no `/` word is typed.
+    /// Best first; empty when no `/` word is typed.
     pub fn slash_commands(&self, draft: &str) -> Vec<SlashCommand> {
         let Some((query, at_start)) = crate::commands::typed_query(draft) else {
             return Vec::new();
@@ -266,8 +252,7 @@ impl<'a> SessionView<'a> {
     }
 }
 
-/// The worst health across `routes`, with their skipped rows summed. A route that is not
-/// running yet is loading.
+/// A route that is not running yet is loading.
 fn health_of(store: &Store, routes: &[Route]) -> HealthLine {
     let mut line = HealthLine {
         health: Health::Live,
@@ -308,7 +293,6 @@ fn health_of(store: &Store, routes: &[Route]) -> HealthLine {
     line
 }
 
-/// Worst first: stopped, signed out, retrying, resyncing, loading, live.
 fn severity(health: &Health) -> u8 {
     match health {
         Health::Live => 0,
@@ -321,7 +305,6 @@ fn severity(health: &Health) -> u8 {
 }
 
 impl Client {
-    /// `row` with the open updates of its session laid over it, the read boundary of
     /// `session-mutations-optimistic`.
     fn patched<'a>(&self, row: &'a Session) -> Cow<'a, Session> {
         match self.ledger().patch_of(&row.id) {
@@ -361,8 +344,7 @@ impl Client {
         }
     }
 
-    /// For the session list's `y`/`n`/`Y`: the approvals of the session under the cursor,
-    /// from the same table an open session reads. `None` until its shape has loaded.
+    /// `None` until its shape has loaded.
     pub fn pending_approvals_of(&self, session: &SessionId) -> Option<&[Approval]> {
         let followed = self.store().sessions.followed(session)?;
         followed
@@ -388,8 +370,7 @@ pub use crate::domain::{
 };
 pub use crate::feedback::{Projection, Thread, Visibility};
 
-/// A task's artifact list as the pane draws it: live artifacts newest first, deleted ones
-/// apart.
+/// Newest first, deleted ones last.
 pub struct ArtifactListView<'a> {
     pub rows: Vec<ArtifactRow<'a>>,
     pub health: HealthLine,
@@ -397,29 +378,26 @@ pub struct ArtifactListView<'a> {
 
 pub struct ArtifactRow<'a> {
     pub artifact: &'a Artifact,
-    /// Open V2 threads, for the list's count; `None` until the comments have loaded.
+    /// `None` until the comments have loaded.
     pub open_threads: Option<usize>,
 }
 
-/// One artifact as the viewer draws it. Borrowed: a frame copies nothing.
 pub struct ArtifactView<'a> {
     client: &'a Client,
     task: &'a TaskId,
     artifact: &'a ArtifactId,
 }
 
-/// What an embed in a document resolves to, for the pixel demand and the view.
 pub enum EmbedBody<'a> {
-    /// A Mermaid fence: its own source, no load needed.
     Mermaid(&'a str),
-    /// A task artifact named by a `task-artifact` fence or an image path, with its load.
     Artifact {
         artifact: &'a Artifact,
         body: Option<&'a BodyState>,
     },
-    /// An image path outside the task (a URL, or a name no artifact has): never loaded; the
-    /// view shows its alt text and links it.
-    Elsewhere { target: &'a str },
+    /// Never loaded; the view shows its alt text and links it.
+    Elsewhere {
+        target: &'a str,
+    },
 }
 
 impl<'a> ArtifactView<'a> {
@@ -446,7 +424,6 @@ impl<'a> ArtifactView<'a> {
             })
     }
 
-    /// The parsed document of a markdown artifact whose body is ready.
     pub fn markdown(&self) -> Option<&'a Markdown> {
         match self.body()? {
             BodyState::Ready(Body::Markdown(markdown)) => Some(markdown),
@@ -523,8 +500,7 @@ impl Client {
         }
     }
 
-    /// The task's live artifacts, for the session header's count and `ga`. Empty until they
-    /// load.
+    /// Empty until they load.
     pub fn task_artifacts(&self, task: &TaskId) -> Vec<&Artifact> {
         self.store()
             .artifacts
@@ -549,9 +525,7 @@ impl Client {
     }
 }
 
-/// Open V2 threads of `artifact` among a task's comments: roots with an anchor, neither
-/// resolved nor deleted. The list counts without placing anchors, which only the open
-/// artifact's review does.
+/// Counts without placing anchors, which only the open artifact's review does.
 fn open_threads(comments: &[Comment], artifact: &ArtifactId) -> usize {
     comments
         .iter()

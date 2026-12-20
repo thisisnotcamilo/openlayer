@@ -37,7 +37,6 @@ fn body(messages: &[Value]) -> Vec<Part> {
 
 enum Part {
     Bytes(String),
-    /// The server holds the rest of the body until the test releases it.
     Wait(oneshot::Receiver<()>),
 }
 
@@ -139,7 +138,6 @@ fn credential(epoch: u32, session: &str) -> Credential {
     }
 }
 
-/// What the follower sent, readable in assertions.
 #[derive(Debug)]
 enum Seen {
     Delta(Delta),
@@ -231,7 +229,6 @@ impl Harness {
         }
     }
 
-    /// The next delta, skipping state reports.
     async fn next_delta(&mut self) -> Delta {
         loop {
             if let Seen::Delta(delta) = self.next().await {

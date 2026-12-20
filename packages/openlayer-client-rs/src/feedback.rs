@@ -23,15 +23,12 @@ pub struct ExportedFeedback {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportMode {
     Send,
-    /// Also tells the agent the threads were resolved after sending.
     SendAndResolve,
 }
 
 /// `RESOLVED_COMMENTS_NOTE` in `packages/ui/src/lib/comment-utils.ts`.
 const RESOLVED_COMMENTS_NOTE: &str = "<note>these comments have already been marked as resolved. Once you are done addressing the feedback, you do not need to resolve or reply to them.</note>";
 
-/// Which threads the comments column lists (`comment-visibility-filter`). A filter over the
-/// projection: it never reorders.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Visibility {
     #[default]
@@ -40,13 +37,11 @@ pub enum Visibility {
     All,
 }
 
-/// One artifact's V2 threads on one document version, in rail order (`compareThreads`).
 #[derive(Debug, Clone, Default)]
 pub struct Projection {
     threads: Vec<Thread>,
 }
 
-/// One V2 thread: its root, its live replies oldest first, and where it sits now.
 #[derive(Debug, Clone)]
 pub struct Thread {
     pub root: Comment,
@@ -69,7 +64,6 @@ pub struct Placements {
 }
 
 impl Placements {
-    /// Forgets every placement when `content_hash` is not the version they were made on.
     pub fn version(&mut self, content_hash: &str) {
         if self.content_hash.as_deref() != Some(content_hash) {
             self.content_hash = Some(content_hash.to_owned());
@@ -82,10 +76,8 @@ impl Placements {
 /// after every located one.
 type RailPosition = Option<(usize, bool, u32)>;
 
-/// `projectArtifactComments` for `artifact`: rows of any other artifact are ignored, so a
-/// caller holding a whole task's comments still gets only this artifact's threads. Threads
-/// whose root has no V2 anchor (legacy rows) are left out, as the V2 viewer does. Resolved
-/// roots stay, for the pane's filter; deleted roots and replies do not.
+/// Roots without a V2 anchor are left out, as the V2 viewer does. Resolved roots stay, for the
+/// pane's filter.
 pub fn project(
     artifact: &ArtifactId,
     document: &Document,
@@ -167,12 +159,10 @@ pub fn project(
 }
 
 impl Projection {
-    /// Every thread in rail order.
     pub fn threads(&self) -> &[Thread] {
         &self.threads
     }
 
-    /// The threads the pane lists under `visibility`, in the same order.
     pub fn visible(&self, visibility: Visibility) -> impl Iterator<Item = &Thread> {
         self.threads.iter().filter(move |thread| match visibility {
             Visibility::Open => thread.is_open(),
@@ -181,7 +171,6 @@ impl Projection {
         })
     }
 
-    /// Exports the open threads in rail order, as the web's send does.
     pub fn export(&self, artifact_file_name: &str, mode: ExportMode) -> ExportedFeedback {
         let threads: Vec<&Thread> = self.visible(Visibility::Open).collect();
         // The web keeps one name lookup for all threads and the last write wins, so a user's
@@ -262,7 +251,6 @@ fn format_thread(thread: &Thread, name: &impl Fn(&str) -> String) -> String {
     let id_attr = if thread.root.id.as_str().is_empty() {
         String::new()
     } else {
-        // `getTruncatedCommentId`: the last dash-separated part.
         let id = thread.root.id.as_str();
         let truncated = id.rsplit('-').next().unwrap_or(id);
         format!(" id=\"{truncated}\"")
@@ -270,7 +258,7 @@ fn format_thread(thread: &Thread, name: &impl Fn(&str) -> String) -> String {
     format!("<comment{id_attr}>\n{}\n</comment>", lines.join("\n"))
 }
 
-/// `findRootId`: the top of a reply chain, or `None` for a dangling or cyclic chain.
+/// `None` for a dangling or cyclic chain.
 fn thread_root_id<'a>(row: &Comment, by_id: &HashMap<&str, &'a Comment>) -> Option<&'a str> {
     let mut seen = vec![row.id.as_str()];
     let mut parent_id = row.parent_id.as_ref().map(CommentId::as_str);
@@ -288,7 +276,6 @@ fn thread_root_id<'a>(row: &Comment, by_id: &HashMap<&str, &'a Comment>) -> Opti
     None
 }
 
-/// `compareCreatedAt`.
 // shortcut: the web breaks ties with `localeCompare`, which equals byte order for UUIDs; upgrade with ICU collation if ids stop being UUIDs.
 fn compare_created(a: &Comment, b: &Comment) -> Ordering {
     a.created_at_ms

@@ -1,10 +1,5 @@
-//! Which openlayer instance the client talks to.
-//!
-//! Two kinds exist (ADR 0014): a server the user names by its base URL, whose origins come
-//! from its discovery document after the first frame, and a devstack stack, whose origins are
-//! derived from the stack id exactly as `apps/devstack/src/lib/routes.ts` derives them. No
-//! server is built in. Origins are private: the shell can name an environment but cannot
-//! hand-build one with arbitrary origins.
+//! Two kinds of environment exist (ADR 0014). A devstack's origins are derived as
+//! `apps/devstack/src/lib/routes.ts` derives them.
 
 use std::fmt::Write as _;
 use std::io::ErrorKind;
@@ -17,7 +12,6 @@ use crate::error::{EnvError, OriginRefusal};
 
 const MAX_STACK_ID_LENGTH: usize = 63;
 
-/// The TUI's own state, beside its session files: the server a bare start opens.
 const STATE_FILE: &str = "tui-state.json";
 
 /// A devstack stack id, sanitized the way `sanitizeStackId` does (`apps/devstack/src/lib/stack-id.ts`).
@@ -77,7 +71,6 @@ impl Server {
         )
     }
 
-    /// `host` or `host:port`, for the header.
     pub fn label(&self) -> String {
         let host = self.host();
         match self.0.port() {
@@ -130,21 +123,15 @@ pub(crate) fn parse_origin(input: &str) -> Result<Url, OriginRefusal> {
     Ok(url)
 }
 
-/// What the user asked for on the command line or in `OPENLAYER_TUI_ENV`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnvChoice {
-    /// `--server <url>`. Remembered as the default once its discovery passes.
     Server(Server),
-    /// No flag: the server the last `--server` start reached.
     Remembered,
-    /// A devstack stack; `None` reads `.devstack.json` upward from the working directory, the
-    /// same lookup `bun run devstack` does.
+    /// `None` reads the nearest `.devstack.json`.
     Devstack(Option<StackId>),
 }
 
 impl EnvChoice {
-    /// `--server <url>` or `--env devstack[:<stack>]`, else `OPENLAYER_TUI_ENV`, else the
-    /// remembered server.
     pub fn parse(env: Option<&str>, server: Option<&str>) -> Result<Self, EnvError> {
         let from_env = std::env::var("OPENLAYER_TUI_ENV").ok();
         Self::parse_with(env, server, from_env.as_deref())
@@ -177,7 +164,6 @@ pub enum EnvKind {
     Devstack(StackId),
 }
 
-/// One resolved instance. Built once before the first frame; reading it does no I/O.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Environment {
     kind: EnvKind,
@@ -186,18 +172,15 @@ pub struct Environment {
     home: PathBuf,
 }
 
-/// Where the driver sends requests: derived for a devstack, discovered for a server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Origins {
     pub(crate) api: Url,
     pub(crate) sync: Url,
-    /// The web app, which the TUI only links to.
     pub(crate) app: Url,
 }
 
 impl Origins {
     pub(crate) fn of_devstack(stack: &StackId) -> Self {
-        // A stack id holds only [a-z0-9-], so both hosts always parse.
         let origin = |service: &str| {
             Url::parse(&format!("https://{service}.{}.localhost", stack.as_str()))
                 .expect("a sanitized stack id forms a valid host")
@@ -217,8 +200,6 @@ struct StateBody {
 }
 
 impl Environment {
-    /// Reads process variables, the TUI's state file for a bare start, and for a devstack
-    /// without a named stack one small `.devstack.json`. No network.
     pub fn resolve(choice: EnvChoice, cwd: &Path) -> Result<Self, EnvError> {
         Self::resolve_with(
             choice,
@@ -256,7 +237,6 @@ impl Environment {
         &self.kind
     }
 
-    /// The header label: the server's host, or `devstack-<stack>`.
     pub fn label(&self) -> String {
         match &self.kind {
             EnvKind::Server(server) => server.label(),
@@ -275,8 +255,6 @@ impl Environment {
         self.home.join(format!("tui-session-{key}.json"))
     }
 
-    /// Makes this server the one a bare start opens. Writes only when it changes, through a
-    /// private temp file and a rename, like the session file. A devstack is never remembered.
     pub fn remember(&self) -> std::io::Result<()> {
         let EnvKind::Server(server) = &self.kind else {
             return Ok(());
@@ -290,7 +268,6 @@ impl Environment {
         crate::auth::save_private(&self.home.join(STATE_FILE), &body)
     }
 
-    /// A devstack environment for clients that never run a driver: fixture view tests.
     #[cfg(feature = "fixtures")]
     pub(crate) fn fixture() -> Self {
         Self {
@@ -299,7 +276,6 @@ impl Environment {
         }
     }
 
-    /// An environment whose files live in `home`, for tests of the session file.
     #[cfg(test)]
     pub(crate) fn at(kind: EnvKind, home: PathBuf) -> Self {
         Self { kind, home }
@@ -635,7 +611,6 @@ mod tests {
             &files,
         )
         .unwrap();
-        // Then the nearest file names the stack
         assert_eq!(env.kind(), &EnvKind::Devstack(StackId("alpha".into())));
         // And without any file, the stack must be named
         assert_eq!(
