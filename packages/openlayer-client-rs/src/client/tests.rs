@@ -1181,6 +1181,29 @@ fn members_and_nicknames_for_an_old_credential_are_dropped() {
 }
 
 #[test]
+fn a_new_credential_forgets_who_was_signed_in_before() {
+    // Given a client that knows its user and the members of the organization
+    let mut client = ClientFixture::signed_in(Focus::Home(mine())).build(fixtures::environment());
+    let now = Instant::now();
+    let epoch = client.auth.current.as_ref().unwrap().epoch;
+    let members = vec![crate::domain::Member {
+        id: "user-ana".into(),
+        name: "Ana Diaz".into(),
+    }];
+    client.apply(Input(InputKind::Members { epoch, members }), now);
+    assert!(client.user_id().is_some() && client.members().is_some());
+
+    // When someone signs in again, who may be another user
+    client.sign_out();
+    let signed_in = AuthInput::SignedIn(saved("second"));
+    client.apply(Input(InputKind::Auth(signed_in)), now);
+
+    // Then neither is known until the lookups of the new credential answer
+    assert_eq!(client.user_id(), None);
+    assert_eq!(client.members(), None);
+}
+
+#[test]
 fn a_session_asks_its_host_for_its_workspace_commands_once_and_the_menu_merges_them() {
     // Given a Claude Code session in /work/app on a host that reported only host-wide commands
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));

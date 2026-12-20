@@ -747,6 +747,12 @@ impl Client {
             };
             self.outbox.push(Cmd(CmdKind::Auth(effect)));
             if let Some(epoch) = installed {
+                // It may belong to another user, so nothing the last one was told still holds.
+                self.me = None;
+                self.store.home.members = None;
+                self.store.home.host_aliases.clear();
+                self.rebuild_home_list();
+                self.rebuild_review();
                 self.outbox.push(Cmd(CmdKind::FetchMe { epoch }));
                 self.outbox.push(Cmd(CmdKind::FetchMembers { epoch }));
                 self.outbox.push(Cmd(CmdKind::FetchHostAliases { epoch }));
