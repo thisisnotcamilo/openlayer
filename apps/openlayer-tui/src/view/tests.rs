@@ -156,6 +156,9 @@ fn sign_in_says_why_the_last_attempt_or_the_saved_session_failed() {
         SignedOutReason::File(SessionFileError::Unreadable(
             std::io::ErrorKind::PermissionDenied,
         )),
+        SignedOutReason::SessionKept(SessionFileError::Unwritable(
+            std::io::ErrorKind::PermissionDenied,
+        )),
     ];
     let screens: Vec<String> = reasons
         .into_iter()

@@ -267,6 +267,7 @@ pub(super) fn sign_in(state: &AuthState) -> Vec<String> {
                 SignedOutReason::NoSession => "Sign in to use openlayer here.".to_owned(),
                 SignedOutReason::Rejected => "Your session ended. Sign in again.".to_owned(),
                 SignedOutReason::UserSignedOut => "You signed out.".to_owned(),
+                SignedOutReason::SessionKept(_) => "Could not delete your saved session, so openlayer may use it the next time it starts. Check that the openlayer home directory is writable, then sign in and sign out again.".to_owned(),
                 SignedOutReason::File(error) => session_file(error).to_owned(),
                 SignedOutReason::LoginFailed(failure) => login_failure(failure),
             };

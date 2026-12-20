@@ -189,6 +189,9 @@ pub enum SignedOutReason {
     /// The server refused the credential and the file still held it.
     Rejected,
     UserSignedOut,
+    /// The user signed out, but the session file could not be cleared, so the next start reads
+    /// it again.
+    SessionKept(SessionFileError),
     File(SessionFileError),
     LoginFailed(LoginFailure),
 }
@@ -220,8 +223,10 @@ pub(crate) enum AuthInput {
         epoch: Epoch,
         outcome: Result<Cleared, SessionFileError>,
     },
-    /// `auth.session.end` returned (or was already signed out) and the file is gone.
-    SignedOut,
+    /// `auth.session.end` returned (or was already signed out) and the guarded clear ran.
+    SignedOut {
+        outcome: Result<Cleared, SessionFileError>,
+    },
 }
 
 /// The pure auth state machine. Transitions return what the driver must do next.
@@ -376,9 +381,12 @@ impl Auth {
                     }
                 }
             }
-            AuthInput::SignedOut => {
+            AuthInput::SignedOut { outcome } => {
                 if self.state == AuthState::SigningOut {
-                    self.state = AuthState::SignedOut(SignedOutReason::UserSignedOut);
+                    self.state = AuthState::SignedOut(match outcome {
+                        Ok(_) => SignedOutReason::UserSignedOut,
+                        Err(error) => SignedOutReason::SessionKept(error),
+                    });
                 }
                 Vec::new()
             }
@@ -557,7 +565,9 @@ mod tests {
         assert_eq!(auth.state, AuthState::SigningOut);
         // A 401 from a request still in flight does not start a second clear
         assert!(auth.rejected(Epoch(1)).is_empty());
-        auth.on_input(AuthInput::SignedOut);
+        auth.on_input(AuthInput::SignedOut {
+            outcome: Ok(Cleared::Removed),
+        });
         assert_eq!(
             auth.state,
             AuthState::SignedOut(SignedOutReason::UserSignedOut)

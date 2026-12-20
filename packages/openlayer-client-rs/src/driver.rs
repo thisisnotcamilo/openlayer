@@ -357,10 +357,13 @@ impl Driver {
                         if let Ok(api) = api {
                             let _ = api.end_session().await;
                         }
-                        let _ = clear_if(file, credential.saved).await;
-                        send(&out, InputKind::Auth(AuthInput::SignedOut)).await;
+                        let outcome = clear_if(file, credential.saved).await;
+                        send(&out, InputKind::Auth(AuthInput::SignedOut { outcome })).await;
                     },
-                    || Input(InputKind::Auth(AuthInput::SignedOut)),
+                    || {
+                        let outcome = Err(SessionFileError::Unwritable(std::io::ErrorKind::Other));
+                        Input(InputKind::Auth(AuthInput::SignedOut { outcome }))
+                    },
                 );
             }
         }
@@ -978,6 +981,7 @@ mod tests {
 
     use super::*;
     use crate::api::scripted::{Log, Reply, api_at, credential, hydrated, serve};
+    use crate::auth::{AuthState, SignedOutReason};
 
     const SESSION: &str = "019b1c2d-0000-7000-8000-000000000001";
     const SUB: SubId = SubId(7);
@@ -1104,6 +1108,54 @@ mod tests {
             "the body is ready"
         );
         assert_eq!(reads(&log), ["POST /rpc/api/v1/uploads/downloadUrl"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sign_out_that_cannot_delete_the_session_file_says_so() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        // Given a saved session in a directory that no longer allows deletes
+        let (origin, _) = serve(vec![Reply::json(200, &json!({}))]).await;
+        let home = tempfile::tempdir().unwrap();
+        let environment = Environment::scripted(home.path().to_owned());
+        let file = SessionFile::of(&environment);
+        file.save(&credential("one", 1).saved).unwrap();
+        let path = environment.tui_session_path();
+        let directory = path.parent().unwrap();
+        let allow = |mode| {
+            std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(0o500);
+        let origins = Origins {
+            api: origin.clone(),
+            sync: origin.clone(),
+            app: origin,
+        };
+        let (mut driver, mut inbox) = Driver::new(&environment, origins);
+        let (mut auth, _) = crate::auth::Auth::start(file.load());
+
+        // When the user signs out
+        for effect in auth.sign_out() {
+            driver.run(Cmd(CmdKind::Auth(effect)));
+        }
+        let input = tokio::time::timeout(Duration::from_secs(5), inbox.recv())
+            .await
+            .expect("an input within 5 s")
+            .expect("the inbox is open");
+        allow(0o700);
+        let InputKind::Auth(input) = input.0 else {
+            panic!("an auth input");
+        };
+        auth.on_input(input);
+
+        // Then the app does not claim a clean sign-out while the session is still on disk
+        assert!(file.load().unwrap().is_some());
+        let denied = SessionFileError::Unwritable(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            auth.state,
+            AuthState::SignedOut(SignedOutReason::SessionKept(denied))
+        );
     }
 
     #[tokio::test]
