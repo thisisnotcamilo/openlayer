@@ -575,28 +575,34 @@ fn sign_in(app: &mut App, action: SignInAction) -> Flow {
 
 fn on_settled(app: &mut App, settled: Vec<Settled>) {
     for event in settled {
-        if let Settled::SendRefused {
-            target, text, why, ..
-        } = event
-        {
-            let composer = match &mut app.screen {
-                Screen::Session(screen) if screen.target == target => &mut screen.composer,
-                _ => app.drafts.entry(target.session).or_default(),
-            };
-            let above_draft = composer.restore(&text);
-            app.notify(Notice::SendRefused { why, above_draft });
-            continue;
-        }
-        if let Settled::CommentRefused { write, why, .. } = event {
-            let reopened = artifact::comment_refused(app, write);
-            app.notify(Notice::CommentRefused { why, reopened });
-            continue;
-        }
-        if let Settled::Confirmed { write } = &event {
-            app.comment_drafts.settle(*write);
-        }
-        if !matches!(event, Settled::Confirmed { .. }) {
-            app.notify(Notice::Settled(event));
+        match event {
+            Settled::SendRefused {
+                target, text, why, ..
+            } => {
+                let composer = match &mut app.screen {
+                    Screen::Session(screen) if screen.target == target => &mut screen.composer,
+                    _ => app.drafts.entry(target.session).or_default(),
+                };
+                let above_draft = composer.restore(&text);
+                app.notify(Notice::SendRefused { why, above_draft });
+            }
+            Settled::CommentRefused { write, why, .. } => {
+                let reopened = artifact::comment_refused(app, write);
+                app.notify(Notice::CommentRefused { why, reopened });
+            }
+            Settled::Confirmed { write } => {
+                app.comment_drafts.settle(write);
+            }
+            Settled::Refused { .. }
+            | Settled::AnsweredElsewhere { .. }
+            | Settled::Unresolved { .. }
+            | Settled::InterruptQueued { .. }
+            | Settled::FeedbackRefused { .. }
+            | Settled::ResolveRefused { .. }
+            | Settled::UpdateRefused { .. }
+            | Settled::EditRefused { .. }
+            | Settled::FeedbackAccepted { .. }
+            | Settled::AlreadyDelivered { .. } => app.notify(Notice::Settled(event)),
         }
     }
 }
