@@ -397,7 +397,7 @@ fn an_image_reads_at_the_same_size_whatever_pixels_the_terminal_counts_in() {
         let page = pixels.page(&key("page"), "<p>hi</p>");
         assert_eq!(
             (page.width_css, page.scale),
-            (width_css, Scale::new(scale)),
+            (width_css, Scale::new(scale).expect("a positive scale")),
             "{cell:?}"
         );
         assert!((pixels.row_px() - row_px).abs() < f32::EPSILON, "{cell:?}");

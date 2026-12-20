@@ -170,7 +170,7 @@ mod tests {
                 r#"<body style="margin:0"><div style="height:30px;background:#00f"></div></body>"#
                     .into(),
             width_css: 8,
-            scale: Scale::new(1.0),
+            scale: Scale::new(1.0).expect("a positive scale"),
             theme: Theme::Light,
         };
         [
@@ -179,7 +179,7 @@ mod tests {
                 fit: Fit {
                     width_css: 100,
                     max_height_css: None,
-                    scale: Scale::new(1.0),
+                    scale: Scale::new(1.0).expect("a positive scale"),
                     theme: Theme::Light,
                 },
                 slicing,
@@ -200,7 +200,7 @@ mod tests {
                 fit: Fit {
                     width_css: 100,
                     max_height_css: None,
-                    scale: Scale::new(1.0),
+                    scale: Scale::new(1.0).expect("a positive scale"),
                     theme: Theme::Light,
                 },
                 slicing,

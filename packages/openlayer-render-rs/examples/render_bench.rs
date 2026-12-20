@@ -72,7 +72,7 @@ impl Item {
             fit: Fit {
                 width_css: WIDTH_CSS,
                 max_height_css: max_height_css(),
-                scale: Scale::new(scale()),
+                scale: Scale::new(scale()).expect("a positive scale"),
                 theme: Theme::Light,
             },
             slicing: slicing(SLICE_CSS),
@@ -84,7 +84,7 @@ fn page(html: &str) -> Page {
     Page {
         html: html.into(),
         width_css: WIDTH_CSS,
-        scale: Scale::new(scale()),
+        scale: Scale::new(scale()).expect("a positive scale"),
         theme: Theme::Light,
     }
 }

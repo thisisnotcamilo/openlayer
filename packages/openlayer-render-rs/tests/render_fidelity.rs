@@ -132,7 +132,7 @@ fn picture(source: PictureSource, width_css: u32, theme: Theme) -> Work {
         fit: Fit {
             width_css,
             max_height_css: None,
-            scale: Scale::new(1.0),
+            scale: Scale::new(1.0).expect("a positive scale"),
             theme,
         },
         slicing: WHOLE,
@@ -154,7 +154,7 @@ fn work_for(path: &Path, theme: Theme) -> Work {
             page: Page {
                 html: text.into(),
                 width_css: 1200,
-                scale: Scale::new(1.0),
+                scale: Scale::new(1.0).expect("a positive scale"),
                 theme,
             },
             slicing: WHOLE,

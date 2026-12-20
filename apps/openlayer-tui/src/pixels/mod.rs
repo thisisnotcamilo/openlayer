@@ -269,8 +269,8 @@ impl Pixels {
     }
 
     /// Raster pixels per CSS px. A cell is a whole number of them, so a raster can fill it.
-    fn scale(&self) -> f32 {
-        self.density().max(MIN_SCALE)
+    fn scale(&self) -> Scale {
+        Scale::new(self.density().max(MIN_SCALE)).expect("at least MIN_SCALE")
     }
 
     fn width_css(&self, columns: u16) -> u32 {
@@ -282,11 +282,11 @@ impl Pixels {
     }
 
     fn row_px(&self) -> f32 {
-        f32::from(self.cell.height_px) * self.scale() / self.density()
+        f32::from(self.cell.height_px) * self.scale().get() / self.density()
     }
 
     fn col_px(&self) -> f32 {
-        f32::from(self.cell.width_px) * self.scale() / self.density()
+        f32::from(self.cell.width_px) * self.scale().get() / self.density()
     }
 
     fn slicing(&self) -> Slicing {
@@ -306,7 +306,7 @@ impl Pixels {
                 max_height_css: key
                     .max_rows
                     .map(|rows| self.height_css(f32::from(rows)) as u32),
-                scale: Scale::new(self.scale()),
+                scale: self.scale(),
                 theme: THEME,
             },
             slicing: self.slicing(),
@@ -325,7 +325,7 @@ impl Pixels {
         Page {
             html: html.into(),
             width_css: self.width_css(key.cols),
-            scale: Scale::new(self.scale()),
+            scale: self.scale(),
             theme: THEME,
         }
     }

@@ -20,17 +20,26 @@ pub const PROTOCOL_VERSION: u32 = 2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JobId(pub u64);
 
-/// Device pixels per CSS px, kept as bits so jobs hash.
+/// Device pixels per CSS px, finite and above zero, kept as bits so `Page` and `Fit` are `Eq`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u32")]
 pub struct Scale(u32);
 
 impl Scale {
-    pub fn new(scale: f32) -> Self {
-        Self(scale.to_bits())
+    pub fn new(scale: f32) -> Option<Self> {
+        (scale.is_finite() && scale > 0.0).then(|| Self(scale.to_bits()))
     }
 
     pub fn get(self) -> f32 {
         f32::from_bits(self.0)
+    }
+}
+
+impl TryFrom<u32> for Scale {
+    type Error = &'static str;
+
+    fn try_from(bits: u32) -> Result<Self, Self::Error> {
+        Self::new(f32::from_bits(bits)).ok_or("a scale must be finite and above zero")
     }
 }
 
@@ -143,7 +152,7 @@ pub enum RenderFault {
     InvalidMermaid,
     #[error("this Mermaid diagram type is not supported")]
     UnsupportedDiagram,
-    /// Past the painter's size limit, even scaled down.
+    /// 0x0 when the image decoder refused the picture, because it does not say the size.
     #[error("the picture is too large to paint ({width_px}x{height_px} px)")]
     TooLarge { width_px: u32, height_px: u32 },
     #[error("slice {index} is past the end of the page")]
@@ -557,7 +566,7 @@ mod tests {
         Page {
             html: html.into(),
             width_css: 640,
-            scale: Scale::new(2.0),
+            scale: Scale::new(2.0).expect("a positive scale"),
             theme: Theme::Dark,
         }
     }
@@ -578,7 +587,7 @@ mod tests {
                 fit: Fit {
                     width_css: 600,
                     max_height_css: Some(400),
-                    scale: Scale::new(2.0),
+                    scale: Scale::new(2.0).expect("a positive scale"),
                     theme: Theme::Light,
                 },
                 slicing: slicing(),
@@ -588,7 +597,7 @@ mod tests {
                 fit: Fit {
                     width_css: 600,
                     max_height_css: None,
-                    scale: Scale::new(1.5),
+                    scale: Scale::new(1.5).expect("a positive scale"),
                     theme: Theme::Dark,
                 },
                 slicing: slicing(),
@@ -611,6 +620,18 @@ mod tests {
             assert_eq!((id, &read), (JobId(n as u64 + 1), job));
         }
         assert_eq!(read_job(&mut input), Ok(None));
+    }
+
+    #[test]
+    fn a_scale_crosses_the_wire_as_its_bits_and_only_a_positive_number_is_one() {
+        let two = Scale::new(2.0).expect("a positive scale");
+        assert_eq!(serde_json::to_string(&two).expect("written"), "1073741824");
+        assert_eq!(serde_json::from_str::<Scale>("1073741824").ok(), Some(two));
+        for bad in [0.0, -0.0, -1.0, f32::INFINITY, f32::NAN] {
+            assert_eq!(Scale::new(bad), None, "{bad}");
+            let bits = bad.to_bits().to_string();
+            assert!(serde_json::from_str::<Scale>(&bits).is_err(), "{bad}");
+        }
     }
 
     #[test]

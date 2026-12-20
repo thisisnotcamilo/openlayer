@@ -25,7 +25,7 @@ fn the_binary_started_as_render_worker_renders_a_mermaid_diagram() {
         fit: Fit {
             width_css: 600,
             max_height_css: None,
-            scale: Scale::new(2.0),
+            scale: Scale::new(2.0).expect("a positive scale"),
             theme: Theme::Dark,
         },
         slicing: Slicing {

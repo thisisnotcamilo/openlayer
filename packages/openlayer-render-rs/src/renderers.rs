@@ -27,24 +27,12 @@ struct Target {
 }
 
 impl Target {
-    /// A scale that is not a positive number has no device size at all.
-    fn checked(
-        width_css: u32,
-        max_height_css: Option<u32>,
-        scale: Scale,
-    ) -> Result<Self, RenderFault> {
-        let target = Self {
+    fn new(width_css: u32, max_height_css: Option<u32>, scale: Scale) -> Self {
+        Self {
             width_css: width_css.max(1) as f32,
             max_height_css: max_height_css.map(|h| h.max(1) as f32),
             scale: scale.get(),
-        };
-        if !(target.scale.is_finite() && target.scale > 0.0) {
-            return Err(RenderFault::TooLarge {
-                width_px: 0,
-                height_px: 0,
-            });
         }
-        Ok(target)
     }
 
     /// Device pixels per CSS px for content of this CSS size: the scale, shrunk so the
@@ -141,12 +129,12 @@ impl Renderers {
         }
     }
 
-    pub fn measure(&mut self, page: &protocol::Page) -> Result<PageMeasure, RenderFault> {
-        let page = self.lay_out(page)?;
-        Ok(PageMeasure {
+    pub fn measure(&mut self, page: &protocol::Page) -> PageMeasure {
+        let page = self.lay_out(page);
+        PageMeasure {
             css_height: page.css_height,
             notes: page.notes,
-        })
+        }
     }
 
     pub fn page_slice(
@@ -155,21 +143,21 @@ impl Renderers {
         height_px: NonZeroU32,
         index: u32,
     ) -> Result<Raster, RenderFault> {
-        self.lay_out(page)?.slice(height_px, index)
+        self.lay_out(page).slice(height_px, index)
     }
 
-    fn lay_out(&mut self, page: &protocol::Page) -> Result<&mut Page, RenderFault> {
-        let target = Target::checked(page.width_css, None, page.scale)?;
+    fn lay_out(&mut self, page: &protocol::Page) -> &mut Page {
         if self.page.as_ref().is_none_or(|(held, _)| held != page) {
             // Drop the old document before building the next, so a thread never holds two.
             self.page = None;
+            let target = Target::new(page.width_css, None, page.scale);
             self.page = Some((page.clone(), Page::lay_out(&page.html, &target, page.theme)));
         }
-        Ok(&mut self.page.as_mut().expect("just laid out").1)
+        &mut self.page.as_mut().expect("just laid out").1
     }
 
     pub fn picture(&self, source: &PictureSource, fit: &Fit) -> Result<Raster, RenderFault> {
-        let target = Target::checked(fit.width_css, fit.max_height_css, fit.scale)?;
+        let target = Target::new(fit.width_css, fit.max_height_css, fit.scale);
         match source {
             PictureSource::Image(bytes) => render_image(bytes, &target),
             PictureSource::Svg(text) => render_svg(text, &target, None),
@@ -975,10 +963,10 @@ mod tests {
         let page = protocol::Page {
             html: html.into(),
             width_css: 100,
-            scale: Scale::new(2.0),
+            scale: Scale::new(2.0).expect("a positive scale"),
             theme: Theme::Light,
         };
-        let measure = renderers.measure(&page).unwrap();
+        let measure = renderers.measure(&page);
         assert_eq!(measure.css_height.round() as u32, 40000);
         let last = renderers
             .page_slice(&page, NonZeroU32::new(2048).unwrap(), 39)
@@ -1133,7 +1121,7 @@ mod tests {
             let fit = Fit {
                 width_css: 800,
                 max_height_css: None,
-                scale: Scale::new(1.0),
+                scale: Scale::new(1.0).expect("a positive scale"),
                 theme,
             };
             let raster = renderers.picture(&source, &fit).unwrap();

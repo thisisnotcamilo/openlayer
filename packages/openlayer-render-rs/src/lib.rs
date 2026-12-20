@@ -172,7 +172,7 @@ impl RenderService {
                     raster: renderers.picture(source, fit)?,
                     slicing: *slicing,
                 }),
-                Work::Measure(page) => renderers.measure(page).map(Rendered::Measured),
+                Work::Measure(page) => Ok(Rendered::Measured(renderers.measure(page))),
                 Work::PageSlice {
                     page,
                     slicing,
@@ -392,7 +392,7 @@ mod tests {
             fit: Fit {
                 width_css: 100,
                 max_height_css: None,
-                scale: Scale::new(scale),
+                scale: Scale::new(scale).expect("a positive scale"),
                 theme: Theme::Dark,
             },
             slicing: slicing(),
@@ -476,7 +476,7 @@ mod tests {
         Page {
             html: html.into(),
             width_css: 50,
-            scale: Scale::new(2.0),
+            scale: Scale::new(2.0).expect("a positive scale"),
             theme: Theme::Light,
         }
     }
