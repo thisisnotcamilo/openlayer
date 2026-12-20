@@ -851,6 +851,7 @@ fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     let sent = row
         .text
         .and_then(|text| text.lines().next())
+        .filter(|line| !line.is_empty())
         .unwrap_or("Answer or interrupt");
     let mut lines = vec![Line::styled(
         text::truncate(&format!("› {sent}"), width),
