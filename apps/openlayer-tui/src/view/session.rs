@@ -693,9 +693,7 @@ fn item_lines(
             }
             lines
         }
-        TranscriptItem::Thinking { text, .. } => {
-            thinking_lines(text, width, detail != Detail::Collapsed)
-        }
+        TranscriptItem::Thinking { text, .. } => thinking_lines(text, width, detail),
         TranscriptItem::Tool(call) => tool_lines(call, width, detail, unfinished, written.of(call)),
         TranscriptItem::System { text, .. } => plain(text, width, quiet).collect(),
     };
@@ -703,27 +701,28 @@ fn item_lines(
     lines
 }
 
-fn thinking_lines(text: &str, width: usize, expanded: bool) -> Vec<Line<'static>> {
+fn thinking_lines(text: &str, width: usize, detail: Detail) -> Vec<Line<'static>> {
     let style = tone_style(Tone::Quiet).add_modifier(Modifier::ITALIC);
-    if expanded {
-        std::iter::once(Line::styled("Thinking", style))
+    match detail {
+        Detail::Collapsed => {
+            let first = markdown::first_line(text);
+            let label = if first.is_empty() {
+                "Thinking".to_owned()
+            } else {
+                format!("Thinking · {first}")
+            };
+            vec![Line::styled(text::truncate(&label, width), style)]
+        }
+        Detail::Expanded | Detail::Whole => std::iter::once(Line::styled("Thinking", style))
             .chain(markdown::lines(text, width, style))
-            .collect()
-    } else {
-        let first = markdown::first_line(text);
-        let label = if first.is_empty() {
-            "Thinking".to_owned()
-        } else {
-            format!("Thinking · {first}")
-        };
-        vec![Line::styled(text::truncate(&label, width), style)]
+            .collect(),
     }
 }
 
 fn tool_head(
     call: &ToolCall,
     width: usize,
-    expanded: bool,
+    detail: Detail,
     unfinished: Unfinished,
     opens: Option<&str>,
 ) -> Line<'static> {
@@ -762,7 +761,7 @@ fn tool_head(
         };
         facts.push(format!("{change} {}", artifact.file_name));
     }
-    if !expanded && !call.children.is_empty() {
+    if detail == Detail::Collapsed && !call.children.is_empty() {
         facts.push(copy::plural(call.children.len(), "call", "calls"));
     }
     let facts = if facts.is_empty() {
@@ -789,16 +788,12 @@ fn tool_lines(
     unfinished: Unfinished,
     opens: Option<&str>,
 ) -> Vec<Line<'static>> {
-    let expanded = detail != Detail::Collapsed;
-    let most = if detail == Detail::Whole {
-        usize::MAX
-    } else {
-        EXPANDED_LINES
+    let mut lines = vec![tool_head(call, width, detail, unfinished, opens)];
+    let most = match detail {
+        Detail::Collapsed => return lines,
+        Detail::Expanded => EXPANDED_LINES,
+        Detail::Whole => usize::MAX,
     };
-    let mut lines = vec![tool_head(call, width, expanded, unfinished, opens)];
-    if !expanded {
-        return lines;
-    }
     let quiet = tone_style(Tone::Quiet);
     let indent = width.saturating_sub(2).max(1);
     let indented = |text: &str, style: Style| -> Vec<Line<'static>> {
@@ -822,7 +817,7 @@ fn tool_lines(
         lines.extend(indented(result, Style::new()));
     }
     for child in &call.children {
-        let mut head = tool_head(child, indent, false, unfinished, None);
+        let mut head = tool_head(child, indent, Detail::Collapsed, unfinished, None);
         head.spans.insert(0, Span::raw("  "));
         lines.push(head);
     }
@@ -831,7 +826,7 @@ fn tool_lines(
 
 fn live_lines(block: &LiveBlock, width: usize) -> Vec<Line<'static>> {
     let mut lines = match block.kind {
-        LiveBlockKind::Thinking => thinking_lines(&block.text, width, false),
+        LiveBlockKind::Thinking => thinking_lines(&block.text, width, Detail::Collapsed),
         LiveBlockKind::Text => {
             let mut lines = markdown::lines(&block.text, width, Style::new());
             if !block.finished
