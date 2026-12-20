@@ -63,10 +63,14 @@ fn diacritic(index: u16) -> char {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum UploadState {
-    Queued,
+    Queued {
+        next_chunk: usize,
+    },
     /// Every chunk is written; the terminal parses in order, so placeholders can follow.
     Sent,
-    Confirmed,
+    Confirmed {
+        verified_at: Option<Instant>,
+    },
     Failed,
 }
 
@@ -75,9 +79,7 @@ struct Image {
     size_px: (u32, u32),
     cells: (u16, u16),
     zlib_rgba: Arc<[u8]>,
-    next_chunk: usize,
     state: UploadState,
-    verified_at: Option<Instant>,
     failed_uploads: u8,
 }
 
@@ -128,9 +130,7 @@ impl Kitty {
                 size_px,
                 cells,
                 zlib_rgba,
-                next_chunk: 0,
-                state: UploadState::Queued,
-                verified_at: None,
+                state: UploadState::Queued { next_chunk: 0 },
                 failed_uploads: 0,
             },
         );
@@ -158,7 +158,7 @@ impl Kitty {
             .queue
             .front()
             .and_then(|id| self.images.get(id))
-            .is_some_and(|image| image.next_chunk > 0);
+            .is_some_and(|image| matches!(image.state, UploadState::Queued { next_chunk: 1.. }));
         self.queue.make_contiguous()[usize::from(begun)..].sort_by_key(|id| !visible.contains(id));
     }
 
@@ -172,9 +172,12 @@ impl Kitty {
     }
 
     pub fn ready(&self, image: ImageId) -> bool {
-        self.images
-            .get(&image)
-            .is_some_and(|entry| matches!(entry.state, UploadState::Sent | UploadState::Confirmed))
+        self.images.get(&image).is_some_and(|entry| {
+            matches!(
+                entry.state,
+                UploadState::Sent | UploadState::Confirmed { .. }
+            )
+        })
     }
 
     pub fn failed(&self, image: ImageId) -> bool {
@@ -200,23 +203,25 @@ impl Kitty {
                 self.queue.pop_front();
                 continue;
             };
-            if image.state == UploadState::Failed {
+            let UploadState::Queued { next_chunk } = image.state else {
                 self.queue.pop_front();
                 continue;
-            }
-            let chunk = chunk(image, id, self.inside_tmux);
+            };
+            let chunk = chunk(image, next_chunk, id, self.inside_tmux);
             if written > 0 && written + chunk.len() > byte_budget {
                 break;
             }
             out.write_all(chunk.as_bytes())?;
             written += chunk.len();
-            image.next_chunk += 1;
-            if image.next_chunk == image.chunks() {
+            if next_chunk + 1 == image.chunks() {
                 image.state = UploadState::Sent;
                 self.uploaded_since_draw = true;
                 self.queue.pop_front();
                 break;
             }
+            image.state = UploadState::Queued {
+                next_chunk: next_chunk + 1,
+            };
         }
         if written > 0 {
             out.flush()?;
@@ -269,11 +274,14 @@ impl Kitty {
         };
         if message == "OK" {
             if image.state == UploadState::Sent {
-                image.state = UploadState::Confirmed;
+                image.state = UploadState::Confirmed { verified_at: None };
             }
             return;
         }
-        if image.state == UploadState::Queued || image.state == UploadState::Failed {
+        if matches!(
+            image.state,
+            UploadState::Queued { .. } | UploadState::Failed
+        ) {
             return;
         }
         // ENOENT means the terminal evicted the image. Other errors are retried a few times,
@@ -285,9 +293,7 @@ impl Kitty {
                 return;
             }
         }
-        image.state = UploadState::Queued;
-        image.next_chunk = 0;
-        image.verified_at = None;
+        image.state = UploadState::Queued { next_chunk: 0 };
         self.queue.push_back(id);
     }
 
@@ -331,12 +337,10 @@ impl Kitty {
                     .set_diff_option(ONE_COLUMN);
             }
         }
-        if entry.state == UploadState::Confirmed
-            && entry
-                .verified_at
-                .is_none_or(|at| at.elapsed() >= VERIFY_INTERVAL)
+        if let UploadState::Confirmed { verified_at } = &mut entry.state
+            && verified_at.is_none_or(|at| at.elapsed() >= VERIFY_INTERVAL)
         {
-            entry.verified_at = Some(Instant::now());
+            *verified_at = Some(Instant::now());
             // A second virtual placement costs nothing; the reply is an error only if the
             // terminal no longer has the image.
             let check = format!(
@@ -366,14 +370,14 @@ impl Kitty {
 }
 
 /// With no `q`, it asks the terminal to answer, so a failed upload is noticed.
-fn chunk(image: &Image, id: ImageId, inside_tmux: bool) -> String {
-    let at = image.next_chunk * CHUNK_BYTES;
+fn chunk(image: &Image, index: usize, id: ImageId, inside_tmux: bool) -> String {
+    let at = index * CHUNK_BYTES;
     let bytes = image
         .zlib_rgba
         .get(at..(at + CHUNK_BYTES).min(image.zlib_rgba.len()))
         .unwrap_or_default();
-    let more = u8::from(image.next_chunk + 1 < image.chunks());
-    let keys = if image.next_chunk == 0 {
+    let more = u8::from(index + 1 < image.chunks());
+    let keys = if index == 0 {
         let (width, height) = image.size_px;
         let (columns, rows) = image.cells;
         format!("i={id},a=T,U=1,f=32,o=z,s={width},v={height},c={columns},r={rows},m={more}")
