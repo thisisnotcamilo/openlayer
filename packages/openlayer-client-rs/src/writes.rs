@@ -325,20 +325,21 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
             }
         }
     };
-    let txid = match (posted, write) {
-        (Some(Posted::Continue(ContinueOutcome::Queued(txid))), Write::Session { target, .. }) => {
+    let txid = posted.and_then(|posted| match (posted, write) {
+        (Posted::Continue(ContinueOutcome::Queued(txid)), Write::Session { target, .. }) => {
             Some((Route::SessionQueued(target.session.clone()), *txid))
         }
-        (
-            Some(Posted::Continue(ContinueOutcome::Continued(txid))),
-            Write::Session { target, .. },
-        ) => Some((Route::SessionEvents(target.session.clone()), *txid)),
-        // An answer's txid does not say whose decision the row holds.
-        (Some(Posted::Txid(txid)), _) if write.answer().is_none() => {
-            Some((routes[0].clone(), *txid))
+        (Posted::Continue(ContinueOutcome::Continued(txid)), Write::Session { target, .. }) => {
+            Some((Route::SessionEvents(target.session.clone()), *txid))
         }
-        _ => None,
-    };
+        // An answer's txid does not say whose decision the row holds.
+        (Posted::Txid(txid), _) => write.answer().is_none().then(|| (routes[0].clone(), *txid)),
+        (Posted::Continue(ContinueOutcome::Rejected { .. }), _)
+        | (
+            Posted::Continue(ContinueOutcome::Queued(_) | ContinueOutcome::Continued(_)),
+            Write::Artifact { .. },
+        ) => None,
+    });
     Confirmation { routes, rows, txid }
 }
 
