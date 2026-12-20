@@ -279,6 +279,55 @@ fn send_and_resolve_sends_the_export_then_resolves_exactly_its_roots() {
 }
 
 #[test]
+fn a_refused_resolve_opens_its_thread_again() {
+    // Given the plan's one open thread
+    let Reviewing {
+        mut client,
+        target,
+        plan,
+        ..
+    } = reviewing(SessionStatus::ReadyForInput);
+    let view = client.artifact_view(&target.task, &plan);
+    let root = view.review().unwrap().threads()[0].root.id.clone();
+
+    // When the user resolves it, then it shows resolved while the post is out
+    client.resolve(&plan, &[root]).unwrap();
+    assert!(open_texts(&client, &target.task, &plan).is_empty());
+
+    // When the server refuses the resolve, then the thread is open again
+    let posted = calls(&mut client);
+    client.apply(fixtures::refuse(&posted[0]).unwrap(), Instant::now());
+    assert_eq!(open_texts(&client, &target.task, &plan), ["Say why."]);
+}
+
+#[test]
+fn feedback_waiting_to_be_posted_again_is_not_sent_twice() {
+    // Given feedback whose first post was lost, so the ledger will post it again
+    let Reviewing {
+        mut client,
+        target,
+        plan,
+        ..
+    } = reviewing(SessionStatus::ReadyForInput);
+    let route = FeedbackRoute::Session(target);
+    client
+        .deliver_feedback(route.clone(), &plan, ExportMode::Send)
+        .unwrap();
+    let posted = calls(&mut client);
+    client.apply(
+        reply(&posted[0], Reply::Unreachable).unwrap(),
+        Instant::now(),
+    );
+
+    // When the user presses S before the repost, then no second message is sent
+    assert_eq!(
+        client.deliver_feedback(route, &plan, ExportMode::Send),
+        Err(DeliverRefused::AlreadySending)
+    );
+    assert!(calls(&mut client).is_empty());
+}
+
+#[test]
 fn feedback_queues_while_the_agent_works_and_copies_from_a_task() {
     // Given a running session with the plan's one open thread
     let Reviewing {

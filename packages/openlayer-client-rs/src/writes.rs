@@ -1191,7 +1191,7 @@ impl Ledger {
     ) -> impl Iterator<Item = &'a CommentId> + 'a {
         self.entries
             .values()
-            .filter(|entry| entry.state.status().is_some())
+            .filter(|entry| entry.state.overlays())
             .filter_map(move |entry| match &entry.write {
                 Write::Artifact {
                     target,
@@ -1202,19 +1202,21 @@ impl Ledger {
             .flatten()
     }
 
-    /// Whether `artifact`'s feedback to `session` is posting now, so a second `S` is refused
-    /// instead of sending the same threads twice. Unresolved and settled sends do not count,
-    /// so a lost delivery never blocks the next one.
+    /// Whether `artifact`'s feedback to `session` is posting or will be posted again, so a
+    /// second `S` is refused instead of sending the same threads twice. Unresolved and settled
+    /// sends do not count, so a lost delivery never blocks the next one.
     pub(crate) fn sending(&self, session: &SessionId, artifact: &ArtifactId) -> bool {
         self.entries.values().any(|entry| {
-            entry.state == State::Posting
-                && matches!(
-                    &entry.write,
-                    Write::Session {
-                        target,
-                        kind: WriteKind::Send { origin: Origin::Feedback { artifact: sent }, .. },
-                    } if &target.session == session && sent == artifact
-                )
+            matches!(
+                entry.state,
+                State::Posting | State::RetryAt { .. } | State::WaitingForSignIn
+            ) && matches!(
+                &entry.write,
+                Write::Session {
+                    target,
+                    kind: WriteKind::Send { origin: Origin::Feedback { artifact: sent }, .. },
+                } if &target.session == session && sent == artifact
+            )
         })
     }
 

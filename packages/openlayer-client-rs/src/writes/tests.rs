@@ -997,8 +997,12 @@ fn a_feedback_send_is_in_flight_per_artifact_and_session_whatever_its_text() {
     assert!(!ledger.sending(&"s1".into(), &"a2".into()));
     assert!(!ledger.sending(&"s2".into(), &"a1".into()));
 
-    // When the post's outcome is unknown, then it no longer blocks the next delivery
-    ledger.posted(write, Err(server_error()), &Shapes::default(), now);
+    // When the send ran out of reposts, then it no longer blocks the next delivery
+    for _ in 0..=POST_RETRIES {
+        assert!(ledger.sending(&"s1".into(), &"a1".into()));
+        ledger.posted(write, Err(server_error()), &Shapes::default(), now);
+        ledger.tick(now + Duration::from_secs(60));
+    }
     assert!(!ledger.sending(&"s1".into(), &"a1".into()));
 }
 
