@@ -551,6 +551,20 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmed_image_is_checked_once_while_the_check_is_fresh() {
+        let mut kitty = Kitty::new(false);
+        let id = kitty.enqueue("hash-v", (8, 16), noise(10), (1, 1));
+        upload(&mut kitty);
+        reply(&mut kitty, &format!("Gi={id};OK"));
+        let area = Rect::new(0, 0, 1, 1);
+        let mut buffer = Buffer::empty(area);
+        assert!(kitty.place(id, area, 0, &mut buffer));
+        assert!(text(upload(&mut kitty)).contains("a=p"));
+        assert!(kitty.place(id, area, 0, &mut buffer));
+        assert_eq!(text(upload(&mut kitty)), "");
+    }
+
+    #[test]
     fn chunks_respect_the_budget_and_form_one_transmission_of_the_bytes() {
         let mut kitty = Kitty::new(false);
         let bytes = noise(3 * CHUNK_BYTES + 10);

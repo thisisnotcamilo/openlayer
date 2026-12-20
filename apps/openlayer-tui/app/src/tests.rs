@@ -582,6 +582,22 @@ fn a_send_refused_while_a_queued_message_is_edited_comes_back_as_the_draft() {
 }
 
 #[test]
+fn a_send_refused_after_its_session_was_left_waits_there_as_the_draft() {
+    let mut app = session_app();
+    press(&mut app, "ifix it<Enter>");
+    let refused = fixtures::refuse(&calls(&mut app)[0]).expect("a send");
+    // When the refusal arrives on another session's screen
+    press(&mut app, "qj<Enter>");
+    assert_eq!(session_screen(&app).target, target(1, 2));
+    send(&mut app, Msg::Core(refused));
+    // Then that session's composer stays empty, and the first one's holds the text
+    assert_eq!(session_screen(&app).composer.text(), "");
+    press(&mut app, "qk<Enter>");
+    assert_eq!(session_screen(&app).target, target(1, 1));
+    assert_eq!(session_screen(&app).composer.text(), "fix it");
+}
+
+#[test]
 fn a_chord_does_not_leak_across_a_layer_change() {
     let (screen, home) = first_screen(Some(OpenArg::Slug("beta-2".to_owned())));
     let client = ClientFixture::signed_in(Focus::Home(scope())).build(fixtures::environment());

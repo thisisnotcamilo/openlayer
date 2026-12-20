@@ -239,4 +239,51 @@ mod tests {
         assert_eq!(waits.last(), Some(&MAX_BACKOFF));
         assert!(link.send(Job::Retain(Vec::new())).is_none());
     }
+
+    /// Echoes each job, which is no reply, so the first one to arrive ends the link's reader.
+    fn echo() -> Command {
+        Command::new("cat")
+    }
+
+    fn idle() -> Command {
+        let mut command = Command::new("sleep");
+        command.arg("60");
+        command
+    }
+
+    async fn exits(link: &mut WorkerLink) -> bool {
+        let event = tokio::time::timeout(Duration::from_secs(10), link.next()).await;
+        matches!(event, Ok(WorkerEvent::Exited { .. }))
+    }
+
+    #[tokio::test]
+    async fn the_jobs_to_keep_reach_the_worker() {
+        let mut link = WorkerLink::new(echo);
+        assert_eq!(link.ensure_started(Instant::now()), Ok(()));
+        link.retain(vec![JobId(1)]);
+        assert!(exits(&mut link).await);
+    }
+
+    #[tokio::test]
+    async fn a_killed_worker_reports_its_exit() {
+        let mut link = WorkerLink::new(idle);
+        assert_eq!(link.ensure_started(Instant::now()), Ok(()));
+        link.kill();
+        assert!(exits(&mut link).await);
+    }
+
+    #[test]
+    fn the_exit_of_an_earlier_worker_leaves_the_running_one_alone() {
+        let now = Instant::now();
+        let mut link = WorkerLink::new(echo);
+        assert_eq!(link.ensure_started(now), Ok(()));
+        let first = link.generation();
+        link.stop();
+        assert_eq!(link.ensure_started(now), Ok(()));
+        link.exited(first, now);
+        assert!(link.running());
+        link.exited(link.generation(), now);
+        assert!(!link.running());
+        assert_eq!(link.restart_at(), Some(now + MIN_BACKOFF));
+    }
 }
