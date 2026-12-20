@@ -1017,6 +1017,14 @@ pub(crate) struct Post {
     pub(crate) request: Request,
 }
 
+/// What one reply or one batch of rows changed.
+#[derive(Debug)]
+pub(crate) struct Settlement {
+    pub(crate) settled: Vec<Settled>,
+    /// The posts of the follow-ups it made due.
+    pub(crate) follow_ups: Vec<Post>,
+}
+
 impl Ledger {
     pub(crate) fn open(&mut self, target: SessionTarget, kind: WriteKind) -> (WriteId, Post) {
         self.open_write(Write::Session { target, kind }, None)
@@ -1055,10 +1063,9 @@ impl Ledger {
     }
 
     /// Opens the follow-ups of writes now known committed (accepted, or confirmed by rows
-    /// after an unknown outcome) and returns their posts. The client drains it after every
-    /// `posted` and `observe`, so a due follow-up never waits for a later wake. Each follow-up
-    /// is taken from its entry, so it opens once; a refused write dropped its own.
-    pub(crate) fn take_due(&mut self) -> Vec<Post> {
+    /// after an unknown outcome) and returns their posts. Each follow-up is taken from its
+    /// entry, so it opens once; a refused write dropped its own.
+    fn settlement(&mut self, settled: Vec<Settled>) -> Settlement {
         let due: Vec<FollowUp> = self
             .entries
             .values_mut()
@@ -1070,9 +1077,14 @@ impl Ledger {
             })
             .filter_map(|entry| entry.then.take())
             .collect();
-        due.into_iter()
+        let follow_ups = due
+            .into_iter()
             .map(|FollowUp { target, kind }| self.open_artifact(target, kind).1)
-            .collect()
+            .collect();
+        Settlement {
+            settled,
+            follow_ups,
+        }
     }
 
     pub(crate) fn pending_comments<'a>(
@@ -1142,6 +1154,17 @@ impl Ledger {
     /// The driver's one reply to a post. A reply to a write that is not posting (it already
     /// confirmed from its rows, or the reply is stale) changes nothing.
     pub(crate) fn posted(
+        &mut self,
+        write: WriteId,
+        result: Result<Posted, ApiError>,
+        evidence: &impl Evidence,
+        now: Instant,
+    ) -> Settlement {
+        let settled = self.settle_reply(write, result, evidence, now);
+        self.settlement(settled)
+    }
+
+    fn settle_reply(
         &mut self,
         write: WriteId,
         result: Result<Posted, ApiError>,
@@ -1237,12 +1260,14 @@ impl Ledger {
         route: &Route,
         evidence: &impl Evidence,
         now: Instant,
-    ) -> Vec<Settled> {
-        self.entries
+    ) -> Settlement {
+        let settled = self
+            .entries
             .iter_mut()
             .filter(|(_, entry)| entry.confirm.reads(route))
             .filter_map(|(write, entry)| entry.check(*write, evidence, now))
-            .collect()
+            .collect();
+        self.settlement(settled)
     }
 
     pub(crate) fn tick(&mut self, now: Instant) -> Vec<Post> {

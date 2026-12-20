@@ -271,9 +271,9 @@ impl Client {
                 if route.is_home() {
                     self.rebuild_home_list();
                 }
-                applied.settled = self.writes.observe(&route, &self.store, now);
-                self.post_due();
-                // After the follow-ups open, so a resolve due now draws its threads resolved.
+                let settlement = self.writes.observe(&route, &self.store, now);
+                applied.settled = settlement.settled;
+                self.queue_posts(settlement.follow_ups);
                 if review || !applied.settled.is_empty() {
                     self.rebuild_review();
                 }
@@ -325,8 +325,9 @@ impl Client {
                 self.rebuild_review();
             }
             InputKind::Posted { write, result } => {
-                applied.settled = self.writes.posted(write, result, &self.store, now);
-                self.post_due();
+                let settlement = self.writes.posted(write, result, &self.store, now);
+                applied.settled = settlement.settled;
+                self.queue_posts(settlement.follow_ups);
                 self.rebuild_review();
             }
             InputKind::AuthRejected { epoch } => {
@@ -375,8 +376,7 @@ impl Client {
 
     pub fn tick(&mut self, now: Instant) -> Applied {
         let posts = self.writes.tick(now);
-        self.outbox
-            .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
+        self.queue_posts(posts);
         Applied {
             dirty: true,
             settled: Vec::new(),
@@ -684,8 +684,7 @@ impl Client {
                 self.outbox.push(Cmd(CmdKind::FetchMembers { epoch }));
                 self.outbox.push(Cmd(CmdKind::FetchHostAliases { epoch }));
                 let posts = self.writes.resume_after_sign_in();
-                self.outbox
-                    .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
+                self.queue_posts(posts);
             }
         }
     }
@@ -738,10 +737,7 @@ impl Client {
         }
     }
 
-    /// Opens the follow-ups that became due, such as the resolve of a send-and-resolve whose
-    /// send was just accepted, and queues their posts.
-    fn post_due(&mut self) {
-        let posts = self.writes.take_due();
+    fn queue_posts(&mut self, posts: Vec<Post>) {
         self.outbox
             .extend(posts.into_iter().map(|post| Cmd(CmdKind::Post(post))));
     }

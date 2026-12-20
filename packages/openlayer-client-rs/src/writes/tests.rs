@@ -121,7 +121,7 @@ fn every_repost_after_an_unknown_outcome_carries_the_same_request_then_it_is_unr
         } else {
             ApiError::Unreachable
         };
-        assert_eq!(ledger.posted(write, Err(failure), &shapes, now), []);
+        assert_eq!(ledger.posted(write, Err(failure), &shapes, now).settled, []);
         assert_eq!(status(&ledger, write), Some(WriteStatus::Posting));
         assert!(ledger.tick(now).is_empty(), "reposted before its backoff");
         now = ledger.next_deadline().expect("a repost is due");
@@ -137,7 +137,9 @@ fn every_repost_after_an_unknown_outcome_carries_the_same_request_then_it_is_unr
 
     // When the last allowed post also fails, then it is unresolved and no repost follows
     assert_eq!(
-        ledger.posted(write, Err(server_error()), &shapes, now),
+        ledger
+            .posted(write, Err(server_error()), &shapes, now)
+            .settled,
         [Settled::Unresolved { write }]
     );
     assert_eq!(status(&ledger, write), Some(WriteStatus::Unresolved));
@@ -161,7 +163,7 @@ fn an_unresolved_send_still_confirms_when_its_row_arrives() {
     shapes.rows.insert((queued(), message_id(&request)));
     // Then it confirms, and quitting no longer asks
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
     assert_eq!(ledger.quit_risk(), None);
@@ -179,7 +181,9 @@ fn row_presence_confirms_a_send_while_the_shape_is_retrying() {
 
     // Then the 5xx does not repost or fail it: the row confirms it
     assert_eq!(
-        ledger.posted(write, Err(server_error()), &shapes, now),
+        ledger
+            .posted(write, Err(server_error()), &shapes, now)
+            .settled,
         [Settled::Confirmed { write }]
     );
     assert!(ledger.tick(now + Duration::from_secs(5)).is_empty());
@@ -191,7 +195,7 @@ fn row_presence_confirms_a_send_while_the_shape_is_retrying() {
     // When its queued row arrives before the repost is due
     shapes.rows.insert((queued(), message_id(&request)));
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write: second }]
     );
     // Then it is never posted again
@@ -205,29 +209,38 @@ fn an_accepted_send_never_fails() {
     let now = Instant::now();
     let (write, _) = send(&mut ledger, "go on", Delivery::Send);
     assert_eq!(
-        ledger.posted(
-            write,
-            Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
-            &shapes,
-            now
-        ),
+        ledger
+            .posted(
+                write,
+                Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
+                &shapes,
+                now
+            )
+            .settled,
         []
     );
     assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
 
     // When a late failure reply for the same write arrives, then it changes nothing
-    assert_eq!(ledger.posted(write, Err(server_error()), &shapes, now), []);
     assert_eq!(
-        ledger.posted(
-            write,
-            Err(ApiError::Refused {
-                status: 400,
-                code: ErrorCode::InputValidationFailed,
-                message: String::new(),
-            }),
-            &shapes,
-            now
-        ),
+        ledger
+            .posted(write, Err(server_error()), &shapes, now)
+            .settled,
+        []
+    );
+    assert_eq!(
+        ledger
+            .posted(
+                write,
+                Err(ApiError::Refused {
+                    status: 400,
+                    code: ErrorCode::InputValidationFailed,
+                    message: String::new(),
+                }),
+                &shapes,
+                now
+            )
+            .settled,
         []
     );
 
@@ -262,7 +275,9 @@ fn an_accepted_send_turns_unconfirmed_after_ten_seconds_and_still_confirms_on_it
     // When its event row arrives, then it confirms
     shapes.rows.insert((events(), message_id(&request)));
     assert_eq!(
-        ledger.observe(&events(), &shapes, t0 + CONFIRM_SLOW),
+        ledger
+            .observe(&events(), &shapes, t0 + CONFIRM_SLOW)
+            .settled,
         [Settled::Confirmed { write }]
     );
     assert_eq!(status(&ledger, write), None);
@@ -284,13 +299,13 @@ fn a_continued_send_confirms_on_its_txid_on_the_events_shape_only() {
 
     // When txid 41 shows up only on the queued-messages shape, then it still waits
     shapes.txids.insert((queued(), 41));
-    assert_eq!(ledger.observe(&queued(), &shapes, now), []);
+    assert_eq!(ledger.observe(&queued(), &shapes, now).settled, []);
     assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
 
     // When it arrives on the events shape, then it confirms
     shapes.txids.insert((events(), 41));
     assert_eq!(
-        ledger.observe(&events(), &shapes, now),
+        ledger.observe(&events(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 }
@@ -311,12 +326,12 @@ fn a_queued_send_confirms_on_its_txid_on_the_queued_messages_shape_only() {
 
     // When txid 42 shows up only on the events shape, then it still waits
     shapes.txids.insert((events(), 42));
-    assert_eq!(ledger.observe(&events(), &shapes, now), []);
+    assert_eq!(ledger.observe(&events(), &shapes, now).settled, []);
 
     // When it arrives on the queued-messages shape, then it confirms
     shapes.txids.insert((queued(), 42));
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 }
@@ -331,12 +346,14 @@ fn a_txid_that_arrived_before_the_reply_confirms_at_once() {
 
     // Then the reply confirms it without waiting for another delta
     assert_eq!(
-        ledger.posted(
-            write,
-            Ok(accepted(ContinueOutcome::Continued(TxId(5)))),
-            &shapes,
-            Instant::now()
-        ),
+        ledger
+            .posted(
+                write,
+                Ok(accepted(ContinueOutcome::Continued(TxId(5)))),
+                &shapes,
+                Instant::now()
+            )
+            .settled,
         [Settled::Confirmed { write }]
     );
 }
@@ -349,14 +366,16 @@ fn a_rejected_send_returns_its_text_at_once() {
 
     // Then the reply alone refuses it, with the reason and the text for the composer
     assert_eq!(
-        ledger.posted(
-            write,
-            Ok(accepted(ContinueOutcome::Rejected {
-                reason: "forbidden".into()
-            })),
-            &Shapes::default(),
-            Instant::now()
-        ),
+        ledger
+            .posted(
+                write,
+                Ok(accepted(ContinueOutcome::Rejected {
+                    reason: "forbidden".into()
+                })),
+                &Shapes::default(),
+                Instant::now()
+            )
+            .settled,
         [Settled::SendRefused {
             write,
             target: target(),
@@ -398,7 +417,9 @@ fn an_unauthorized_post_waits_for_sign_in_then_posts_the_same_request() {
     let now = Instant::now();
     let (write, request) = send(&mut ledger, "go on", Delivery::Send);
     assert_eq!(
-        ledger.posted(write, Err(ApiError::Unauthorized), &Shapes::default(), now),
+        ledger
+            .posted(write, Err(ApiError::Unauthorized), &Shapes::default(), now)
+            .settled,
         []
     );
     assert_eq!(status(&ledger, write), Some(WriteStatus::WaitingForSignIn));
@@ -431,14 +452,14 @@ fn an_answer_confirms_when_its_approval_leaves_pending_with_the_same_decision() 
     );
     assert!(ledger.answering(&approval));
     ledger.posted(write, Ok(Posted::Txid(TxId(3))), &shapes, now);
-    assert_eq!(ledger.observe(&approvals(), &shapes, now), []);
+    assert_eq!(ledger.observe(&approvals(), &shapes, now).settled, []);
 
     // When the row turns approved, then the answer confirms and the approval is free again
     shapes
         .approvals
         .insert(approval.clone(), ApprovalStatus::Approved);
     assert_eq!(
-        ledger.observe(&approvals(), &shapes, now),
+        ledger.observe(&approvals(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
     assert!(!ledger.answering(&approval));
@@ -462,7 +483,7 @@ fn an_answer_reports_answered_elsewhere_when_the_row_settles_differently() {
         .insert(approval.clone(), ApprovalStatus::Denied);
     // Then the answer reports answered elsewhere, even before its own reply
     assert_eq!(
-        ledger.observe(&approvals(), &shapes, now),
+        ledger.observe(&approvals(), &shapes, now).settled,
         [Settled::AnsweredElsewhere {
             write,
             approval: approval.clone()
@@ -472,7 +493,9 @@ fn an_answer_reports_answered_elsewhere_when_the_row_settles_differently() {
     assert!(!ledger.answering(&approval));
     // And its late reply changes nothing
     assert_eq!(
-        ledger.posted(write, Ok(Posted::Txid(TxId(3))), &shapes, now),
+        ledger
+            .posted(write, Ok(Posted::Txid(TxId(3))), &shapes, now)
+            .settled,
         []
     );
 }
@@ -540,7 +563,7 @@ fn an_interrupt_confirms_on_its_txid_on_the_task_sessions_shape_and_is_never_rep
     let sessions = Route::TaskSessions("t1".into());
     shapes.txids.insert((sessions.clone(), 11));
     assert_eq!(
-        ledger.observe(&sessions, &shapes, now),
+        ledger.observe(&sessions, &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 
@@ -548,7 +571,9 @@ fn an_interrupt_confirms_on_its_txid_on_the_task_sessions_shape_and_is_never_rep
     let (second, _) = ledger.open(target(), WriteKind::Interrupt);
     // Then it is unresolved at once: an interrupt has no id a repeat could be matched by
     assert_eq!(
-        ledger.posted(second, Err(server_error()), &shapes, now),
+        ledger
+            .posted(second, Err(server_error()), &shapes, now)
+            .settled,
         [Settled::Unresolved { write: second }]
     );
     assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
@@ -561,12 +586,14 @@ fn an_interrupt_and_send_the_server_queued_is_reported() {
 
     // Then the shell hears it was queued (send-interrupt-controls), and it is still accepted
     assert_eq!(
-        ledger.posted(
-            write,
-            Ok(accepted(ContinueOutcome::Queued(TxId(1)))),
-            &Shapes::default(),
-            Instant::now()
-        ),
+        ledger
+            .posted(
+                write,
+                Ok(accepted(ContinueOutcome::Queued(TxId(1)))),
+                &Shapes::default(),
+                Instant::now()
+            )
+            .settled,
         [Settled::InterruptQueued { write }]
     );
     assert_eq!(status(&ledger, write), Some(WriteStatus::Accepted));
@@ -705,13 +732,15 @@ fn a_removed_queued_message_stays_hidden_until_its_row_leaves_and_comes_back_if_
 
     // When the API accepts it while the row is still pending, then nothing settles yet
     assert_eq!(
-        ledger.posted(write, Ok(Posted::Txid(TxId(5))), &shapes, now),
+        ledger
+            .posted(write, Ok(Posted::Txid(TxId(5))), &shapes, now)
+            .settled,
         []
     );
     // When the row leaves the queued shape, then it confirms
     shapes.queued_rows = Some(HashMap::new());
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 
@@ -723,16 +752,18 @@ fn a_removed_queued_message_stays_hidden_until_its_row_leaves_and_comes_back_if_
             queued: "q2".into(),
         },
     );
-    let settled = ledger.posted(
-        second,
-        Err(ApiError::Refused {
-            status: 404,
-            code: ErrorCode::NotFound,
-            message: "Queued message not found or already delivered".to_owned(),
-        }),
-        &shapes,
-        now,
-    );
+    let settled = ledger
+        .posted(
+            second,
+            Err(ApiError::Refused {
+                status: 404,
+                code: ErrorCode::NotFound,
+                message: "Queued message not found or already delivered".to_owned(),
+            }),
+            &shapes,
+            now,
+        )
+        .settled;
     // Then it is refused and q2 is back in the queue
     assert!(matches!(settled.as_slice(), [Settled::Refused { write, .. }] if *write == second));
     assert!(!ledger.taking_queued("q2"));
@@ -752,14 +783,16 @@ fn a_send_now_on_a_working_session_confirms_on_its_txid_while_the_row_stays_pend
         },
     );
     assert_eq!(
-        ledger.posted(write, Ok(Posted::Txid(TxId(12))), &shapes, now),
+        ledger
+            .posted(write, Ok(Posted::Txid(TxId(12))), &shapes, now)
+            .settled,
         []
     );
 
     // When txid 12 reaches the queued shape, then it confirms
     shapes.txids.insert((queued(), 12));
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 }
@@ -776,16 +809,18 @@ fn a_send_now_of_a_message_already_delivered_settles_as_done() {
             queued: "q1".into(),
         },
     );
-    let settled = ledger.posted(
-        write,
-        Err(ApiError::Refused {
-            status: 409,
-            code: ErrorCode::QueuedMessageSendFailed,
-            message: String::new(),
-        }),
-        &shapes,
-        now,
-    );
+    let settled = ledger
+        .posted(
+            write,
+            Err(ApiError::Refused {
+                status: 409,
+                code: ErrorCode::QueuedMessageSendFailed,
+                message: String::new(),
+            }),
+            &shapes,
+            now,
+        )
+        .settled;
     // Then it says the message was already delivered, as the web does, and is not a failure
     assert_eq!(settled, [Settled::AlreadyDelivered { write }]);
     assert_eq!(ledger.quit_risk(), None);
@@ -805,7 +840,9 @@ fn a_remove_whose_outcome_is_unknown_is_not_reposted_and_gives_the_row_back() {
     );
     // Then it is unresolved at once: a repeat that committed would be refused as not found
     assert_eq!(
-        ledger.posted(write, Err(ApiError::Unreachable), &shapes, now),
+        ledger
+            .posted(write, Err(ApiError::Unreachable), &shapes, now)
+            .settled,
         [Settled::Unresolved { write }]
     );
     assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
@@ -815,7 +852,7 @@ fn a_remove_whose_outcome_is_unknown_is_not_reposted_and_gives_the_row_back() {
     // When the row leaves the shape after all, then it confirms
     shapes.queued_rows = Some(HashMap::new());
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 }
@@ -870,13 +907,14 @@ fn a_send_and_resolve_opens_its_resolve_once_when_the_send_is_accepted() {
     let shapes = Shapes::default();
     let now = Instant::now();
     let write = send_and_resolve(&mut ledger, &["c1", "c2"]);
+    let before = ledger.observe(&events(), &shapes, now);
     assert!(
-        ledger.take_due().is_empty(),
+        before.follow_ups.is_empty(),
         "nothing is due before the server answers"
     );
 
     // When the server accepts the send
-    ledger.posted(
+    let reply = ledger.posted(
         write,
         Ok(accepted(ContinueOutcome::Continued(TxId(7)))),
         &shapes,
@@ -885,10 +923,11 @@ fn a_send_and_resolve_opens_its_resolve_once_when_the_send_is_accepted() {
 
     // Then the resolve of exactly those roots is posted, and never a second time
     assert_eq!(
-        resolves_in(&ledger.take_due()),
+        resolves_in(&reply.follow_ups),
         vec![vec![CommentId::from("c1"), CommentId::from("c2")]]
     );
-    assert!(ledger.take_due().is_empty());
+    let after = ledger.observe(&events(), &shapes, now);
+    assert!(after.follow_ups.is_empty());
 }
 
 #[test]
@@ -898,15 +937,16 @@ fn feedback_reads_as_sent_only_when_the_server_says_how_it_took_it() {
     let shapes = Shapes::default();
     let now = Instant::now();
     let write = send_and_resolve(&mut ledger, &["c1"]);
-    assert!(ledger.take_due().is_empty());
 
     // When the server answers that it queued the message behind the turn
-    let settled = ledger.posted(
-        write,
-        Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
-        &shapes,
-        now,
-    );
+    let settled = ledger
+        .posted(
+            write,
+            Ok(accepted(ContinueOutcome::Queued(TxId(7)))),
+            &shapes,
+            now,
+        )
+        .settled;
 
     assert_eq!(
         settled,
@@ -933,17 +973,19 @@ fn feedback_reads_as_sent_only_when_the_server_says_how_it_took_it() {
     let row = request.message_id.hyphenated().to_string();
     shapes.rows.insert((events(), row));
     assert_eq!(
-        ledger.observe(&events(), &shapes, now),
+        ledger.observe(&events(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
 
     // When the reply says it was sent, then the feedback still reads as sent
-    let settled = ledger.posted(
-        write,
-        Ok(accepted(ContinueOutcome::Continued(TxId(8)))),
-        &shapes,
-        now,
-    );
+    let settled = ledger
+        .posted(
+            write,
+            Ok(accepted(ContinueOutcome::Continued(TxId(8)))),
+            &shapes,
+            now,
+        )
+        .settled;
     assert_eq!(
         settled,
         [Settled::FeedbackAccepted {
@@ -960,8 +1002,8 @@ fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_reso
     let mut shapes = Shapes::default();
     let now = Instant::now();
     let write = send_and_resolve(&mut ledger, &["c1"]);
-    ledger.posted(write, Err(server_error()), &shapes, now);
-    assert!(ledger.take_due().is_empty());
+    let reply = ledger.posted(write, Err(server_error()), &shapes, now);
+    assert!(reply.follow_ups.is_empty());
 
     // When its message row arrives on the events shape
     let Some(Entry {
@@ -977,10 +1019,10 @@ fn a_send_and_resolve_whose_row_confirms_after_an_unknown_outcome_opens_its_reso
     };
     let row = request.message_id.hyphenated().to_string();
     shapes.rows.insert((events(), row));
-    ledger.observe(&events(), &shapes, now);
+    let observed = ledger.observe(&events(), &shapes, now);
 
     assert_eq!(
-        resolves_in(&ledger.take_due()),
+        resolves_in(&observed.follow_ups),
         vec![vec![CommentId::from("c1")]]
     );
 }
@@ -997,11 +1039,11 @@ fn a_refused_send_and_resolve_drops_its_resolve() {
         code: ErrorCode::Forbidden,
         message: String::new(),
     };
-    let settled = ledger.posted(write, Err(refused.clone()), &shapes, now);
+    let reply = ledger.posted(write, Err(refused.clone()), &shapes, now);
 
     // Then it settles as refused feedback, which no composer takes back as a draft
     assert_eq!(
-        settled,
+        reply.settled,
         [Settled::FeedbackRefused {
             write,
             artifact: "a1".into(),
@@ -1009,7 +1051,7 @@ fn a_refused_send_and_resolve_drops_its_resolve() {
         }]
     );
     // And no resolve is ever posted, so the threads stay open
-    assert!(ledger.take_due().is_empty());
+    assert!(reply.follow_ups.is_empty());
 }
 
 #[test]
@@ -1049,7 +1091,7 @@ fn a_resolve_confirms_when_a_root_left_the_shape() {
 
     // When the loaded shape reads one root resolved and the other no longer there
     shapes.comment_roots = Some(HashMap::from([("c1".into(), RootState::Resolved)]));
-    let settled = ledger.observe(&comments, &shapes, now);
+    let settled = ledger.observe(&comments, &shapes, now).settled;
 
     // Then the resolve is confirmed rather than waiting on a txid that may never come
     assert_eq!(settled, vec![Settled::Confirmed { write }]);
@@ -1066,11 +1108,11 @@ fn a_resolve_waits_while_a_root_is_open_or_the_shape_has_not_loaded() {
     ledger.posted(write, Err(server_error()), &shapes, now);
 
     // When the shape has not loaded, then nothing settles
-    assert!(ledger.observe(&comments, &shapes, now).is_empty());
+    assert!(ledger.observe(&comments, &shapes, now).settled.is_empty());
 
     // When the loaded shape still reads the root open, then nothing settles
     shapes.comment_roots = Some(HashMap::from([("c1".into(), RootState::Open)]));
-    assert!(ledger.observe(&comments, &shapes, now).is_empty());
+    assert!(ledger.observe(&comments, &shapes, now).settled.is_empty());
 }
 
 #[test]
@@ -1107,7 +1149,7 @@ fn a_queued_edit_shows_at_once_confirms_on_the_rows_text_and_is_never_reposted()
     // When the row reads the new text, then the edit confirms and stops overlaying it
     shapes.queued_texts.insert("q1".into(), "new".into());
     assert_eq!(
-        ledger.observe(&queued(), &shapes, now),
+        ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
     assert_eq!(ledger.edited("q1"), None);
@@ -1131,7 +1173,9 @@ fn an_edit_of_a_delivered_message_is_refused_and_the_queue_reads_as_it_was() {
         code: ErrorCode::QueuedMessageUpdateFailed,
         message: String::new(),
     };
-    let settled = ledger.posted(write, Err(why.clone()), &shapes, Instant::now());
+    let settled = ledger
+        .posted(write, Err(why.clone()), &shapes, Instant::now())
+        .settled;
 
     assert_eq!(
         settled,
@@ -1185,7 +1229,7 @@ fn session_updates_merge_newest_last_until_settled_and_a_refused_one_drops_out()
         code: ErrorCode::Forbidden,
         message: String::new(),
     };
-    let settled = ledger.posted(last, Err(why.clone()), &shapes, now);
+    let settled = ledger.posted(last, Err(why.clone()), &shapes, now).settled;
     assert_eq!(
         settled,
         [Settled::UpdateRefused {
@@ -1205,7 +1249,9 @@ fn session_updates_merge_newest_last_until_settled_and_a_refused_one_drops_out()
     let mut shapes = Shapes::default();
     shapes.txids.insert((Route::TaskSessions("t1".into()), 9));
     assert_eq!(
-        ledger.observe(&Route::TaskSessions("t1".into()), &shapes, now),
+        ledger
+            .observe(&Route::TaskSessions("t1".into()), &shapes, now)
+            .settled,
         [Settled::Confirmed { write: first }]
     );
 }
