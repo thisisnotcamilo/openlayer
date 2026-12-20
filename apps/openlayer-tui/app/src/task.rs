@@ -192,10 +192,14 @@ fn go_to_match(app: &mut App, forward: bool, count: Option<u32>) {
         .iter()
         .position(|session| Some(&session.id) == cursor.as_ref())
         .unwrap_or(0);
-    let titles = view
+    // As the list shows them, with a space for each line break.
+    let titles: Vec<String> = view
         .sessions
         .iter()
-        .map(|session| session.display_title().unwrap_or_default());
+        .map(|session| session.display_title().unwrap_or_default())
+        .map(|title| title.replace(char::is_control, " "))
+        .collect();
+    let titles = titles.iter().map(String::as_str);
     if let Some((to, wrapped)) = step_rows(titles, query, at, forward, count) {
         screen.cursor = view.sessions.get(to).map(|session| session.id.clone());
         if wrapped {
