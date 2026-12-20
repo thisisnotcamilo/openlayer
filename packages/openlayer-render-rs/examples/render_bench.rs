@@ -14,23 +14,20 @@
     reason = "raster math converts between f32 CSS px and u32 device px and 8-bit channels, bounded by the 8192 px cap"
 )]
 
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use openlayer_render::bench::{
-    PageMeasure, PageSlice, RenderRequest, RenderService, RenderSource, Rendered, Work,
-};
+use openlayer_render::bench::{PageMeasure, RenderService, Rendered, Work};
+use openlayer_render::protocol::{Fit, Page, PictureSource, Scale, Slicing};
 use openlayer_render::{RenderFault, Theme};
 
 const WIDTH_CSS: u32 = 1200;
 /// 64 rows of the TUI's fallback 16 CSS px cell, at the device scale.
 const SLICE_CSS: f32 = 64.0 * 16.0;
 
-fn max_height_css(source: &RenderSource) -> Option<u32> {
-    if matches!(source, RenderSource::Html { .. }) {
-        return None;
-    }
+fn max_height_css() -> Option<u32> {
     std::env::var("RENDER_BENCH_MAX_HEIGHT_CSS")
         .ok()
         .map(|h| h.parse().expect("a height in CSS px"))
@@ -56,24 +53,55 @@ enum Item {
 }
 
 impl Item {
-    fn source(&self) -> Option<RenderSource> {
-        Some(match self {
-            Item::Mermaid(source) => RenderSource::Mermaid {
-                source: source.as_str().into(),
-            },
+    /// The whole item as one raster. A page is one slice as tall as the whole-raster cap.
+    fn work(&self) -> Option<Work> {
+        let source = match self {
+            Item::Mermaid(source) => PictureSource::Mermaid(source.as_str().into()),
             Item::File(path) => match path.extension()?.to_str()? {
-                "png" | "jpg" | "jpeg" => RenderSource::Image {
-                    bytes: std::fs::read(path).ok()?.into(),
-                },
-                "html" => RenderSource::Html {
-                    text: std::fs::read_to_string(path).ok()?.into(),
-                },
-                "svg" => RenderSource::Svg {
-                    text: std::fs::read_to_string(path).ok()?.into(),
-                },
+                "png" | "jpg" | "jpeg" => PictureSource::Image(std::fs::read(path).ok()?.into()),
+                "svg" => PictureSource::Svg(std::fs::read_to_string(path).ok()?.into()),
+                "html" => {
+                    let html = std::fs::read_to_string(path).ok()?;
+                    return Some(page_slice(&page(&html), 8192.0, 0));
+                }
                 _ => return None,
             },
+        };
+        Some(Work::Picture {
+            source,
+            fit: Fit {
+                width_css: WIDTH_CSS,
+                max_height_css: max_height_css(),
+                scale: Scale::new(scale()),
+                theme: Theme::Light,
+            },
+            slicing: slicing(SLICE_CSS),
         })
+    }
+}
+
+fn page(html: &str) -> Page {
+    Page {
+        html: html.into(),
+        width_css: WIDTH_CSS,
+        scale: Scale::new(scale()),
+        theme: Theme::Light,
+    }
+}
+
+fn slicing(height_css: f32) -> Slicing {
+    Slicing {
+        slice_height_px: NonZeroU32::new((height_css * scale()).round() as u32)
+            .expect("a positive scale"),
+        cell_px: (NonZeroU32::MIN, NonZeroU32::MIN),
+    }
+}
+
+fn page_slice(page: &Page, height_css: f32, index: u32) -> Work {
+    Work::PageSlice {
+        page: page.clone(),
+        slicing: slicing(height_css),
+        index,
     }
 }
 
@@ -113,7 +141,7 @@ fn document_order(dir: &Path) -> Vec<Item> {
         }
     }
     for path in files {
-        if !seen.contains(&path) && Item::File(path.clone()).source().is_some() {
+        if !seen.contains(&path) && Item::File(path.clone()).work().is_some() {
             items.push(Item::File(path));
         }
     }
@@ -163,40 +191,26 @@ fn one(target: &Path) {
         Some((dir, index)) => document_order(Path::new(dir)).swap_remove(index.parse().unwrap()),
         None => Item::File(PathBuf::from(&*target)),
     };
-    let source = item.source().unwrap();
+    let work = item.work().unwrap();
     let service = RenderService::start().unwrap();
-    let (first, outcome) = run(&service, Work::Raster(whole_request(source.clone())));
+    let (first, outcome) = run(&service, work.clone());
     let first_total = process_start.elapsed();
-    let warm: Vec<f64> = (0..2)
-        .map(|_| {
-            run(&service, Work::Raster(whole_request(source.clone())))
-                .0
-                .as_secs_f64()
-                * 1e3
-        })
-        .collect();
+    let warm: Vec<f64> = (0..2).map(|_| ms(run(&service, work.clone()).0)).collect();
     println!(
         r#"{{"kind":"{}","ok":{},"scale":{},"max_height_css":{},"first_ms":{:.2},"first_from_process_start_ms":{:.2},"warm_ms":[{:.2},{:.2}]}}"#,
         kind(&item),
         outcome.is_ok(),
         scale(),
-        max_height_css(&source).map_or("null".into(), |h| h.to_string()),
+        match &work {
+            Work::Picture { fit, .. } => fit.max_height_css,
+            _ => None,
+        }
+        .map_or("null".into(), |h| h.to_string()),
         first.as_secs_f64() * 1e3,
         first_total.as_secs_f64() * 1e3,
         warm[0],
         warm[1]
     );
-}
-
-fn whole_request(source: RenderSource) -> RenderRequest {
-    RenderRequest {
-        max_height_css: max_height_css(&source),
-        source,
-        width_css: WIDTH_CSS,
-        scale: scale(),
-        theme: Theme::Light,
-        slice: None,
-    }
 }
 
 fn ms(duration: Duration) -> f64 {
@@ -206,23 +220,17 @@ fn ms(duration: Duration) -> f64 {
 /// A changed page on a fresh pool forces a re-parse.
 fn slices(path: &Path) {
     let process_start = Instant::now();
-    let source = Item::File(path.to_path_buf())
-        .source()
-        .expect("an HTML file");
+    let html = std::fs::read_to_string(path).expect("an HTML file");
     let service = RenderService::start().unwrap();
-    let page = whole_request(source.clone());
+    let page = page(&html);
     let (measure_time, measured) = run(&service, Work::Measure(page.clone()));
-    let Ok(Rendered::Page(PageMeasure { css_height, .. })) = measured else {
+    let Ok(Rendered::Measured(PageMeasure { css_height, .. })) = measured else {
         panic!("measured: {measured:?}")
     };
     let height_px = (SLICE_CSS * scale()).round() as u32;
     let count = (css_height * scale() / height_px as f32).ceil().max(1.0) as u32;
-    let slice = |service: &RenderService, page: &RenderRequest, index: u32| {
-        let request = RenderRequest {
-            slice: Some(PageSlice { height_px, index }),
-            ..page.clone()
-        };
-        let (time, outcome) = run(service, Work::Raster(request));
+    let slice = |service: &RenderService, page: &Page, index: u32| {
+        let (time, outcome) = run(service, page_slice(page, SLICE_CSS, index));
         assert!(outcome.is_ok(), "slice {index}: {outcome:?}");
         ms(time)
     };
@@ -232,13 +240,8 @@ fn slices(path: &Path) {
     let fresh = RenderService::start().unwrap();
     // Let the font preload finish, so the re-parse is not charged for it.
     slice(&fresh, &page, count - 1);
-    let RenderSource::Html { text } = &source else {
-        unreachable!("an HTML file")
-    };
-    let other = RenderRequest {
-        source: RenderSource::Html {
-            text: format!("{text}<!-- other -->").into(),
-        },
+    let other = Page {
+        html: format!("{html}<!-- other -->").into(),
         ..page.clone()
     };
     let reparse_ms = slice(&fresh, &other, 0);

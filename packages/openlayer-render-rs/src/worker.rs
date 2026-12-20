@@ -8,10 +8,9 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
 use crate::protocol::{
-    Compressed, FrameError, Job, JobId, PROTOCOL_VERSION, PictureSource, Reply, Slicing, read_job,
-    write_reply,
+    Compressed, FrameError, Job, JobId, PROTOCOL_VERSION, Reply, Slicing, read_job, write_reply,
 };
-use crate::{PageSlice, Raster, RenderRequest, RenderService, RenderSource, Rendered, Work};
+use crate::{Raster, RenderService, Rendered, Work};
 
 /// Replies still owed when the input ends are dropped: the TUI closed the pipe because it no
 /// longer wants them.
@@ -34,15 +33,37 @@ pub fn serve(mut input: impl Read + Send, output: impl Write + Send) -> Result<(
             Ok(())
         });
         let read = loop {
-            match read_job(&mut input) {
-                Ok(Some((id, Job::Retain(keep)))) => {
-                    let _ = id;
-                    service.retain(&keep.iter().map(|id| id.0).collect::<Vec<_>>());
-                }
-                Ok(Some((id, job))) => request(&service, id, job, &replies),
+            let (id, job) = match read_job(&mut input) {
+                Ok(Some(job)) => job,
                 Ok(None) => break Ok(()),
                 Err(error) => break Err(error),
-            }
+            };
+            let work = match job {
+                Job::Retain(keep) => {
+                    service.retain(&keep.iter().map(|id| id.0).collect::<Vec<_>>());
+                    continue;
+                }
+                Job::Picture {
+                    source,
+                    fit,
+                    slicing,
+                } => Work::Picture {
+                    source,
+                    fit,
+                    slicing,
+                },
+                Job::Measure(page) => Work::Measure(page),
+                Job::PageSlice {
+                    page,
+                    slicing,
+                    index,
+                } => Work::PageSlice {
+                    page,
+                    slicing,
+                    index,
+                },
+            };
+            request(&service, id, work, &replies);
         };
         drop(service);
         let _ = replies.send(None);
@@ -51,64 +72,7 @@ pub fn serve(mut input: impl Read + Send, output: impl Write + Send) -> Result<(
     })
 }
 
-fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<Option<Reply>>) {
-    /// What the job's outcome is sent as.
-    enum Answer {
-        Picture(Slicing),
-        Measured,
-        Slice(Slicing),
-    }
-    let (work, answer) = match job {
-        Job::Picture {
-            source,
-            fit,
-            slicing,
-        } => (
-            Work::Raster(RenderRequest {
-                source: match source {
-                    PictureSource::Image(bytes) => RenderSource::Image { bytes },
-                    PictureSource::Svg(text) => RenderSource::Svg { text },
-                    PictureSource::Mermaid(source) => RenderSource::Mermaid { source },
-                },
-                width_css: fit.width_css,
-                max_height_css: fit.max_height_css,
-                scale: fit.scale.get(),
-                theme: fit.theme,
-                slice: None,
-            }),
-            Answer::Picture(slicing),
-        ),
-        Job::Measure(page) => (
-            Work::Measure(RenderRequest {
-                source: RenderSource::Html { text: page.html },
-                width_css: page.width_css,
-                max_height_css: None,
-                scale: page.scale.get(),
-                theme: page.theme,
-                slice: None,
-            }),
-            Answer::Measured,
-        ),
-        Job::PageSlice {
-            page,
-            slicing,
-            index,
-        } => (
-            Work::Raster(RenderRequest {
-                source: RenderSource::Html { text: page.html },
-                width_css: page.width_css,
-                max_height_css: None,
-                scale: page.scale.get(),
-                theme: page.theme,
-                slice: Some(PageSlice {
-                    height_px: slicing.slice_height_px.get(),
-                    index,
-                }),
-            }),
-            Answer::Slice(slicing),
-        ),
-        Job::Retain(_) => return,
-    };
+fn request(service: &RenderService, id: JobId, work: Work, replies: &mpsc::Sender<Option<Reply>>) {
     let started = replies.clone();
     let done = replies.clone();
     service.request(
@@ -118,22 +82,21 @@ fn request(service: &RenderService, id: JobId, job: Job, replies: &mpsc::Sender<
             let _ = started.send(Some(Reply::Started(id)));
         },
         move |outcome| {
-            let reply = match (outcome, answer) {
-                (Err(fault), _) => Reply::Failed { id, fault },
-                (Ok(Rendered::Page(page)), Answer::Measured) => Reply::Measured {
+            let reply = match outcome {
+                Err(fault) => Reply::Failed { id, fault },
+                Ok(Rendered::Picture { raster, slicing }) => Reply::Picture {
+                    id,
+                    slices: slices(&raster, slicing),
+                },
+                Ok(Rendered::Measured(page)) => Reply::Measured {
                     id,
                     height_css: page.css_height,
                     notes: page.notes,
                 },
-                (Ok(Rendered::Raster(raster)), Answer::Picture(slicing)) => Reply::Picture {
-                    id,
-                    slices: slices(&raster, slicing),
-                },
-                (Ok(Rendered::Raster(raster)), Answer::Slice(slicing)) => Reply::Slice {
+                Ok(Rendered::Slice { raster, slicing }) => Reply::Slice {
                     id,
                     slice: deflate(&raster, 0..raster.height, slicing),
                 },
-                (Ok(_), _) => return,
             };
             let _ = done.send(Some(reply));
         },
@@ -184,7 +147,7 @@ mod tests {
 
     use super::*;
     use crate::Theme;
-    use crate::protocol::{Fit, Page, RenderFault, Scale, read_reply, write_job};
+    use crate::protocol::{Fit, Page, PictureSource, RenderFault, Scale, read_reply, write_job};
 
     fn inflate(slice: &Compressed) -> Vec<u8> {
         let mut rgba = Vec::new();

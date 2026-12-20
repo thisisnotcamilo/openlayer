@@ -16,6 +16,7 @@
     reason = "raster math converts between f32 CSS px and u32 device px and 8-bit channels, bounded by the 8192 px cap; SSIM keeps its paper's single-letter names"
 )]
 
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -23,7 +24,8 @@ use std::time::Duration;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, RgbaImage};
 use openlayer_render::Theme;
-use openlayer_render::bench::{Raster, RenderRequest, RenderService, RenderSource, Rendered, Work};
+use openlayer_render::bench::{Raster, RenderService, Rendered, Work};
+use openlayer_render::protocol::{Fit, Page, PictureSource, Scale, Slicing};
 
 /// S5's band edges.
 const BANDS: [f64; 3] = [0.9, 0.8, 0.7];
@@ -109,42 +111,55 @@ fn band(score: f64) -> usize {
     BANDS.iter().position(|edge| score >= *edge).unwrap_or(3)
 }
 
-fn raster(service: &RenderService, request: RenderRequest) -> Result<Raster, String> {
+/// One slice as tall as the TUI's whole-raster cap holds every page scored here.
+const WHOLE: Slicing = Slicing {
+    slice_height_px: NonZeroU32::new(8192).unwrap(),
+    cell_px: (NonZeroU32::MIN, NonZeroU32::MIN),
+};
+
+fn raster(service: &RenderService, work: Work) -> Result<Raster, String> {
     let (tx, rx) = mpsc::channel();
-    service.request(
-        0,
-        Work::Raster(request),
-        || {},
-        move |outcome| tx.send(outcome).unwrap(),
-    );
+    service.request(0, work, || {}, move |outcome| tx.send(outcome).unwrap());
     match rx.recv_timeout(Duration::from_secs(120)).expect("on_done") {
-        Ok(Rendered::Raster(raster)) => Ok(raster),
+        Ok(Rendered::Picture { raster, .. } | Rendered::Slice { raster, .. }) => Ok(raster),
         other => Err(format!("{other:?}")),
     }
 }
 
-fn render(service: &RenderService, key: &str, source: RenderSource, theme: Theme) -> RgbaImage {
-    let request = RenderRequest {
+fn picture(source: PictureSource, width_css: u32, theme: Theme) -> Work {
+    Work::Picture {
         source,
-        width_css: 1200,
-        max_height_css: None,
-        scale: 1.0,
-        theme,
-        slice: None,
-    };
-    match raster(service, request) {
+        fit: Fit {
+            width_css,
+            max_height_css: None,
+            scale: Scale::new(1.0),
+            theme,
+        },
+        slicing: WHOLE,
+    }
+}
+
+fn render(service: &RenderService, key: &str, work: Work) -> RgbaImage {
+    match raster(service, work) {
         Ok(r) => RgbaImage::from_raw(r.width, r.height, r.rgba.to_vec()).unwrap(),
         Err(error) => panic!("{key}: {error}"),
     }
 }
 
-fn source_for(path: &Path) -> RenderSource {
+fn work_for(path: &Path, theme: Theme) -> Work {
     let text = std::fs::read_to_string(path).unwrap();
     match path.extension().and_then(|e| e.to_str()) {
-        Some("mmd") => RenderSource::Mermaid {
-            source: text.into(),
+        Some("mmd") => picture(PictureSource::Mermaid(text.into()), 1200, theme),
+        _ => Work::PageSlice {
+            page: Page {
+                html: text.into(),
+                width_css: 1200,
+                scale: Scale::new(1.0),
+                theme,
+            },
+            slicing: WHOLE,
+            index: 0,
         },
-        _ => RenderSource::Html { text: text.into() },
     }
 }
 
@@ -156,8 +171,7 @@ fn score_all(sources: &[PathBuf], refs: &Path, theme: Theme) -> Vec<(String, Sco
             let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
             let reference = image::open(refs.join(format!("{stem}.png"))).unwrap();
             let key = format!("{stem}-{theme:?}");
-            let candidate =
-                DynamicImage::ImageRgba8(render(&service, &key, source_for(path), theme));
+            let candidate = DynamicImage::ImageRgba8(render(&service, &key, work_for(path, theme)));
             // Set RENDER_DUMP_DIR to look at the candidates; keep it outside git for OD-97.
             if let Some(dir) = std::env::var_os("RENDER_DUMP_DIR") {
                 candidate
@@ -382,17 +396,9 @@ fn image_downscale_matches_float_lanczos3() {
     for path in &pngs {
         let original = image::open(path).unwrap();
         let width = (original.width() / 2).max(1);
-        let request = RenderRequest {
-            source: RenderSource::Image {
-                bytes: std::fs::read(path).unwrap().into(),
-            },
-            width_css: width,
-            max_height_css: None,
-            scale: 1.0,
-            theme: Theme::Light,
-            slice: None,
-        };
-        let r = raster(&service, request).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let source = PictureSource::Image(std::fs::read(path).unwrap().into());
+        let r = raster(&service, picture(source, width, Theme::Light))
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let ours = RgbaImage::from_raw(r.width, r.height, r.rgba.to_vec()).unwrap();
         let float = original.resize_exact(r.width, r.height, FilterType::Lanczos3);
         let ssim = image_compare::gray_similarity_structure(

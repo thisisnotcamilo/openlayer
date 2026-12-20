@@ -18,19 +18,16 @@ mod renderers;
 pub mod worker;
 
 use std::collections::{HashSet, VecDeque};
-use std::hash::{Hash, Hasher};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
+use protocol::{Fit, Page, PictureSource, Slicing};
 pub use protocol::{PageNotes, RenderFault};
 use renderers::Renderers;
 
 #[cfg(feature = "bench")]
 pub mod bench {
-    pub use crate::{
-        PageMeasure, PageSlice, Raster, RenderPoolError, RenderRequest, RenderService,
-        RenderSource, Rendered, Work,
-    };
+    pub use crate::{PageMeasure, Raster, RenderPoolError, RenderService, Rendered, Work};
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -39,83 +36,33 @@ pub struct RenderPoolError(#[source] std::io::Error);
 
 type Result<T, E = RenderPoolError> = std::result::Result<T, E>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum RenderSource {
-    Image { bytes: Arc<[u8]> },
-    Svg { text: Arc<str> },
-    Mermaid { source: Arc<str> },
-    Html { text: Arc<str> },
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Theme {
     Light,
     Dark,
 }
 
-/// One slice of a laid-out page, in device rows: rows `index * height_px` onward, the last
-/// slice only as tall as what is left of the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PageSlice {
-    pub height_px: u32,
-    pub index: u32,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RenderRequest {
-    pub source: RenderSource,
-    /// The widest box the caller can show, in CSS px. HTML lays out at exactly this width.
-    /// SVG and Mermaid draw at their natural CSS size, shrunk to fit. Images treat one
-    /// pixel as one device pixel and never upscale.
-    pub width_css: u32,
-    /// The tallest box the caller can show, in CSS px. A taller raster is scaled down as a
-    /// whole, keeping its aspect ratio, never cropped. `None` keeps the full height, which
-    /// is cut off at 8192 CSS px for whole rasters; page slices have no cap.
-    pub max_height_css: Option<u32>,
-    /// Device pixels per CSS px. The raster comes back this many times larger than its
-    /// CSS size, so its CSS height is `height / scale`.
-    pub scale: f32,
-    pub theme: Theme,
-    /// HTML only: paint this slice of the page instead of the whole page.
-    pub slice: Option<PageSlice>,
-}
-
-impl RenderRequest {
-    /// The laid-out page this request paints from: everything that changes its layout.
-    fn page(&self) -> Option<PageKey> {
-        let RenderSource::Html { text } = &self.source else {
-            return None;
-        };
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        text.hash(&mut hasher);
-        Some(PageKey {
-            html: hasher.finish(),
-            width_css: self.width_css,
-            scale_bits: self.scale.to_bits(),
-            theme: self.theme,
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct PageKey {
-    html: u64,
-    width_css: u32,
-    scale_bits: u32,
-    theme: Theme,
-}
-
+/// `protocol::Job` without `Retain`, which the pool takes as its own call.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Work {
-    /// A whole raster, or one slice of a page.
-    Raster(RenderRequest),
-    Measure(RenderRequest),
+    Picture {
+        source: PictureSource,
+        fit: Fit,
+        slicing: Slicing,
+    },
+    Measure(Page),
+    PageSlice {
+        page: Page,
+        slicing: Slicing,
+        index: u32,
+    },
 }
 
 impl Work {
-    fn request(&self) -> &RenderRequest {
+    fn page(&self) -> Option<&Page> {
         match self {
-            Work::Raster(request) | Work::Measure(request) => request,
+            Work::Picture { .. } => None,
+            Work::Measure(page) | Work::PageSlice { page, .. } => Some(page),
         }
     }
 }
@@ -136,8 +83,9 @@ pub struct PageMeasure {
 
 #[derive(Debug, Clone)]
 pub enum Rendered {
-    Raster(Raster),
-    Page(PageMeasure),
+    Picture { raster: Raster, slicing: Slicing },
+    Measured(PageMeasure),
+    Slice { raster: Raster, slicing: Slicing },
 }
 
 /// A large mockup peaks near 100 MB while it renders, so each thread adds that against the 400 MB
@@ -154,7 +102,6 @@ type MakeRender = Arc<dyn Fn() -> Render + Send + Sync>;
 
 struct Job {
     id: u64,
-    page: Option<PageKey>,
     work: Work,
     on_start: OnStart,
     on_done: OnDone,
@@ -163,26 +110,27 @@ struct Job {
 struct State {
     queue: VecDeque<Job>,
     /// The page each thread keeps laid out, so later slices skip parsing and layout.
-    pages: [Option<PageKey>; WORKERS],
+    pages: [Option<Page>; WORKERS],
     shutdown: bool,
 }
 
 impl State {
     fn take(&mut self, worker: usize) -> Option<Job> {
-        let held = |w: usize, page: &PageKey| self.pages[w].as_ref() == Some(page);
+        let held = |w: usize, page: &Page| self.pages[w].as_ref() == Some(page);
         let index = self
             .queue
             .iter()
-            .position(|job| job.page.is_some_and(|p| held(worker, &p)))
+            .position(|job| job.work.page().is_some_and(|p| held(worker, p)))
             .or_else(|| {
                 self.queue.iter().position(|job| {
-                    job.page
-                        .is_none_or(|p| !(0..WORKERS).any(|w| w != worker && held(w, &p)))
+                    job.work
+                        .page()
+                        .is_none_or(|p| !(0..WORKERS).any(|w| w != worker && held(w, p)))
                 })
             })?;
         let job = self.queue.remove(index)?;
-        if let Some(page) = job.page {
-            self.pages[worker] = Some(page);
+        if let Some(page) = job.work.page() {
+            self.pages[worker] = Some(page.clone());
         }
         Some(job)
     }
@@ -216,8 +164,23 @@ impl RenderService {
         Self::start_with(Arc::new(|| {
             let mut renderers = Renderers::new();
             Box::new(move |work| match work {
-                Work::Raster(request) => renderers.render(request).map(Rendered::Raster),
-                Work::Measure(request) => renderers.measure(request).map(Rendered::Page),
+                Work::Picture {
+                    source,
+                    fit,
+                    slicing,
+                } => Ok(Rendered::Picture {
+                    raster: renderers.picture(source, fit)?,
+                    slicing: *slicing,
+                }),
+                Work::Measure(page) => renderers.measure(page).map(Rendered::Measured),
+                Work::PageSlice {
+                    page,
+                    slicing,
+                    index,
+                } => Ok(Rendered::Slice {
+                    raster: renderers.page_slice(page, slicing.slice_height_px, *index)?,
+                    slicing: *slicing,
+                }),
             })
         }))
     }
@@ -254,7 +217,6 @@ impl RenderService {
     ) {
         let job = Job {
             id,
-            page: work.request().page(),
             work,
             on_start: Box::new(on_start),
             on_done: Box::new(on_done),
@@ -324,6 +286,8 @@ fn work(shared: &Shared, worker: usize, make_render: &(dyn Fn() -> Render + Send
 #[cfg(test)]
 mod tests {
     use super::*;
+    use protocol::Scale;
+    use std::num::NonZeroU32;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -343,13 +307,22 @@ mod tests {
             let script = self.clone();
             RenderService::start_with(Arc::new(move || {
                 let script = script.clone();
-                Box::new(move |work| Ok(Rendered::Raster(script.render(work))))
+                Box::new(move |work| {
+                    Ok(Rendered::Picture {
+                        raster: script.render(work),
+                        slicing: slicing(),
+                    })
+                })
             }))
             .unwrap()
         }
 
         fn render(&self, work: &Work) -> Raster {
-            let RenderSource::Svg { text } = &work.request().source else {
+            let Work::Picture {
+                source: PictureSource::Svg(text),
+                ..
+            } = work
+            else {
                 unreachable!()
             };
             self.rendered.lock().unwrap().push(text.to_string());
@@ -406,21 +379,28 @@ mod tests {
         }
     }
 
-    fn request(source: RenderSource) -> RenderRequest {
-        RenderRequest {
+    fn slicing() -> Slicing {
+        Slicing {
+            slice_height_px: NonZeroU32::new(2048).expect("non-zero"),
+            cell_px: (NonZeroU32::MIN, NonZeroU32::MIN),
+        }
+    }
+
+    fn picture(source: PictureSource, scale: f32) -> Work {
+        Work::Picture {
             source,
-            width_css: 100,
-            max_height_css: None,
-            scale: 1.0,
-            theme: Theme::Dark,
-            slice: None,
+            fit: Fit {
+                width_css: 100,
+                max_height_css: None,
+                scale: Scale::new(scale),
+                theme: Theme::Dark,
+            },
+            slicing: slicing(),
         }
     }
 
     fn svg(script: &str) -> Work {
-        Work::Raster(request(RenderSource::Svg {
-            text: script.into(),
-        }))
+        picture(PictureSource::Svg(script.into()), 1.0)
     }
 
     fn render(service: &RenderService, work: Work) -> std::result::Result<Rendered, RenderFault> {
@@ -431,7 +411,7 @@ mod tests {
 
     fn raster_of(outcome: std::result::Result<Rendered, RenderFault>) -> Raster {
         match outcome {
-            Ok(Rendered::Raster(raster)) => raster,
+            Ok(Rendered::Picture { raster, .. } | Rendered::Slice { raster, .. }) => raster,
             other => panic!("expected a raster, got {other:?}"),
         }
     }
@@ -492,14 +472,50 @@ mod tests {
         }
     }
 
-    fn page(slice: Option<PageSlice>, html: &str) -> RenderRequest {
-        RenderRequest {
-            slice,
+    fn page(html: &str) -> Page {
+        Page {
+            html: html.into(),
             width_css: 50,
-            scale: 2.0,
+            scale: Scale::new(2.0),
             theme: Theme::Light,
-            ..request(RenderSource::Html { text: html.into() })
         }
+    }
+
+    fn page_slice(html: &str, index: u32) -> Work {
+        Work::PageSlice {
+            page: page(html),
+            slicing: slicing(),
+            index,
+        }
+    }
+
+    #[test]
+    fn a_page_slice_goes_to_the_thread_that_holds_its_page() {
+        let job = |id, work| Job {
+            id,
+            work,
+            on_start: Box::new(|| {}),
+            on_done: Box::new(|_| {}),
+        };
+        let mut state = State {
+            queue: VecDeque::new(),
+            pages: Default::default(),
+            shutdown: false,
+        };
+        // Given thread 0 holds page a
+        state.queue.push_back(job(1, Work::Measure(page("a"))));
+        assert_eq!(state.take(0).map(|job| job.id), Some(1));
+        // When slices of it, each with its own copy of the html, queue around other work
+        state.queue.extend([
+            job(2, page_slice("a", 0)),
+            job(3, page_slice("b", 0)),
+            job(4, page_slice("a", 1)),
+        ]);
+        // Then thread 1 leaves them, even with nothing else to do, and thread 0 takes them
+        assert_eq!(state.take(1).map(|job| job.id), Some(3));
+        assert!(state.take(1).is_none());
+        assert_eq!(state.take(0).map(|job| job.id), Some(2));
+        assert_eq!(state.take(0).map(|job| job.id), Some(4));
     }
 
     #[test]
@@ -508,22 +524,16 @@ mod tests {
         // A 2500 CSS px page at 2x is 5000 device rows: slices of 2048, 2048, and 904.
         let html =
             r#"<body style="margin:0"><div style="height:2500px;background:#00f"></div></body>"#;
-        let Ok(Rendered::Page(measure)) = render(&service, Work::Measure(page(None, html))) else {
+        let Ok(Rendered::Measured(measure)) = render(&service, Work::Measure(page(html))) else {
             panic!("measured")
         };
         assert_eq!(measure.css_height.round() as u32, 2500);
         assert_eq!(measure.notes, PageNotes::default());
-        let slice = |index| {
-            Some(PageSlice {
-                height_px: 2048,
-                index,
-            })
-        };
-        let last = raster_of(render(&service, Work::Raster(page(slice(2), html))));
+        let last = raster_of(render(&service, page_slice(html, 2)));
         assert_eq!((last.width, last.height), (100, 5000 - 2 * 2048));
         assert_eq!(&last.rgba[..4], &[0, 0, 255, 255]);
         assert!(matches!(
-            render(&service, Work::Raster(page(slice(3), html))),
+            render(&service, page_slice(html, 3)),
             Err(RenderFault::NoSuchSlice { index: 3 })
         ));
     }
@@ -531,8 +541,8 @@ mod tests {
     #[test]
     fn a_page_with_scripts_or_external_resources_says_so_when_measured() {
         let service = RenderService::start().unwrap();
-        let notes = |html: &str| match render(&service, Work::Measure(page(None, html))) {
-            Ok(Rendered::Page(measure)) => measure.notes,
+        let notes = |html: &str| match render(&service, Work::Measure(page(html))) {
+            Ok(Rendered::Measured(measure)) => measure.notes,
             other => panic!("measured: {other:?}"),
         };
         assert_eq!(
@@ -562,7 +572,7 @@ mod tests {
         );
     }
 
-    fn png(width: u32) -> RenderSource {
+    fn png(width: u32) -> PictureSource {
         let mut bytes = Vec::new();
         image::RgbImage::from_fn(width, 300, |x, y| image::Rgb([x as u8, y as u8, 7]))
             .write_to(
@@ -570,9 +580,7 @@ mod tests {
                 image::ImageFormat::Png,
             )
             .unwrap();
-        RenderSource::Image {
-            bytes: bytes.into(),
-        }
+        PictureSource::Image(bytes.into())
     }
 
     #[test]
@@ -583,11 +591,12 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         for (id, width) in [(1, 900), (2, 901)] {
             let tx = tx.clone();
-            let work = Work::Raster(RenderRequest {
-                scale: 2.0,
-                ..request(png(width))
-            });
-            service.request(id, work, || {}, move |_| tx.send(()).unwrap());
+            service.request(
+                id,
+                picture(png(width), 2.0),
+                || {},
+                move |_| tx.send(()).unwrap(),
+            );
         }
         for _ in 0..2 {
             rx.recv_timeout(TIMEOUT).expect("an image lands");
@@ -604,15 +613,13 @@ mod tests {
         let (image_tx, image_rx) = mpsc::channel();
         service.request(
             1,
-            Work::Raster(request(png(400))),
+            picture(png(400), 1.0),
             || {},
             move |_| image_tx.send(()).unwrap(),
         );
-        let svg = request(RenderSource::Svg {
-            text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.into(),
-        });
-        assert!(render(&service, Work::Raster(svg)).is_ok());
-        assert!(render(&service, Work::Measure(page(None, "<p>hi</p>"))).is_ok());
+        let empty = svg(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#);
+        assert!(render(&service, empty).is_ok());
+        assert!(render(&service, Work::Measure(page("<p>hi</p>"))).is_ok());
         assert_eq!(
             image_rx.try_recv(),
             Err(mpsc::TryRecvError::Empty),
@@ -625,29 +632,23 @@ mod tests {
     #[test]
     fn the_real_pool_renders_svg_and_types_its_input_faults() {
         let service = RenderService::start().unwrap();
-        let svg = request(RenderSource::Svg {
-            text: r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>"#.into(),
-        });
-        let raster = raster_of(render(&service, Work::Raster(svg)));
+        let red = svg(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>"#,
+        );
+        let raster = raster_of(render(&service, red));
         assert_eq!((raster.width, raster.height), (8, 8));
         assert_eq!(&raster.rgba[..4], &[255, 0, 0, 255]);
-        let fault = |source| render(&service, Work::Raster(request(source))).err();
+        let fault = |source| render(&service, picture(source, 1.0)).err();
         assert_eq!(
-            fault(RenderSource::Mermaid {
-                source: "this is not a diagram".into()
-            }),
+            fault(PictureSource::Mermaid("this is not a diagram".into())),
             Some(RenderFault::InvalidMermaid)
         );
         assert_eq!(
-            fault(RenderSource::Svg {
-                text: "<svg".into()
-            }),
+            fault(PictureSource::Svg("<svg".into())),
             Some(RenderFault::InvalidSvg)
         );
         assert_eq!(
-            fault(RenderSource::Image {
-                bytes: vec![1, 2, 3].into()
-            }),
+            fault(PictureSource::Image(vec![1, 2, 3].into())),
             Some(RenderFault::UnreadableImage)
         );
     }

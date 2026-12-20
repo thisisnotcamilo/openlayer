@@ -1,24 +1,23 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Cursor;
+use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
+use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer};
 use image::{DynamicImage, ImageReader, Limits};
 use peniko::kurbo::{Affine, Shape, Stroke, Vec2};
 use peniko::{BlendMode, Color, Fill, FontData, StyleRef};
 use regex::Regex;
 use resvg::{tiny_skia, usvg};
 
-use super::{
-    PageKey, PageMeasure, PageNotes, PageSlice, Raster, RenderFault, RenderRequest, RenderSource,
-    Theme,
-};
+use super::protocol::{self, Fit, PictureSource, Scale};
+use super::{PageMeasure, PageNotes, Raster, RenderFault, Theme};
 
 /// Whole rasters are cut off below this many CSS px, so the device cap grows with the scale
-/// and an image shows the same content at 1x and 2x. HTML pages shown at full height are
-/// painted in slices (`Page::slice`) and have no cap.
+/// and an image shows the same content at 1x and 2x. HTML pages are painted in slices
+/// (`Page::slice`) and have no cap.
 pub(super) const MAX_RASTER_HEIGHT_CSS: u32 = 8192;
 
 struct Target {
@@ -29,11 +28,15 @@ struct Target {
 
 impl Target {
     /// A scale that is not a positive number has no device size at all.
-    fn checked(request: &RenderRequest) -> Result<Self, RenderFault> {
+    fn checked(
+        width_css: u32,
+        max_height_css: Option<u32>,
+        scale: Scale,
+    ) -> Result<Self, RenderFault> {
         let target = Self {
-            width_css: request.width_css.max(1) as f32,
-            max_height_css: request.max_height_css.map(|h| h.max(1) as f32),
-            scale: request.scale,
+            width_css: width_css.max(1) as f32,
+            max_height_css: max_height_css.map(|h| h.max(1) as f32),
+            scale: scale.get(),
         };
         if !(target.scale.is_finite() && target.scale > 0.0) {
             return Err(RenderFault::TooLarge {
@@ -126,7 +129,7 @@ pub(super) struct Renderers {
     mermaid_light: merman::Renderer,
     mermaid_dark: merman::Renderer,
     /// One per thread, so the pool keeps two live documents.
-    page: Option<(PageKey, Page)>,
+    page: Option<(protocol::Page, Page)>,
 }
 
 impl Renderers {
@@ -138,47 +141,47 @@ impl Renderers {
         }
     }
 
-    /// Lays an HTML page out. Any other source is no page: `NoSuchSlice { index: 0 }`.
-    pub fn measure(&mut self, request: &RenderRequest) -> Result<PageMeasure, RenderFault> {
-        let target = Target::checked(request)?;
-        let page = self.page(request, &target)?;
+    pub fn measure(&mut self, page: &protocol::Page) -> Result<PageMeasure, RenderFault> {
+        let page = self.lay_out(page)?;
         Ok(PageMeasure {
             css_height: page.css_height,
             notes: page.notes,
         })
     }
 
-    fn page(&mut self, request: &RenderRequest, target: &Target) -> Result<&mut Page, RenderFault> {
-        let (RenderSource::Html { text }, Some(key)) = (&request.source, request.page()) else {
-            return Err(RenderFault::NoSuchSlice { index: 0 });
-        };
-        if self.page.as_ref().is_none_or(|(held, _)| *held != key) {
+    pub fn page_slice(
+        &mut self,
+        page: &protocol::Page,
+        height_px: NonZeroU32,
+        index: u32,
+    ) -> Result<Raster, RenderFault> {
+        self.lay_out(page)?.slice(height_px, index)
+    }
+
+    fn lay_out(&mut self, page: &protocol::Page) -> Result<&mut Page, RenderFault> {
+        let target = Target::checked(page.width_css, None, page.scale)?;
+        if self.page.as_ref().is_none_or(|(held, _)| held != page) {
             // Drop the old document before building the next, so a thread never holds two.
             self.page = None;
-            self.page = Some((key, Page::lay_out(text, target, request.theme)));
+            self.page = Some((page.clone(), Page::lay_out(&page.html, &target, page.theme)));
         }
         Ok(&mut self.page.as_mut().expect("just laid out").1)
     }
 
-    pub fn render(&mut self, request: &RenderRequest) -> Result<Raster, RenderFault> {
-        let target = Target::checked(request)?;
-        if let Some(slice) = request.slice {
-            return self.page(request, &target)?.slice(slice);
-        }
-        let theme = request.theme;
-        match &request.source {
-            RenderSource::Image { bytes } => render_image(bytes, &target),
-            RenderSource::Svg { text } => render_svg(text, &target, None),
-            RenderSource::Mermaid { source } => {
-                let engine = match theme {
+    pub fn picture(&self, source: &PictureSource, fit: &Fit) -> Result<Raster, RenderFault> {
+        let target = Target::checked(fit.width_css, fit.max_height_css, fit.scale)?;
+        match source {
+            PictureSource::Image(bytes) => render_image(bytes, &target),
+            PictureSource::Svg(text) => render_svg(text, &target, None),
+            PictureSource::Mermaid(source) => {
+                let engine = match fit.theme {
                     Theme::Light => &self.mermaid_light,
                     Theme::Dark => &self.mermaid_dark,
                 };
                 let svg = mermaid_to_svg(engine, source)?;
-                render_svg(&svg, &target, Some(palette(theme).bg))
+                render_svg(&svg, &target, Some(palette(fit.theme).bg))
                     .map_err(|_| RenderFault::InvalidMermaid)
             }
-            RenderSource::Html { text } => render_html(text, &target, theme),
         }
     }
 }
@@ -270,7 +273,8 @@ fn render_image(bytes: &[u8], target: &Target) -> Result<Raster, RenderFault> {
     let width = ((native_width as f32 * shrink).round().max(1.0) as u32).min(target.max_width_px());
     let height = (native_height as f32 * shrink).round().max(1.0) as u32;
     // Resize in the decoded pixel layout, so an RGB screenshot never gets a full-size RGBA copy;
-    // only the small result is converted.
+    // only the small result is converted. Lanczos3 matches ImageMagick's default resize (SSIM
+    // 1.00 on OD-97); Triangle and `thumbnail` blur screenshot text.
     let mut smaller = DynamicImage::new(width, height, image.color());
     let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
     Resizer::new()
@@ -301,35 +305,6 @@ fn rgba_rows(image: &DynamicImage, rows: u32) -> Raster {
         other => out.copy_from_slice(&other.to_rgba8().as_raw()[..bytes]),
     }
     raster
-}
-
-/// Lanczos3 matches ImageMagick's default resize (SSIM 1.00 on OD-97); Triangle and
-/// `thumbnail` blur screenshot text.
-fn lanczos3(
-    source: &impl fast_image_resize::IntoImageView,
-    width: u32,
-    height: u32,
-) -> Result<Raster, RenderFault> {
-    let too_large = |_| RenderFault::TooLarge {
-        width_px: width,
-        height_px: height,
-    };
-    let mut raster = blank(width, height);
-    let mut smaller = fast_image_resize::images::Image::from_slice_u8(
-        width,
-        height,
-        raster.pixels_mut(),
-        PixelType::U8x4,
-    )
-    .map_err(too_large)?;
-    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
-    Resizer::new()
-        .resize(source, &mut smaller, &options)
-        .map_err(|_| RenderFault::TooLarge {
-            width_px: width,
-            height_px: height,
-        })?;
-    Ok(raster)
 }
 
 /// Draws at natural CSS size times the scale, shrunk to fit the box like the web's
@@ -566,44 +541,17 @@ impl Page {
         Ok(raster)
     }
 
-    fn slice(&mut self, slice: PageSlice) -> Result<Raster, RenderFault> {
-        let height_px = slice.height_px.max(1);
-        let top = u64::from(slice.index) * u64::from(height_px);
-        let past = RenderFault::NoSuchSlice { index: slice.index };
+    /// Device rows `index * height_px` onward. The last slice is only as tall as what is left.
+    fn slice(&mut self, height_px: NonZeroU32, index: u32) -> Result<Raster, RenderFault> {
+        let height_px = height_px.get();
+        let top = u64::from(index) * u64::from(height_px);
+        let past = RenderFault::NoSuchSlice { index };
         let top = u32::try_from(top).map_err(|_| past)?;
         if top >= self.height_px() {
             return Err(past);
         }
         self.paint(top, (self.height_px() - top).min(height_px))
     }
-}
-
-fn render_html(text: &str, target: &Target, theme: Theme) -> Result<Raster, RenderFault> {
-    let mut page = Page::lay_out(text, target, theme);
-    let full_cap = (MAX_RASTER_HEIGHT_CSS as f32 * target.scale).max(1.0) as u32;
-    let height = page.height_px().min(full_cap);
-    // Paint at the layout's scale only: text is shaped at that scale, so painting smaller
-    // moves glyph runs without shrinking them and labels overlap their values.
-    // shortcut: a fitted page is cut at the full-height cap before it is shrunk, so a page
-    // taller than MAX_RASTER_HEIGHT_CSS loses its bottom when fitted; shrink slice by slice if
-    // fitted mockups that tall appear.
-    let raster = page.paint(0, height)?;
-    let shrink = target.fit(target.width_css, page.css_height) / target.scale;
-    if shrink >= 1.0 {
-        return Ok(raster);
-    }
-    let (width, height) = (raster.width, raster.height);
-    let source =
-        fast_image_resize::images::ImageRef::new(width, height, &raster.rgba, PixelType::U8x4)
-            .map_err(|_| RenderFault::TooLarge {
-                width_px: width,
-                height_px: height,
-            })?;
-    lanczos3(
-        &source,
-        ((width as f32 * shrink).round().max(1.0) as u32).min(width),
-        ((height as f32 * shrink).round().max(1.0) as u32).min(target.max_height_px()),
-    )
 }
 
 /// A scene that moves everything painted into it by `shift`, so a slice of a page can be
@@ -880,6 +828,11 @@ mod tests {
         raster.rgba[at..at + 4].try_into().unwrap()
     }
 
+    fn paint_page(html: &str, width_css: u32, scale: f32, theme: Theme) -> Raster {
+        let mut page = Page::lay_out(html, &target(width_css, None, scale), theme);
+        page.paint(0, page.height_px()).unwrap()
+    }
+
     #[test]
     fn mockup_backgrounds_load_from_data_urls_only() {
         // Given a mockup whose two boxes use a data: URL and a file URL as background images
@@ -895,7 +848,7 @@ mod tests {
             <body><div class="data"></div><div class="file"></div></body>"#,
             file.display()
         );
-        let image = render_html(&html, &target(1200, None, 1.0), Theme::Light).unwrap();
+        let image = paint_page(&html, 1200, 1.0, Theme::Light);
         // Then the data: box is red and the file box stays the white canvas
         assert_eq!(pixel(&image, 50, 50), [255, 0, 0, 255]);
         assert_eq!(pixel(&image, 50, 150), [255, 255, 255, 255]);
@@ -906,7 +859,7 @@ mod tests {
     fn mockups_lay_out_at_the_css_width_and_paint_at_the_scale() {
         // Given a mockup whose box is half of a 600 CSS px layout and a percentage of it
         let html = r#"<body style="margin:0"><div style="width:50%;height:100px;background:#000"></div></body>"#;
-        let image = render_html(html, &target(600, None, 2.0), Theme::Light).unwrap();
+        let image = paint_page(html, 600, 2.0, Theme::Light);
         // Then the box is 300 CSS px wide, painted as 600 by 200 device pixels
         assert_eq!((image.width, image.height), (1200, 200));
         assert_eq!(pixel(&image, 590, 190), [0, 0, 0, 255]);
@@ -914,91 +867,19 @@ mod tests {
     }
 
     #[test]
-    fn mockups_taller_than_the_box_shrink_whole_instead_of_cropping() {
-        // Given a 400 CSS px tall mockup with a black band at its bottom quarter
-        let html = r#"<body style="margin:0"><div style="height:300px"></div><div style="height:100px;background:#000"></div></body>"#;
-        let image = render_html(html, &target(600, Some(200), 2.0), Theme::Light).unwrap();
-        // Then the whole page is painted at half size, keeping its aspect ratio,
-        // and the band is still there at the bottom
-        assert_eq!((image.width, image.height), (600, 400));
-        assert_eq!(pixel(&image, 300, 290), [255, 255, 255, 255]);
-        assert_eq!(pixel(&image, 300, 310), [0, 0, 0, 255]);
-        assert_eq!(pixel(&image, 300, 399), [0, 0, 0, 255]);
-    }
-
-    fn luma(raster: &Raster) -> image::GrayImage {
-        RgbaImage::from_raw(raster.width, raster.height, raster.rgba.to_vec())
-            .map(|rgba| image::DynamicImage::ImageRgba8(rgba).to_luma8())
-            .unwrap()
-    }
-
-    #[test]
-    fn a_fitted_mockup_is_the_full_size_render_shrunk_so_labels_never_overlap_values() {
-        // Given a form of labels each followed by a value, the pattern that overlapped
-        // ("Customer NameTelenet SA") when the page was painted smaller than its layout
-        let rows: String = (0..24)
-            .map(|i| format!("<div class=row><span class=label>Field label {i}</span><span>Value text number {i}</span></div>"))
-            .collect();
-        let html = format!(
-            "<style>body{{margin:0;font:14px sans-serif}} .row{{display:flex;gap:8px;padding:4px 12px}} .label{{font-weight:600}}</style><body>{rows}</body>"
-        );
-        // When it renders fitted to a box a third of its height, and also at full size
-        let full = render_html(&html, &target(600, None, 2.0), Theme::Light).unwrap();
-        let fitted = render_html(
-            &html,
-            &target(600, Some(full.height / 6), 2.0),
-            Theme::Light,
-        )
-        .unwrap();
-        assert!(fitted.height <= full.height / 3);
-        // Then the fitted raster matches a Lanczos3 downscale of the full-size one. The
-        // floor sits between the old paint-smaller path (SSIM 0.22 on this page: text
-        // shaped at 2x, then placed at 0.67x, so glyph runs overlap) and the 1.0 an identical
-        // resize gives, leaving room for rounding of the target size.
-        let reference = image::imageops::resize(
-            &luma(&full),
-            fitted.width,
-            fitted.height,
-            image::imageops::FilterType::Lanczos3,
-        );
-        let ssim = image_compare::gray_similarity_structure(
-            &image_compare::Algorithm::MSSIMSimple,
-            &reference,
-            &luma(&fitted),
-        )
-        .unwrap()
-        .score;
-        eprintln!("fitted against downscaled SSIM {ssim:.3}");
-        assert!(ssim >= 0.95, "SSIM {ssim:.3}");
-    }
-
-    #[test]
     fn mockups_follow_the_theme_color_scheme() {
         let html = r#"<style>div{width:10px;height:10px;background:#fff}@media (prefers-color-scheme: dark){div{background:#000}}</style><body style="margin:0"><div></div></body>"#;
-        let light = render_html(html, &target(1200, None, 1.0), Theme::Light).unwrap();
-        let dark = render_html(html, &target(1200, None, 1.0), Theme::Dark).unwrap();
+        let light = paint_page(html, 1200, 1.0, Theme::Light);
+        let dark = paint_page(html, 1200, 1.0, Theme::Dark);
         assert_eq!(pixel(&light, 5, 5), [255, 255, 255, 255]);
         assert_eq!(pixel(&dark, 5, 5), [0, 0, 0, 255]);
-    }
-
-    #[test]
-    fn tall_mockups_are_cut_off_at_the_css_height_cap_at_any_scale() {
-        let html =
-            r#"<body style="margin:0"><div style="height:20000px;background:#000"></div></body>"#;
-        let image = render_html(html, &target(400, None, 1.0), Theme::Light).unwrap();
-        assert_eq!((image.width, image.height), (400, MAX_RASTER_HEIGHT_CSS));
-        let image = render_html(html, &target(400, None, 2.0), Theme::Light).unwrap();
-        assert_eq!(
-            (image.width, image.height),
-            (800, 2 * MAX_RASTER_HEIGHT_CSS)
-        );
     }
 
     #[test]
     fn the_tallest_od97_mockup_height_renders_whole_at_2x() {
         let html =
             r#"<body style="margin:0"><div style="height:5587px;background:#000"></div></body>"#;
-        let image = render_html(html, &target(800, None, 2.0), Theme::Light).unwrap();
+        let image = paint_page(html, 800, 2.0, Theme::Light);
         assert_eq!(image.height, 2 * 5587);
         assert_eq!(pixel(&image, 10, 2 * 5587 - 1), [0, 0, 0, 255]);
     }
@@ -1014,14 +895,7 @@ mod tests {
         )
     }
 
-    const SLICE_PX: usize = 512;
-
-    fn slice(index: u32) -> PageSlice {
-        PageSlice {
-            height_px: SLICE_PX as u32,
-            index,
-        }
-    }
+    const SLICE_PX: NonZeroU32 = NonZeroU32::new(512).unwrap();
 
     /// Paints `html` whole and in slices of `SLICE_PX`, and returns the whole raster, the
     /// stitched one, and the slice count.
@@ -1031,7 +905,7 @@ mod tests {
         let whole = page.paint(0, page.height_px()).unwrap();
         let mut stitched = Vec::new();
         let mut slices = 0;
-        while let Ok(raster) = page.slice(slice(slices)) {
+        while let Ok(raster) = page.slice(SLICE_PX, slices) {
             assert_eq!(raster.width, whole.width);
             stitched.extend_from_slice(&raster.rgba);
             slices += 1;
@@ -1056,8 +930,8 @@ mod tests {
         let near_seam = differing
             .iter()
             .filter(|(row, _)| {
-                let into = row % SLICE_PX;
-                !(2..SLICE_PX - 2).contains(&into)
+                let slice_px = SLICE_PX.get() as usize;
+                !(2..slice_px - 2).contains(&(row % slice_px))
             })
             .count();
         eprintln!(
@@ -1084,10 +958,10 @@ mod tests {
         assert_eq!(assert_seamless(&boxes_page(1001)), 4);
         // Then the last slice holds only the rows left: 1001 - 768 = 233 CSS px at 2x
         let mut page = Page::lay_out(&boxes_page(1001), &target(600, None, 2.0), Theme::Light);
-        let last = page.slice(slice(3)).unwrap();
+        let last = page.slice(SLICE_PX, 3).unwrap();
         assert_eq!(last.height, 2002 - 3 * 512);
         assert_eq!(
-            page.slice(slice(4)).err(),
+            page.slice(SLICE_PX, 4).err(),
             Some(RenderFault::NoSuchSlice { index: 4 })
         );
     }
@@ -1098,21 +972,16 @@ mod tests {
         // past vello_cpu's 65535 px pixmap
         let html = r#"<body style="margin:0"><div style="height:39990px"></div><div style="height:10px;background:#000"></div></body>"#;
         let mut renderers = Renderers::new();
-        let request = |slice| RenderRequest {
-            source: RenderSource::Html { text: html.into() },
+        let page = protocol::Page {
+            html: html.into(),
             width_css: 100,
-            max_height_css: None,
-            scale: 2.0,
+            scale: Scale::new(2.0),
             theme: Theme::Light,
-            slice,
         };
-        let measure = renderers.measure(&request(None)).unwrap();
+        let measure = renderers.measure(&page).unwrap();
         assert_eq!(measure.css_height.round() as u32, 40000);
         let last = renderers
-            .render(&request(Some(PageSlice {
-                height_px: 2048,
-                index: 39,
-            })))
+            .page_slice(&page, NonZeroU32::new(2048).unwrap(), 39)
             .unwrap();
         // Then the slice holds the page's last 128 device rows, and ends with the box
         assert_eq!((last.width, last.height), (200, 128));
@@ -1225,10 +1094,13 @@ mod tests {
                 let expected = if expected_width == 640 {
                     rgba.as_raw().clone()
                 } else {
-                    lanczos3(&rgba, raster.width, raster.height)
-                        .unwrap()
-                        .rgba
-                        .to_vec()
+                    let mut smaller = RgbaImage::new(raster.width, raster.height);
+                    let options = ResizeOptions::new()
+                        .resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
+                    Resizer::new()
+                        .resize(&rgba, &mut smaller, &options)
+                        .unwrap();
+                    smaller.into_raw()
                 };
                 assert!(
                     *raster.rgba == *expected,
@@ -1252,23 +1124,19 @@ mod tests {
 
     #[test]
     fn mermaid_draws_on_the_theme_background() {
-        let mut renderers = Renderers::new();
-        let source = RenderSource::Mermaid {
-            source: "flowchart LR\n  A --> B".into(),
-        };
+        let renderers = Renderers::new();
+        let source = PictureSource::Mermaid("flowchart LR\n  A --> B".into());
         for (theme, bg) in [
             (Theme::Light, [0xfd, 0xf6, 0xe3, 255]),
             (Theme::Dark, [0x00, 0x2b, 0x36, 255]),
         ] {
-            let request = RenderRequest {
-                source: source.clone(),
+            let fit = Fit {
                 width_css: 800,
                 max_height_css: None,
-                scale: 1.0,
+                scale: Scale::new(1.0),
                 theme,
-                slice: None,
             };
-            let raster = renderers.render(&request).unwrap();
+            let raster = renderers.picture(&source, &fit).unwrap();
             assert_eq!(&raster.rgba[..4], &bg, "{theme:?}");
         }
     }
