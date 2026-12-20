@@ -105,11 +105,11 @@ impl Shape {
     }
 
     /// A `must-refetch` resets the shape and drops the messages after it.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one pass over Electric's message kinds in protocol order"
     )]
-    pub fn apply_messages(&mut self, messages: Vec<Value>, next_handle: Option<String>) -> Batch {
+    pub fn apply_messages(&mut self, messages: Vec<Value>, next_handle: Option<&str>) -> Batch {
         let mut batch = Batch::default();
         for message in messages {
             let Value::Object(mut message) = message else {
@@ -123,7 +123,7 @@ impl Shape {
                     continue;
                 }
                 Some("must-refetch") => {
-                    self.reset(next_handle);
+                    self.reset(next_handle.map(str::to_owned));
                     return Batch {
                         must_refetch: true,
                         ..Batch::default()
@@ -267,7 +267,7 @@ impl Shape {
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build rows and wire values as JSON"
 )]
@@ -280,7 +280,7 @@ mod tests {
         let Value::Array(messages) = messages else {
             unreachable!()
         };
-        shape.apply_messages(messages, Some("next-handle".into()))
+        shape.apply_messages(messages, Some("next-handle"))
     }
 
     #[test]

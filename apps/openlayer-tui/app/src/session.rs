@@ -6,7 +6,9 @@ use openlayer_client::view::{
     Artifact, ArtifactId, Decision, ItemKey, PermissionsMode, QueuedMessage, Session,
     SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
 };
-use openlayer_client::{ApprovalId, Delivery, QueuedMessageId, SessionPatch, SessionTarget};
+use openlayer_client::{
+    ApprovalId, Delivery, QueuedMessageId, SessionPatch, SessionTarget, SubmitRefused,
+};
 
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
@@ -883,12 +885,14 @@ fn submit(app: &mut App, delivery: Delivery) -> bool {
         Ok(Submitted::Sending(_)) => screen.go(TranscriptCursor::Tail),
         Ok(Submitted::DeniedApproval { .. }) => {}
         Err(refused) => {
-            if let openlayer_client::SubmitRefused::CannotDeliver { text }
-            | openlayer_client::SubmitRefused::NoPromptAccess { text }
-            | openlayer_client::SubmitRefused::NotLoaded { text }
-            | openlayer_client::SubmitRefused::HostOffline { text } = &refused
-            {
-                screen.composer.restore(text);
+            match &refused {
+                SubmitRefused::Empty => {}
+                SubmitRefused::CannotDeliver { text }
+                | SubmitRefused::NoPromptAccess { text }
+                | SubmitRefused::NotLoaded { text }
+                | SubmitRefused::HostOffline { text } => {
+                    screen.composer.restore(text);
+                }
             }
             app.notify(Notice::Refused(Refused::Submit(refused)));
             return false;

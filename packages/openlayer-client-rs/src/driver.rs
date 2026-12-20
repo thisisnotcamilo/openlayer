@@ -938,7 +938,7 @@ async fn device_login(api: Api, file: SessionFile, out: mpsc::Sender<Input>) {
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build wire values as JSON"
 )]

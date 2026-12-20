@@ -15,24 +15,11 @@ pub(super) struct Register {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Span {
-    pub(super) linewise: bool,
-    pub(super) inclusive: bool,
-}
-
-impl Span {
-    pub(super) const LINES: Self = Self {
-        linewise: true,
-        inclusive: false,
-    };
-    pub(super) const EXCLUSIVE: Self = Self {
-        linewise: false,
-        inclusive: false,
-    };
-    pub(super) const INCLUSIVE: Self = Self {
-        linewise: false,
-        inclusive: true,
-    };
+pub(super) enum Span {
+    Lines,
+    /// The character at the far end stays.
+    Exclusive,
+    Inclusive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,10 +44,8 @@ impl Editor {
         let visual = self.in_visual();
         let start = from.min(self.cursor);
         let mut end = from.max(self.cursor);
-        let Span {
-            mut linewise,
-            mut inclusive,
-        } = span;
+        let mut linewise = span == Span::Lines;
+        let mut inclusive = span == Span::Inclusive;
         self.mode = Mode::Normal;
         self.cursor = start;
         self.wanted = None;
@@ -179,10 +164,7 @@ impl Editor {
         let lines = self.mode == Mode::VisualLine;
         let anchor = self.operated_anchor();
         let start = anchor.min(self.cursor);
-        let span = Span {
-            linewise: lines,
-            inclusive: true,
-        };
+        let span = if lines { Span::Lines } else { Span::Inclusive };
         let kept = self.register.clone();
         let line = line_start(&self.text, start);
         let end = line_end(&self.text, anchor.max(self.cursor));

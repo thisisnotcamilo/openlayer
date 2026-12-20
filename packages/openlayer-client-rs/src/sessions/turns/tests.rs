@@ -2,11 +2,6 @@
 //! corpus session folds to the same items whole, by turns, and fed through `EventLog` and
 //! `TranscriptCache` as shuffled delta splits. Plus the cache's pointer stability.
 
-#![allow(
-    clippy::disallowed_macros,
-    reason = "fixtures are JSON rows, decoded the way tests/transcript_parity.rs does"
-)]
-
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;

@@ -354,7 +354,7 @@ enum Part {
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build rows and wire values as JSON"
 )]

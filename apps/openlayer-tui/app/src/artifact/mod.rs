@@ -557,13 +557,10 @@ fn blocks(app: &App) -> usize {
         .unwrap_or(0)
 }
 
-fn pane_mut(app: &mut App) -> Option<(&mut ArtifactPane, FeedbackRoute)> {
+fn pane_mut(app: &mut App) -> Option<&mut ArtifactPane> {
     match &mut app.screen {
-        Screen::Session(screen) => Some((
-            &mut screen.artifacts,
-            FeedbackRoute::Session(screen.target.clone()),
-        )),
-        Screen::Task(screen) => Some((&mut screen.artifacts, FeedbackRoute::Task)),
+        Screen::Session(screen) => Some(&mut screen.artifacts),
+        Screen::Task(screen) => Some(&mut screen.artifacts),
         Screen::Home => None,
     }
 }
@@ -580,14 +577,6 @@ fn pane(app: &App) -> Option<&ArtifactPane> {
     match &app.screen {
         Screen::Session(screen) => Some(&screen.artifacts),
         Screen::Task(screen) => Some(&screen.artifacts),
-        Screen::Home => None,
-    }
-}
-
-fn task_of(app: &App) -> Option<openlayer_client::TaskId> {
-    match &app.screen {
-        Screen::Session(screen) => Some(screen.target.task.clone()),
-        Screen::Task(screen) => Some(screen.task.clone()),
         Screen::Home => None,
     }
 }
@@ -637,7 +626,7 @@ pub(super) fn show_list(app: &mut App) {
     if let Screen::Task(screen) = &app.screen {
         app.closed_lists.remove(&screen.task);
     }
-    if let Some((pane, _)) = pane_mut(app) {
+    if let Some(pane) = pane_mut(app) {
         pane.shown = Shown::List { cursor: None };
         pane.dismissed_by_user = false;
     }
@@ -928,17 +917,17 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
 
 pub(super) fn list(app: &mut App, action: ArtifactListAction, count: Option<u32>) -> Flow {
     let page = app.page();
-    let Some(task) = task_of(app) else {
+    let Some(task) = task_ref(app) else {
         return Flow::Continue;
     };
     let ids: Vec<ArtifactId> = app
         .client
-        .artifact_list(&task)
+        .artifact_list(task)
         .rows
         .iter()
         .map(|row| row.artifact.id.clone())
         .collect();
-    let Some((artifacts, _)) = pane_mut(app) else {
+    let Some(artifacts) = pane_mut(app) else {
         return Flow::Continue;
     };
     let Shown::List { cursor } = &mut artifacts.shown else {
@@ -1000,7 +989,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
     let embedded = embedded_artifact(app, viewer);
     let geometry = app.pane_geometry();
     let doc_rows = usize::from(geometry.doc_rows);
-    let Some((pane, route)) = pane_mut(app) else {
+    let Some(pane) = pane_mut(app) else {
         return Flow::Continue;
     };
     let Some(viewer) = pane.viewer_mut() else {
@@ -1067,7 +1056,7 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
         },
         DocumentAction::Back => back(app),
         DocumentAction::SendFeedback => {
-            return deliver(app, route, &artifact, ExportMode::SendAndResolve);
+            return deliver(app, &artifact, ExportMode::SendAndResolve);
         }
         DocumentAction::Leave => leave(app),
         DocumentAction::Help => {
@@ -1085,7 +1074,7 @@ pub(super) fn full_screen(app: &mut App) {
         return;
     }
     let splits = app.can_split();
-    if let Some((pane, _)) = pane_mut(app) {
+    if let Some(pane) = pane_mut(app) {
         pane.full = splits && !pane.full;
     }
     if !splits {
@@ -1198,7 +1187,7 @@ fn run_search(app: &mut App, query: String) {
         (PaneFocus::Artifact, _) if !on_list => search_document(app, query),
         _ if query.is_empty() => {}
         (PaneFocus::Artifact, _) => {
-            if let Some((pane, _)) = pane_mut(app) {
+            if let Some(pane) = pane_mut(app) {
                 pane.search = Some(query);
             }
             go_to_row(app, true, None);
@@ -1300,7 +1289,7 @@ pub(super) fn clear_search(app: &mut App) {
         (PaneFocus::Main, Screen::Task(screen)) => screen.search = None,
         (PaneFocus::Main, Screen::Home) => {}
         (PaneFocus::Artifact, _) => {
-            if let Some((pane, _)) = pane_mut(app) {
+            if let Some(pane) = pane_mut(app) {
                 match &mut pane.shown {
                     Shown::Viewer(viewer) => viewer.search = None,
                     Shown::List { .. } | Shown::Hidden => pane.search = None,
@@ -1404,16 +1393,16 @@ fn embedded_artifact(app: &App, viewer: &Viewer) -> Option<ArtifactId> {
 }
 
 fn back(app: &mut App) {
-    let Some(task) = task_of(app) else {
+    let Some(task) = task_ref(app) else {
         return;
     };
     let live: Vec<ArtifactId> = app
         .client
-        .task_artifacts(&task)
+        .task_artifacts(task)
         .iter()
         .map(|artifact| artifact.id.clone())
         .collect();
-    let Some((pane, _)) = pane_mut(app) else {
+    let Some(pane) = pane_mut(app) else {
         return;
     };
     let current = pane.viewer().map(|viewer| viewer.artifact.clone());
@@ -1426,7 +1415,12 @@ fn back(app: &mut App) {
     pane.shown = Shown::List { cursor: current };
 }
 
-fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: ExportMode) -> Flow {
+fn deliver(app: &mut App, artifact: &ArtifactId, mode: ExportMode) -> Flow {
+    let route = match &app.screen {
+        Screen::Session(screen) => FeedbackRoute::Session(screen.target.clone()),
+        Screen::Task(_) => FeedbackRoute::Task,
+        Screen::Home => return Flow::Continue,
+    };
     match app.client.deliver_feedback(route, artifact, mode) {
         Ok(Delivered::Sending { .. }) => Flow::Continue,
         Ok(Delivered::Copy { text, why }) => {
@@ -1443,7 +1437,7 @@ fn deliver(app: &mut App, route: FeedbackRoute, artifact: &ArtifactId, mode: Exp
 pub(super) fn selecting(app: &mut App, action: SelectingAction, count: Option<u32>) -> Flow {
     let geometry = app.pane_geometry();
     let page = usize::from(geometry.doc_rows);
-    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+    let Some(viewer) = pane_mut(app).and_then(ArtifactPane::viewer_mut) else {
         return Flow::Continue;
     };
     let ViewerMode::Selecting { from } = viewer.mode else {
@@ -1470,7 +1464,7 @@ pub(super) fn submit_comment(app: &mut App) {
         return;
     }
     let Some(mut draft) = pane_mut(app)
-        .and_then(|(pane, _)| pane.viewer_mut())
+        .and_then(ArtifactPane::viewer_mut)
         .and_then(Viewer::take_draft)
     else {
         return;
@@ -1479,7 +1473,7 @@ pub(super) fn submit_comment(app: &mut App) {
     let posted = app
         .client
         .comment(&draft.selection, text, CommentKind::Comment);
-    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+    let Some(viewer) = pane_mut(app).and_then(ArtifactPane::viewer_mut) else {
         return;
     };
     match posted {
@@ -1498,7 +1492,7 @@ pub(super) fn submit_comment(app: &mut App) {
 
 fn compose(app: &mut App, selection: Selection, geometry: PaneGeometry) {
     let editor = app.comment_drafts.take(&selection).unwrap_or_default();
-    if let Some((pane, _)) = pane_mut(app)
+    if let Some(pane) = pane_mut(app)
         && let Some(viewer) = pane.viewer_mut()
     {
         viewer.compose(CommentDraft { selection, editor }, geometry);
@@ -1508,7 +1502,7 @@ fn compose(app: &mut App, selection: Selection, geometry: PaneGeometry) {
 /// Or keeps it for its blocks where that would take the reader from something else. Returns
 /// whether the editor has it.
 fn reopen(app: &mut App, draft: CommentDraft) -> bool {
-    if let Some((pane, _)) = pane_mut(app)
+    if let Some(pane) = pane_mut(app)
         && let Some(viewer) = pane.viewer_mut()
         && viewer.artifact == draft.selection.artifact
         && matches!(viewer.mode, ViewerMode::Normal | ViewerMode::Threads { .. })
@@ -1523,7 +1517,7 @@ fn reopen(app: &mut App, draft: CommentDraft) -> bool {
 
 pub(super) fn keep_commented_block_visible(app: &mut App) {
     let geometry = app.pane_geometry();
-    if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
+    if let Some(viewer) = pane_mut(app).and_then(ArtifactPane::viewer_mut) {
         viewer.keep_reading(geometry);
     }
 }
@@ -1539,7 +1533,7 @@ pub(super) fn threads(app: &mut App, action: ThreadsAction, count: Option<u32>) 
         .collect();
     let artifact = viewer.artifact.clone();
     let doc_rows = app.pane_geometry().doc_rows;
-    let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) else {
+    let Some(viewer) = pane_mut(app).and_then(ArtifactPane::viewer_mut) else {
         return Flow::Continue;
     };
     let ViewerMode::Threads { cursor } = &mut viewer.mode else {
@@ -1579,7 +1573,7 @@ pub(super) fn threads(app: &mut App, action: ThreadsAction, count: Option<u32>) 
 }
 
 pub(super) fn send_comments(app: &mut App) -> Flow {
-    let Some((pane, route)) = pane_mut(app) else {
+    let Some(pane) = pane_mut(app) else {
         return Flow::Continue;
     };
     let Some(artifact) = pane.viewer().map(|viewer| viewer.artifact.clone()) else {
@@ -1592,7 +1586,7 @@ pub(super) fn send_comments(app: &mut App) -> Flow {
         app.notify(Notice::Refused(Refused::CommentsLoading));
         return Flow::Continue;
     }
-    deliver(app, route, &artifact, ExportMode::Send)
+    deliver(app, &artifact, ExportMode::Send)
 }
 
 pub(super) fn reload(app: &mut App) {
@@ -1605,7 +1599,7 @@ pub(super) fn reload(app: &mut App) {
 }
 
 pub(super) fn cancel_mode(app: &mut App) {
-    if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
+    if let Some(viewer) = pane_mut(app).and_then(ArtifactPane::viewer_mut) {
         let draft = viewer.take_draft();
         viewer.mode = ViewerMode::Normal;
         if let Some(draft) = draft {

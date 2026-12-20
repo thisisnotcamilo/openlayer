@@ -2,7 +2,7 @@
 //! Captured sessions, which stay out of git, are checked too when
 //! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory.
 
-#![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
+#![expect(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
 
 use std::path::{Path, PathBuf};
 

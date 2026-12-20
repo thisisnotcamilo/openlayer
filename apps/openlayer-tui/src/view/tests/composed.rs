@@ -1178,6 +1178,43 @@ fn a_search_marks_the_match_the_app_is_on() {
 }
 
 #[test]
+fn a_search_never_marks_the_name_above_a_message() {
+    let (mut fixture, target) = session_world(0);
+    fixture.user_message(&target.session, "thank you");
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (60, 24);
+    let mut view = View::default();
+    let screen = drive(&mut app, &mut view, "gg/you\n");
+    assert!(screen.contains("You"), "{screen}");
+    let mut terminal = Terminal::new(TestBackend::new(60, 24)).expect("a terminal");
+    terminal
+        .draw(|frame| view.draw(frame, &app))
+        .expect("a frame");
+    let buffer = terminal.backend().buffer();
+    let marked: Vec<String> = (3..20)
+        .filter(|y| (0..60).any(|x| buffer[(x, *y)].bg == Color::Cyan))
+        .map(|y| (0..60).map(|x| buffer[(x, y)].symbol()).collect())
+        .collect();
+    assert_eq!(marked.len(), 1, "{marked:?}");
+    assert!(marked[0].contains("thank you"), "{marked:?}");
+}
+
+#[test]
+fn a_subagents_card_counts_its_calls_only_while_collapsed() {
+    let (mut fixture, target) = session_world(0);
+    fixture.subagent(&target.session, "Read the auth tests", true);
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let mut view = View::default();
+    let collapsed = drive(&mut app, &mut view, "");
+    assert!(collapsed.contains("1 call"), "{collapsed}");
+    assert!(!collapsed.contains("Grep"), "{collapsed}");
+    let expanded = drive(&mut app, &mut view, "\n");
+    assert!(!expanded.contains("1 call"), "{expanded}");
+    assert!(expanded.contains("Grep"), "{expanded}");
+}
+
+#[test]
 fn live_text_taller_than_the_screen_scrolls() {
     let (mut fixture, target) = session_world(1);
     let mut app = app_on(&mut fixture, session_screen(&target));

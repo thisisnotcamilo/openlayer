@@ -41,7 +41,7 @@ enum Answer {
     Nothing,
     Refetch,
     SignedOut,
-    /// 404, or 400 on any route but Home's two: the proxy lacks the route or refuses its id.
+    /// 404, or 400 on a route that names an id: the proxy lacks the route or refuses its id.
     Missing,
     Retry(SyncFault),
 }
@@ -314,7 +314,7 @@ impl<R: ShapeRow> Follower<R> {
                 return Err(SyncFault::Malformed);
             }
             for message in messages.drain(..) {
-                let batch = self.shape.apply_messages(vec![message], handle.clone());
+                let batch = self.shape.apply_messages(vec![message], handle.as_deref());
                 if batch.must_refetch {
                     // The shape restarted on the new handle; the rest of this body is stale.
                     self.enter_refetch().await;
@@ -436,7 +436,7 @@ pub(crate) async fn report(out: &mpsc::Sender<Input>, sub: SubId, state: SyncSta
 
 #[cfg(test)]
 #[path = "follower_tests.rs"]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build rows and wire values as JSON"
 )]

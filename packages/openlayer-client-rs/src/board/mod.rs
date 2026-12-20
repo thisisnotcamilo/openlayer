@@ -107,7 +107,11 @@ pub fn aggregate_task_status<'a>(
             SessionStatus::ReadyForLaunch => queued = true,
             SessionStatus::Launching | SessionStatus::Resuming => starting = true,
             SessionStatus::InterruptRequested => interrupt_requested = true,
-            _ => {}
+            SessionStatus::WaitingForWorkspace
+            | SessionStatus::Draft
+            | SessionStatus::Failed
+            | SessionStatus::ReadyForInput
+            | SessionStatus::Interrupted => {}
         }
         if let Some(activity) = session.last_activity_at_ms
             && most_recent.is_none_or(|(best, _)| activity > best)

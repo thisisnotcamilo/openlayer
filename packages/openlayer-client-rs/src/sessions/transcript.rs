@@ -321,21 +321,24 @@ impl<'a> Folder<'a> {
         let input = tool_input(event.tool_input_json.as_ref());
         let approval = tool_id.and_then(|id| self.approvals.get(id));
         let done = tool_id.is_some_and(|id| self.completed.contains(id));
-        let outcome = match approval {
-            Some(a) if a.status == ApprovalStatus::Pending => ToolOutcome::NeedsApproval {
+        let unsettled = approval.filter(|a| match a.status {
+            ApprovalStatus::Pending => true,
+            ApprovalStatus::Denied => !done,
+            ApprovalStatus::Approved => false,
+        });
+        let outcome = if let Some(a) = unsettled {
+            ToolOutcome::NeedsApproval {
                 approval: a.id.clone(),
                 status: a.status,
-            },
-            _ if done => ToolOutcome::Done {
+            }
+        } else if done {
+            ToolOutcome::Done {
                 result: tool_id
                     .and_then(|id| self.results.get(id).copied().flatten())
                     .map(str::to_owned),
-            },
-            Some(a) if a.status == ApprovalStatus::Denied => ToolOutcome::NeedsApproval {
-                approval: a.id.clone(),
-                status: a.status,
-            },
-            _ => ToolOutcome::Running,
+            }
+        } else {
+            ToolOutcome::Running
         };
         let name = event.tool_name.clone().unwrap_or_default();
         let mut children = Vec::new();
@@ -646,7 +649,7 @@ fn categorize(ops: &[Operation]) -> Categories {
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build rows and wire values as JSON"
 )]

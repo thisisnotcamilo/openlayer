@@ -100,10 +100,10 @@ pub enum ApiError {
 
 impl ApiError {
     pub fn outcome_unknown(&self) -> bool {
-        matches!(
-            self,
-            Self::Unreachable | Self::Server { .. } | Self::Contract
-        )
+        match self {
+            Self::Unreachable | Self::Server { .. } | Self::Contract => true,
+            Self::Unauthorized | Self::Refused { .. } => false,
+        }
     }
 }
 

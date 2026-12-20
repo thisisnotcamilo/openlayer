@@ -7,7 +7,7 @@
 //! `(block, offset)` pairs: within the block list they order the same way, and an offset past
 //! the end of a block's text clamps to its length as `blockOffsetToPos` does.
 
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     reason = "UTF-16 offsets index one document's text, far below u32::MAX, as JavaScript numbers do"
 )]
@@ -423,7 +423,7 @@ impl Blocks<'_> {
         (to > from).then_some((from, to))
     }
 
-    #[allow(
+    #[expect(
         clippy::match_same_arms,
         reason = "arms mirror resolveApproximateAnchor case by case for parity review"
     )]

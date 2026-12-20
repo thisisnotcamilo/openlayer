@@ -325,20 +325,21 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
             }
         }
     };
-    let txid = match (posted, write) {
-        (Some(Posted::Continue(ContinueOutcome::Queued(txid))), Write::Session { target, .. }) => {
+    let txid = posted.and_then(|posted| match (posted, write) {
+        (Posted::Continue(ContinueOutcome::Queued(txid)), Write::Session { target, .. }) => {
             Some((Route::SessionQueued(target.session.clone()), *txid))
         }
-        (
-            Some(Posted::Continue(ContinueOutcome::Continued(txid))),
-            Write::Session { target, .. },
-        ) => Some((Route::SessionEvents(target.session.clone()), *txid)),
-        // An answer's txid does not say whose decision the row holds.
-        (Some(Posted::Txid(txid)), _) if write.answer().is_none() => {
-            Some((routes[0].clone(), *txid))
+        (Posted::Continue(ContinueOutcome::Continued(txid)), Write::Session { target, .. }) => {
+            Some((Route::SessionEvents(target.session.clone()), *txid))
         }
-        _ => None,
-    };
+        // An answer's txid does not say whose decision the row holds.
+        (Posted::Txid(txid), _) => write.answer().is_none().then(|| (routes[0].clone(), *txid)),
+        (Posted::Continue(ContinueOutcome::Rejected { .. }), _)
+        | (
+            Posted::Continue(ContinueOutcome::Queued(_) | ContinueOutcome::Continued(_)),
+            Write::Artifact { .. },
+        ) => None,
+    });
     Confirmation { routes, rows, txid }
 }
 
@@ -367,7 +368,9 @@ impl Confirmation {
                     ApprovalStatus::Denied => Decision::Deny,
                 };
                 if decided != *decision {
-                    return Some(Outcome::AnsweredElsewhere);
+                    return Some(Outcome::AnsweredElsewhere {
+                        approval: approval.clone(),
+                    });
                 }
                 true
             }
@@ -478,10 +481,10 @@ impl Evidence for Store {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Outcome {
     Confirmed,
-    AnsweredElsewhere,
+    AnsweredElsewhere { approval: ApprovalId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -502,23 +505,19 @@ enum State {
     },
     Refused {
         at: Instant,
-        why: Refusal,
     },
     AnsweredElsewhere {
         at: Instant,
     },
     /// Retries ran out and the outcome is still unknown. Still watching for its rows, which
     /// confirm it. The text stays visible on the pending row.
-    Unresolved {
-        since: Instant,
-        cause: ApiError,
-    },
+    Unresolved,
 }
 
 impl State {
     fn settled_at(&self) -> Option<Instant> {
         match self {
-            Self::Confirmed { at } | Self::Refused { at, .. } | Self::AnsweredElsewhere { at } => {
+            Self::Confirmed { at } | Self::Refused { at } | Self::AnsweredElsewhere { at } => {
                 Some(*at)
             }
             Self::Posting
@@ -526,7 +525,7 @@ impl State {
             | Self::WaitingForSignIn
             | Self::Accepted { .. }
             | Self::Unconfirmed
-            | Self::Unresolved { .. } => None,
+            | Self::Unresolved => None,
         }
     }
 
@@ -537,16 +536,22 @@ impl State {
             | Self::WaitingForSignIn
             | Self::Accepted { .. }
             | Self::Unconfirmed
-            | Self::Unresolved { .. } => true,
+            | Self::Unresolved => true,
             Self::Confirmed { .. } | Self::Refused { .. } | Self::AnsweredElsewhere { .. } => false,
         }
     }
 
     fn outcome_unknown(&self) -> bool {
-        matches!(
-            self,
-            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved { .. }
-        )
+        match self {
+            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved => {
+                true
+            }
+            Self::Accepted { .. }
+            | Self::Unconfirmed
+            | Self::Confirmed { .. }
+            | Self::Refused { .. }
+            | Self::AnsweredElsewhere { .. } => false,
+        }
     }
 
     /// `None` once confirmed, because the saved row replaces it.
@@ -559,7 +564,7 @@ impl State {
             Self::Confirmed { .. } => return None,
             Self::Refused { .. } => WriteStatus::Refused,
             Self::AnsweredElsewhere { .. } => WriteStatus::AnsweredElsewhere,
-            Self::Unresolved { .. } => WriteStatus::Unresolved,
+            Self::Unresolved => WriteStatus::Unresolved,
         })
     }
 }
@@ -724,7 +729,17 @@ impl Write {
                 kind: WriteKind::Answer { approval, .. },
                 ..
             } => Some(approval),
-            _ => None,
+            Self::Session {
+                kind:
+                    WriteKind::Send { .. }
+                    | WriteKind::Interrupt
+                    | WriteKind::RemoveQueued { .. }
+                    | WriteKind::SendQueuedNow { .. }
+                    | WriteKind::EditQueued { .. }
+                    | WriteKind::UpdateSession { .. },
+                ..
+            }
+            | Self::Artifact { .. } => None,
         }
     }
 }
@@ -767,24 +782,15 @@ impl Entry {
                 self.state = State::Confirmed { at: now };
                 Some(Settled::Confirmed { write })
             }
-            Outcome::AnsweredElsewhere => {
+            Outcome::AnsweredElsewhere { approval } => {
                 self.state = State::AnsweredElsewhere { at: now };
-                let Some(approval) = self.write.answer() else {
-                    return Some(Settled::Confirmed { write });
-                };
-                Some(Settled::AnsweredElsewhere {
-                    write,
-                    approval: approval.clone(),
-                })
+                Some(Settled::AnsweredElsewhere { write, approval })
             }
         }
     }
 
     fn refuse(&mut self, write: WriteId, why: Refusal, now: Instant) -> Settled {
-        self.state = State::Refused {
-            at: now,
-            why: why.clone(),
-        };
+        self.state = State::Refused { at: now };
         self.then = None;
         match &self.write {
             Write::Session {
@@ -1075,7 +1081,7 @@ impl Ledger {
         self.entries.values().any(|entry| {
             entry.write.answer() == Some(approval)
                 && entry.state.overlays()
-                && !matches!(entry.state, State::Unresolved { .. })
+                && !matches!(entry.state, State::Unresolved)
         })
     }
 
@@ -1174,7 +1180,7 @@ impl Ledger {
                     };
                     entry.retries += 1;
                 } else {
-                    entry.state = State::Unresolved { since: now, cause };
+                    entry.state = State::Unresolved;
                     settled.push(Settled::Unresolved { write });
                 }
             }
@@ -1243,10 +1249,7 @@ impl Ledger {
     pub(crate) fn taking_queued(&self, queued: &QueuedMessageId) -> bool {
         self.entries.values().any(|entry| {
             entry.queued() == Some(queued)
-                && !matches!(
-                    entry.state,
-                    State::Refused { .. } | State::Unresolved { .. }
-                )
+                && !matches!(entry.state, State::Refused { .. } | State::Unresolved)
         })
     }
 
@@ -1290,7 +1293,7 @@ impl Ledger {
 
     pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
         let entry = self.entries.get(&write)?;
-        if !matches!(entry.state, State::Unresolved { .. }) {
+        if !matches!(entry.state, State::Unresolved) {
             return None;
         }
         let text = entry.text()?.to_owned();

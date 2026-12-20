@@ -133,7 +133,7 @@ pub(super) fn owner_picker(
     cursor: usize,
     selected: &[String],
 ) {
-    let rows = owner_rows(app);
+    let rows = owner_rows(&app.client);
     let me = app.client.user_id();
     let width = area.width.saturating_sub(4).min(48);
     let inner = usize::from(width.saturating_sub(2)).max(1);

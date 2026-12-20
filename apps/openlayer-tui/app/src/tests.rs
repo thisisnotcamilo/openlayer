@@ -582,6 +582,22 @@ fn a_send_refused_while_a_queued_message_is_edited_comes_back_as_the_draft() {
 }
 
 #[test]
+fn a_send_refused_after_its_session_was_left_waits_there_as_the_draft() {
+    let mut app = session_app();
+    press(&mut app, "ifix it<Enter>");
+    let refused = fixtures::refuse(&calls(&mut app)[0]).expect("a send");
+    // When the refusal arrives on another session's screen
+    press(&mut app, "qj<Enter>");
+    assert_eq!(session_screen(&app).target, target(1, 2));
+    send(&mut app, Msg::Core(refused));
+    // Then that session's composer stays empty, and the first one's holds the text
+    assert_eq!(session_screen(&app).composer.text(), "");
+    press(&mut app, "qk<Enter>");
+    assert_eq!(session_screen(&app).target, target(1, 1));
+    assert_eq!(session_screen(&app).composer.text(), "fix it");
+}
+
+#[test]
 fn a_chord_does_not_leak_across_a_layer_change() {
     let (screen, home) = first_screen(Some(OpenArg::Slug("beta-2".to_owned())));
     let client = ClientFixture::signed_in(Focus::Home(scope())).build(fixtures::environment());
@@ -827,6 +843,39 @@ fn submit_sends_to_the_screens_session_and_returns_to_normal_mode() {
     assert_eq!(screen.mode, SessionMode::Normal);
     assert_eq!(screen.cursor, TranscriptCursor::Tail);
     assert_eq!(screen.composer.text(), "");
+}
+
+#[test]
+fn a_send_refused_before_it_is_posted_stays_in_the_composer() {
+    let refused_in = |status, host_online| {
+        let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+        let task = fixture.task("alpha", "alpha-1");
+        let session = fixture.session(&task, status, 1);
+        fixture.host(&session, "studio", host_online, 0);
+        let screen = SessionScreen::open(SessionTarget { task, session });
+        let mut app = app_with(&mut fixture, Screen::Session(screen));
+        send(&mut app, Msg::Tick);
+        press(&mut app, "ihi:<Enter>");
+        assert!(calls(&mut app).is_empty());
+        let notice = app.notice().cloned();
+        (session_screen(&app).composer.text().to_owned(), notice)
+    };
+    let text = || "hi:".to_owned();
+    let refused = |why| Some(Notice::Refused(Refused::Submit(why)));
+    assert_eq!(
+        refused_in(SessionStatus::ReadyForInput, false),
+        (
+            text(),
+            refused(openlayer_client::SubmitRefused::HostOffline { text: text() })
+        )
+    );
+    assert_eq!(
+        refused_in(SessionStatus::Launching, true),
+        (
+            text(),
+            refused(openlayer_client::SubmitRefused::CannotDeliver { text: text() })
+        )
+    );
 }
 
 #[test]
@@ -1381,7 +1430,10 @@ fn owners_narrows_everyones_tasks_to_the_people_picked() {
 
     press(&mut app, ":owners<Enter>");
     assert_eq!(app.layer(), Layer::OwnerPicker);
-    let listed: Vec<String> = owner_rows(&app).iter().map(|m| m.name.clone()).collect();
+    let listed: Vec<String> = owner_rows(&app.client)
+        .iter()
+        .map(|m| m.name.clone())
+        .collect();
     assert_eq!(listed, ["Fixture User", "Ana Diaz"]);
 
     // When Esc cancels a selection, then Home's scope is as it was

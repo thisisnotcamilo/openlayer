@@ -2,8 +2,8 @@
 //! `apps/openlayer-tui/scripts/anchor-parity/dump-goldens.tsx`.
 //! `apps/openlayer-tui/scripts/check-anchor-parity.sh` dumps them again and runs this test.
 
-#![allow(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
-#![allow(
+#![expect(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
+#![expect(
     clippy::cast_possible_truncation,
     reason = "the goldens' positions are small JSON numbers, block indexes and UTF-16 offsets"
 )]

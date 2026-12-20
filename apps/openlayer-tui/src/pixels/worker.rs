@@ -25,11 +25,16 @@ pub type Launch = fn() -> Command;
 
 pub struct WorkerLink {
     launch: Launch,
-    child: Option<Running>,
+    process: Process,
     generation: u64,
     next_job: u64,
-    restart_at: Option<Instant>,
     backoff: Duration,
+}
+
+enum Process {
+    Stopped,
+    BackingOff { until: Instant },
+    Running(Running),
 }
 
 struct Running {
@@ -50,16 +55,15 @@ impl WorkerLink {
     pub fn new(launch: Launch) -> Self {
         Self {
             launch,
-            child: None,
+            process: Process::Stopped,
             generation: 0,
             next_job: 0,
-            restart_at: None,
             backoff: MIN_BACKOFF,
         }
     }
 
     pub fn running(&self) -> bool {
-        self.child.is_some()
+        matches!(self.process, Process::Running(_))
     }
 
     pub fn generation(&self) -> u64 {
@@ -67,18 +71,22 @@ impl WorkerLink {
     }
 
     pub fn restart_at(&self) -> Option<Instant> {
-        self.restart_at.filter(|_| self.child.is_none())
+        match self.process {
+            Process::BackingOff { until } => Some(until),
+            Process::Stopped | Process::Running(_) => None,
+        }
     }
 
     /// A failed spawn backs off.
     pub fn ensure_started(&mut self, now: Instant) -> Result<(), io::ErrorKind> {
-        if self.child.is_some() || self.restart_at.is_some_and(|at| now < at) {
-            return Ok(());
+        match self.process {
+            Process::Running(_) => return Ok(()),
+            Process::BackingOff { until } if now < until => return Ok(()),
+            Process::BackingOff { .. } | Process::Stopped => {}
         }
         match self.spawn() {
             Ok(running) => {
-                self.child = Some(running);
-                self.restart_at = None;
+                self.process = Process::Running(running);
                 Ok(())
             }
             Err(error) => {
@@ -135,7 +143,9 @@ impl WorkerLink {
     }
 
     pub fn send(&mut self, job: Job) -> Option<JobId> {
-        let running = self.child.as_ref()?;
+        let Process::Running(running) = &self.process else {
+            return None;
+        };
         self.next_job += 1;
         let id = JobId(self.next_job);
         running.jobs.send((id, job)).ok()?;
@@ -143,14 +153,14 @@ impl WorkerLink {
     }
 
     pub fn retain(&mut self, keep: Vec<JobId>) {
-        if let Some(running) = &self.child {
+        if let Process::Running(running) = &self.process {
             self.next_job += 1;
             let _ = running.jobs.send((JobId(self.next_job), Job::Retain(keep)));
         }
     }
 
     pub fn kill(&mut self) {
-        if let Some(running) = &mut self.child {
+        if let Process::Running(running) = &mut self.process {
             let _ = running.child.kill();
         }
     }
@@ -160,36 +170,41 @@ impl WorkerLink {
     }
 
     pub fn exited(&mut self, generation: u64, now: Instant) {
-        if generation == self.generation && self.child.is_some() {
+        if generation == self.generation && self.running() {
             self.stop();
             self.back_off(now);
         }
     }
 
     pub fn stop(&mut self) {
-        if let Some(Running {
-            mut child, jobs, ..
-        }) = self.child.take()
-        {
-            drop(jobs);
-            let _ = std::thread::Builder::new()
-                .name("render-reap".into())
-                .spawn(move || child.wait());
+        match std::mem::replace(&mut self.process, Process::Stopped) {
+            Process::Running(Running {
+                mut child, jobs, ..
+            }) => {
+                drop(jobs);
+                let _ = std::thread::Builder::new()
+                    .name("render-reap".into())
+                    .spawn(move || child.wait());
+            }
+            // A backoff stays, so stopping never lets a failing worker start sooner.
+            idle @ (Process::BackingOff { .. } | Process::Stopped) => self.process = idle,
         }
     }
 
     fn back_off(&mut self, now: Instant) {
-        self.restart_at = Some(now + self.backoff);
+        self.process = Process::BackingOff {
+            until: now + self.backoff,
+        };
         self.backoff = (self.backoff * 2).min(MAX_BACKOFF);
     }
 
     pub async fn next(&mut self) -> WorkerEvent {
-        match &mut self.child {
-            Some(running) => match running.replies.recv().await {
+        match &mut self.process {
+            Process::Running(running) => match running.replies.recv().await {
                 Some(event) => event,
                 None => std::future::pending().await,
             },
-            None => std::future::pending().await,
+            Process::Stopped | Process::BackingOff { .. } => std::future::pending().await,
         }
     }
 }
@@ -238,5 +253,52 @@ mod tests {
         assert_eq!(waits[0], Duration::from_secs(1));
         assert_eq!(waits.last(), Some(&MAX_BACKOFF));
         assert!(link.send(Job::Retain(Vec::new())).is_none());
+    }
+
+    /// Echoes each job, which is no reply, so the first one to arrive ends the link's reader.
+    fn echo() -> Command {
+        Command::new("cat")
+    }
+
+    fn idle() -> Command {
+        let mut command = Command::new("sleep");
+        command.arg("60");
+        command
+    }
+
+    async fn exits(link: &mut WorkerLink) -> bool {
+        let event = tokio::time::timeout(Duration::from_secs(10), link.next()).await;
+        matches!(event, Ok(WorkerEvent::Exited { .. }))
+    }
+
+    #[tokio::test]
+    async fn the_jobs_to_keep_reach_the_worker() {
+        let mut link = WorkerLink::new(echo);
+        assert_eq!(link.ensure_started(Instant::now()), Ok(()));
+        link.retain(vec![JobId(1)]);
+        assert!(exits(&mut link).await);
+    }
+
+    #[tokio::test]
+    async fn a_killed_worker_reports_its_exit() {
+        let mut link = WorkerLink::new(idle);
+        assert_eq!(link.ensure_started(Instant::now()), Ok(()));
+        link.kill();
+        assert!(exits(&mut link).await);
+    }
+
+    #[test]
+    fn the_exit_of_an_earlier_worker_leaves_the_running_one_alone() {
+        let now = Instant::now();
+        let mut link = WorkerLink::new(echo);
+        assert_eq!(link.ensure_started(now), Ok(()));
+        let first = link.generation();
+        link.stop();
+        assert_eq!(link.ensure_started(now), Ok(()));
+        link.exited(first, now);
+        assert!(link.running());
+        link.exited(link.generation(), now);
+        assert!(!link.running());
+        assert_eq!(link.restart_at(), Some(now + MIN_BACKOFF));
     }
 }

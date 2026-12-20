@@ -20,6 +20,7 @@ impl Editor {
         let count = times(count);
         let past_end = self.mode != Mode::Normal;
         let line = line_start(text, self.cursor);
+        let mut span = Span::Exclusive;
         match motion {
             TextMotion::Down | TextMotion::Up => {
                 let line = if motion == TextMotion::Down {
@@ -28,7 +29,7 @@ impl Editor {
                     lines_up(text, self.cursor, count)
                 }?;
                 self.cursor = at_column(text, line, self.wanted_column(), past_end);
-                return Some(Span::LINES);
+                return Some(Span::Lines);
             }
             TextMotion::Top | TextMotion::Bottom => {
                 let line = match (given, motion) {
@@ -37,20 +38,15 @@ impl Editor {
                     (None, _) => line_start(text, text.len()),
                 };
                 self.cursor = at_column(text, line, self.wanted_column(), past_end);
-                return Some(Span::LINES);
+                return Some(Span::Lines);
             }
             TextMotion::LineEnd => {
                 self.wanted = Some(LAST_COLUMN);
                 let line = lines_down(text, self.cursor, count - 1)?;
                 self.cursor = at_column(text, line, LAST_COLUMN, past_end);
-                return Some(Span::INCLUSIVE);
+                return Some(Span::Inclusive);
             }
-            // Against the line's edge they leave the wanted column too, as after `$`.
-            TextMotion::Left | TextMotion::Right => {}
-            _ => self.wanted = None,
-        }
-        let mut span = Span::EXCLUSIVE;
-        match motion {
+            // Against the line's edge `Left` and `Right` keep the wanted column, as after `$`.
             TextMotion::Left => {
                 for _ in 0..count {
                     if at_line_start(text, self.cursor) {
@@ -68,28 +64,36 @@ impl Editor {
                     }
                     if !past_end && at_line_end(text, next) {
                         // The cursor stays on the last character, and an operator takes it.
-                        span = Span::INCLUSIVE;
+                        span = Span::Inclusive;
                         break;
                     }
                     self.cursor = next;
                     self.wanted = None;
                 }
             }
-            TextMotion::LineStart => self.cursor = line,
-            TextMotion::FirstNonBlank => self.cursor = first_non_blank(text, line, false),
+            TextMotion::LineStart => {
+                self.wanted = None;
+                self.cursor = line;
+            }
+            TextMotion::FirstNonBlank => {
+                self.wanted = None;
+                self.cursor = first_non_blank(text, line, false);
+            }
             TextMotion::WordBack => {
+                self.wanted = None;
                 if !word_back(text, &mut self.cursor, count, false) {
                     return None;
                 }
             }
-            _ => {
+            TextMotion::WordForward | TextMotion::WordEnd => {
+                self.wanted = None;
                 let from = self.cursor;
                 // `:help cw`: on a word it ends where `ce` does, but never past this word.
                 let change_word = motion == TextMotion::WordForward
                     && operator == Some(Operator::Change)
                     && !char_at(text, from).is_none_or(|c| is_blank(c) || c == '\n');
                 if motion == TextMotion::WordEnd || change_word {
-                    span = Span::INCLUSIVE;
+                    span = Span::Inclusive;
                     word_end(text, &mut self.cursor, count, change_word, false);
                 } else {
                     word_forward(text, &mut self.cursor, count, operator.is_some());
@@ -97,7 +101,7 @@ impl Editor {
                 let on_text = self.on_text(self.cursor);
                 if from < self.cursor && !past_end && on_text != self.cursor {
                     self.cursor = on_text;
-                    span = Span::INCLUSIVE;
+                    span = Span::Inclusive;
                 }
             }
         }

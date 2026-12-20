@@ -284,17 +284,17 @@ fn write_frame(
     payload: &[&[u8]],
 ) -> Result<(), FrameError> {
     let header = serde_json::to_vec(header).map_err(|_| FrameError::Malformed)?;
-    let total = payload.iter().map(|part| part.len()).sum();
+    let header_length = length(header.len())?;
+    let payload_length = length(payload.iter().map(|part| part.len()).sum())?;
     let mut write = || -> std::io::Result<()> {
-        out.write_all(&length(header.len()).unwrap_or(u32::MAX).to_le_bytes())?;
+        out.write_all(&header_length.to_le_bytes())?;
         out.write_all(&header)?;
-        out.write_all(&length(total).unwrap_or(u32::MAX).to_le_bytes())?;
+        out.write_all(&payload_length.to_le_bytes())?;
         for part in payload {
             out.write_all(part)?;
         }
         out.flush()
     };
-    length(total)?;
     write().map_err(|e| io_error(&e))
 }
 

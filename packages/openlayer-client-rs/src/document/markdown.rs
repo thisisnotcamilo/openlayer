@@ -316,7 +316,7 @@ impl<'a> Mapper<'a> {
         self.push_empty_paragraphs(empties, at);
     }
 
-    fn open_block(&mut self, block_type: &'static str, at: usize) {
+    fn open_block(&mut self, block_type: &'static str, at: usize) -> &mut OpenBlock {
         self.close_block();
         let task_first_line = block_type == "paragraph"
             && self
@@ -325,12 +325,21 @@ impl<'a> Mapper<'a> {
                 .is_some_and(|l| l.kind == ListKind::TiptapTask)
             && self.in_fresh_item;
         self.in_fresh_item = false;
-        self.open = Some(OpenBlock {
+        let top_level = self.depth == 1 && block_type == "paragraph";
+        let mut text = String::new();
+        if top_level {
+            // marked keeps a top-level paragraph's leading indentation.
+            let lead = &self.src[self.line_start(at)..at];
+            if lead.chars().all(|c| c == ' ' || c == '\t') {
+                text.push_str(lead);
+            }
+        }
+        self.open.insert(OpenBlock {
             block_type,
-            text: String::new(),
+            text,
             images: 0,
             other_inline: false,
-            top_level: self.depth == 1 && block_type == "paragraph",
+            top_level,
             last_inline_end: at,
             code: None,
             task_first_line,
@@ -345,15 +354,7 @@ impl<'a> Mapper<'a> {
                     .lists
                     .last()
                     .is_some_and(|l| l.kind == ListKind::MarkedBullet),
-        });
-        if self.open.as_ref().unwrap().top_level {
-            // marked keeps a top-level paragraph's leading indentation.
-            let line_start = self.line_start(at);
-            let lead = &self.src[line_start..at];
-            if !lead.is_empty() && lead.chars().all(|c| c == ' ' || c == '\t') {
-                self.open.as_mut().unwrap().text.push_str(lead);
-            }
-        }
+        })
     }
 
     fn close_block(&mut self) {
@@ -423,15 +424,15 @@ impl<'a> Mapper<'a> {
     }
 
     /// Inline content directly inside a tight list item opens an implicit paragraph.
-    fn ensure_inline_block(&mut self, at: usize) {
+    fn ensure_inline_block(&mut self, at: usize) -> &mut OpenBlock {
         if self.open.is_none() {
             self.open_block("paragraph", at);
         }
+        self.open.as_mut().expect("open_block leaves a block open")
     }
 
     fn push_text(&mut self, text: &str, range: &Range<usize>) {
-        self.ensure_inline_block(range.start);
-        let block = self.open.as_mut().unwrap();
+        let block = self.ensure_inline_block(range.start);
         block.text.push_str(text);
         block.last_inline_end = range.end;
     }
@@ -448,7 +449,7 @@ impl<'a> Mapper<'a> {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one arm per pulldown-cmark event, mirroring the web's tokenizer walk for parity review"
     )]
@@ -484,8 +485,7 @@ impl<'a> Mapper<'a> {
                     }
                     block.other_inline = true;
                 } else {
-                    self.ensure_inline_block(range.start);
-                    self.open.as_mut().unwrap().other_inline = true;
+                    self.ensure_inline_block(range.start).other_inline = true;
                 }
                 let raw = &self.src[range.clone()];
                 if raw != &*text && raw.starts_with('&') && raw.ends_with(';') {
@@ -495,7 +495,7 @@ impl<'a> Mapper<'a> {
                     return;
                 }
                 let mut text: &str = &text;
-                let last_end = self.open.as_ref().unwrap().last_inline_end;
+                let last_end = self.ensure_inline_block(range.start).last_inline_end;
                 if range.start > 0
                     && last_end == range.start - 1
                     && self.src.as_bytes()[range.start - 1] == b'\\'
@@ -510,14 +510,13 @@ impl<'a> Mapper<'a> {
                 }
                 // pulldown splits text at `<`; buffer the run so a whole tag is visible.
                 self.pending_text.push_str(text);
-                self.open.as_mut().unwrap().last_inline_end = range.end;
+                self.ensure_inline_block(range.start).last_inline_end = range.end;
             }
             Event::Code(text) => {
                 if self.image_depth > 0 {
                     return;
                 }
-                self.ensure_inline_block(range.start);
-                self.open.as_mut().unwrap().other_inline = true;
+                self.ensure_inline_block(range.start).other_inline = true;
                 self.push_text(&text, &range);
             }
             Event::SoftBreak => {
@@ -563,13 +562,12 @@ impl<'a> Mapper<'a> {
                 if self.image_depth > 0 {
                     return;
                 }
-                self.ensure_inline_block(range.start);
-                self.open.as_mut().unwrap().other_inline = true;
+                self.ensure_inline_block(range.start).other_inline = true;
                 let tag = html.trim().to_ascii_lowercase();
                 if tag.starts_with("<br") {
                     self.push_text("\n", &range);
                 } else {
-                    self.open.as_mut().unwrap().last_inline_end = range.end;
+                    self.ensure_inline_block(range.start).last_inline_end = range.end;
                 }
             }
             Event::Html(html) => {
@@ -615,7 +613,7 @@ impl<'a> Mapper<'a> {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         clippy::match_same_arms,
         reason = "one arm per tag, mirroring the web's node types for parity review"
@@ -655,28 +653,31 @@ impl<'a> Mapper<'a> {
             self.depth += 1;
         }
         match tag {
-            Tag::Paragraph => self.open_block("paragraph", range.start),
+            Tag::Paragraph => {
+                self.open_block("paragraph", range.start);
+            }
             Tag::Heading { level, .. } => {
-                self.open_block("heading", range.start);
-                self.open.as_mut().unwrap().heading_level = Some(level as u8);
+                self.open_block("heading", range.start).heading_level = Some(level as u8);
             }
             Tag::CodeBlock(kind) => {
-                self.open_block("codeBlock", range.start);
-                self.open.as_mut().unwrap().code = Some(kind.into_static());
                 // Tiptap's ordered tokenizer dedents by `indent + 2` and trims the fence line, so the
                 // first nested code block keeps the rest of the item's content indentation per line.
                 let depth = self.depth - 1;
-                if let Some(ContainerFrame {
-                    depth: item_depth,
-                    kind: ContainerKind::OrderedItem { extra_indent },
-                    ..
-                }) = self.containers.last()
-                    && *item_depth == depth
-                {
-                    self.open.as_mut().unwrap().code_line_prefix = " ".repeat(*extra_indent);
-                }
+                let line_prefix = match self.containers.last() {
+                    Some(ContainerFrame {
+                        depth: item_depth,
+                        kind: ContainerKind::OrderedItem { extra_indent },
+                        ..
+                    }) if *item_depth == depth => " ".repeat(*extra_indent),
+                    _ => String::new(),
+                };
+                let block = self.open_block("codeBlock", range.start);
+                block.code = Some(kind.into_static());
+                block.code_line_prefix = line_prefix;
             }
-            Tag::HtmlBlock => self.open_block("paragraph", range.start),
+            Tag::HtmlBlock => {
+                self.open_block("paragraph", range.start);
+            }
             Tag::BlockQuote(_) => {
                 self.close_block();
                 self.containers.push(ContainerFrame {
@@ -747,8 +748,7 @@ impl<'a> Mapper<'a> {
             }
             Tag::Image { dest_url, .. } => {
                 if self.image_depth == 0 {
-                    self.ensure_inline_block(range.start);
-                    let block = self.open.as_mut().unwrap();
+                    let block = self.ensure_inline_block(range.start);
                     block.images += 1;
                     block.last_inline_end = range.end;
                     if block.image.is_none() {
@@ -758,8 +758,7 @@ impl<'a> Mapper<'a> {
                 self.image_depth += 1;
             }
             Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } => {
-                self.ensure_inline_block(range.start);
-                self.open.as_mut().unwrap().other_inline = true;
+                self.ensure_inline_block(range.start).other_inline = true;
             }
             _ => self.close_block(),
         }
@@ -884,7 +883,7 @@ fn is_word(b: u8) -> bool {
 
 /// Length of an HTML open or close tag at the start of `s` under marked's inline `tag` rule, which
 /// accepts more tag names than `CommonMark` (`[\w-]`, so `<term_end>` is a tag).
-#[allow(
+#[expect(
     clippy::many_single_char_names,
     reason = "a byte scanner ported from marked's regex, named as there"
 )]

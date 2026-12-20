@@ -331,7 +331,13 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) 
     let prompt = match &app.overlay {
         Some(Overlay::CommandLine(line)) => Some((':', line)),
         Some(Overlay::Search(query)) => Some(('/', query)),
-        _ => None,
+        Some(
+            Overlay::Help { .. }
+            | Overlay::ConfirmQuit
+            | Overlay::ConfirmInterrupt { .. }
+            | Overlay::OwnerPicker { .. },
+        )
+        | None => None,
     };
     if let Some((key, typed)) = prompt {
         overlay::prompt(frame, area, key, typed);

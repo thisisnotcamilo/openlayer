@@ -315,6 +315,19 @@ fn draw_outline(
     frame.render_widget(Paragraph::new(lines), list);
 }
 
+fn body_text(body: Option<&BodyState>) -> &str {
+    match body {
+        Some(BodyState::Ready(Body::Markdown(markdown))) => &markdown.text,
+        Some(BodyState::Ready(Body::Text(text))) => text,
+        Some(
+            BodyState::Ready(Body::Html(_) | Body::Image(_))
+            | BodyState::Loading { .. }
+            | BodyState::Failed(_),
+        )
+        | None => "",
+    }
+}
+
 fn doc_lines(
     app: &App,
     layout: &DocLayout,
@@ -324,11 +337,7 @@ fn doc_lines(
     (area, margin, focused): (Rect, u16, bool),
 ) -> Vec<Line<'static>> {
     let markdown = view.markdown();
-    let source = match view.body() {
-        Some(BodyState::Ready(Body::Markdown(markdown))) => markdown.text.as_str(),
-        Some(BodyState::Ready(Body::Text(text))) => text,
-        _ => "",
-    };
+    let source = body_text(view.body());
     let selected = match &viewer.mode {
         ViewerMode::Selecting { from } => Some(viewer.cursor.min(*from)..=viewer.cursor.max(*from)),
         ViewerMode::Composing(draft) => Some(draft.selection.first..=draft.selection.last),
@@ -481,7 +490,9 @@ fn embed_label(
         let artifact = view.artifact();
         let kind = match artifact.map(|a| a.kind) {
             Some(ArtifactKind::Image) => "Image",
-            _ => "Page",
+            Some(ArtifactKind::Markdown | ArtifactKind::Html | ArtifactKind::Other) | None => {
+                "Page"
+            }
         };
         let name = artifact.map_or_else(String::new, |a| a.file_name.clone());
         let status = app.embed_status(key, view.body());
