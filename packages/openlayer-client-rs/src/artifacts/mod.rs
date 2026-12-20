@@ -273,7 +273,14 @@ impl ArtifactTables {
             Route::TaskArtifactComments(task) => {
                 self.comments.insert(task.clone(), Synced::empty());
             }
-            _ => {}
+            Route::Tasks
+            | Route::Sessions
+            | Route::SessionHosts
+            | Route::TaskSessions(_)
+            | Route::SessionEvents(_)
+            | Route::SessionQueued(_)
+            | Route::SessionApprovals(_)
+            | Route::AgentSlashCommands => {}
         }
     }
 
@@ -286,7 +293,14 @@ impl ArtifactTables {
                 self.comments.remove(task);
                 self.review = None;
             }
-            _ => {}
+            Route::Tasks
+            | Route::Sessions
+            | Route::SessionHosts
+            | Route::TaskSessions(_)
+            | Route::SessionEvents(_)
+            | Route::SessionQueued(_)
+            | Route::SessionApprovals(_)
+            | Route::AgentSlashCommands => {}
         }
     }
 
