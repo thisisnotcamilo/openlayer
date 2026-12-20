@@ -20,6 +20,7 @@ impl Editor {
         let count = times(count);
         let past_end = self.mode != Mode::Normal;
         let line = line_start(text, self.cursor);
+        let mut span = Span::Exclusive;
         match motion {
             TextMotion::Down | TextMotion::Up => {
                 let line = if motion == TextMotion::Down {
@@ -45,12 +46,7 @@ impl Editor {
                 self.cursor = at_column(text, line, LAST_COLUMN, past_end);
                 return Some(Span::Inclusive);
             }
-            // Against the line's edge they leave the wanted column too, as after `$`.
-            TextMotion::Left | TextMotion::Right => {}
-            _ => self.wanted = None,
-        }
-        let mut span = Span::Exclusive;
-        match motion {
+            // Against the line's edge `Left` and `Right` keep the wanted column, as after `$`.
             TextMotion::Left => {
                 for _ in 0..count {
                     if at_line_start(text, self.cursor) {
@@ -75,14 +71,22 @@ impl Editor {
                     self.wanted = None;
                 }
             }
-            TextMotion::LineStart => self.cursor = line,
-            TextMotion::FirstNonBlank => self.cursor = first_non_blank(text, line, false),
+            TextMotion::LineStart => {
+                self.wanted = None;
+                self.cursor = line;
+            }
+            TextMotion::FirstNonBlank => {
+                self.wanted = None;
+                self.cursor = first_non_blank(text, line, false);
+            }
             TextMotion::WordBack => {
+                self.wanted = None;
                 if !word_back(text, &mut self.cursor, count, false) {
                     return None;
                 }
             }
-            _ => {
+            TextMotion::WordForward | TextMotion::WordEnd => {
+                self.wanted = None;
                 let from = self.cursor;
                 // `:help cw`: on a word it ends where `ce` does, but never past this word.
                 let change_word = motion == TextMotion::WordForward
