@@ -180,38 +180,39 @@ impl Store {
     /// Its rows go, so memory follows what the user is looking at.
     pub(crate) fn close(&mut self, want: &Want) {
         let home = &mut self.home;
-        let session = match want {
+        match want {
             Want::Shape(route @ (Route::TaskArtifacts(_) | Route::TaskArtifactComments(_))) => {
-                return self.artifacts.close(route);
+                self.artifacts.close(route);
             }
             Want::Body(key) => {
                 self.artifacts.bodies.remove(key);
-                return;
             }
-            Want::Shape(Route::Tasks) => return home.tasks = None,
-            Want::Shape(Route::Sessions) => return home.sessions = None,
-            Want::Shape(Route::SessionHosts) => return self.sessions.hosts = None,
-            Want::Shape(Route::AgentSlashCommands) => return self.sessions.slash_commands = None,
+            Want::Shape(Route::Tasks) => home.tasks = None,
+            Want::Shape(Route::Sessions) => home.sessions = None,
+            Want::Shape(Route::SessionHosts) => self.sessions.hosts = None,
+            Want::Shape(Route::AgentSlashCommands) => self.sessions.slash_commands = None,
             Want::Shape(Route::TaskSessions(task)) => {
                 home.task_sessions.remove(task);
-                return;
             }
-            Want::Shape(
-                Route::SessionEvents(session)
-                | Route::SessionQueued(session)
-                | Route::SessionApprovals(session),
-            )
-            | Want::Live(session) => session,
-        };
+            Want::Shape(Route::SessionEvents(session)) => {
+                self.release(session, |followed| followed.events = None);
+            }
+            Want::Shape(Route::SessionQueued(session)) => {
+                self.release(session, |followed| followed.queued = None);
+            }
+            Want::Shape(Route::SessionApprovals(session)) => {
+                self.release(session, |followed| followed.approvals = None);
+            }
+            Want::Live(session) => self.release(session, |followed| followed.live = None),
+        }
+    }
+
+    /// A session with no reader left is no longer followed.
+    fn release(&mut self, session: &SessionId, close: impl FnOnce(&mut Followed)) {
         let Some(followed) = self.sessions.followed.get_mut(session) else {
             return;
         };
-        match want {
-            Want::Shape(Route::SessionEvents(_)) => followed.events = None,
-            Want::Shape(Route::SessionQueued(_)) => followed.queued = None,
-            Want::Shape(Route::SessionApprovals(_)) => followed.approvals = None,
-            _ => followed.live = None,
-        }
+        close(followed);
         if followed.events.is_none()
             && followed.queued.is_none()
             && followed.approvals.is_none()
