@@ -62,7 +62,6 @@ interface Result {
 	linewise: boolean
 }
 
-/** Small and fixed, so a seed names the same cases everywhere. */
 function mulberry32(seed: number): () => number {
 	let state = seed
 	return () => {
@@ -84,7 +83,6 @@ function handPicked(): Case[] {
 		for (const entry of keys) cases.push({ text, register, keys: entry })
 	}
 
-	// Every command on a text with nothing in it, then on lines with next to nothing.
 	const everything = [
 		...words(`x 3x D C J p P dd yy cc dw cw yw db de d$ d0 dG dgg`),
 		...words(`dj dk diw daw ciw yiw di" da( rx fx vd vy vp Vd Vy Vp vc Vc`),
@@ -178,7 +176,6 @@ function handPicked(): Case[] {
 	return cases
 }
 
-/** Random texts and sequences of whole commands, biased to what meets at their edges. */
 function random(seed: number, count: number): Case[] {
 	const next = mulberry32(seed)
 	const below = (limit: number) => Math.floor(next() * limit)

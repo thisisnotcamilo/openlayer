@@ -19,9 +19,8 @@ struct Letter {
     bytes: Range<usize>,
 }
 
-/// The matches of `query`, already folded, in the spans of `lines` that `read` takes by row and
-/// index. A row's end matches one space, which a wrap drops at a break, or nothing after a row
-/// that fills `width`, where a wrap splits a long word.
+/// A row's end matches one space, which a wrap drops at a break, or nothing after a row that
+/// fills `width`, where a wrap splits a long word. `query` is already folded.
 // shortcut: a phrase that wraps inside a table cell is not found, as a row holds every cell; read
 // the cells apart if that is missed.
 pub(super) fn find(

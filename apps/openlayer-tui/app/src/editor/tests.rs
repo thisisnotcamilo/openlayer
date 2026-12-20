@@ -63,7 +63,6 @@ fn ctrl_u_deletes_to_the_start_of_the_line_and_no_further() {
 
 #[test]
 fn the_box_gets_the_keys_back_where_typing_stopped() {
-    // Given a message left with Esc, whose cursor then stands on its last character
     let mut editor = Editor::default();
     typed(&mut editor, "hello");
     editor.escape();

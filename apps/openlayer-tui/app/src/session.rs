@@ -47,7 +47,6 @@ struct QueuedEdit {
 }
 
 impl Composer {
-    /// What the box shows: the queued message being edited, else the draft.
     pub fn editor(&self) -> &Editor {
         self.edit.as_ref().map_or(&self.draft, |edit| &edit.editor)
     }
@@ -94,7 +93,6 @@ impl Composer {
         std::mem::take(&mut self.draft).text().to_owned()
     }
 
-    /// Puts a refused send's text back, above what was written since. Says whether there was any.
     pub fn restore(&mut self, text: &str) -> bool {
         let above_draft = !self.draft.is_empty();
         if above_draft {
@@ -275,7 +273,7 @@ impl<'a> Stops<'a> {
         }
     }
 
-    /// The turn and item of `key`, or of the first item after it when it left the transcript.
+    /// Or of the first item after it when it left the transcript.
     pub fn find(&self, key: &ItemKey) -> Option<(usize, usize)> {
         self.turns
             .iter()
@@ -304,8 +302,7 @@ impl<'a> Stops<'a> {
         }
     }
 
-    /// The cursor on stop `index`. The last one above the queue is the tail, which follows new
-    /// items.
+    /// The last one above the queue is the tail, which follows new items.
     fn cursor(&self, index: usize) -> TranscriptCursor {
         if let Some(queued) = index.checked_sub(self.transcript()) {
             return self
@@ -350,7 +347,6 @@ pub struct TranscriptFrame {
     pub stops: Vec<ShownStop>,
 }
 
-/// A stop at least partly on screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShownStop {
     pub stop: usize,
@@ -826,8 +822,7 @@ pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
     Flow::Continue
 }
 
-/// `Enter` in the composer. The box keeps the keys until a message goes: what is typed next would
-/// otherwise run as the transcript's keys.
+/// What is typed next would otherwise run as the transcript's keys.
 pub(super) fn submit_composer(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
@@ -851,8 +846,7 @@ pub(super) fn leave_composer(app: &mut App) {
     }
 }
 
-/// `Enter` while editing a queued message: the edit goes to the client, which shows it in the
-/// queue at once, and the draft comes back. A refused edit stays open, so its text is not lost.
+/// A refused edit stays open, so its text is not lost.
 fn save_edit(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;

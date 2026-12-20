@@ -150,10 +150,6 @@ function png(width: number, height: number, rgb: Uint8Array): Uint8Array {
 
 type Block = { markdown: string; type: 'heading' | 'paragraph' | 'other'; text: string }
 
-/**
- * The document's blocks: a title, an intro, and a diagram on the first screen; six sections
- * holding the other embeds; bulk sections up to `DOCUMENT_BYTES`; a closing diagram last.
- */
 function documentBlocks(rng: Rng, slug: string, mockups: string[], screenshots: string[]): Block[] {
 	const mermaid = ['flowchart', 'sequence', 'state', 'class', 'er', 'gantt', 'timeline'].map((name) =>
 		readFileSync(join(LOCAL_CORPUS, 'mermaid', `${name}.mmd`), 'utf8').trimEnd(),
@@ -277,7 +273,6 @@ export function buildReviewCorpus(
 		comments.push(row)
 		return row
 	}
-	// Threads every few screens through the first part and sparser through the bulk.
 	const anchored = blocks.flatMap((block, index) => (block.type === 'paragraph' ? [index] : []))
 	for (const index of anchored.filter((_, n) => n % 40 === 3).slice(0, 30)) {
 		const root = comment({

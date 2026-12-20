@@ -43,7 +43,7 @@ struct Running(Arc<Mutex<Option<Process>>>);
 type Process = (Pid, JoinHandle<()>);
 
 impl Editing {
-    /// Opens `text` in `command`. The terminal must already be lent.
+    /// The terminal must already be lent.
     pub fn start(command: String, text: &str) -> Result<Self, EditorFault> {
         let directory = write_draft(text).map_err(|_| EditorFault::Unwritable)?;
         let not_started = |command: &str| EditorFault::NotStarted {
@@ -125,8 +125,8 @@ impl Running {
     }
 }
 
-/// A fresh directory only the user can enter, holding the draft. The added newline ends the last
-/// line as editors do, so leaving without a save gives back exactly the draft.
+/// The added newline ends the last line as editors do, so leaving without a save gives back
+/// exactly the draft.
 fn write_draft(text: &str) -> io::Result<TempDir> {
     let directory = tempfile::Builder::new()
         .prefix("openlayer-message-")
@@ -222,7 +222,6 @@ mod tests {
 
     #[test]
     fn an_editor_that_does_not_wait_is_told_from_one_that_saved_nothing() {
-        // Given a launcher that returns at once, then the user is told, as their edit would be lost
         let detached = EditorFault::Detached {
             command: "true".to_owned(),
         };

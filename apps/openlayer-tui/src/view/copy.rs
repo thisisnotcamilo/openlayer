@@ -242,7 +242,7 @@ pub(super) fn quit_question(unknown_outcome: usize) -> String {
     format!("{changes} not confirmed yet. Quit anyway?")
 }
 
-/// The interrupt question's title and body (InterruptConfirmDialog).
+/// InterruptConfirmDialog.
 pub(super) fn interrupt_question(subagents: usize) -> (String, &'static str) {
     let running = plural(subagents, "running subagent", "running subagents");
     (

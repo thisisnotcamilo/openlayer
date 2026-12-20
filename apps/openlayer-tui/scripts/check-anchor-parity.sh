@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Anchor parity check: the Rust document and feedback modules against the web's own code.
-#
-# 1. Re-dumps every committed fixture with the web code into a temp dir and byte-compares the
-#    result with the committed goldens. A difference means the web's block model, anchor
-#    resolution, or feedback export changed: regenerate with `--write`, then make Rust match.
-# 2. Runs the parity cargo test against the committed goldens. When the private OD-97 export is
-#    present under $OPENLAYER_TUI_CORPUS, its goldens are dumped to the temp dir and checked too.
+# Goldens of the private OD-97 export are checked too when $OPENLAYER_TUI_CORPUS holds it.
 #
 # Usage: check-anchor-parity.sh [--write]
 set -euo pipefail

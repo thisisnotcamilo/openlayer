@@ -145,8 +145,7 @@ async function launch(context: Context, args: string[]) {
 					return all.length > count ? all : undefined
 				},
 			),
-		/** The peak RSS of each process, once both logged it at exit; the worker's is the
-		 *  largest of its generations, which never overlap. */
+		/** The worker's peak is the largest of its generations, which never overlap. */
 		peaks: () =>
 			until(`both processes' peak RSS in ${log}`, 10_000, async () => {
 				const all = await lines()
@@ -305,11 +304,6 @@ async function follow(context: Context): Promise<Verdict[]> {
 	]
 }
 
-/**
- * From a session screen: the artifact list, the document paged through its embeds to the end,
- * then each mockup paged through and each screenshot opened. Returns the rasters that must
- * have been uploaded, and what was reviewed.
- */
 async function reviewEverything(context: Context, run: Run) {
 	const { review } = context.fixture
 	run.type('a')

@@ -112,12 +112,10 @@ fn home_app() -> App {
     app_on(Screen::Home)
 }
 
-/// Task 1 with sessions 1 (working) and 2 and 3 (each waiting on one approval).
 fn task_app() -> App {
     app_on(Screen::Task(TaskScreen::new(task_id(1))))
 }
 
-/// Session 1 of task 1, loaded, with five messages.
 fn session_app() -> App {
     let mut app = app_on(Screen::Session(SessionScreen::open(target(1, 1))));
     send(&mut app, Msg::Tick);
@@ -533,7 +531,6 @@ fn a_page_on_home_is_one_row_shorter_while_the_filter_takes_one() {
 
 #[test]
 fn home_keeps_the_cursor_on_its_task_when_a_sync_reorders_the_list() {
-    // Given the cursor on beta
     let World {
         mut fixture, tasks, ..
     } = world();
@@ -545,7 +542,6 @@ fn home_keeps_the_cursor_on_its_task_when_a_sync_reorders_the_list() {
     fixture.session(&tasks[2], SessionStatus::Running, 1);
     settle(&mut app, &fixture);
     assert_ne!(home_names(&app), before);
-    // Then Enter opens beta
     press(&mut app, "<Enter>");
     let Screen::Task(screen) = &app.screen else {
         panic!("expected the session list");
@@ -876,7 +872,6 @@ fn help_opens_for_the_layer_scrolls_and_closes() {
 
 #[test]
 fn an_unreachable_server_holds_the_keys_until_enter_tries_again() {
-    // Given a signed-out app whose server's discovery failed
     let mut app = signed_out_app();
     app.connection = Connection::Failed(openlayer_client::DiscoveryError::Unreachable);
     assert_eq!(app.layer(), Layer::Disconnected);
@@ -924,12 +919,10 @@ fn the_loop_wakes_each_second_only_while_ages_show() {
     assert_eq!(app.next_deadline(), Some(repost));
 }
 
-/// A running session of its own world, with one subagent still working when `subagent`.
 fn interrupt_app(subagent: bool) -> App {
     queue_app(subagent, &[])
 }
 
-/// As [`interrupt_app`], with `queued` messages waiting behind the turn, oldest first.
 fn queue_app(subagent: bool, queued: &[&str]) -> App {
     working_app(SessionStatus::Running, subagent, queued)
 }
@@ -978,7 +971,6 @@ fn capital_i_interrupts_and_sends_the_draft_at_once_when_no_subagent_runs() {
 
 #[test]
 fn capital_i_asks_first_while_a_subagent_runs_and_n_keeps_the_draft() {
-    // Given a running session whose subagent still works, and a draft
     let mut app = interrupt_app(true);
     press(&mut app, "istop<Esc>q");
     press(&mut app, "I");

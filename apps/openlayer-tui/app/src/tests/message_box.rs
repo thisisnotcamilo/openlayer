@@ -127,7 +127,6 @@ fn the_users_editor_gets_the_draft_and_a_fault_leaves_it() {
         assert_eq!(text(&app), "a longer\ndraft");
         press(&mut app, "<Esc>u");
         assert_eq!(text(&app), "draft");
-        // When the editor fails, then the draft is as it was and the bottom line says why
         press(&mut app, "<C-g>");
         let fault = EditorFault::NotStarted {
             command: "nope".to_owned(),

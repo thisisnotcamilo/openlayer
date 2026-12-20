@@ -125,7 +125,6 @@ pub(super) fn help(app: &mut App, action: HelpAction, count: Option<u32>) -> Flo
     Flow::Continue
 }
 
-/// `:12`, as `12G`, where the lines are numbered.
 fn go_to_line(app: &mut App, number: u32) -> Flow {
     let line = Some(number);
     match app.layer() {

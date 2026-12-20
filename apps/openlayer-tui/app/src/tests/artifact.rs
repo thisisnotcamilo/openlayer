@@ -92,7 +92,6 @@ fn commented(call: &Call) -> Option<String> {
 
 #[test]
 fn a_opens_the_list_and_enter_opens_the_artifact_with_its_threads() {
-    // Given an idle session whose task has the plan
     let mut review = session_review(SessionStatus::ReadyForInput);
     let app = &mut review.app;
     assert_eq!(app.layer(), Layer::Transcript);
@@ -159,7 +158,6 @@ fn forbidden() -> Refusal {
     })
 }
 
-/// The refusal of the one comment posted since the last look.
 fn refusal_of_comment(app: &mut App) -> Msg {
     let posted = calls(app);
     let comment = posted.iter().find(|call| commented(call).is_some());
@@ -172,7 +170,6 @@ fn a_comment_refused_as_stale_posts_on_the_new_version_when_submitted_again() {
     press(&mut review.app, "a<Enter>");
     sync(&mut review);
     press(&mut review.app, "jcWhich?");
-    // Given the agent changes the plan while the comment is written
     let plan = PLAN.replace("Second step.", "Another step.");
     review.fixture.edit_artifact(&review.plan, &plan);
     sync(&mut review);
@@ -424,7 +421,6 @@ fn the_pane_fills_the_screen_when_the_comments_would_leave_the_document_under_60
         };
         PaneGeometry::of((width, 40), asked)
     };
-    // Given no comments column, then the screen splits from 120 columns
     assert!(!of(119, false).split);
     assert!(of(120, false).split);
     assert_eq!(
@@ -682,7 +678,6 @@ fn slash_searches_the_text_and_n_moves_between_matches_until_esc_clears_them() {
     press(app, "/zz<Esc>/z<BS><BS>");
     assert_eq!(app.layer(), Layer::Document);
     assert!(covered(app).is_some());
-    // When nothing matches, then the notice says so and the cursor stays
     press(app, "/zzz<Enter>");
     assert_eq!(
         app.notice(),
@@ -1114,7 +1109,6 @@ fn the_cursor_stays_on_screen_when_a_column_narrows_the_document() {
 
 #[test]
 fn zl_and_zh_scroll_wide_rows_half_a_screen_and_stop_at_both_ends() {
-    // Given a code line 120 columns wide in a pane whose text is narrower
     let mut review = session_review(SessionStatus::ReadyForInput);
     let code = format!("```\n{}\n```\n", "x".repeat(120));
     review.fixture.edit_artifact(&review.plan, &code);

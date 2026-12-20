@@ -1,13 +1,4 @@
-/**
- * Dumps the board parity files for `openlayer_client::board` by running the web's own code:
- *
- * - `<rpi.json>`: `RPI_LABELS`, `KANBAN_COLUMN_DEFS`, and `LABEL_TO_COLUMN`, which the Rust crate
- *   compiles in, so there is no hand-copied ranking to drift.
- * - `<goldens.json>`: fixture tasks and sessions, and what `buildScopedKanbanColumns`,
- *   `aggregateTaskStatus`, `tasksByRecency`, and the drafts query make of them.
- *
- * Usage: bun dump-goldens.ts <rpi.json> <goldens.json>
- */
+/** `<rpi.json>` is compiled into the Rust crate; `<goldens.json>` is what its tests read. */
 import { writeFileSync } from 'node:fs'
 
 import { createCollection, createLiveQueryCollection, localOnlyCollectionOptions } from '@tanstack/react-db'
@@ -192,7 +183,6 @@ session('owners', 'owners-4', { created_by: 'u1', resource_owner_user_id: 'u1', 
 task('theirs', { resource_owner_user_id: 'u3' })
 session('theirs', 'theirs-s', { created_by: 'u3', resource_owner_user_id: 'u3', labels: [label('rpi:review')] })
 
-// Statuses rolled up per card.
 const STATUS_MIXES: Array<[string, Array<[string, bigint | null, boolean?]>]> = [
 	[
 		'status-approval',

@@ -17,7 +17,7 @@ pub(super) struct MessageBox<'a> {
     pub(super) title: &'a str,
     pub(super) placeholder: &'a str,
     pub(super) focused: bool,
-    /// Key help lies over the box, so the cursor must not show through it.
+    /// The cursor must not show through an overlay.
     pub(super) covered: bool,
 }
 

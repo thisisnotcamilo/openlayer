@@ -1,13 +1,4 @@
-/**
- * Dumps the model parity files for `openlayer_client::models` by running the web's own code:
- *
- * - `<models.json>`: the bundled model options, effort and fast-mode tables, context windows, and
- *   thresholds, which the Rust crate compiles in, so there is no hand-copied table to drift.
- * - `<goldens.json>`: host catalog fixtures, and what `createModelRegistry`, `resolveModelSlug`,
- *   the context-window math, and the token badge's formatting make of them.
- *
- * Usage: bun dump-goldens.ts <models.json> <goldens.json>
- */
+/** `<models.json>` is compiled into the Rust crate; `<goldens.json>` is what its tests read. */
 import { writeFileSync } from 'node:fs'
 
 import {

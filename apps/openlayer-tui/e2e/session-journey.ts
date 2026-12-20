@@ -281,11 +281,7 @@ async function webJourney(session: string) {
 	await browser('screenshot', '/tmp/tui-gate3/journey-web-final.png')
 }
 
-/**
- * Columns left out of the comparison: row ids and timestamps, ids of things each run creates
- * (its task, session, tool call), and what the model writes or measures, which differs between
- * any two runs of the same prompt.
- */
+/** What the model writes or measures differs between any two runs of one prompt. */
 const AGENT_AUTHORED = new Set([
 	'coding_agent_session_id',
 	'coding_agent_event_id',

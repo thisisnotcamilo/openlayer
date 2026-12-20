@@ -1,7 +1,4 @@
-/**
- * Drives the real openlayer-tui binary in a terminal the driver owns: tmux by default, Rex for
- * the direct kitty path and pixel shots. the drive.ts CLI and the devstack journeys run on it.
- */
+/** tmux by default, Rex for the direct kitty path and pixel shots. */
 import { attachRex, launchRex, listRex, shootRex } from './rex'
 import { type LaunchOptions, type Terminal, run } from './shared'
 import { attachTmux, launchTmux, listTmux } from './tmux'
@@ -33,7 +30,6 @@ export async function listTerminals(): Promise<string[]> {
 	return [...(await listTmux()).map((id) => `tmux-${id}`), ...rex.map((id) => `rex-${id}`)]
 }
 
-/** Photographs the run in the Rex app window. Only Rex can show kitty images to the camera. */
 export function shoot(handle: string, path: string): Promise<void> {
 	const { backend, id } = parseHandle(handle)
 	if (backend !== 'rex') throw new Error('shot needs a Rex run; start one with --backend rex')
@@ -107,11 +103,8 @@ export async function waitUntil<T>(probe: () => Promise<T | undefined>, what: st
 }
 
 /**
- * The caller's variables a run passes to the TUI: the ones it reads (`env.rs`, the
- * `OPENLAYER_TUI_*` settings) and no others. Both backends start the TUI with only these, so a
- * run means the same under tmux and Rex. Bun loads the checkout's `.env` into every script, so
- * a prefix match would hand the TUI its secrets; `DEVSTACK_ID` is left out because it would
- * point a prod run at a devstack's host.
+ * Bun loads the checkout's `.env` into every script, so forwarding every OPENLAYER_* name would leak its
+ * secrets. `DEVSTACK_ID` is left out because it would point a prod run at a devstack's host.
  */
 export function forwardedEnvironment(env: Record<string, string | undefined>): Record<string, string> {
 	return Object.fromEntries(
@@ -122,10 +115,7 @@ export function forwardedEnvironment(env: Record<string, string | undefined>): R
 	)
 }
 
-/**
- * How a run reaches the devstack in stackRoot: the TUI arguments that pick it, and
- * `DEVSTACK_ID`, which makes the TUI read that stack's `host_id_<id>` for launches.
- */
+/** `DEVSTACK_ID` makes the TUI read that stack's `host_id_<id>` for launches. */
 export async function devstackRun(stackRoot: string): Promise<{ args: string[]; environment: Record<string, string> }> {
 	const { id } = JSON.parse(
 		await run(['bun', '--bun', 'run', 'devstack', 'status', '--json'], { cwd: stackRoot }),

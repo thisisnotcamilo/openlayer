@@ -1146,7 +1146,6 @@ fn the_cursors_item_stays_on_screen_when_it_collapses_or_the_window_widens() {
 
 #[test]
 fn a_search_marks_the_match_the_app_is_on() {
-    // Given "cargo" in a call's command, and far down its result
     let (mut fixture, target) = session_world(0);
     let mut result: Vec<String> = (1..=200).map(|n| format!("out{n}")).collect();
     result[150] = "then cargo ended".to_owned();
@@ -1230,7 +1229,7 @@ fn gg_shows_the_top_of_the_only_item() {
 
 #[test]
 fn another_width_keeps_the_same_text_at_the_top() {
-    // Given a long message scrolled to its middle, as `f` and a resize find it
+    // Given a long message scrolled to its middle
     let (mut fixture, target) = session_world(1);
     let words: Vec<String> = (1..=900).map(|n| format!("word{n}")).collect();
     fixture.agent_message(&target.session, &words.join(" "));

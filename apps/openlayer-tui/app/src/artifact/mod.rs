@@ -453,7 +453,6 @@ impl Viewer {
         })
     }
 
-    /// Opens the editor on `draft`, keeping the cursor block on the rows the editor leaves.
     fn compose(&mut self, mut draft: CommentDraft, geometry: PaneGeometry) {
         draft.editor.start_insert();
         self.mode = ViewerMode::Composing(draft);
@@ -665,7 +664,7 @@ fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
     }
 }
 
-/// The viewer on `screen` and its task, so a caller can read the client beside it.
+/// So a caller can read the client beside it.
 fn viewer_on(screen: &mut Screen) -> Option<(&mut Viewer, &openlayer_client::TaskId)> {
     let (pane, task) = match screen {
         Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
@@ -1065,8 +1064,8 @@ pub(super) fn document(app: &mut App, action: DocumentAction, count: Option<u32>
     Flow::Continue
 }
 
-/// `f` on either side: the side with the keys alone, or both. Where the screen cannot split it clears the choice, so a wider window does
-/// not bring back a full screen nobody saw turn on.
+/// Where the screen cannot split it clears the choice, so a wider window does not bring back a
+/// full screen nobody saw turn on.
 pub(super) fn full_screen(app: &mut App) {
     if pane(app).is_some_and(|pane| matches!(pane.shown, Shown::Hidden)) {
         app.notify(Notice::Refused(Refused::AlreadyFullScreen));
@@ -1086,8 +1085,8 @@ pub(super) fn full_screen(app: &mut App) {
     }
 }
 
-/// `o` in the viewer. Where the comments leave the outline no room it changes nothing, so the
-/// outline does not appear later for a key that seemed to do nothing.
+/// Where the comments leave the outline no room it changes nothing, so the outline does not
+/// appear later for a key that seemed to do nothing.
 fn toggle_outline(app: &mut App) {
     if app.pane_geometry().outline > 0 {
         app.outline_shown = false;
@@ -1155,8 +1154,7 @@ fn text_of<'a>(view: &openlayer_client::view::ArtifactView<'a>) -> Result<Text<'
     }
 }
 
-/// `/` on every side of a task or a session. The prompt opens even over nothing to search, so
-/// that no letter typed after it runs as a key.
+/// The prompt opens even over nothing to search, so that no letter typed after it runs as a key.
 pub(super) fn open_search(app: &mut App) {
     app.overlay = Some(Overlay::Search(String::new()));
 }
@@ -1450,8 +1448,6 @@ pub(super) fn selecting(app: &mut App, action: SelectingAction, count: Option<u3
     Flow::Continue
 }
 
-/// `Enter` in the comment editor posts through `Client::comment`; the comment shows at once,
-/// pending, and a refusal puts the text back here if the editor is still empty.
 pub(super) fn submit_comment(app: &mut App) {
     let empty = |editor: &Editor| editor.text().trim().is_empty();
     if app.message_box().is_some_and(empty) {
@@ -1496,8 +1492,8 @@ fn compose(app: &mut App, selection: Selection, geometry: PaneGeometry) {
     }
 }
 
-/// Puts a refused draft back in the editor, or keeps it for its blocks where that would take the
-/// reader from something else. Says whether the editor has it.
+/// Or keeps it for its blocks where that would take the reader from something else. Returns
+/// whether the editor has it.
 fn reopen(app: &mut App, draft: CommentDraft) -> bool {
     if let Some((pane, _)) = pane_mut(app)
         && let Some(viewer) = pane.viewer_mut()
@@ -1595,7 +1591,6 @@ pub(super) fn reload(app: &mut App) {
     app.client.reload_body(&artifact);
 }
 
-/// A draft is kept, and `c` on the same blocks brings it back.
 pub(super) fn cancel_mode(app: &mut App) {
     if let Some(viewer) = pane_mut(app).and_then(|(pane, _)| pane.viewer_mut()) {
         let draft = viewer.take_draft();
@@ -1606,7 +1601,6 @@ pub(super) fn cancel_mode(app: &mut App) {
     }
 }
 
-/// Says whether the refused comment is back in the editor (comment-v2-optimistic).
 pub(super) fn comment_refused(app: &mut App, write: WriteId) -> bool {
     app.comment_drafts
         .settle(write)

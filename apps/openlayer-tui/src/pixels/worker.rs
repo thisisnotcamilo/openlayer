@@ -70,9 +70,7 @@ impl WorkerLink {
         self.restart_at.filter(|_| self.child.is_none())
     }
 
-    /// Spawns the worker with its input and output piped and its errors discarded, unless one
-    /// runs or a restart is backing off. Never before the first frame. A failed spawn backs
-    /// off and returns why.
+    /// A failed spawn backs off.
     pub fn ensure_started(&mut self, now: Instant) -> Result<(), io::ErrorKind> {
         if self.child.is_some() || self.restart_at.is_some_and(|at| now < at) {
             return Ok(());
@@ -157,7 +155,6 @@ impl WorkerLink {
         }
     }
 
-    /// The worker greeted with the right protocol: a later death backs off from the start.
     pub fn greeted(&mut self) {
         self.backoff = MIN_BACKOFF;
     }

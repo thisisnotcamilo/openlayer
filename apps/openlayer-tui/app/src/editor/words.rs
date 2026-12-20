@@ -130,7 +130,7 @@ pub(super) fn word_end_back(text: &str, at: &mut usize) -> bool {
     true
 }
 
-/// Steps off the run of characters of one class that `at` is in. True at the text's end.
+/// True at the text's end.
 fn skip_class(text: &str, at: &mut usize, step: fn(&str, &mut usize) -> Step) -> bool {
     let class = class_at(text, *at);
     while class_at(text, *at) == class {

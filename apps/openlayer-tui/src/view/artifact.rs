@@ -54,8 +54,7 @@ pub(super) fn areas(
         return (Some(body), None);
     }
     if geometry.split {
-        // Two blank columns keep the main side's right-aligned facts visibly apart from the
-        // pane's title; one read as a single run of text ("56 min ago plan.md").
+        // Two blank columns keep the main side's right-aligned facts apart from the pane's title.
         let [main, _, beside] = Layout::horizontal([
             Constraint::Fill(1),
             Constraint::Length(2),
@@ -292,7 +291,6 @@ fn draw_outline(
     let at = keys.or_else(|| section_index(&headings, viewer.cursor));
     let accent = Style::new().fg(Color::Cyan);
     let room = usize::from(list.height);
-    // The marker's two columns, and a blank one before the rule.
     let width = usize::from(list.width.saturating_sub(GUTTER + 1));
     let lines: Vec<Line> = headings
         .iter()
@@ -572,8 +570,7 @@ fn embeds_drawn(
     }
 }
 
-/// Makes the cells of `area` one OSC 8 link: the opening sequence rides on the first cell and
-/// the closing one on the last, each cell still one column wide.
+/// The opening sequence rides on the first cell and the closing one on the last.
 fn link(buffer: &mut Buffer, area: Rect, url: &str) {
     const ONE_COLUMN: CellDiffOption = CellDiffOption::ForcedWidth(NonZeroU16::MIN);
     if area.is_empty() {

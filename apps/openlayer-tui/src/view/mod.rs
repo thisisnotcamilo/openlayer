@@ -42,7 +42,6 @@ pub struct View {
     pub no_color: bool,
     transcript: Option<TranscriptFrame>,
     help_scroll_max: usize,
-    /// The TUI runs inside tmux, where a copy reaches the clipboard only with `set-clipboard`.
     pub inside_tmux: bool,
     pub app_origin: Option<String>,
     pub hyperlinks: bool,

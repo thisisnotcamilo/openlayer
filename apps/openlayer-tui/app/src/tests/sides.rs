@@ -70,7 +70,6 @@ fn slash_searches_the_transcript_and_opens_the_collapsed_call_a_match_is_in() {
     press(&mut app, "N");
     assert_eq!((cursor_line(&app), nth(&app)), (1, Some(0)));
 
-    // When nothing matches, then it says so and the cursor stays
     press(&mut app, "/zebra<Enter>");
     let refused = Notice::Refused(Refused::NoMatch("zebra".to_owned()));
     assert_eq!((app.notice(), cursor_line(&app)), (Some(&refused), 1));
@@ -242,7 +241,6 @@ fn f_fills_the_screen_with_the_side_that_has_the_keys() {
     );
 }
 
-/// Stops as (stop, row, rows).
 fn stops(shown: &[(usize, isize, usize)]) -> Vec<ShownStop> {
     let stop = |&(stop, row, rows): &_| ShownStop { stop, row, rows };
     shown.iter().map(stop).collect()

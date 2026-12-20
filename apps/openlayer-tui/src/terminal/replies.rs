@@ -2,7 +2,7 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Token<'a> {
-    /// `ESC [` parameters (with any `?` or `>` prefix), intermediates, and the final byte.
+    /// `params` holds any `?` or `>` prefix.
     Csi {
         params: &'a str,
         final_byte: u8,

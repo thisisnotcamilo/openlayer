@@ -1,8 +1,5 @@
 #!/usr/bin/env bun
-/**
- * Lets an agent drive the real openlayer-tui one command at a time. `start` prints a run
- * handle; every other command takes it. See .claude/skills/drive-tui/SKILL.md.
- */
+/** See .claude/skills/drive-tui/SKILL.md. */
 import { randomBytes } from 'node:crypto'
 import { access, constants } from 'node:fs/promises'
 import { join, resolve } from 'node:path'

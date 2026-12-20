@@ -46,7 +46,6 @@ impl HomeState {
             .collect()
     }
 
-    /// The filter takes a row of the screen.
     pub fn shows_filter(&self) -> bool {
         self.editing || !self.filter.is_empty()
     }

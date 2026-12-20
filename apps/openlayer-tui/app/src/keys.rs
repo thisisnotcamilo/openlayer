@@ -261,8 +261,6 @@ pub enum DocumentAction {
     ToggleOutline,
     FocusOutline,
     Search,
-    /// `n` and `N`: the next or previous match. On the transcript `n` denies a tool call, so the
-    /// layers must not share a table.
     NextMatch,
     PreviousMatch,
     OpenEmbed,
@@ -646,7 +644,6 @@ pub static SELECTING_KEYS: KeyTable<SelectingAction> = KeyTable {
     ],
 };
 
-/// The key of [`InsertAction::NewlineWithoutShift`].
 pub const NEWLINE_WITHOUT_SHIFT: Key = ctrl('j');
 const NEWLINE_HELP: &str = "New line, where the terminal does not tell shift+Enter from Enter";
 const EXTERNAL_HELP: &str = "Edit the text in $VISUAL or $EDITOR";
@@ -1027,7 +1024,6 @@ pub struct CommandBinding {
     pub help: &'static str,
 }
 
-/// What follows a command's name on its line.
 enum Takes {
     Nothing(Command),
     Text(fn(String) -> Command),
@@ -1099,8 +1095,6 @@ pub static COMMANDS: &[CommandBinding] = &[
 ];
 
 impl Command {
-    /// The command a `:` line names, ignoring case and surrounding spaces. Text after the name of
-    /// one that takes none makes the line no command.
     pub fn parse(line: &str) -> Option<Self> {
         let line = line.trim();
         if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) {

@@ -86,7 +86,6 @@ function importsOf(sf: import('typescript').SourceFile): Map<string, string> {
 	return out
 }
 
-// `@openlayer/<pkg>/<sub>` maps to packages/<pkg>/src/<sub>.ts in this monorepo.
 function workspaceFile(specifier: string): string | undefined {
 	const m = /^@openlayer\/([^/]+)\/(.+)$/.exec(specifier)
 	return m ? `packages/${m[1]}/src/${m[2]}.ts` : undefined
@@ -289,7 +288,6 @@ const rustOperations = new Set(
 )
 if (rustOperations.size === 0) throw new Error('cannot read OPERATIONS from codegen/generate-openapi.ts')
 
-// What the Rust client builds: the crates the TUI binary links, production code only.
 const CLIENT = 'packages/openlayer-client-rs/src'
 const rust = loadRustSources(repo, [
 	CLIENT,

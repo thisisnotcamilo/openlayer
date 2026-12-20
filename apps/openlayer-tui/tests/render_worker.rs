@@ -9,7 +9,6 @@ use openlayer_render::protocol::{
 
 #[test]
 fn the_binary_started_as_render_worker_renders_a_mermaid_diagram() {
-    // Given the binary started as the worker, as the TUI starts it
     let mut worker = Command::new(env!("CARGO_BIN_EXE_openlayer-tui"))
         .arg("render-worker")
         .stdin(Stdio::piped())

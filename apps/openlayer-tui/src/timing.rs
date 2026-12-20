@@ -161,7 +161,6 @@ mod tests {
         let unit: std::ffi::c_long = if cfg!(target_os = "macos") { 1024 } else { 1 };
         timing.write_peak(Process::Tui, 51_200 * unit);
         timing.write_peak(Process::RenderWorker, 204_800 * unit);
-        // Then each is a line in MB, whatever unit the platform reports in
         let log = String::from_utf8(timing.log.take().expect("a log")).expect("utf-8");
         assert_eq!(
             log.lines().collect::<Vec<_>>(),

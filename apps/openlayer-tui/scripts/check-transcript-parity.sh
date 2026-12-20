@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
-# Transcript parity check: the Rust session fold against the web's own code.
-#
-# 1. Re-dumps every committed fixture with the web code into a temp dir and byte-compares the
-#    result with the committed goldens. A difference means the web's conversation rules changed:
-#    regenerate with `--write`, then make Rust match.
-# 2. Runs the parity cargo test against the committed goldens. When sessions captured by
-#    `transcript-parity/capture-sessions.sh` are present under $OPENLAYER_TUI_CORPUS, their
-#    goldens are dumped to the temp dir and checked too.
+# Sessions from transcript-parity/capture-sessions.sh are checked too when present.
 #
 # Usage: check-transcript-parity.sh [--write]
 set -euo pipefail

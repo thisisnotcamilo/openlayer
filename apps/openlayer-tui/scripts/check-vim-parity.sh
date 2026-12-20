@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Vim parity check: the message editor against Neovim.
-#
-# 1. Types the keys of every case into `nvim` again and byte-compares the goldens with the
-#    committed ones. A difference means the cases or the local Neovim changed: regenerate with
-#    `--write`, then make Rust match. The goldens come from Neovim 0.9.5.
-# 2. Runs the test that replays them through the editor. The test alone needs no Neovim, so CI
-#    runs it with the crate's other tests.
-#
-# With `--fuzz` it compares that many random cases instead, and writes nothing.
+# The goldens come from Neovim 0.9.5. The test that replays them needs no Neovim, so CI runs it.
 #
 # Usage: check-vim-parity.sh [--write | --fuzz <seed> <count>]
 set -euo pipefail

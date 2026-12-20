@@ -6,7 +6,6 @@ use super::operate::Span;
 use super::words::{word_back, word_end, word_forward};
 use super::{Editor, Mode, Operator, Search, TextMotion, times};
 
-/// The column a cursor wants after `$`: each line's last.
 const LAST_COLUMN: usize = usize::MAX;
 
 impl Editor {

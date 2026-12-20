@@ -85,10 +85,7 @@ fn parse_args(args: impl IntoIterator<Item = String>, cwd: &Path) -> Result<Args
     })
 }
 
-/// The task a user means when they name none: the one whose `.openlayer/tasks/<slug>` link
-/// sits in the directory or an ancestor, so a shell in a subdirectory of the worktree still
-/// finds it. A checkout shared by several tasks holds several links; that is ambiguous, so it
-/// returns `None` and Home opens.
+/// A checkout shared by several tasks holds several links; that is ambiguous, so Home opens.
 fn task_slug_from_directory(directory: &Path) -> Option<String> {
     for ancestor in directory.ancestors() {
         let Ok(entries) = std::fs::read_dir(ancestor.join(".openlayer").join("tasks")) else {

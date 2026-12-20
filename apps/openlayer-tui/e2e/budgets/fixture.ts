@@ -1,14 +1,6 @@
 /**
- * The rows the replay server serves, as Electric sends them: every column Postgres text or null,
- * typed by an `electric-schema` header. Seeded, so every run and both CI runners see the same
- * bytes.
- *
- * The session-readable session is the production p90 of ADR 0005 (1,500 events, about 4 MB),
- * with the size spread measured on a devstack: 40 B user messages to
- * 40 KB tool results. The one-turn session holds the same bytes with every user message but the
- * first spoken by the assistant, so all 1,500 events are one turn: ADR 0009's worst case for the
- * per-turn fold. The budget task also holds the slice B review corpus (`review-corpus.ts`), so the
- * memory check reviews it beside the p90 session.
+ * The rows the replay server serves, shaped as Electric sends them. The session is the production p90 of
+ * ADR 0005; the one-turn session is ADR 0009's worst case for the per-turn fold.
  */
 import { type ReviewCorpus, REVIEW_SCHEMAS, buildReviewCorpus } from './review-corpus'
 
@@ -167,10 +159,6 @@ export function payloadBytes(rows: Row[]): number {
 	)
 }
 
-/**
- * Home holds `taskCount` tasks with one to three short sessions each, so its shapes carry a
- * realistic list; the budget task is the newest, at the top.
- */
 export function buildFixture(seed = 20_261_216, taskCount = 40): Fixture {
 	const rng = random(seed)
 	const userId = rng.uuid()

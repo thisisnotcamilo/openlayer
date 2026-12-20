@@ -186,8 +186,6 @@ const references = (text: string, locals = new Set<string>()): string[] =>
 		})
 		.map((m) => m[0])
 
-// Parameters, `let` and `for` bindings and closure parameters of one fn: a use of these names in
-// its body is the local, not an item of the same name.
 const localNames = (body: string): Set<string> => {
 	const signature = body.slice(0, body.indexOf('{') >>> 0)
 	const names = [
@@ -215,9 +213,7 @@ const fnDefs = (rust: RustFile): FnDef[] => {
 
 const reachCache = new WeakMap<Map<string, RustFile>, { reached: Set<string>; fns: FnDef[] }>()
 
-// Every name production code reaches from a binary's `main`, a trait impl's methods (the compiler
-// calls those implicitly), or item-level code. Names stand in for items: two items with one name
-// are reached together, which is why `symbolProblem` demands a unique name.
+// The compiler calls a trait impl's methods implicitly, so they are roots.
 function crateIndex(sources: Map<string, RustFile>) {
 	const cached = reachCache.get(sources)
 	if (cached) return cached

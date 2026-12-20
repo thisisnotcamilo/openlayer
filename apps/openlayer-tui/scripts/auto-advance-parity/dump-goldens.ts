@@ -1,12 +1,4 @@
-/**
- * Dumps the auto-advance goldens for `openlayer_client::auto_advance` by running the web's own code:
- * which switches the task sidebar lists and how it names the plan switch
- * (`getVisibleAutoAdvanceToggles`, `getPlanAutoAdvanceCopy`), whose values apply
- * (`resolveTaskSettings`), and the switch a session's phase hands off through
- * (`sessionAutoAdvanceConfig`).
- *
- * Usage: bun dump-goldens.ts <goldens.json>
- */
+/** Dumps the goldens for `openlayer_client::auto_advance` by running the web's own code. */
 import { writeFileSync } from 'node:fs'
 
 import {

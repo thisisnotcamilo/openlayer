@@ -1,8 +1,5 @@
-//! The session pane: turns, the live tail, pending writes, the approval bar, the composer.
-//!
 //! Layout walks outward from the cursor (or up from the bottom on the tail) and stops once the
-//! pane is full, so only the items in view are wrapped; each wrapped item is cached by its
-//! turn's `Arc` pointer, the width, and whether it is expanded.
+//! pane is full.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -49,8 +46,7 @@ enum Unfinished {
 }
 
 impl Unfinished {
-    /// For a call in the current turn (`WiredAgentGroupEventRow`'s `isSessionActive` and
-    /// `isInterrupted`); a call in an earlier turn is always quiet.
+    /// The web's `WiredAgentGroupEventRow`.
     fn in_current_turn(status: Option<SessionStatus>) -> Self {
         match status {
             Some(SessionStatus::Running | SessionStatus::Launching) => Self::Running,
@@ -86,8 +82,7 @@ pub(super) struct TurnCache {
 /// whatever changes all its items.
 type TurnKey = (usize, usize, CurrentTurn, u64);
 
-/// What `ga` opens from a tool card: the task's slug and its live artifacts, matched by path
-/// when the card is drawn (ADR 0019). The fold knows no artifacts, so the view marks cards.
+/// What `ga` opens from a tool card (ADR 0019).
 pub(super) struct Written<'a> {
     pub(super) slug: Option<&'a str>,
     pub(super) artifacts: &'a [&'a Artifact],
@@ -158,7 +153,6 @@ impl TurnCache {
         self.entries.retain(|key, _| used.contains(key));
     }
 
-    /// Off the session screen nothing is in view, so no turn stays held for a later frame.
     pub(super) fn clear(&mut self) {
         self.entries.clear();
     }
@@ -665,7 +659,6 @@ fn plain(text: &str, width: usize, style: Style) -> impl Iterator<Item = Line<'s
         .map(move |line| Line::styled(line, style))
 }
 
-/// One item's lines, ending with a blank separator line.
 fn item_lines(
     item: &TranscriptItem,
     width: usize,

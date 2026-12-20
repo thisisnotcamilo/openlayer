@@ -73,24 +73,19 @@ pub struct App {
     pub dirty: bool,
     /// How far the key help on screen scrolls, in rows; set from each frame, which wraps it.
     pub help_scroll_max: usize,
-    /// shift+enter arrives as [`keys::KeyCode::ShiftEnter`], not as enter. The shell sets it
-    /// before the first key, from what the terminal answered.
+    /// The shell sets it before the first key, from what the terminal answered.
     pub reports_shift_enter: bool,
 }
 
-/// One message into `update`. No `Debug`: a core input may carry a new session.
+/// No `Debug`: a core input may carry a new session.
 pub enum Msg {
     Key(Key),
     Paste(String),
     Resize(u16, u16),
     Core(Input),
     Tick,
-    EmbedSized {
-        key: EmbedKey,
-        size: EmbedSize,
-    },
+    EmbedSized { key: EmbedKey, size: EmbedSize },
     Edited(Result<String, EditorFault>),
-    /// The server is open, but could not be saved as the one a bare start opens.
     ServerNotSaved,
     Clipboard(Option<String>),
 }
@@ -142,12 +137,10 @@ pub enum Notice {
     },
     Copied(openlayer_client::CopyReason),
     ServerNotSaved,
-    /// `above_draft`: the text is back over one written since, not alone.
     SendRefused {
         why: openlayer_client::Refusal,
         above_draft: bool,
     },
-    /// `reopened`: the comment is back in the editor, not only kept for its blocks.
     CommentRefused {
         why: openlayer_client::Refusal,
         reopened: bool,
@@ -243,8 +236,6 @@ impl App {
         }
     }
 
-    /// When the loop must wake without input: the client's timers, and the next whole
-    /// second while the screen shows relative ages.
     pub fn next_deadline(&self) -> Option<Instant> {
         let ages = matches!(self.screen, Screen::Home | Screen::Task(_))
             .then(|| self.now + Duration::from_secs(1));
@@ -609,9 +600,8 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
     }
 }
 
-/// Moves Home to the task named on the command line once the tasks shape has it, and puts a
-/// newly opened session's cursor on its oldest pending approval, else the bottom
-/// (entry-target-pending-approval), once its shapes have loaded.
+/// A newly opened session's cursor goes to its oldest pending approval, else the bottom
+/// (entry-target-pending-approval).
 fn follow_entry(app: &mut App) {
     if matches!(app.screen, Screen::Home)
         && let Some(slug) = &app.home.open_when_loaded

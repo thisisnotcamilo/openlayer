@@ -21,9 +21,7 @@ pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     out
 }
 
-/// Wraps styled runs at word boundaries to `width` columns, as [`wrap`] wraps plain text: a
-/// `\n` in a run ends the line, and a word wider than a line is split. A word may span runs
-/// (`**bold**,`), so it is measured whole.
+/// A word may span runs (`**bold**,`), so it is measured whole.
 pub(super) fn wrap_styled(runs: &[(&str, Style)], width: usize) -> Vec<Vec<Span<'static>>> {
     let mut text = String::new();
     let mut styles: Vec<(usize, Style)> = Vec::new();
@@ -99,9 +97,8 @@ pub(super) fn one_line(text: &str) -> String {
         .collect()
 }
 
-/// Cuts `text` to `width` columns, ending in `…` when cut. Titles lose their end. Widths are
-/// measured over the kept text as a whole, as the terminal draws it, so an emoji with its
-/// presentation selector counts two columns, not one.
+/// Measured over the kept text as a whole, so an emoji with its presentation selector counts two
+/// columns.
 pub(super) fn truncate(text: &str, width: usize) -> String {
     if text.width() <= width {
         return text.to_owned();
@@ -151,7 +148,6 @@ mod tests {
                 .collect()
         };
         let plain = Style::new();
-        // Given "the **agent**, then" at 9 columns, then "agent," moves down whole, in two styles
         assert_eq!(
             rows(&[("the ", plain), ("agent", bold), (", then", plain)], 9),
             [
@@ -160,7 +156,6 @@ mod tests {
                 vec![("then".to_owned(), plain)],
             ]
         );
-        // Given a line break and a word wider than the line, then both start a new row
         assert_eq!(
             rows(&[("a\nabcdefg", plain)], 4),
             [

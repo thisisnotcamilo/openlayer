@@ -73,8 +73,6 @@ interface Side {
 	artifact: string
 }
 
-// The database, limited to what this run wrote
-
 const since = (await query<{ now: number }>(`select (extract(epoch from now()) * 1000)::bigint as now`))[0]?.now
 if (since === undefined) throw new Error('the database did not say what time it is')
 const exportsSql = (session: string) =>

@@ -12,7 +12,6 @@ name = "openlayer-tui"
 path = "src/main.rs"
 
 [dependencies]
-# OSC 52 carries the copied comments base64-encoded; the core already builds this version.
 base64 = "0.23"
 # The core's facade only; its internals are private modules and the parity feature stays off.
 openlayer-client.workspace = true
@@ -33,7 +32,6 @@ serde_json.workspace = true
 signal-hook = "0.3"
 # Two workers decode shape bodies off the loop thread, so a 4 MB snapshot never delays a key.
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
-# The private directory that holds a draft while the user's editor has it.
 tempfile = "3"
 unicode-width = "0.2"
 
@@ -41,7 +39,6 @@ unicode-width = "0.2"
 # View snapshots feed synthetic deltas through the real store (ADR 0012).
 openlayer-client = { workspace = true, features = ["fixtures"] }
 insta = "1"
-# The render worker's integration test inflates the slices it replies with.
 flate2 = "1"
 # The terminal guard tests run a child on a pseudo-terminal, never the real one.
 rustix = { version = "1", default-features = false, features = ["std", "pty", "termios", "event"] }

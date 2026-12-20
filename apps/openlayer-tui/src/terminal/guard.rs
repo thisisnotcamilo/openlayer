@@ -1,6 +1,3 @@
-//! Restore-once terminal guard (adopted from herdr's `TerminalGuard`).
-//!
-
 use std::io::{self, Write};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -67,7 +64,6 @@ pub struct TerminalGuard {
     reason = "only the guard's holder may change the terminal's modes; signals need their state in a static"
 )]
 impl TerminalGuard {
-    /// Call `probe` next, before crossterm's `EventStream` starts reading input.
     pub fn install() -> io::Result<Self> {
         {
             let mut state = state();
@@ -450,7 +446,6 @@ mod tests {
             return;
         }
         let run = run_on_pty("dropping_the_guard_restores_the_terminal", "drop");
-        // Then the child exits cleanly and the pty is back as it was
         assert!(run.status.success(), "the child failed:\n{}", run.output);
         assert_restored(&run);
         assert_kitty_keys_popped(&run);
@@ -572,8 +567,6 @@ mod tests {
         if act_as_child() {
             return;
         }
-        // Given a lent terminal, when its ctrl-c and ctrl-\ reach the whole process group, then
-        // the TUI lives on; when SIGTERM follows, it stops the other program and exits
         let run = run_and_signal(
             "ctrl_c_while_lent_is_the_other_programs_and_a_later_sigterm_still_ends_the_tui",
             "wait while lent",

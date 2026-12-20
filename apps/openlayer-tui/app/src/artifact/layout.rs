@@ -37,7 +37,7 @@ pub enum Row {
 }
 
 impl Row {
-    /// The block the row belongs to, the first of them on a table row.
+    /// The first of them on a table row.
     pub fn block(&self) -> Option<BlockIndex> {
         match self {
             Self::Text { block, .. }
@@ -65,8 +65,7 @@ pub struct Top {
 pub struct DocLayout {
     pub key: LayoutKey,
     pub rows: Vec<Row>,
-    /// Each block's rows, for the cursor block, `]c`, and placing threads. The cells of a table
-    /// row share its one row.
+    /// The cells of a table row share its one row.
     pub block_rows: Vec<Range<u32>>,
     /// The blocks on each line the cursor stops on and the margin numbers: the cells of a table
     /// row are one line, and a block without rows is on none.
@@ -126,8 +125,8 @@ impl DocLayout {
         let mut block_rows: Vec<Range<u32>> = Vec::with_capacity(markdown.document.blocks().len());
         // The start of the first line no block has laid out yet.
         let mut at = 0;
-        // Where the last block's line starts and ends. The cells of a table row share it, and
-        // looking for its start again from each of many cells would not end in time.
+        // The cells of a table row share a line, and looking for its start again from each of
+        // many cells is quadratic.
         let mut on = 0..0;
         for (index, block) in markdown.document.blocks().iter().enumerate() {
             if !(on.start..=on.end).contains(&block.source.start) {
@@ -273,8 +272,7 @@ impl DocLayout {
             .then(|| self.line_of(block).start)
     }
 
-    /// The blocks drawn on the same rows as `block`: every cell of a table row, else `block`
-    /// alone. A selection takes whole lines.
+    /// Every cell of a table row, else `block` alone.
     pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
         match self.lines.get(self.line(block)) {
             Some(line) if line.contains(&block) => line.clone(),

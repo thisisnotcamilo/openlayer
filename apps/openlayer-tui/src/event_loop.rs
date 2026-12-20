@@ -145,7 +145,6 @@ fn after_frame(app: &mut App, view: &mut View, guard: &TerminalGuard) -> io::Res
 
 /// Who reads what is typed. Never two at once: each would take keys meant for the other.
 enum TerminalInput {
-    /// Before the loop starts, and while the terminal changes hands.
     Unread,
     Tui(EventStream),
     Editor(Editing),
@@ -257,8 +256,7 @@ fn replay(
     Ok(false)
 }
 
-/// Performs `flow`, then whatever the updates that answer it ask for, so an answer reaches the
-/// app before any later key. Returns whether to quit.
+/// An answer reaches the app before any later key. Returns whether to quit.
 fn perform(
     mut flow: Flow,
     app: &mut App,
@@ -333,10 +331,8 @@ fn step_key(
     flow
 }
 
-/// Sends upload chunks between frames. A finished upload is owed a frame, so the screen is
-/// marked dirty and the loop comes around at once to draw it: nothing else may wake it, since
-/// the terminal's `OK` is taken out of the input before it reaches the update. Returns whether
-/// the loop must come around at once.
+/// A finished upload is owed a frame, and nothing else may wake the loop, since the terminal's
+/// `OK` is taken out of the input.
 fn pump(pixels: &mut Pixels, terminal: &mut Tui, app: &mut App) -> io::Result<bool> {
     let more = pixels.pump(terminal.backend_mut(), PUMP_BUDGET)?;
     let uploaded = pixels.take_redraw();
@@ -431,7 +427,6 @@ type Connecting = Pin<Box<dyn Future<Output = Result<Connected, DiscoveryError>>
 
 struct Connected {
     link: (Driver, Inbox),
-    /// The server was to be remembered and could not be.
     not_saved: bool,
 }
 
@@ -544,7 +539,7 @@ fn apply_burst(
     Flow::Continue
 }
 
-/// What the next frame closes for the timing log.
+/// For the timing log.
 #[derive(Default)]
 struct Marks {
     /// The earliest arrival among inputs applied since the last frame.

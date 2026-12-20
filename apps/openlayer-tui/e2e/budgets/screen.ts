@@ -73,7 +73,6 @@ export class Screen {
 					CSI.lastIndex = i
 					const csi = CSI.exec(input)
 					if (!csi) {
-						// An escape split across two reads; finish it with the next one.
 						this.pending = input.slice(i)
 						return
 					}
@@ -90,7 +89,7 @@ export class Screen {
 					i += whole.length
 					continue
 				}
-				// A two-byte escape such as a charset designation's first half.
+				// ESC ( and ESC ) take a third byte, the charset.
 				i += next === '(' || next === ')' ? 3 : 2
 				continue
 			}

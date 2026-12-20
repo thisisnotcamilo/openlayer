@@ -19,7 +19,7 @@ impl CommentDrafts {
         }
     }
 
-    /// The text kept for the blocks of `selection`, on whichever version it was written.
+    /// On whichever version it was written.
     pub(super) fn take(&mut self, selection: &Selection) -> Option<Box<Editor>> {
         let blocks = |of: &Selection| (of.artifact.clone(), of.first, of.last);
         let at = self
@@ -33,7 +33,6 @@ impl CommentDrafts {
         self.posted.push((write, draft));
     }
 
-    /// Ends the wait for `write`, handing its draft back.
     pub(crate) fn settle(&mut self, write: WriteId) -> Option<CommentDraft> {
         let at = self
             .posted

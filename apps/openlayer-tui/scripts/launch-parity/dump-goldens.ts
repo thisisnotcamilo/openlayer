@@ -1,10 +1,4 @@
-/**
- * Dumps the launch goldens for `openlayer_client::sessions::launch` by running the web's own
- * slug generators and `launchTask`, whose request carries what `buildFirstSessionContent`
- * built for the first session and the flags `projectTaskAutoAdvanceFlags` projected.
- *
- * Usage: bun dump-goldens.ts <out.json>
- */
+/** Dumps the goldens for `openlayer_client::sessions::launch` by running the web's own code. */
 import { writeFileSync } from 'node:fs'
 
 import { generateLauncherTaskSlug } from '../../../openlayer-ui/src/lib/launcher-task-slug'

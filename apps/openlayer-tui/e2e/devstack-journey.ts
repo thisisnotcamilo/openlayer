@@ -1,8 +1,3 @@
-/**
- * What the devstack journeys share: the stack's status, its database, the browser and the CLI
- * scoped to it as the test-it-locally skill says, and signing the CLI and the TUI in as the
- * shared test user from the root `.env`.
- */
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 

@@ -1,14 +1,4 @@
-/**
- * Dumps the slash command parity files for `openlayer_client::commands` by running the web's
- * own code:
- *
- * - `<fallbacks.json>`: the composer's and the launcher's fallback lists and the `/bro` prompt,
- *   which the Rust crate compiles in, so there is no hand-copied list to drift.
- * - `<goldens.json>`: `mergeAgentSlashCommands`, `matchSlashCommands`, and `getTextFromContent`
- *   on fixed inputs, which the Rust tests compare against.
- *
- * Usage: bun dump-goldens.ts <fallbacks.json> <goldens.json>
- */
+/** `<fallbacks.json>` is compiled into the Rust crate; `<goldens.json>` is what its tests read. */
 import { writeFileSync } from 'node:fs'
 
 import type { SlashCommand } from '../../../../packages/ui/src/components/slash-command-list'

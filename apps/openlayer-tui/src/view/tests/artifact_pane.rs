@@ -113,8 +113,6 @@ fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
 
 #[test]
 fn the_plan_reads_as_polished_source_with_its_thread_and_boxes_at_both_widths() {
-    // Given the plan open on its paragraph, then from 120 columns it sits beside the
-    // transcript, and below that it replaces it
     let mut wide = session_pane((140, 30));
     keys(&mut wide, "a<Enter>j");
     insta::assert_snapshot!("wide", draw(&wide.app));
@@ -219,8 +217,6 @@ fn the_outline_indents_by_level_cuts_long_headings_and_scrolls_to_its_cursor() {
 
 #[test]
 fn the_outline_of_an_artifact_that_could_not_load_says_nothing_of_its_own() {
-    // Given the outline shown for an artifact whose body could not load, then the title says why
-    // and nothing claims to be loading
     let mut pane = session_pane((120, 12));
     let plan = plan_of(&pane.app);
     pane.fixture.lose_body(&plan);
@@ -454,7 +450,6 @@ fn a_rendered_diagram_takes_its_rows_and_is_drawn_as_placeholder_cells() {
         fixed_now_ms: Some(FIXTURE_NOW_MS),
         ..View::default()
     };
-    // Then before the upload is out the diagram's rows hold its labelled box
     insta::assert_snapshot!(
         "before_upload",
         draw_with(&pane.app, &mut view, &mut pixels)

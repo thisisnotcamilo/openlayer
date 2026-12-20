@@ -270,8 +270,6 @@ impl Editor {
         self.finish_action();
     }
 
-    /// Back to Insert mode, for a box that gets the keys again. Typing goes on where it stopped,
-    /// or at the cursor if a command ran since.
     pub fn start_insert(&mut self) {
         self.drop_pending();
         if let Some(at) = self.left_at.take() {
@@ -361,8 +359,6 @@ impl Editor {
         self.after_edit();
     }
 
-    /// The display rows at `columns` wide, as byte ranges. Every byte but the line breaks is in
-    /// a row: a row breaks after the spaces between words, which may reach past `columns`.
     pub fn rows(&self, columns: usize) -> Vec<Range<usize>> {
         rows::rows(&self.text, columns)
     }
@@ -383,8 +379,6 @@ impl Editor {
         matches!(self.mode, Mode::Visual | Mode::VisualLine)
     }
 
-    /// Puts `text` and a blank line above what is written, as one undo step. The cursor and the
-    /// selection stay on their characters.
     pub fn prepend(&mut self, text: &str) {
         let above = clean(text) + "\n\n";
         self.history.close(&self.text);

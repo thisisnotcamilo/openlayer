@@ -1,12 +1,7 @@
 /**
- * The terminal's side of the probe and of kitty graphics, so the graphics path runs on a
- * pseudo-terminal with no terminal behind it (ADR 0018). It answers what kitty answers: DA1,
- * DA2, XTVERSION, synchronized output, the cell size, the graphics and placeholder queries,
- * each finished upload, and any placement check that is not quiet. Image data is swallowed and
- * kept until `verify`, which inflates each upload and checks it is a real raster of its declared
- * size, so a budget sample whose image never rendered cannot pass unseen.
- *
- * It does not answer the kitty keyboard query or XTGETTCAP, so keys stay legacy bytes.
+ * Plays kitty's side of the probe and of its graphics for a pty with no terminal (ADR 0018). `verify` stops
+ * a sample whose image never rendered from passing. The kitty keyboard query and XTGETTCAP go unanswered,
+ * so keys stay legacy bytes.
  */
 import { inflateSync } from 'node:zlib'
 
@@ -19,7 +14,6 @@ type Upload = { id: number; keys: Map<string, string>; chunks: string[] }
 
 export type GraphicsStats = {
 	uploads: number
-	/** Of those, the ones that inflated to their declared size and are not one flat color. */
 	verified: number
 	bytes: number
 	placementChecks: number

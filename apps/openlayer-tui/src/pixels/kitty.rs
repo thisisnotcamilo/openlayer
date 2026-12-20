@@ -162,8 +162,7 @@ impl Kitty {
         self.queue.make_contiguous()[usize::from(begun)..].sort_by_key(|id| !visible.contains(id));
     }
 
-    /// Deletes an image from the terminal (`a=d,d=I`), freeing its pixels there, and drops
-    /// its upload.
+    /// `d=I` frees the pixels too.
     pub fn forget(&mut self, image: ImageId) {
         if self.images.remove(&image).is_some() {
             self.queue.retain(|id| *id != image);
@@ -184,10 +183,8 @@ impl Kitty {
             .is_some_and(|entry| entry.state == UploadState::Failed)
     }
 
-    /// Sends queued commands, then chunks of one upload until it is whole or the byte budget for
-    /// this gap between frames is used. A whole upload ends the gap, because the frame that shows
-    /// it would otherwise wait while the next one is sent. At least one chunk (about 4 KB) goes out per call, so a small budget
-    /// still makes progress. Returns whether work remains.
+    /// A whole upload ends the gap, because the frame that shows it would otherwise wait while
+    /// the next one is sent.
     pub fn pump(
         &mut self,
         out: &mut dyn std::io::Write,
@@ -368,9 +365,7 @@ impl Kitty {
     }
 }
 
-/// The image's next chunk as one complete escape sequence. The first carries the keys and,
-/// with no `q`, asks the terminal to answer once the last chunk arrives, so a failed upload is
-/// noticed.
+/// With no `q`, it asks the terminal to answer, so a failed upload is noticed.
 fn chunk(image: &Image, id: ImageId, inside_tmux: bool) -> String {
     let at = image.next_chunk * CHUNK_BYTES;
     let bytes = image
@@ -394,7 +389,7 @@ fn chunk(image: &Image, id: ImageId, inside_tmux: bool) -> String {
     }
 }
 
-/// FNV-1a over the content key and pixel size, never 0, which kitty rejects.
+/// Never 0, which kitty rejects.
 fn image_id(content_key: &str, (width, height): (u32, u32)) -> ImageId {
     let mut hash: u32 = 0x811c_9dc5;
     let bytes = content_key
@@ -411,7 +406,6 @@ fn image_id(content_key: &str, (width, height): (u32, u32)) -> ImageId {
 mod tests {
     use super::*;
 
-    /// Noise, so the upload needs several chunks.
     fn noise(len: usize) -> Arc<[u8]> {
         let mut state = 0x2545_f491_u32;
         (0..len)
@@ -479,7 +473,6 @@ mod tests {
         // Given a 160x320 px slice drawn at a scale of 2 over 8x16 cells
         let mut kitty = Kitty::new(false);
         kitty.enqueue("hash-2x#0", (160, 320), noise(10), (10, 10));
-        // Then the terminal is told its pixel size and its 10x10 cells, not 20x20
         let sent = text(upload(&mut kitty));
         assert!(sent.contains(",s=160,v=320,c=10,r=10,"), "{sent:.80}");
     }

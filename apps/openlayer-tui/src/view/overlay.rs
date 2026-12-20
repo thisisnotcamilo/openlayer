@@ -22,8 +22,7 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
     cell
 }
 
-/// The keys of the layer that had them when `?` was pressed, one row per action, as
-/// `docs/keys.md` lists them. Returns the furthest it scrolls.
+/// Returns the furthest it scrolls.
 pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usize) -> usize {
     let mut rows: Vec<(String, Vec<String>, &str)> = Vec::new();
     for row in table_rows(layer) {
@@ -58,7 +57,6 @@ pub(super) fn help(frame: &mut Frame<'_>, area: Rect, layer: Layer, scroll: usiz
     let height = u16::try_from(lines.len() + 2)
         .unwrap_or(u16::MAX)
         .min(area.height);
-    // Stopping at the last full page keeps the box filled.
     let last = lines
         .len()
         .saturating_sub(usize::from(height.saturating_sub(2)));

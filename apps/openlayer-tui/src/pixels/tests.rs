@@ -547,7 +547,6 @@ fn a_worker_with_nothing_wanted_for_a_minute_exits() {
     assert!(!pixels.worker.running());
 }
 
-/// A page 188 rows tall with its first two slices asked of the worker.
 fn page_with_two_slices_asked(now: Instant) -> Pixels {
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
     pixels.want(&demand(vec![page(None)]), now);
@@ -594,7 +593,6 @@ fn a_page_that_fails_leaves_no_slice_in_the_terminal() {
     let mut out = Vec::new();
     while pixels.pump(&mut out, usize::MAX).expect("written") {}
     let uploaded = begun(&out).remove(0);
-    // When the next slice cannot be rendered
     let failed = Reply::Failed {
         id: JobId(3),
         fault: RenderFault::InvalidMermaid,

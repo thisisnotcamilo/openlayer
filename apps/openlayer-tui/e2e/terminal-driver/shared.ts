@@ -1,15 +1,11 @@
-/** Helpers the tmux and Rex backends share. */
-
 export interface Size {
 	columns: number
 	rows: number
 }
 
 export interface LaunchOptions {
-	/** Names the run; the handle is `<backend>-<id>`. */
 	id: string
 	cwd: string
-	/** The program and its arguments. The first entry must be an absolute path for Rex. */
 	command: string[]
 	environment: Record<string, string>
 	size: Size

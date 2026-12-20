@@ -21,11 +21,7 @@ export function tmuxKeyArguments(spec: string): string[] {
 
 const socketDirectory = () => join(Bun.env.TMUX_TMPDIR ?? '/tmp', `tmux-${process.getuid?.() ?? ''}`)
 
-/**
- * The caller's variables a tmux server keeps; a Rex pane gets the same kind from the Rex app.
- * The server copies the environment it starts in into every pane, so it starts from this alone
- * and the TUI sees nothing the run did not pass, as under Rex.
- */
+/** The tmux server copies its starting environment into every pane, so it starts from this list alone. */
 export function tmuxServerEnvironment(env: Record<string, string | undefined>): string[] {
 	return SERVER_VARIABLES.flatMap((key) => (env[key] === undefined ? [] : [`${key}=${env[key]}`]))
 }

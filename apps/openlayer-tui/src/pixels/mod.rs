@@ -81,11 +81,9 @@ enum State {
 enum Kind {
     /// Rendered whole, so it is evicted whole.
     Picture,
-    /// Rendered by the slices on screen.
     Page,
 }
 
-/// What one job asks the worker for.
 #[derive(Clone, Copy)]
 enum Part {
     /// A picture, or the measure of a page.
@@ -145,7 +143,6 @@ impl Faults {
 }
 
 impl Embed {
-    /// Whether it can be drawn to its end without the worker.
     fn complete(&self) -> bool {
         matches!(&self.state, State::Sized { slices, .. }
             if slices.iter().all(|slice| matches!(slice, Slice::Held(_))))
@@ -198,8 +195,7 @@ pub struct Pixels {
     idle_since: Option<Instant>,
     /// Bumped by every `want`, so the cache evicts what was wanted longest ago.
     clock: u64,
-    /// The worker spoke another protocol: the binary on disk was replaced while the TUI ran,
-    /// so every embed stays text until a restart.
+    /// The binary on disk was replaced while the TUI ran.
     mismatched: bool,
     samples: Samples,
 }
@@ -598,8 +594,6 @@ impl Pixels {
         });
     }
 
-    /// Deletes the images wanted longest ago from the terminal until those the last demand did
-    /// not want fit `TERMINAL_BYTES`.
     fn clear_terminal(&mut self) {
         let mut unwanted: Vec<&mut Held> = self
             .embeds
@@ -670,8 +664,7 @@ impl Pixels {
                     }
                 }
             } else {
-                // A picture is rendered whole, so it is evicted whole; its size stays reported,
-                // so the layout keeps its rows while it is asked again.
+                // Its size stays reported, so the layout keeps its rows while it is asked again.
                 for slice in slices.drain(..) {
                     if let Slice::Held(held) = slice {
                         held_bytes -= held.zlib_rgba.len();
@@ -718,8 +711,6 @@ impl Pixels {
         sizes
     }
 
-    /// A worker of another protocol is a binary replaced on disk: everything not yet drawn
-    /// stays text until the TUI restarts.
     fn hello(&mut self, protocol: u32, sizes: &mut Vec<(EmbedKey, EmbedSize)>) {
         if protocol == PROTOCOL_VERSION {
             self.worker.greeted();
@@ -886,9 +877,8 @@ impl Pixels {
         self.kitty.intercept(event)
     }
 
-    /// Draws the visible rows of an embed: placeholder cells for each slice under `area`,
-    /// `row_offset` rows of the embed being above it. Draws nothing and returns `false` until
-    /// every visible slice is in the terminal, so the view's box stays meanwhile.
+    /// Draws nothing until every visible slice is in the terminal, so the view's box stays
+    /// meanwhile.
     pub fn place(
         &mut self,
         key: &EmbedKey,

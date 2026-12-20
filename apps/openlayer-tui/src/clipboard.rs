@@ -7,7 +7,6 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// The longest the loop waits for a read; a tool still running then is killed.
 const READ_TIMEOUT: Duration = Duration::from_millis(500);
 /// A copy that takes longer is given up, so quitting never waits on a hung tool for long.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -218,8 +217,7 @@ mod tests {
 
     #[test]
     fn a_read_sees_the_copy_asked_for_just_before_it() {
-        // Given a slow tool that keeps the clipboard in a file. `Tool` holds static commands, so
-        // the file sits at a name only this process uses.
+        // `Tool` holds static commands, so the file sits at a name only this process uses.
         let file = std::env::temp_dir().join(format!("openlayer-clipboard-{}", std::process::id()));
         let leak = |script: String| -> &'static [&'static str] {
             Box::leak(Box::new(["sh", "-c", script.leak()]))
@@ -265,7 +263,6 @@ mod tests {
 
     #[test]
     fn quitting_waits_for_one_copy_however_many_hang() {
-        // Given a tool that never ends, and more copies than anyone would wait for
         let hung = Tool {
             copy: &["sh", "-c", "sleep 60"],
             paste: &["true"],

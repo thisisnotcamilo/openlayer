@@ -1,9 +1,6 @@
-//! Round 1 asks DA2 and XTVERSION, so tmux is known before any kitty query is sent: an
-//! unwrapped APC sets the tmux pane title. Round 2 asks the rest. Each round
-//! ends with DA1 as the sentinel. Inside tmux, the kitty, RGB, and version queries and the
-//! sentinel go through passthrough to the outer terminal, while synchronized output and the
-//! cell size are asked of tmux itself, because tmux owns the pane and XTWINOPS through
-//! passthrough describes the outer window.
+//! Round 1 finds tmux before any kitty query is sent, because an unwrapped APC sets the tmux pane
+//! title. The cell size is asked of tmux itself, because XTWINOPS through passthrough describes
+//! the outer window.
 
 use std::fs::File;
 use std::io::{self, Write};

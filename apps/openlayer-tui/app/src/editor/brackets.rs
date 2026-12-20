@@ -111,7 +111,7 @@ impl<'a> Walk<'a> {
         !(head.len() - head.trim_end_matches('\\').len()).is_multiple_of(2)
     }
 
-    /// Follows the quotes through this character. True when it was part of a quote.
+    /// True when it was part of a quote.
     fn read_quote(&mut self) -> bool {
         let pairs_up = match self.pairs_up {
             Some(pairs_up) => pairs_up,
