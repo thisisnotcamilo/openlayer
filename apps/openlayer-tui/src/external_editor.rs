@@ -163,8 +163,11 @@ fn outcome(status: Option<ExitStatus>, command: String) -> Result<(), EditorFaul
 }
 
 fn read_draft(path: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?.replace("\r\n", "\n");
-    Some(text.strip_suffix('\n').map_or(text.clone(), str::to_owned))
+    let mut text = std::fs::read_to_string(path).ok()?.replace("\r\n", "\n");
+    if text.ends_with('\n') {
+        text.pop();
+    }
+    Some(text)
 }
 
 #[cfg(test)]
