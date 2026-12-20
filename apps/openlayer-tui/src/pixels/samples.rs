@@ -14,8 +14,7 @@ pub(super) struct Samples {
     shown: HashMap<EmbedKey, HashSet<u32>>,
     returning: HashMap<EmbedKey, Instant>,
     current: CurrentFrame,
-    /// Embeds placed in the frame before.
-    previous: HashSet<EmbedKey>,
+    placed_last_frame: HashSet<EmbedKey>,
 }
 
 #[derive(Default)]
@@ -66,7 +65,7 @@ impl Samples {
                     .shown
                     .get(key)
                     .is_some_and(|shown| slices.all(|slice| shown.contains(&slice)));
-            if back && !self.previous.contains(key) && !self.returning.contains_key(key) {
+            if back && !self.placed_last_frame.contains(key) && !self.returning.contains_key(key) {
                 self.returning.insert(key.clone(), now);
             }
         }
@@ -88,19 +87,19 @@ impl Samples {
 
     pub(super) fn frame(&mut self) -> Frame {
         let mut samples = Vec::new();
-        let previous = std::mem::take(&mut self.previous);
+        let placed_last_frame = std::mem::take(&mut self.placed_last_frame);
         let current = std::mem::take(&mut self.current);
         for (key, slices) in current.placed {
             if let Some(first) = self.awaiting_first_frame.remove(&key) {
                 samples.push(first);
-            } else if !previous.contains(&key)
+            } else if !placed_last_frame.contains(&key)
                 && let Some(from) = self.returning.remove(&key)
             {
                 let budget = Budget::CachedRaster;
                 samples.push(Sample { budget, from });
             }
             self.shown.entry(key.clone()).or_default().extend(slices);
-            self.previous.insert(key);
+            self.placed_last_frame.insert(key);
         }
         Frame {
             samples,

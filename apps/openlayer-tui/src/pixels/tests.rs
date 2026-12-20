@@ -510,7 +510,7 @@ fn a_page_is_measured_then_asked_by_the_slices_on_screen() {
             .values()
             .filter_map(|job| match job.part {
                 Part::Slice(index) => Some(index),
-                Part::Whole => None,
+                Part::Sizing => None,
             })
             .collect();
         slices.sort_unstable();

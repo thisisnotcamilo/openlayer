@@ -54,7 +54,7 @@ pub async fn run(start: Start) -> io::Result<()> {
     let mut shell = Shell::new(terminal, guard, &capabilities);
     let mut pixels = Pixels::new(&capabilities);
     let mut pumping = false;
-    let mut marks = Marks::default();
+    let mut marks = TimingMarks::default();
     let mut link: Option<(Driver, Inbox)> = None;
     let mut connecting: Option<Connecting> = None;
     if replay(typed_input, &mut app, &mut shell, &mut pixels)? {
@@ -111,12 +111,12 @@ pub async fn run(start: Start) -> io::Result<()> {
         want_pixels(&mut app, driver_of(&mut link), &mut pixels, Vec::new(), now);
         marks.observe_screen(&app);
         if matches!(shell.input, TerminalInput::Editor(_)) {
-            marks.live = None;
+            marks.oldest_undrawn_input = None;
             pumping = false;
             continue;
         }
         if !app.dirty {
-            marks.live = None;
+            marks.oldest_undrawn_input = None;
             pumping = pump(&mut pixels, &mut shell.terminal, &mut app)?;
             continue;
         }
@@ -310,19 +310,19 @@ fn step_key(
     driver: Option<&mut Driver>,
     msg: Msg,
     read: Instant,
-    marks: &mut Marks,
+    marks: &mut TimingMarks,
 ) -> Flow {
     let layer = app.layer();
     let position = viewer_of(app).map(|viewer| (viewer.top, viewer.cursor));
     let flow = step(app, driver, msg);
     let viewer = viewer_of(app);
-    marks.scrolled = layer == Layer::Document
+    marks.last_key_scrolled = layer == Layer::Document
         && position.is_some()
         && viewer.map(|viewer| (viewer.top, viewer.cursor)) != position;
     if layer == Layer::ArtifactList
         && let Some(viewer) = viewer
     {
-        marks.artifact = Some((viewer.artifact.clone(), read));
+        marks.undrawn_artifact = Some((viewer.artifact.clone(), read));
     }
     flow
 }
@@ -515,13 +515,17 @@ fn apply_burst(
     driver: &mut Driver,
     inbox: &mut Inbox,
     first: Input,
-    marks: &mut Marks,
+    marks: &mut TimingMarks,
 ) -> Flow {
     let slice_end = Instant::now() + INPUT_SLICE;
     let mut next = Some(first);
     while let Some(input) = next {
         if let Some(at) = input.received_at() {
-            marks.live = Some(marks.live.map_or(at, |live| live.min(at)));
+            marks.oldest_undrawn_input = Some(
+                marks
+                    .oldest_undrawn_input
+                    .map_or(at, |oldest| oldest.min(at)),
+            );
         }
         if step(app, Some(&mut *driver), Msg::Core(input)) == Flow::Quit {
             return Flow::Quit;
@@ -535,21 +539,15 @@ fn apply_burst(
     Flow::Continue
 }
 
-/// For the timing log.
 #[derive(Default)]
-struct Marks {
-    /// The earliest arrival among inputs applied since the last frame.
-    live: Option<Instant>,
-    /// A session opened and not yet drawn with its loaded tail.
-    opening: Option<(SessionTarget, Instant)>,
-    /// An artifact opened from the list and not yet drawn with its layout.
-    artifact: Option<(ArtifactId, Instant)>,
-    /// The last key moved the open document: its frame is a scroll frame if every raster on
-    /// it is resident.
-    scrolled: bool,
+struct TimingMarks {
+    oldest_undrawn_input: Option<Instant>,
+    undrawn_session: Option<(SessionTarget, Instant)>,
+    undrawn_artifact: Option<(ArtifactId, Instant)>,
+    last_key_scrolled: bool,
 }
 
-impl Marks {
+impl TimingMarks {
     fn record(
         &mut self,
         timing: &mut Timing,
@@ -560,26 +558,26 @@ impl Marks {
     ) {
         if let Some(read) = key_read {
             timing.record(Budget::KeyToFrame, read, drawn);
-            if std::mem::take(&mut self.scrolled) && rasters.resident {
+            if std::mem::take(&mut self.last_key_scrolled) && rasters.resident {
                 timing.record(Budget::ScrollFrame, read, drawn);
             }
         }
         for Sample { budget, from } in rasters.samples {
             timing.record(budget, from, drawn);
         }
-        if let Some(received) = self.live.take() {
+        if let Some(received) = self.oldest_undrawn_input.take() {
             timing.record(Budget::LiveToFrame, received, drawn);
         }
         if let Some(opened) = self.readable(app) {
             timing.record(Budget::SessionReadable, opened, drawn);
         }
-        if let Some((artifact, opened)) = self.artifact.take() {
+        if let Some((artifact, opened)) = self.undrawn_artifact.take() {
             match viewer_of(app) {
                 Some(viewer) if viewer.artifact == artifact && viewer.layout().is_some() => {
                     timing.record(Budget::OpenArtifact, opened, drawn);
                 }
                 Some(viewer) if viewer.artifact == artifact => {
-                    self.artifact = Some((artifact, opened));
+                    self.undrawn_artifact = Some((artifact, opened));
                 }
                 _ => {}
             }
@@ -590,26 +588,26 @@ impl Marks {
         match &app.screen {
             Screen::Session(screen) if screen.cursor == TranscriptCursor::Entering => {
                 if self
-                    .opening
+                    .undrawn_session
                     .as_ref()
                     .is_none_or(|(t, _)| t != &screen.target)
                 {
-                    self.opening = Some((screen.target.clone(), Instant::now()));
+                    self.undrawn_session = Some((screen.target.clone(), Instant::now()));
                 }
             }
             Screen::Session(screen)
                 if self
-                    .opening
+                    .undrawn_session
                     .as_ref()
                     .is_some_and(|(t, _)| t == &screen.target) => {}
-            _ => self.opening = None,
+            _ => self.undrawn_session = None,
         }
     }
 
     fn readable(&mut self, app: &App) -> Option<Instant> {
         match &app.screen {
             Screen::Session(screen) if screen.cursor != TranscriptCursor::Entering => {
-                self.opening.take().map(|(_, at)| at)
+                self.undrawn_session.take().map(|(_, at)| at)
             }
             _ => None,
         }

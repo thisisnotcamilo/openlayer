@@ -44,12 +44,11 @@ const MIN_SCALE: f32 = 2.0;
 const CELL_HEIGHT_CSS: f32 = 16.0;
 const CACHE_BYTES: usize = 48 * 1024 * 1024;
 /// kitty holds 320 MB per screen.
-const TERMINAL_BYTES: usize = 48 * 1024 * 1024;
+const UNWANTED_TERMINAL_BYTES: usize = 48 * 1024 * 1024;
 const PICTURE_DEADLINE: Duration = Duration::from_secs(5);
 const PAGE_SLICE_DEADLINE: Duration = Duration::from_secs(10);
 const IDLE_EXIT: Duration = Duration::from_secs(60);
-/// Crashes an in-flight job may be part of before it is failed for good.
-const CRASH_STRIKES: u8 = 2;
+const WORKER_CRASH_LIMIT: u8 = 2;
 const FAULT_TABLE: usize = 256;
 
 struct Embed {
@@ -60,8 +59,7 @@ struct Embed {
     wanted: Option<Range<u32>>,
     urgent: Option<Range<u32>>,
     visible: Option<Range<u32>>,
-    /// Worker deaths this embed's jobs were part of.
-    strikes: u8,
+    worker_crashes: u8,
     panics: u8,
 }
 
@@ -86,8 +84,7 @@ enum Kind {
 
 #[derive(Clone, Copy)]
 enum Part {
-    /// A picture, or the measure of a page.
-    Whole,
+    Sizing,
     Slice(u32),
 }
 
@@ -102,8 +99,7 @@ struct Held {
     size_px: (u32, u32),
     cells: (u16, u16),
     image: Option<ImageId>,
-    /// The `clock` when it was last wanted, for the cache's eviction order.
-    used: u64,
+    last_wanted_tick: u64,
 }
 
 struct Pending {
@@ -155,7 +151,7 @@ impl Embed {
             wanted: None,
             urgent: None,
             visible: None,
-            strikes: 0,
+            worker_crashes: 0,
             panics: 0,
         }
     }
@@ -192,8 +188,7 @@ pub struct Pixels {
     kitty: Kitty,
     retry: u32,
     idle_since: Option<Instant>,
-    /// Bumped by every `want`, so the cache evicts what was wanted longest ago.
-    clock: u64,
+    demand_tick: u64,
     /// The binary on disk was replaced while the TUI ran.
     mismatched: bool,
     samples: Samples,
@@ -215,7 +210,7 @@ impl Pixels {
             kitty: Kitty::new(capabilities.inside_tmux),
             retry: 0,
             idle_since: None,
-            clock: 0,
+            demand_tick: 0,
             mismatched: false,
             samples: Samples::default(),
         }
@@ -368,7 +363,7 @@ impl Pixels {
         } else if self.idle_since.is_none() {
             self.idle_since = Some(now);
         }
-        self.clock += 1;
+        self.demand_tick += 1;
         for embed in self.embeds.values_mut() {
             embed.wanted = None;
             embed.urgent = None;
@@ -430,7 +425,7 @@ impl Pixels {
                     EmbedSource::Html(_) => PAGE_SLICE_DEADLINE,
                     _ => PICTURE_DEADLINE,
                 };
-                vec![(Part::Whole, self.sizing_job(key, source), deadline)]
+                vec![(Part::Sizing, self.sizing_job(key, source), deadline)]
             }
             State::Sized {
                 kind: Kind::Page,
@@ -478,7 +473,7 @@ impl Pixels {
                 }
                 (state, _) => *state = State::Asked,
             }
-            if matches!(part, Part::Whole) {
+            if matches!(part, Part::Sizing) {
                 let budget = match source {
                     EmbedSource::Mermaid(_) => Some(Budget::FirstMermaidRaster),
                     EmbedSource::Html(_) => Some(Budget::FirstMockupRaster),
@@ -503,7 +498,7 @@ impl Pixels {
                         let rows = index * SLICE_ROWS..(index + 1) * SLICE_ROWS;
                         !overlaps(urgent, &rows)
                     }
-                    (Some(_), Part::Whole) => false,
+                    (Some(_), Part::Sizing) => false,
                 }
             })
             .map(|(id, _)| *id)
@@ -529,7 +524,7 @@ impl Pixels {
                     *slice = Slice::Missing;
                 }
             }
-            (state @ State::Asked, Part::Whole) => *state = State::New,
+            (state @ State::Asked, Part::Sizing) => *state = State::New,
             _ => {}
         }
     }
@@ -538,7 +533,7 @@ impl Pixels {
         let Self {
             embeds,
             kitty,
-            clock,
+            demand_tick,
             ..
         } = self;
         let mut held_bytes = 0;
@@ -575,7 +570,7 @@ impl Pixels {
                     _ => {}
                 }
                 if wanted {
-                    held.used = *clock;
+                    held.last_wanted_tick = *demand_tick;
                     if embed.visible.as_ref().is_some_and(|v| overlaps(v, &rows)) {
                         on_screen.extend(held.image);
                     }
@@ -604,15 +599,19 @@ impl Pixels {
                 _ => &mut [],
             })
             .filter_map(|slice| match slice {
-                Slice::Held(held) if held.used < self.clock && held.image.is_some() => Some(held),
+                Slice::Held(held)
+                    if held.last_wanted_tick < self.demand_tick && held.image.is_some() =>
+                {
+                    Some(held)
+                }
                 _ => None,
             })
             .collect();
-        unwanted.sort_by_key(|held| Reverse(held.used));
+        unwanted.sort_by_key(|held| Reverse(held.last_wanted_tick));
         let mut kept = 0;
         for held in unwanted {
             kept += held.size_px.0 as usize * held.size_px.1 as usize * 4;
-            if kept > TERMINAL_BYTES
+            if kept > UNWANTED_TERMINAL_BYTES
                 && let Some(image) = held.image.take()
             {
                 self.kitty.forget(image);
@@ -641,15 +640,15 @@ impl Pixels {
                         .iter()
                         .enumerate()
                         .filter_map(|(index, slice)| match slice {
-                            Slice::Held(held) if held.used < self.clock => {
-                                Some((held.used, key.clone(), index))
+                            Slice::Held(held) if held.last_wanted_tick < self.demand_tick => {
+                                Some((held.last_wanted_tick, key.clone(), index))
                             }
                             _ => None,
                         })
                         .collect::<Vec<_>>(),
                     _ => Vec::new(),
                 })
-                .min_by_key(|(used, ..)| *used);
+                .min_by_key(|(last_wanted, ..)| *last_wanted);
             let Some((_, key, index)) = oldest else { break };
             let Some(embed) = self.embeds.get_mut(&key) else {
                 break;
@@ -691,15 +690,15 @@ impl Pixels {
             }
             WorkerEvent::Exited { generation } if generation == self.worker.generation() => {
                 self.worker.exited(generation, now);
-                let mut struck = HashSet::new();
+                let mut counted = HashSet::new();
                 for (_, pending) in std::mem::take(&mut self.jobs) {
                     let Some(embed) = self.embeds.get_mut(&pending.key) else {
                         continue;
                     };
-                    if struck.insert(pending.key.clone()) {
-                        embed.strikes += 1;
+                    if counted.insert(pending.key.clone()) {
+                        embed.worker_crashes += 1;
                     }
-                    if embed.strikes >= CRASH_STRIKES {
+                    if embed.worker_crashes >= WORKER_CRASH_LIMIT {
                         embed.fail(&pending.key, &mut self.kitty, &mut sizes);
                     } else {
                         self.reset(&pending);
@@ -759,7 +758,7 @@ impl Pixels {
             size_px: (slice.width_px, slice.height_px),
             zlib_rgba: slice.zlib_rgba,
             image: None,
-            used: 0,
+            last_wanted_tick: 0,
         };
         match reply {
             Reply::Picture { slices, .. } => {
