@@ -729,7 +729,17 @@ impl Write {
                 kind: WriteKind::Answer { approval, .. },
                 ..
             } => Some(approval),
-            _ => None,
+            Self::Session {
+                kind:
+                    WriteKind::Send { .. }
+                    | WriteKind::Interrupt
+                    | WriteKind::RemoveQueued { .. }
+                    | WriteKind::SendQueuedNow { .. }
+                    | WriteKind::EditQueued { .. }
+                    | WriteKind::UpdateSession { .. },
+                ..
+            }
+            | Self::Artifact { .. } => None,
         }
     }
 }
