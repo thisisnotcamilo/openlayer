@@ -41,7 +41,7 @@ enum Answer {
     Nothing,
     Refetch,
     SignedOut,
-    /// 404, or 400 on any route but Home's two: the proxy lacks the route or refuses its id.
+    /// 404, or 400 on a route that names an id: the proxy lacks the route or refuses its id.
     Missing,
     Retry(SyncFault),
 }
