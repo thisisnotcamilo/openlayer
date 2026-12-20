@@ -183,6 +183,9 @@ pub struct Pixels {
     cell: CellSize,
     embeds: HashMap<EmbedKey, Embed>,
     jobs: HashMap<JobId, Pending>,
+    /// When to give up on a render nobody wants any more. It still holds its thread, and for a
+    /// page it keeps every other thread from taking that page.
+    abandoned: HashMap<JobId, Instant>,
     faults: Faults,
     worker: WorkerLink,
     kitty: Kitty,
@@ -205,6 +208,7 @@ impl Pixels {
             cell: capabilities.cell_size(),
             embeds: HashMap::new(),
             jobs: HashMap::new(),
+            abandoned: HashMap::new(),
             faults: Faults::default(),
             worker: WorkerLink::new(launch),
             kitty: Kitty::new(capabilities.inside_tmux),
@@ -239,7 +243,9 @@ impl Pixels {
         }
         self.embeds.clear();
         if !self.jobs.is_empty() {
-            self.jobs.clear();
+            for (id, pending) in std::mem::take(&mut self.jobs) {
+                self.abandon(id, &pending);
+            }
             self.worker.retain(Vec::new());
         }
     }
@@ -510,10 +516,23 @@ impl Pixels {
         }
         for id in &dropped {
             if let Some(pending) = self.jobs.remove(id) {
+                self.abandon(*id, &pending);
                 self.reset(&pending);
             }
         }
         self.worker.retain(self.jobs.keys().copied().collect());
+    }
+
+    /// One still queued is dropped by the worker, so only a render in progress is watched.
+    fn abandon(&mut self, id: JobId, pending: &Pending) {
+        if let Some(started) = pending.started {
+            self.abandoned.insert(id, started + pending.deadline);
+        }
+    }
+
+    fn stop_worker(&mut self) {
+        self.worker.stop();
+        self.abandoned.clear();
     }
 
     fn reset(&mut self, pending: &Pending) {
@@ -692,6 +711,7 @@ impl Pixels {
             }
             WorkerEvent::Exited { generation } if generation == self.worker.generation() => {
                 self.worker.exited(generation, now);
+                self.abandoned.clear();
                 let mut counted = HashSet::new();
                 for (_, pending) in std::mem::take(&mut self.jobs) {
                     let Some(embed) = self.embeds.get_mut(&pending.key) else {
@@ -719,7 +739,7 @@ impl Pixels {
             return;
         }
         self.mismatched = true;
-        self.worker.stop();
+        self.stop_worker();
         self.jobs.clear();
         for (key, embed) in &mut self.embeds {
             if !embed.complete() {
@@ -737,6 +757,9 @@ impl Pixels {
             Reply::Started(id) => {
                 if let Some(pending) = self.jobs.get_mut(id) {
                     pending.started = Some(now);
+                } else {
+                    // A thread took it just before the worker heard it was dropped.
+                    self.abandoned.insert(*id, now + PAGE_SLICE_DEADLINE);
                 }
                 return;
             }
@@ -745,6 +768,7 @@ impl Pixels {
             | Reply::Slice { id, .. }
             | Reply::Failed { id, .. } => *id,
         };
+        self.abandoned.remove(&id);
         let Some(pending) = self.jobs.remove(&id) else {
             return;
         };
@@ -829,7 +853,8 @@ impl Pixels {
         let watchdog = self
             .jobs
             .values()
-            .filter_map(|pending| Some(pending.started? + pending.deadline));
+            .filter_map(|pending| Some(pending.started? + pending.deadline))
+            .chain(self.abandoned.values().copied());
         let restart = self
             .idle_since
             .is_none()
@@ -858,7 +883,9 @@ impl Pixels {
                 embed.fail(&pending.key, &mut self.kitty, &mut sizes);
             }
         }
-        if !hung.is_empty() {
+        let watched = self.abandoned.len();
+        self.abandoned.retain(|_, give_up| now < *give_up);
+        if !hung.is_empty() || self.abandoned.len() < watched {
             self.worker.kill();
         }
         if self.jobs.is_empty()
@@ -866,7 +893,7 @@ impl Pixels {
                 .idle_since
                 .is_some_and(|since| now >= since + IDLE_EXIT)
         {
-            self.worker.stop();
+            self.stop_worker();
         }
         sizes
     }
