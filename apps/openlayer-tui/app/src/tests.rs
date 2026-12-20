@@ -846,6 +846,39 @@ fn submit_sends_to_the_screens_session_and_returns_to_normal_mode() {
 }
 
 #[test]
+fn a_send_refused_before_it_is_posted_stays_in_the_composer() {
+    let refused_in = |status, host_online| {
+        let mut fixture = ClientFixture::signed_in(Focus::Home(scope()));
+        let task = fixture.task("alpha", "alpha-1");
+        let session = fixture.session(&task, status, 1);
+        fixture.host(&session, "studio", host_online, 0);
+        let screen = SessionScreen::open(SessionTarget { task, session });
+        let mut app = app_with(&mut fixture, Screen::Session(screen));
+        send(&mut app, Msg::Tick);
+        press(&mut app, "ihi:<Enter>");
+        assert!(calls(&mut app).is_empty());
+        let notice = app.notice().cloned();
+        (session_screen(&app).composer.text().to_owned(), notice)
+    };
+    let text = || "hi:".to_owned();
+    let refused = |why| Some(Notice::Refused(Refused::Submit(why)));
+    assert_eq!(
+        refused_in(SessionStatus::ReadyForInput, false),
+        (
+            text(),
+            refused(openlayer_client::SubmitRefused::HostOffline { text: text() })
+        )
+    );
+    assert_eq!(
+        refused_in(SessionStatus::Launching, true),
+        (
+            text(),
+            refused(openlayer_client::SubmitRefused::CannotDeliver { text: text() })
+        )
+    );
+}
+
+#[test]
 fn capital_y_with_nothing_waiting_says_so() {
     let mut app = session_app();
     press(&mut app, "Y");
