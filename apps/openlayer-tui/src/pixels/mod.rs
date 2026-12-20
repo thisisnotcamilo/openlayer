@@ -186,6 +186,8 @@ pub struct Pixels {
     /// When to give up on a render nobody wants any more. It still holds its thread, and for a
     /// page it keeps every other thread from taking that page.
     abandoned: HashMap<JobId, Instant>,
+    /// The watchdog ended the worker, so its exit says nothing about the embeds still waiting.
+    killed: bool,
     faults: Faults,
     worker: WorkerLink,
     kitty: Kitty,
@@ -209,6 +211,7 @@ impl Pixels {
             embeds: HashMap::new(),
             jobs: HashMap::new(),
             abandoned: HashMap::new(),
+            killed: false,
             faults: Faults::default(),
             worker: WorkerLink::new(launch),
             kitty: Kitty::new(capabilities.inside_tmux),
@@ -533,6 +536,7 @@ impl Pixels {
     fn stop_worker(&mut self) {
         self.worker.stop();
         self.abandoned.clear();
+        self.killed = false;
     }
 
     fn reset(&mut self, pending: &Pending) {
@@ -712,12 +716,13 @@ impl Pixels {
             WorkerEvent::Exited { generation } if generation == self.worker.generation() => {
                 self.worker.exited(generation, now);
                 self.abandoned.clear();
+                let killed = std::mem::take(&mut self.killed);
                 let mut counted = HashSet::new();
                 for (_, pending) in std::mem::take(&mut self.jobs) {
                     let Some(embed) = self.embeds.get_mut(&pending.key) else {
                         continue;
                     };
-                    if counted.insert(pending.key.clone()) {
+                    if !killed && counted.insert(pending.key.clone()) {
                         embed.worker_crashes += 1;
                     }
                     if embed.worker_crashes >= WORKER_CRASH_LIMIT {
@@ -887,6 +892,7 @@ impl Pixels {
         self.abandoned.retain(|_, give_up| now < *give_up);
         if !hung.is_empty() || self.abandoned.len() < watched {
             self.worker.kill();
+            self.killed = true;
         }
         if self.jobs.is_empty()
             && self
