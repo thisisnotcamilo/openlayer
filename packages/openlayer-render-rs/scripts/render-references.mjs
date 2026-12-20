@@ -18,7 +18,7 @@ const mermaidJs = join(bunModules, 'mermaid@11.16.0/node_modules/mermaid/dist/me
 
 const [mmdDir, htmlDir, outDir] = process.argv.slice(2)
 
-// Must match `palette()` in src/render/renderers.rs.
+// Must match `palette()` in src/renderers.rs.
 const PALETTES = {
 	dark: { bg: '#002b36', bgAlt: '#073642', fg: '#839496', fgDim: '#586e75', accent: '#268bd2', border: '#586e75' },
 	light: { bg: '#fdf6e3', bgAlt: '#eee8d5', fg: '#657b83', fgDim: '#93a1a1', accent: '#268bd2', border: '#93a1a1' },
