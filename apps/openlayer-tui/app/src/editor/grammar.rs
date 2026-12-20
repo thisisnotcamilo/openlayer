@@ -178,13 +178,14 @@ impl Editor {
             Operator::Change => first_non_blank(&self.text, line, false),
             Operator::Delete | Operator::Yank => at_column(&self.text, line, wanted, false),
         };
-        self.operate(operator, from, Span::LINES, wanted)
+        self.operate(operator, from, Span::Lines, wanted)
     }
 
     fn operate_on_selection(&mut self, operator: Operator) -> Effect {
-        let span = Span {
-            linewise: self.mode == Mode::VisualLine,
-            inclusive: true,
+        let span = if self.mode == Mode::VisualLine {
+            Span::Lines
+        } else {
+            Span::Inclusive
         };
         self.operate(operator, self.operated_anchor(), span, self.wanted_column())
     }
@@ -221,9 +222,9 @@ impl Editor {
         self.cursor = at;
         self.wanted = None;
         let span = if search.forward {
-            Span::INCLUSIVE
+            Span::Inclusive
         } else {
-            Span::EXCLUSIVE
+            Span::Exclusive
         };
         operator.map_or(Effect::None, |operator| {
             self.operate(operator, from, span, wanted)
@@ -260,9 +261,10 @@ impl Editor {
         self.cursor = self.on_text(cursor);
         match operator {
             Some(operator) if found => {
-                let span = Span {
-                    linewise: false,
-                    inclusive,
+                let span = if inclusive {
+                    Span::Inclusive
+                } else {
+                    Span::Exclusive
                 };
                 self.operate(operator, anchor, span, wanted)
             }

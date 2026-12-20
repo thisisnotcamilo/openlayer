@@ -28,7 +28,7 @@ impl Editor {
                     lines_up(text, self.cursor, count)
                 }?;
                 self.cursor = at_column(text, line, self.wanted_column(), past_end);
-                return Some(Span::LINES);
+                return Some(Span::Lines);
             }
             TextMotion::Top | TextMotion::Bottom => {
                 let line = match (given, motion) {
@@ -37,19 +37,19 @@ impl Editor {
                     (None, _) => line_start(text, text.len()),
                 };
                 self.cursor = at_column(text, line, self.wanted_column(), past_end);
-                return Some(Span::LINES);
+                return Some(Span::Lines);
             }
             TextMotion::LineEnd => {
                 self.wanted = Some(LAST_COLUMN);
                 let line = lines_down(text, self.cursor, count - 1)?;
                 self.cursor = at_column(text, line, LAST_COLUMN, past_end);
-                return Some(Span::INCLUSIVE);
+                return Some(Span::Inclusive);
             }
             // Against the line's edge they leave the wanted column too, as after `$`.
             TextMotion::Left | TextMotion::Right => {}
             _ => self.wanted = None,
         }
-        let mut span = Span::EXCLUSIVE;
+        let mut span = Span::Exclusive;
         match motion {
             TextMotion::Left => {
                 for _ in 0..count {
@@ -68,7 +68,7 @@ impl Editor {
                     }
                     if !past_end && at_line_end(text, next) {
                         // The cursor stays on the last character, and an operator takes it.
-                        span = Span::INCLUSIVE;
+                        span = Span::Inclusive;
                         break;
                     }
                     self.cursor = next;
@@ -89,7 +89,7 @@ impl Editor {
                     && operator == Some(Operator::Change)
                     && !char_at(text, from).is_none_or(|c| is_blank(c) || c == '\n');
                 if motion == TextMotion::WordEnd || change_word {
-                    span = Span::INCLUSIVE;
+                    span = Span::Inclusive;
                     word_end(text, &mut self.cursor, count, change_word, false);
                 } else {
                     word_forward(text, &mut self.cursor, count, operator.is_some());
@@ -97,7 +97,7 @@ impl Editor {
                 let on_text = self.on_text(self.cursor);
                 if from < self.cursor && !past_end && on_text != self.cursor {
                     self.cursor = on_text;
-                    span = Span::INCLUSIVE;
+                    span = Span::Inclusive;
                 }
             }
         }
