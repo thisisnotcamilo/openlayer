@@ -103,6 +103,13 @@ export async function openDevstack(stackRoot: string) {
 		await browser('click', `@${ref}`)
 	}
 
+	async function openSession(session: string) {
+		await browser('open', `${status.routes.ui}/sessions/${session}`)
+		await Bun.sleep(3_000)
+		// The hotkeys guide opens over the page on a profile's first visit.
+		if (await refOf(/heading "Hotkeys guide"/u)) await browser('press', 'Escape')
+	}
+
 	async function approveDevice(code: string) {
 		await browser('open', `${status.routes.auth}/ui/v2/login/device?user_code=${code}`)
 		for (let attempt = 0; attempt < 12; attempt++) {
@@ -209,6 +216,7 @@ export async function openDevstack(stackRoot: string) {
 		browser,
 		refOf,
 		clickRef,
+		openSession,
 		cli,
 		cliSignIn,
 		onlineHost,

@@ -64,8 +64,20 @@ const RANGE_COMMENT = 'Merge these two steps.'
 const QUEUED_COMMENT = 'Name the latency target.'
 const AGENT_MS = 180_000
 
-const { status, query, sessionStatus, untilStatus, browser, refOf, clickRef, cli, cliSignIn, onlineHost, tuiSignIn } =
-	await openDevstack(stackRoot)
+const {
+	status,
+	query,
+	sessionStatus,
+	untilStatus,
+	browser,
+	refOf,
+	clickRef,
+	openSession,
+	cli,
+	cliSignIn,
+	onlineHost,
+	tuiSignIn,
+} = await openDevstack(stackRoot)
 
 interface Side {
 	task: string
@@ -379,10 +391,7 @@ async function webComment(side: Side, text: string) {
 
 async function webJourney(side: Side) {
 	await browser('set', 'viewport', '1800', '1100')
-	await browser('open', `${status.routes.ui}/sessions/${side.session}`)
-	await Bun.sleep(3_000)
-	// The hotkeys guide opens over the page on a profile's first visit.
-	if (await refOf(/heading "Hotkeys guide"/u)) await browser('press', 'Escape')
+	await openSession(side.session)
 	await untilIdle(side, 'the session to be idle')
 
 	step('web: open plan.md from the artifacts pane')

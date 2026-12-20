@@ -49,8 +49,8 @@ const {
 	sessionStatus,
 	untilStatus: untilStatusWithin,
 	browser,
-	refOf,
 	clickRef,
+	openSession,
 	cli,
 	cliSignIn,
 	onlineHost,
@@ -244,11 +244,7 @@ async function tuiSteps(tui: Terminal, runId: string, session: string) {
 }
 
 async function webJourney(session: string) {
-	await browser('open', `${status.routes.ui}/sessions/${session}`)
-	await Bun.sleep(3_000)
-	// The hotkeys guide opens over the page on a profile's first visit.
-	const guide = await refOf(/heading "Hotkeys guide"/u)
-	if (guide) await browser('press', 'Escape')
+	await openSession(session)
 
 	step('web: approve the Bash call')
 	await clickRef(/button "APPROVE A" \[/u, 'the approve button')
