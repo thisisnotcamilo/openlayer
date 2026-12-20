@@ -197,6 +197,21 @@ mod tests {
     }
 
     #[test]
+    fn a_top_level_paragraph_keeps_its_indentation() {
+        let doc = Document::parse("  indented\n\n- item\n");
+        let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts[..2], ["  indented", "item"]);
+    }
+
+    #[test]
+    fn a_paragraph_that_opens_with_an_escape_loses_the_escaped_character() {
+        // marked's `escape` token has no Tiptap handler, so the web drops it too
+        let doc = Document::parse("\\*x* y\n");
+        assert_eq!(doc.blocks[0].text, "x* y");
+        assert_eq!(doc.blocks[0].source, 0..6);
+    }
+
+    #[test]
     fn task_artifact_paths_follow_the_web_patterns() {
         assert_eq!(
             markdown::task_artifact_file_name(".openlayer/openlayer/artifacts/0192/sub/x.html\n"),

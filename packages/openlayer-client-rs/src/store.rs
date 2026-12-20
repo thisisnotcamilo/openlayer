@@ -494,6 +494,21 @@ mod tests {
     }
 
     #[test]
+    fn closing_a_tasks_artifacts_and_comments_frees_both() {
+        let task = TaskId::parse("01a27114-cad0-7903-89d0-000000000001").unwrap();
+        let mut store = Store::default();
+        for route in [
+            Route::TaskArtifacts(task.clone()),
+            Route::TaskArtifactComments(task),
+        ] {
+            store.open(&Want::Shape(route.clone()));
+            assert!(store.health(&route).is_some());
+            store.close(&Want::Shape(route.clone()));
+            assert!(store.health(&route).is_none(), "{route:?}");
+        }
+    }
+
+    #[test]
     fn inputs_for_a_stopped_reader_are_dropped() {
         // Given a session's events shape that was stopped while its last messages were in flight
         let session = SessionId::parse("01a27114-cad0-7903-89d0-000000000002").unwrap();
