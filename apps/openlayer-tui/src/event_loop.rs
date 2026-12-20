@@ -6,7 +6,6 @@ use std::io;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
-use crossterm::cursor::SetCursorStyle;
 use crossterm::event::{Event, EventStream, KeyEvent, KeyEventKind, KeyModifiers};
 use futures_util::StreamExt;
 use openlayer_client::view::ArtifactId;
@@ -136,11 +135,8 @@ pub async fn run(start: Start) -> io::Result<()> {
 
 fn after_frame(app: &mut App, view: &mut View, guard: &TerminalGuard) -> io::Result<()> {
     view.report_to(app);
-    match view.inserting {
-        Some(true) => guard.set_cursor_style(SetCursorStyle::SteadyBar),
-        Some(false) => guard.set_cursor_style(SetCursorStyle::SteadyBlock),
-        None => Ok(()),
-    }
+    view.box_cursor
+        .map_or(Ok(()), |style| guard.set_cursor_style(style))
 }
 
 /// Who reads what is typed. Never two at once: each would take keys meant for the other.

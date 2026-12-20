@@ -11,6 +11,7 @@ mod text;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crossterm::cursor::SetCursorStyle;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -36,8 +37,8 @@ pub struct View {
     turns: session::TurnCache,
     message_top: usize,
     comment_top: usize,
-    /// The box that has the keys takes typed text, so the cursor is a bar; `None` without one.
-    pub inserting: Option<bool>,
+    /// The cursor of the text box that has the keys; `None` without one.
+    pub box_cursor: Option<SetCursorStyle>,
     /// `$NO_COLOR` is set. crossterm then drops colors, and with them the modifiers of their cell.
     pub no_color: bool,
     transcript: Option<TranscriptFrame>,
@@ -78,9 +79,9 @@ impl View {
         }
         self.placements.clear();
         self.transcript = None;
-        self.inserting = match app.layer() {
-            Layer::Composer | Layer::CommentEditor => Some(true),
-            Layer::BoxNormal | Layer::BoxVisual => Some(false),
+        self.box_cursor = match app.layer() {
+            Layer::Composer | Layer::CommentEditor => Some(SetCursorStyle::SteadyBar),
+            Layer::BoxNormal | Layer::BoxVisual => Some(SetCursorStyle::SteadyBlock),
             _ => None,
         };
         let web = self.app_origin.as_deref().filter(|_| self.hyperlinks);

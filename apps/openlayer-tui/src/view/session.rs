@@ -65,8 +65,11 @@ enum Detail {
     Whole,
 }
 
-/// The current turn's first item in a turn, and what its unfinished calls say.
-type CurrentTurn = Option<(usize, Unfinished)>;
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CurrentTurn {
+    first_item: usize,
+    unfinished: Unfinished,
+}
 
 /// Wrapped items per turn, each wrapped the first time a frame shows it: a refolded turn, new
 /// on every load chunk and saved row, costs the items in view, not the turn. An entry holds
@@ -78,9 +81,13 @@ pub(super) struct TurnCache {
     used: HashSet<TurnKey>,
 }
 
-/// A turn's `Arc` pointer, the width, the current turn, and the written-artifact marks:
-/// whatever changes all its items.
-type TurnKey = (usize, usize, CurrentTurn, u64);
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct TurnKey {
+    address: usize,
+    width: usize,
+    current: Option<CurrentTurn>,
+    written_generation: u64,
+}
 
 /// What `ga` opens from a tool card (ADR 0019).
 pub(super) struct Written<'a> {
@@ -120,15 +127,15 @@ impl TurnCache {
         index: usize,
         width: usize,
         detail: Detail,
-        current: CurrentTurn,
+        current: Option<CurrentTurn>,
         written: &Written<'_>,
     ) -> Vec<Line<'static>> {
-        let key = (
-            Arc::as_ptr(turn).addr(),
+        let key = TurnKey {
+            address: Arc::as_ptr(turn).addr(),
             width,
             current,
-            written.generation(),
-        );
+            written_generation: written.generation(),
+        };
         self.used.insert(key);
         let entry = self.entries.entry(key).or_insert_with(|| CachedTurn {
             _turn: Arc::clone(turn),
@@ -140,7 +147,7 @@ impl TurnCache {
             return lines.clone();
         }
         let unfinished = match current {
-            Some((start, unfinished)) if index >= start => unfinished,
+            Some(current) if index >= current.first_item => current.unfinished,
             _ => Unfinished::Quiet,
         };
         let lines = item_lines(&turn.items[index], width, detail, unfinished, written);
@@ -304,19 +311,17 @@ fn draw_transcript(
         cache,
         width,
         expanded: &screen.expanded,
-        found: screen
-            .search
-            .as_ref()
-            .map(|search| (folded(search.query()), search.at())),
+        search: screen.search.as_ref().map(|search| Searched {
+            folded_query: folded(search.query()),
+            last_match: search.at(),
+        }),
         written,
         current: turns
             .last()
             .and_then(|turn| turn.current_turn_start())
-            .map(|start| {
-                (
-                    start,
-                    Unfinished::in_current_turn(view.session().map(|s| s.status)),
-                )
+            .map(|first_item| CurrentTurn {
+                first_item,
+                unfinished: Unfinished::in_current_turn(view.session().map(|s| s.status)),
             }),
     };
     let (lines, shown) = walker.window(screen, usize::from(transcript.height));
@@ -364,6 +369,11 @@ impl Gutter {
     }
 }
 
+struct Searched<'a> {
+    folded_query: String,
+    last_match: Option<(&'a ItemKey, usize)>,
+}
+
 struct Walker<'a> {
     turns: &'a [Arc<Turn>],
     stops: &'a Stops<'a>,
@@ -372,10 +382,9 @@ struct Walker<'a> {
     cache: &'a mut TurnCache,
     width: usize,
     expanded: &'a BTreeSet<ItemKey>,
-    /// What is searched for, folded, and the match gone to last.
-    found: Option<(String, Option<(&'a ItemKey, usize)>)>,
+    search: Option<Searched<'a>>,
     written: &'a Written<'a>,
-    current: CurrentTurn,
+    current: Option<CurrentTurn>,
 }
 
 impl Walker<'_> {
@@ -475,12 +484,12 @@ impl Walker<'_> {
         let Pos::Item(t, i) = pos else {
             return None;
         };
-        let (key, nth) = self.found.as_ref()?.1?;
+        let (key, nth) = self.search.as_ref()?.last_match?;
         (self.turns[t].keys[i] == *key).then_some(nth)
     }
 
     fn matches(&self, pos: Pos, lines: &[Line<'static>]) -> Vec<Found> {
-        let (Some((query, _)), Pos::Item(t, i)) = (&self.found, pos) else {
+        let (Some(search), Pos::Item(t, i)) = (&self.search, pos) else {
             return Vec::new();
         };
         let last = lines.len().saturating_sub(1);
@@ -504,7 +513,7 @@ impl Walker<'_> {
             }
             _ => &|_, _| true,
         };
-        found::find(lines, self.width, read, query)
+        found::find(lines, self.width, read, &search.folded_query)
     }
 
     fn collect(

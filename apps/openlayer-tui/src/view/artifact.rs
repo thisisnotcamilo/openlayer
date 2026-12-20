@@ -401,7 +401,7 @@ fn doc_lines(
                 Row::Embed { block, row, key } => {
                     let label = embed_label(app, view, *block, key);
                     spans.push(Span::styled(
-                        box_row(&label, *row, width),
+                        label.box_row(*row, width),
                         base.fg(Color::DarkGray),
                     ));
                 }
@@ -452,14 +452,17 @@ fn markup_style(markup: Markup, base: Style) -> Style {
     style
 }
 
-/// What a labelled box says: the embedded artifact or path, or the artifact opened on its own,
-/// and what keeps its pixels off the screen.
+struct BoxLabel {
+    title: String,
+    note: String,
+}
+
 fn embed_label(
     app: &App,
     view: &ArtifactView<'_>,
     block: Option<usize>,
     key: &EmbedKey,
-) -> (String, String) {
+) -> BoxLabel {
     let note = |status, undrawable: &str| match status {
         EmbedStatus::Loading => "Loading…".to_owned(),
         EmbedStatus::Rendering => "Rendering…".to_owned(),
@@ -474,10 +477,10 @@ fn embed_label(
         };
         let name = artifact.map_or_else(String::new, |a| a.file_name.clone());
         let status = app.embed_status(key, view.body());
-        return (
-            format!("{kind} · {name}"),
-            note(status, "Open the task on the web to see it."),
-        );
+        return BoxLabel {
+            title: format!("{kind} · {name}"),
+            note: note(status, "Open the task on the web to see it."),
+        };
     };
     let embed = view
         .markdown()
@@ -488,36 +491,40 @@ fn embed_label(
         Some(Embed::Mermaid { .. }) | None => "Diagram",
     };
     match embed.map(|embed| view.embed(embed)) {
-        Some(EmbedBody::Artifact { artifact, body }) => (
-            format!("{kind} · {}", artifact.file_name),
-            note(app.embed_status(key, body), "Enter opens it."),
-        ),
-        Some(EmbedBody::Elsewhere { target }) => (
-            format!("{kind} · {target}"),
-            "Not an artifact of this task.".to_owned(),
-        ),
-        Some(EmbedBody::Mermaid(_)) | None => (kind.to_owned(), "Rendering…".to_owned()),
+        Some(EmbedBody::Artifact { artifact, body }) => BoxLabel {
+            title: format!("{kind} · {}", artifact.file_name),
+            note: note(app.embed_status(key, body), "Enter opens it."),
+        },
+        Some(EmbedBody::Elsewhere { target }) => BoxLabel {
+            title: format!("{kind} · {target}"),
+            note: "Not an artifact of this task.".to_owned(),
+        },
+        Some(EmbedBody::Mermaid(_)) | None => BoxLabel {
+            title: kind.to_owned(),
+            note: "Rendering…".to_owned(),
+        },
     }
 }
 
-/// Row `row` of a box `width` columns wide around `label`'s title and note.
-fn box_row(label: &(String, String), row: u32, width: usize) -> String {
-    let inner = width.saturating_sub(2);
-    let fit = |text: &str| {
-        let cut = text::truncate(text, inner.saturating_sub(2));
-        let pad = inner.saturating_sub(text::width(&cut) + 2);
-        (cut, pad)
-    };
-    match row {
-        0 => {
-            let (title, pad) = fit(&label.0);
-            format!("┌ {title} {}┐", "─".repeat(pad))
-        }
-        r if r + 1 == BOX_ROWS => format!("└{}┘", "─".repeat(inner)),
-        r if r >= BOX_ROWS => String::new(),
-        _ => {
-            let (note, pad) = fit(&label.1);
-            format!("│ {note}{} │", " ".repeat(pad))
+impl BoxLabel {
+    fn box_row(&self, row: u32, width: usize) -> String {
+        let inner = width.saturating_sub(2);
+        let fit = |text: &str| {
+            let cut = text::truncate(text, inner.saturating_sub(2));
+            let pad = inner.saturating_sub(text::width(&cut) + 2);
+            (cut, pad)
+        };
+        match row {
+            0 => {
+                let (title, pad) = fit(&self.title);
+                format!("┌ {title} {}┐", "─".repeat(pad))
+            }
+            r if r + 1 == BOX_ROWS => format!("└{}┘", "─".repeat(inner)),
+            r if r >= BOX_ROWS => String::new(),
+            _ => {
+                let (note, pad) = fit(&self.note);
+                format!("│ {note}{} │", " ".repeat(pad))
+            }
         }
     }
 }
