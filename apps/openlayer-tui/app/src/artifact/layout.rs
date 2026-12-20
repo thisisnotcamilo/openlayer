@@ -162,8 +162,15 @@ impl DocLayout {
                 .filter(|_| !in_table)
                 .and_then(|embed| Some((embed, embed_key(index)?)));
             match embed.map(|(embed, key)| (embed, sizes.get(&key), key)) {
-                Some((_, Some(size @ EmbedSize::Raster { .. }), key)) => {
-                    rows.extend(sized_rows(Some(index), &key, size));
+                Some((
+                    _,
+                    Some(EmbedSize::Raster {
+                        rows: height,
+                        static_preview,
+                    }),
+                    key,
+                )) => {
+                    rows.extend(raster_rows(Some(index), &key, height, static_preview));
                 }
                 Some((Embed::Image { .. } | Embed::TaskArtifact { .. }, _, key)) => {
                     rows.extend(embed_rows(Some(index), &key, BOX_ROWS));
@@ -209,7 +216,10 @@ impl DocLayout {
 
     pub fn single(key: LayoutKey, embed: &EmbedKey, size: Option<EmbedSize>) -> Self {
         let rows: Vec<Row> = match size {
-            Some(size @ EmbedSize::Raster { .. }) => sized_rows(None, embed, size).collect(),
+            Some(EmbedSize::Raster {
+                rows,
+                static_preview,
+            }) => raster_rows(None, embed, rows, static_preview).collect(),
             Some(EmbedSize::Text) | None => embed_rows(None, embed, BOX_ROWS).collect(),
         };
         let whole = 0..len(&rows);
@@ -357,18 +367,12 @@ fn embed_rows(
     })
 }
 
-fn sized_rows(
+fn raster_rows(
     block: Option<BlockIndex>,
     key: &EmbedKey,
-    size: EmbedSize,
+    height: u32,
+    static_preview: bool,
 ) -> impl Iterator<Item = Row> + '_ {
-    let (height, preview) = match size {
-        EmbedSize::Raster {
-            rows,
-            static_preview,
-        } => (rows.max(1), static_preview),
-        EmbedSize::Text => (BOX_ROWS, false),
-    };
     let note = || {
         let key = key.clone();
         let blank = Row::Text {
@@ -378,11 +382,11 @@ fn sized_rows(
         };
         [Row::StaticPreview { block, key }, blank]
     };
-    preview
+    static_preview
         .then(note)
         .into_iter()
         .flatten()
-        .chain(embed_rows(block, key, height))
+        .chain(embed_rows(block, key, height.max(1)))
 }
 
 fn len(rows: &[Row]) -> u32 {
