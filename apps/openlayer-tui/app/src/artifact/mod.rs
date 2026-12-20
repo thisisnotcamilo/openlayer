@@ -697,10 +697,13 @@ pub(super) fn refresh(app: &mut App) {
         width: geometry.text_columns(),
         sizes: embed_sizes.version(),
     };
-    if viewer
-        .layout
-        .as_ref()
-        .is_some_and(|layout| layout.key == key)
+    // A body loaded again keeps its hash, and a layout without its text cannot be drawn.
+    let loaded = matches!(view.body(), Some(BodyState::Ready(_)));
+    if loaded
+        && viewer
+            .layout
+            .as_ref()
+            .is_some_and(|layout| layout.key == key)
     {
         return;
     }
