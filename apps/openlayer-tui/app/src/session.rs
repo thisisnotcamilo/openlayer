@@ -658,15 +658,21 @@ pub(super) fn rename(app: &mut App, title: String) {
     });
 }
 
-fn remember_screen(app: &mut App) {
-    if let Screen::Session(screen) = &mut app.screen {
-        let session = &screen.target.session;
-        let pane = std::mem::take(&mut screen.artifacts);
-        app.panes.insert(session.clone(), pane);
-        let draft = std::mem::take(&mut screen.composer);
-        if !draft.draft.is_empty() {
-            app.drafts.insert(session.clone(), draft);
+/// Call it before another screen replaces this one.
+pub(super) fn remember_screen(app: &mut App) {
+    match &mut app.screen {
+        Screen::Session(screen) => {
+            let session = &screen.target.session;
+            let pane = std::mem::take(&mut screen.artifacts);
+            app.panes.insert(session.clone(), pane);
+            let draft = std::mem::take(&mut screen.composer);
+            if !draft.draft.is_empty() {
+                app.drafts.insert(session.clone(), draft);
+            }
         }
+        // Its pane is not kept, so only the comment being written in it is.
+        Screen::Task(_) => artifact::cancel_mode(app),
+        Screen::Home => {}
     }
 }
 

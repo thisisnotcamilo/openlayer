@@ -1215,6 +1215,40 @@ fn a_subagents_card_counts_its_calls_only_while_collapsed() {
 }
 
 #[test]
+fn an_approval_marks_each_line_break_of_its_command() {
+    let (mut fixture, target) = session_world(0);
+    fixture.pending_bash_approval(&target.session, "cd app\n\nmake\tall\n");
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let screen = drive(&mut app, &mut View::default(), "");
+    assert!(screen.contains("Bash cd app ⏎ make all"), "{screen}");
+}
+
+#[test]
+fn a_session_titled_by_its_prompt_keeps_the_words_around_a_line_break_apart() {
+    let (mut fixture, target) = session_world(0);
+    fixture.edit_task(&target.task, |task| {
+        task.name = "Login\nwork".to_owned();
+    });
+    fixture.edit_session(&target.session, |session| {
+        session.title = None;
+        session.summary = None;
+        session.prompt = Some("Fix login\nthen test".to_owned());
+    });
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    app.size = (80, 24);
+    let mut view = View::default();
+    let transcript = drive(&mut app, &mut view, "");
+    assert!(transcript.contains("Fix login then test"), "{transcript}");
+    assert!(transcript.contains("Login work"), "{transcript}");
+    let list = drive(&mut app, &mut view, "q");
+    assert!(list.contains("Fix login then test"), "{list}");
+    // Then a search finds the title as it reads
+    let found = drive(&mut app, &mut view, "/login then\n");
+    assert!(!found.contains("No match"), "{found}");
+}
+
+#[test]
 fn live_text_taller_than_the_screen_scrolls() {
     let (mut fixture, target) = session_world(1);
     let mut app = app_on(&mut fixture, session_screen(&target));

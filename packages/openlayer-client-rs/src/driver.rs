@@ -5,7 +5,7 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::time::{Duration, Instant, SystemTime};
 
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 use url::Url;
 
@@ -59,7 +59,12 @@ pub struct Driver {
     out: mpsc::Sender<Input>,
     readers: HashMap<SubId, AbortHandle>,
     login: Option<AbortHandle>,
+    /// Closes when the sign-out in progress ends.
+    signing_out: Option<oneshot::Receiver<Infallible>>,
 }
+
+/// How long quitting waits for the server to end the session after `:logout`.
+const SIGN_OUT_GRACE: Duration = Duration::from_secs(2);
 
 impl Driver {
     /// Call it after the first frame: it may read the server's discovery document (ADR 0014).
@@ -89,6 +94,7 @@ impl Driver {
                 out,
                 readers: HashMap::new(),
                 login: None,
+                signing_out: None,
             },
             Inbox(inbox),
         )
@@ -335,14 +341,17 @@ impl Driver {
                 let file = self.file.clone();
                 let out = self.out.clone();
                 let api = Api::new(&self.origins, Some(&credential));
+                let (ended, signing_out) = oneshot::channel();
+                self.signing_out = Some(signing_out);
                 self.spawn(
                     async move {
-                        // The user asked to sign out here: the file goes even if the server
-                        // cannot be told, as the session would only expire unused.
+                        let _ended = ended;
+                        // The file goes first: it is what would sign the next start in, however
+                        // long the server takes and even if it cannot be told.
+                        let outcome = clear_if(file, credential.saved).await;
                         if let Ok(api) = api {
                             let _ = api.end_session().await;
                         }
-                        let outcome = clear_if(file, credential.saved).await;
                         send(&out, InputKind::Auth(AuthInput::SignedOut { outcome })).await;
                     },
                     || {
@@ -350,6 +359,24 @@ impl Driver {
                         Input(InputKind::Auth(AuthInput::SignedOut { outcome }))
                     },
                 );
+            }
+        }
+    }
+
+    /// Call it before quitting, which would cut off a sign-out still telling the server.
+    pub async fn finish_sign_out(&mut self) {
+        if let Some(signing_out) = self.signing_out.take() {
+            let _ = tokio::time::timeout(SIGN_OUT_GRACE, signing_out).await;
+        }
+    }
+
+    /// What `finish_sign_out` is for a run that quits before it has a driver: of the commands
+    /// still waiting, only a sign-out matters then, and its file can go without the server.
+    pub fn sign_out_unconnected(environment: &Environment, waiting: impl Iterator<Item = Cmd>) {
+        for Cmd(cmd) in waiting {
+            if let CmdKind::Auth(AuthEffect::EndSession(credential)) = cmd {
+                // The app is gone, so there is no one left to tell that the file stayed.
+                let _ = SessionFile::of(environment).clear_if(&credential.saved);
             }
         }
     }
@@ -1152,6 +1179,65 @@ mod tests {
             auth.state,
             AuthState::SignedOut(SignedOutReason::SessionKept(denied))
         );
+    }
+
+    #[tokio::test]
+    async fn a_sign_out_deletes_the_session_file_before_the_server_answers() {
+        // Given a saved session and a server that never answers
+        let (origin, log) = serve(Vec::new()).await;
+        let home = tempfile::tempdir().unwrap();
+        let environment = Environment::scripted(home.path().to_owned());
+        let file = SessionFile::of(&environment);
+        file.save(&credential("one", 1).saved).unwrap();
+        let origins = Origins {
+            api: origin.clone(),
+            sync: origin.clone(),
+            app: origin,
+        };
+        let (mut driver, _inbox) = Driver::new(&environment, origins);
+        let (mut auth, _) = crate::auth::Auth::start(file.load());
+        for effect in auth.sign_out() {
+            driver.run(Cmd(CmdKind::Auth(effect)));
+        }
+
+        // When the app quits, then it waits for the sign-out no longer than the grace
+        let quit = std::time::Instant::now();
+        driver.finish_sign_out().await;
+        let waited = quit.elapsed();
+        assert!(waited >= SIGN_OUT_GRACE, "{waited:?}");
+        assert!(waited < SIGN_OUT_GRACE * 2, "{waited:?}");
+
+        // And the server was asked, but the next start is signed out either way
+        assert_eq!(log.lock().unwrap().len(), 1);
+        assert_eq!(file.load().map(|saved| saved.is_none()), Ok(true));
+    }
+
+    #[test]
+    fn a_sign_out_before_the_driver_exists_deletes_the_session_file() {
+        let home = tempfile::tempdir().unwrap();
+        let environment = Environment::scripted(home.path().to_owned());
+        let file = SessionFile::of(&environment);
+        file.save(&credential("one", 1).saved).unwrap();
+        let (mut auth, started) = crate::auth::Auth::start(file.load());
+        let waiting = started.into_iter().chain(auth.sign_out());
+        Driver::sign_out_unconnected(&environment, waiting.map(|e| Cmd(CmdKind::Auth(e))));
+        assert_eq!(file.load().map(|saved| saved.is_none()), Ok(true));
+    }
+
+    #[tokio::test]
+    async fn quitting_without_a_sign_out_waits_for_nothing() {
+        let (origin, _) = serve(Vec::new()).await;
+        let home = tempfile::tempdir().unwrap();
+        let environment = Environment::scripted(home.path().to_owned());
+        let origins = Origins {
+            api: origin.clone(),
+            sync: origin.clone(),
+            app: origin,
+        };
+        let (mut driver, _inbox) = Driver::new(&environment, origins);
+        let quit = std::time::Instant::now();
+        driver.finish_sign_out().await;
+        assert!(quit.elapsed() < SIGN_OUT_GRACE / 2);
     }
 
     #[tokio::test]

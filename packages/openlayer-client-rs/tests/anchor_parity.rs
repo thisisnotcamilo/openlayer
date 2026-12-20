@@ -40,6 +40,8 @@ const KNOWN_DIVERGENT_CLASSES: &[&str] = &[
     "mention-shortcode",
     // Tiptap's ordered list reads a fence on the marker line as paragraph text.
     "ordered-code-first-block",
+    // Tiptap's task and ordered lists read a tab-indented item as more text of the item above.
+    "tab-nested-tasks-and-ordered",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

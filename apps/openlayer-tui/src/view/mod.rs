@@ -298,7 +298,7 @@ fn draw_header(
     for span in [
         Span::styled("openlayer", Style::new().add_modifier(Modifier::BOLD)),
         Span::styled(format!(" · {environment} · "), tone_style(Tone::Quiet)),
-        Span::raw(title.to_owned()),
+        Span::raw(text::one_line(title)),
     ] {
         if room == 0 {
             break;

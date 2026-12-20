@@ -221,6 +221,48 @@ fn a_comment_the_server_refuses_is_never_lost() {
 }
 
 #[test]
+fn a_refused_comment_outlives_the_viewer_it_came_back_to() {
+    // Given a comment refused while the transcript has the keys, so its editor is open again, and
+    // the keys that then take that viewer away and lead back to the title
+    for (away, back) in [("a", "<Enter>"), ("q<Enter>a", "<Enter>")] {
+        let mut review = session_review(SessionStatus::ReadyForInput);
+        press(&mut review.app, "a<Enter>");
+        sync(&mut review);
+        press(&mut review.app, "cRename it<Enter>");
+        let refusal = refusal_of_comment(&mut review.app);
+        press(&mut review.app, "<Tab>");
+        send(&mut review.app, refusal);
+        press(&mut review.app, away);
+        sync(&mut review);
+        press(&mut review.app, back);
+        sync(&mut review);
+        press(&mut review.app, "ggc");
+        assert_eq!(comment_text(&review.app), "Rename it", "{away}");
+    }
+}
+
+#[test]
+fn a_refused_comment_outlives_the_tasks_screen_it_came_back_to() {
+    for leave in ["<Enter>", "gh<Enter><Enter>"] {
+        let mut review = review(SessionStatus::ReadyForInput, |target| {
+            Screen::Task(TaskScreen::with_cursor_on(target.task, target.session))
+        });
+        press(&mut review.app, "a<Enter>");
+        sync(&mut review);
+        press(&mut review.app, "cRename it<Enter>");
+        let refusal = refusal_of_comment(&mut review.app);
+        press(&mut review.app, "<Tab>");
+        send(&mut review.app, refusal);
+        press(&mut review.app, leave);
+        sync(&mut review);
+        press(&mut review.app, "a<Enter>");
+        sync(&mut review);
+        press(&mut review.app, "ggc");
+        assert_eq!(comment_text(&review.app), "Rename it", "{leave}");
+    }
+}
+
+#[test]
 fn each_of_two_refused_comments_comes_back() {
     let mut review = session_review(SessionStatus::ReadyForInput);
     press(&mut review.app, "a<Enter>");

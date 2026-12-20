@@ -22,7 +22,7 @@
 
 **Device grant.** `auth.device.begin { client: 'tui' }`, then polling. `slow_down` only raises the interval. `IDENTITY_PROVIDER_UNAVAILABLE` keeps polling. `LOGIN_REJECTED` ends with its reason. The file is saved before `SignedIn` is reported. The sign-in screen stays over the last screen, so signing in again lands where the user was.
 
-**Sign-out.** `:logout` calls `auth.session.end` with the TUI's credential (`UNAUTHORIZED` means already signed out), then the guarded clear. The CLI's session is untouched by construction and by the server's separate credential.
+**Sign-out.** `:logout` runs the guarded clear, then calls `auth.session.end` with the TUI's credential (`UNAUTHORIZED` means already signed out). The file goes first because it is what signs the next start in, whatever the network does. Quitting meanwhile waits up to 2 s for the server's answer, so a slow server cannot hold the exit; the session then ends when it expires. The CLI's session is untouched by construction and by the server's separate credential.
 
 **Codegen.** `auth.device.begin`, `auth.device.poll` and `auth.session.end` join `OPERATIONS` in `codegen/generate-openapi.ts`, and the generated client is regenerated so the drift check passes.
 

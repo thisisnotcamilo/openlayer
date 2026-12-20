@@ -618,7 +618,14 @@ impl<'a> Mapper<'a> {
         clippy::match_same_arms,
         reason = "one arm per tag, mirroring the web's node types for parity review"
     )]
-    fn start(&mut self, tag: Tag<'_>, range: Range<usize>) {
+    fn start(&mut self, tag: Tag<'_>, mut range: Range<usize>) {
+        // pulldown counts the columns a tab leaves over as bytes, so a list or item indented by a
+        // tab can start on the line break before its line.
+        if matches!(tag, Tag::List(_) | Tag::Item)
+            && self.src.as_bytes().get(range.start) == Some(&b'\n')
+        {
+            range.start += 1;
+        }
         if self.depth == 0 {
             self.on_top_level_start(&range);
         }

@@ -58,6 +58,7 @@ pub async fn run(start: Start) -> io::Result<()> {
     let mut link: Option<(Driver, Inbox)> = None;
     let mut connecting: Option<Connecting> = None;
     if replay(typed_input, &mut app, &mut shell, &mut pixels)? {
+        finish_sign_out(&mut app, None, &environment).await;
         return Ok(());
     }
     want_pixels(&mut app, None, &mut pixels, Vec::new(), Instant::now());
@@ -103,6 +104,7 @@ pub async fn run(start: Start) -> io::Result<()> {
         };
         let driver = driver_of(&mut link);
         if perform(flow, &mut app, driver, &mut shell, &mut pixels)? {
+            finish_sign_out(&mut app, driver_of(&mut link), &environment).await;
             timing.record_peak_memory(Process::Tui);
             return Ok(());
         }
@@ -500,6 +502,13 @@ fn step(app: &mut App, driver: Option<&mut Driver>, msg: Msg) -> Flow {
     let flow = update(app, msg, Instant::now());
     drain_cmds(app, driver);
     flow
+}
+
+async fn finish_sign_out(app: &mut App, driver: Option<&mut Driver>, environment: &Environment) {
+    match driver {
+        Some(driver) => driver.finish_sign_out().await,
+        None => Driver::sign_out_unconnected(environment, app.client.drain_cmds()),
+    }
 }
 
 fn drain_cmds(app: &mut App, driver: Option<&mut Driver>) {

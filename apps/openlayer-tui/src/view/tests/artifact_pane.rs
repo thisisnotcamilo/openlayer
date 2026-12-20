@@ -104,6 +104,49 @@ fn draw(app: &App) -> String {
 }
 
 #[test]
+fn reloading_a_document_with_a_wide_table_shows_it_loading_and_then_again() {
+    let mut pane = pane((100, 24), |target| {
+        Screen::Task(TaskScreen::new(target.task))
+    });
+    let cells = |text: &str| format!("| {} |", vec![text; 14].join(" | "));
+    let table = [cells("Wide column"), cells("---"), cells("a value")].join("\n");
+    let Screen::Task(screen) = &pane.app.screen else {
+        panic!("the task's screen");
+    };
+    pane.fixture
+        .artifact(&screen.task.clone(), "aa-wide.md", &table);
+    keys(&mut pane, "a/aa-wide<Enter><Enter>");
+    let shown = draw(&pane.app);
+    assert!(shown.contains("Wide column"), "{shown}");
+
+    // When it is loaded again, then the frame before its body arrives says so
+    for c in ":reload".chars() {
+        let key = Key {
+            code: KeyCode::Char(c),
+            ctrl: false,
+            alt: false,
+        };
+        update(&mut pane.app, Msg::Key(key), Instant::now());
+    }
+    let enter = Key {
+        code: KeyCode::Enter,
+        ctrl: false,
+        alt: false,
+    };
+    update(&mut pane.app, Msg::Key(enter), Instant::now());
+    let loading = draw(&pane.app);
+    assert!(loading.contains("Loading"), "{loading}");
+    assert!(!loading.contains("Wide column"), "{loading}");
+
+    // Then it comes back
+    keys(&mut pane, "");
+    for input in pane.fixture.inputs(&pane.app.client) {
+        update(&mut pane.app, Msg::Core(input), Instant::now());
+    }
+    assert_eq!(draw(&pane.app), shown);
+}
+
+#[test]
 fn the_list_shows_each_artifact_with_its_open_comments_beside_the_transcript() {
     // Given a 140-column terminal, when the user presses a, then the list sits beside the
     // transcript, newest first, the plan with its one open comment, and only the list draws

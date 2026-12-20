@@ -462,6 +462,89 @@ fn a_hung_job_is_text_and_its_worker_killed_and_restarted_after_backoff() {
     );
 }
 
+/// Past the worker's longest backoff.
+const MAX_WAIT: Duration = Duration::from_secs(60);
+
+/// A render thread cannot be interrupted, so a hung job holds it even after the app lost interest.
+#[tokio::test]
+async fn a_job_that_hangs_after_it_was_left_still_gets_its_worker_killed() {
+    let leave: [fn(&mut Pixels, Instant); 2] = [
+        |pixels, now| drop(pixels.want(&demand(Vec::new()), now)),
+        |pixels, _| pixels.set_cell(cell(9, 18)),
+    ];
+    for leave in leave {
+        let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+        let now = Instant::now();
+        pixels.want(&demand(vec![page(None)]), now);
+        reply(&mut pixels, Reply::Started(JobId(1)));
+        leave(&mut pixels, now);
+        assert!(sent(&pixels).is_empty());
+        let deadline = pixels.next_deadline().expect("the render is still watched");
+        assert!(deadline <= Instant::now() + PAGE_SLICE_DEADLINE);
+        assert_eq!(pixels.tick(deadline), []);
+        let event = tokio::time::timeout(Duration::from_secs(10), pixels.next()).await;
+        assert!(matches!(event, Ok(WorkerEvent::Exited { .. })));
+    }
+}
+
+#[test]
+fn a_hung_job_is_no_crash_of_the_embeds_waiting_beside_it() {
+    // Given a page that waits for its slices while another one hangs and is left, again and again
+    let mut now = Instant::now();
+    let mut pixels = page_with_two_slices_asked(now);
+    let waiting = || page(Some(60..70));
+    for _ in 0..2 * WORKER_CRASH_LIMIT {
+        let hanging = Demand {
+            key: key("hangs"),
+            ..page(None)
+        };
+        pixels.want(&demand(vec![waiting(), hanging]), now);
+        let hung = pixels
+            .jobs
+            .iter()
+            .find_map(|(id, job)| (job.key == key("hangs")).then_some(*id));
+        reply(
+            &mut pixels,
+            Reply::Started(hung.expect("the page that hangs is asked")),
+        );
+        pixels.want(&demand(vec![waiting()]), now);
+        pixels.tick(pixels.next_deadline().expect("the hung render is watched"));
+        let generation = pixels.worker.generation();
+        // Then the waiting page is asked again, never given up
+        assert_eq!(pixels.apply(WorkerEvent::Exited { generation }, now), []);
+        now += MAX_WAIT;
+    }
+}
+
+#[test]
+fn a_job_that_starts_just_after_it_was_left_is_watched_too() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![page(None)]), now);
+    pixels.want(&demand(Vec::new()), now);
+    assert_eq!(pixels.next_deadline(), None);
+    reply(&mut pixels, Reply::Started(JobId(1)));
+    assert!(pixels.next_deadline().is_some());
+}
+
+#[test]
+fn a_job_left_in_time_ends_its_watch() {
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let now = Instant::now();
+    pixels.want(&demand(vec![page(None)]), now);
+    reply(&mut pixels, Reply::Started(JobId(1)));
+    pixels.want(&demand(Vec::new()), now);
+    let fault = RenderFault::Panicked;
+    reply(
+        &mut pixels,
+        Reply::Failed {
+            id: JobId(1),
+            fault,
+        },
+    );
+    assert_eq!(pixels.next_deadline(), None);
+}
+
 #[test]
 fn a_crash_asks_again_and_a_second_crash_on_the_same_embed_is_text() {
     let mut pixels = Pixels::with_launch(&graphics(), stand_in);
