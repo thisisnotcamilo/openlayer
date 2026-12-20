@@ -467,7 +467,7 @@ async fn load_body(
             loop {
                 let current = wait_for_api(&mut api, None).await;
                 match current.download(&key.artifact, BODY_LIMIT).await {
-                    Ok(bytes) if sha256_hex(&bytes) == key.content_hash => break Ok(bytes),
+                    Ok(bytes) if matches_hash(&bytes, &key.content_hash) => break Ok(bytes),
                     // The object was replaced after the row was read; the next row brings its hash.
                     Ok(_) => break Err(FetchFault::Changed),
                     Err(FetchFault::Unreachable | FetchFault::Storage { .. })
@@ -502,6 +502,14 @@ async fn load_body(
 const BODY_LIMIT: u64 = 32 * 1024 * 1024;
 /// Transport faults on a remote body are retried this many times with backoff, then drawn.
 const BODY_RETRIES: u32 = 4;
+
+/// Whether `bytes` are the version the row names. Ticket images imported by older servers carry
+/// an ohash, which only the web's JavaScript can compute, so their bytes are taken as they are.
+fn matches_hash(bytes: &[u8], content_hash: &str) -> bool {
+    let is_sha256 =
+        content_hash.len() == 64 && content_hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+    !is_sha256 || sha256_hex(bytes) == content_hash
+}
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
@@ -1108,6 +1116,38 @@ mod tests {
             "the body is ready"
         );
         assert_eq!(reads(&log), ["POST /rpc/api/v1/uploads/downloadUrl"]);
+    }
+
+    #[tokio::test]
+    async fn a_stored_body_whose_row_holds_an_ohash_still_loads() {
+        // Given an imported ticket image, whose row the API stored with an ohash
+        let document = "# Review\n";
+        let (storage, _) = serve(vec![Reply::text(200, document.into())]).await;
+        let link = json!({"downloadUrl": format!("{storage}object")});
+        let (origin, _) = serve(vec![Reply::json(200, &link)]).await;
+        let (_api, api_rx) = watch::channel(Some(api_at(&origin, Some(&credential("one", 1)))));
+        let (out, mut inbox) = mpsc::channel(8);
+        let key = BodyKey {
+            artifact: "019b1c2d-0000-7000-8000-0000000000a1".into(),
+            content_hash: "vVVeLzUPsQ3LPvJk2pL5yQ1mZ0b7zXoYy6d7m0nq3rE".to_owned(),
+        };
+        // When the body loads, then it is ready
+        tokio::spawn(load_body(
+            SUB,
+            key,
+            ArtifactKind::Markdown,
+            BodySource::Remote,
+            api_rx,
+            out,
+        ));
+        let input = tokio::time::timeout(Duration::from_secs(5), inbox.recv())
+            .await
+            .expect("the body within 5 s")
+            .expect("the inbox is open");
+        let InputKind::Body { state, .. } = input.0 else {
+            panic!("a body");
+        };
+        assert!(matches!(state, BodyState::Ready(_)), "{state:?}");
     }
 
     #[cfg(unix)]

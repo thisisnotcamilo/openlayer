@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { artifacts } from '@openlayer/db/tables/artifacts'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { hash } from 'ohash'
@@ -113,7 +115,7 @@ export class LinearArtifactService {
 							sourceUrl: image.url,
 							artifact: {
 								fileName,
-								contentHash: hash(buffer.toString('base64')),
+								contentHash: createHash('sha256').update(buffer).digest('hex'),
 								contentType,
 								fileSizeBytes: buffer.length,
 								s3Key,
@@ -263,7 +265,7 @@ export class LinearArtifactService {
 					throw new Error(`S3 upload failed: ${uploadResponse.status} ${uploadResponse.statusText}`)
 				}
 
-				const contentHash = hash(buffer.toString('base64'))
+				const contentHash = createHash('sha256').update(buffer).digest('hex')
 				await db.insert(artifacts).values({
 					task_id: taskId,
 					task_slug: taskSlug,

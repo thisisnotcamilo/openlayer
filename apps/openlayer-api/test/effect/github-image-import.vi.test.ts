@@ -89,6 +89,10 @@ describe('GitHub issue image import', () => {
 			expect(uploads).toHaveLength(2)
 			expect(outcomes[0]?.artifact?.fileName).toBe('img-482-same.png')
 			expect(outcomes[0]?.artifact?.s3Key).toBe('task-1/provider-imports/attempt-1/img-482-same.png')
+			// The SHA-256 of bytes 1, 2, 3, which the daemon and the TUI compare with the stored object
+			expect(outcomes[0]?.artifact?.contentHash).toBe(
+				'039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
+			)
 			expect(requests[0]?.headers.authorization).toBe('Bearer secret-token')
 			expect(requests[1]?.headers.authorization).toBeUndefined()
 		}).pipe(Effect.provide(Layer.merge(httpLayer, s3Layer)))

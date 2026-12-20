@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
+
 import { Data, Effect, Stream } from 'effect'
 import * as HttpClient from 'effect/http/HttpClient'
 import * as HttpClientRequest from 'effect/http/HttpClientRequest'
 import * as HttpClientResponse from 'effect/http/HttpClientResponse'
-import { hash } from 'ohash'
 
 import { buildS3Key } from '../../../lib/s3-key-builder'
 import {
@@ -134,7 +135,7 @@ export const prepareGitHubIssueImages = (input: {
 						fileName,
 						contentType: downloaded.contentType,
 						fileSizeBytes: downloaded.bytes.byteLength,
-						contentHash: hash(downloaded.bytes),
+						contentHash: createHash('sha256').update(downloaded.bytes).digest('hex'),
 						s3Key,
 					},
 					failureReason: null,
