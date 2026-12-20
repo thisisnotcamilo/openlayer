@@ -1397,7 +1397,10 @@ fn owners_narrows_everyones_tasks_to_the_people_picked() {
 
     press(&mut app, ":owners<Enter>");
     assert_eq!(app.layer(), Layer::OwnerPicker);
-    let listed: Vec<String> = owner_rows(&app).iter().map(|m| m.name.clone()).collect();
+    let listed: Vec<String> = owner_rows(&app.client)
+        .iter()
+        .map(|m| m.name.clone())
+        .collect();
     assert_eq!(listed, ["Fixture User", "Ana Diaz"]);
 
     // When Esc cancels a selection, then Home's scope is as it was

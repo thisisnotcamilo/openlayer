@@ -1,5 +1,5 @@
-use openlayer_client::QueuedMessageId;
 use openlayer_client::view::{Member, ScopeMode};
+use openlayer_client::{Client, QueuedMessageId};
 
 use super::{App, Flow, Notice, Refused, Screen, artifact};
 use crate::keys::{
@@ -53,9 +53,9 @@ impl Overlay {
     }
 }
 
-pub fn owner_rows(app: &App) -> Vec<&Member> {
-    let me = app.client.user_id();
-    let mut rows: Vec<&Member> = app.client.members().unwrap_or_default().iter().collect();
+pub fn owner_rows(client: &Client) -> Vec<&Member> {
+    let me = client.user_id();
+    let mut rows: Vec<&Member> = client.members().unwrap_or_default().iter().collect();
     rows.sort_by(|a, b| {
         (Some(b.id.as_str()) == me)
             .cmp(&(Some(a.id.as_str()) == me))
@@ -66,14 +66,14 @@ pub fn owner_rows(app: &App) -> Vec<&Member> {
 
 pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Option<u32>) -> Flow {
     let page = app.page();
-    let rows: Vec<String> = owner_rows(app).iter().map(|m| m.id.clone()).collect();
+    let rows = owner_rows(&app.client);
     let Some(Overlay::OwnerPicker { cursor, selected }) = &mut app.overlay else {
         return Flow::Continue;
     };
     match action {
         OwnerPickerAction::Move(motion) => *cursor = motion.apply(*cursor, rows.len(), count, page),
         OwnerPickerAction::Toggle => {
-            if let Some(id) = rows.get(*cursor) {
+            if let Some(Member { id, .. }) = rows.get(*cursor) {
                 if let Some(at) = selected.iter().position(|s| s == id) {
                     selected.remove(at);
                 } else {
