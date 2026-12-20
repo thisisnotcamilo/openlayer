@@ -436,7 +436,7 @@ pub(crate) async fn report(out: &mpsc::Sender<Input>, sub: SubId, state: SyncSta
 
 #[cfg(test)]
 #[path = "follower_tests.rs"]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build rows and wire values as JSON"
 )]

@@ -1,4 +1,4 @@
-#![allow(
+#![expect(
     clippy::disallowed_macros,
     reason = "stream values are built as the wire's JSON"
 )]

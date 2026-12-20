@@ -449,7 +449,7 @@ impl<'a> Mapper<'a> {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one arm per pulldown-cmark event, mirroring the web's tokenizer walk for parity review"
     )]
@@ -613,7 +613,7 @@ impl<'a> Mapper<'a> {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         clippy::match_same_arms,
         reason = "one arm per tag, mirroring the web's node types for parity review"
@@ -883,7 +883,7 @@ fn is_word(b: u8) -> bool {
 
 /// Length of an HTML open or close tag at the start of `s` under marked's inline `tag` rule, which
 /// accepts more tag names than `CommonMark` (`[\w-]`, so `<term_end>` is a tag).
-#[allow(
+#[expect(
     clippy::many_single_char_names,
     reason = "a byte scanner ported from marked's regex, named as there"
 )]

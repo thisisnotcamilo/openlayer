@@ -590,7 +590,7 @@ fn js_round(value: f64) -> f64 {
 }
 
 /// `getContextWindowUsagePercentage`: Codex leaves out the baseline its own prompt always fills.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     reason = "token counts stay far below 2^52 and round like JavaScript numbers, as on the web"
@@ -640,7 +640,7 @@ impl ContextLevel {
 }
 
 /// `formatCondensedTokenCount`: `999`, `12k`, `1.2M`, `13M`; never `1000k`.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "token counts stay far below 2^52 and round like JavaScript numbers, as on the web"
 )]

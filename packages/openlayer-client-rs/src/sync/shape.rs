@@ -105,7 +105,7 @@ impl Shape {
     }
 
     /// A `must-refetch` resets the shape and drops the messages after it.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one pass over Electric's message kinds in protocol order"
     )]
@@ -267,7 +267,7 @@ impl Shape {
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::disallowed_macros,
     reason = "test fixtures build rows and wire values as JSON"
 )]

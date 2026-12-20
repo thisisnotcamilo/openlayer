@@ -159,7 +159,7 @@ pub(crate) fn api_at(origin: &Url, credential: Option<&Credential>) -> Api {
     Api::new(&origins, credential).unwrap()
 }
 
-#[allow(clippy::disallowed_macros, reason = "a wire value written as JSON")]
+#[expect(clippy::disallowed_macros, reason = "a wire value written as JSON")]
 pub(crate) fn hydrated() -> Reply {
     Reply::json(
         200,

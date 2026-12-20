@@ -1,4 +1,4 @@
-#![allow(
+#![expect(
     clippy::cast_possible_truncation,
     reason = "UTF-16 offsets index one document's text, far below u32::MAX, as JavaScript numbers do"
 )]
