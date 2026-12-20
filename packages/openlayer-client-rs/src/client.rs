@@ -192,7 +192,7 @@ impl Input {
     }
 }
 
-/// What an apply or a tick did that the shell may react to.
+/// What an apply did that the shell may react to.
 #[derive(Debug, Default)]
 pub struct Applied {
     pub dirty: bool,
@@ -374,13 +374,9 @@ impl Client {
         true
     }
 
-    pub fn tick(&mut self, now: Instant) -> Applied {
+    pub fn tick(&mut self, now: Instant) {
         let posts = self.writes.tick(now);
         self.queue_posts(posts);
-        Applied {
-            dirty: true,
-            settled: Vec::new(),
-        }
     }
 
     pub fn next_deadline(&self) -> Option<Instant> {

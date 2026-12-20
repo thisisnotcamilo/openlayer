@@ -285,8 +285,7 @@ pub fn update(app: &mut App, msg: Msg, now: Instant) -> Flow {
             Flow::Continue
         }
         Msg::Tick => {
-            let applied = app.client.tick(now);
-            on_settled(app, applied.settled);
+            app.client.tick(now);
             app.dirty = true;
             Flow::Continue
         }

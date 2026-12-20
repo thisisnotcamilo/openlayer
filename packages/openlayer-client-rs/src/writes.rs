@@ -847,7 +847,7 @@ impl Entry {
     }
 }
 
-/// A change the shell reacts to, returned by `Client::apply` and `Client::tick`.
+/// A change the shell reacts to, returned by `Client::apply`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Settled {
     Confirmed {
