@@ -21,11 +21,11 @@ impl CommentDrafts {
 
     /// On whichever version it was written.
     pub(super) fn take(&mut self, selection: &Selection) -> Option<Box<Editor>> {
-        let blocks = |of: &Selection| (of.artifact.clone(), of.first, of.last);
-        let at = self
-            .kept
-            .iter()
-            .position(|kept| blocks(&kept.selection) == blocks(selection))?;
+        let at = self.kept.iter().position(|draft| {
+            let kept = &draft.selection;
+            kept.artifact == selection.artifact
+                && (kept.first, kept.last) == (selection.first, selection.last)
+        })?;
         Some(self.kept.remove(at).editor)
     }
 
