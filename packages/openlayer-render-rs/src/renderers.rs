@@ -885,11 +885,8 @@ mod tests {
 
     const SLICE_PX: NonZeroU32 = NonZeroU32::new(512).unwrap();
 
-    /// Paints `html` whole and in slices of `SLICE_PX`, and returns the whole raster, the
-    /// stitched one, and the slice count.
-    fn whole_and_stitched(html: &str) -> (Raster, Vec<u8>, u32) {
-        let target = target(600, None, 2.0);
-        let mut page = Page::lay_out(html, &target, Theme::Light);
+    fn assert_seamless(html: &str) -> u32 {
+        let mut page = Page::lay_out(html, &target(600, None, 2.0), Theme::Light);
         let whole = page.paint(0, page.height_px()).unwrap();
         let mut stitched = Vec::new();
         let mut slices = 0;
@@ -898,11 +895,6 @@ mod tests {
             stitched.extend_from_slice(&raster.rgba);
             slices += 1;
         }
-        (whole, stitched, slices)
-    }
-
-    fn assert_seamless(html: &str) -> u32 {
-        let (whole, stitched, slices) = whole_and_stitched(html);
         assert!(slices >= 3, "{slices} slices");
         assert_eq!(stitched.len(), whole.rgba.len());
         let stride = whole.width as usize * 4;

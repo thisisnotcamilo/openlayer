@@ -109,14 +109,13 @@ struct Job {
 
 struct State {
     queue: VecDeque<Job>,
-    /// The page each thread keeps laid out, so later slices skip parsing and layout.
-    pages: [Option<Page>; WORKERS],
+    page_held_by: [Option<Page>; WORKERS],
     shutdown: bool,
 }
 
 impl State {
     fn take(&mut self, worker: usize) -> Option<Job> {
-        let held = |w: usize, page: &Page| self.pages[w].as_ref() == Some(page);
+        let held = |w: usize, page: &Page| self.page_held_by[w].as_ref() == Some(page);
         let index = self
             .queue
             .iter()
@@ -130,7 +129,7 @@ impl State {
             })?;
         let job = self.queue.remove(index)?;
         if let Some(page) = job.work.page() {
-            self.pages[worker] = Some(page.clone());
+            self.page_held_by[worker] = Some(page.clone());
         }
         Some(job)
     }
@@ -189,7 +188,7 @@ impl RenderService {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 queue: VecDeque::new(),
-                pages: Default::default(),
+                page_held_by: Default::default(),
                 shutdown: false,
             }),
             work: Condvar::new(),
@@ -274,7 +273,7 @@ fn work(shared: &Shared, worker: usize, make_render: &(dyn Fn() -> Render + Send
             // The renderers may hold broken state after a panic, so build fresh ones, and
             // forget the page this thread held with them.
             render = None;
-            shared.lock().pages[worker] = None;
+            shared.lock().page_held_by[worker] = None;
             Err(RenderFault::Panicked)
         });
         // Other slices of this page may wait for this thread while it was busy.
@@ -499,7 +498,7 @@ mod tests {
         };
         let mut state = State {
             queue: VecDeque::new(),
-            pages: Default::default(),
+            page_held_by: Default::default(),
             shutdown: false,
         };
         // Given thread 0 holds page a
