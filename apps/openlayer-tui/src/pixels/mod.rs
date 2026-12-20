@@ -625,13 +625,22 @@ impl Pixels {
         }
     }
 
-    /// Drops the compressed slices wanted longest ago until `held_bytes` fits the cache. Only
-    /// slices the last demand did not want are dropped.
+    /// Drops the compressed slices wanted longest ago until `held_bytes` fits the cache. What the
+    /// last demand wanted stays, and with it every slice of its picture.
     fn evict(&mut self, mut held_bytes: usize) {
         while held_bytes > CACHE_BYTES {
             let oldest = self
                 .embeds
                 .iter()
+                .filter(|(_, embed)| {
+                    !matches!(
+                        embed.state,
+                        State::Sized {
+                            kind: Kind::Picture,
+                            ..
+                        }
+                    ) || embed.wanted.is_none()
+                })
                 .flat_map(|(key, embed)| match &embed.state {
                     State::Sized { slices, .. } => slices
                         .iter()

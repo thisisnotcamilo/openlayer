@@ -628,3 +628,28 @@ fn a_picture_drawn_before_the_worker_was_replaced_stays_drawn() {
     let area = Rect::new(0, 0, 40, 5);
     assert!(pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area)));
 }
+
+#[test]
+fn a_picture_on_screen_survives_a_full_cache() {
+    // Given a tall picture over the cache's limit, with only its top slice on screen
+    let now = Instant::now();
+    let mut pixels = Pixels::with_launch(&graphics(), stand_in);
+    let top = || demand(vec![diagram(Some(0..10))]);
+    pixels.want(&top(), now);
+    let large = || Compressed {
+        zlib_rgba: vec![0; CACHE_BYTES / 2 + 1].into(),
+        ..slice(2048)
+    };
+    let picture = Reply::Picture {
+        id: JobId(1),
+        slices: vec![large(), large()],
+    };
+    reply(&mut pixels, picture);
+    while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
+
+    // When the next frame wants the same rows, then they are drawn and not rendered again
+    pixels.want(&top(), now);
+    assert!(sent(&pixels).is_empty());
+    let area = Rect::new(0, 0, 40, 10);
+    assert!(pixels.place(&key("mermaid:1"), area, 0, &mut Buffer::empty(area)));
+}
