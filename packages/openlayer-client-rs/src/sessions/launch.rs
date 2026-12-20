@@ -269,7 +269,7 @@ mod tests {
 
     /// Dumped from the web's own functions by
     /// `apps/openlayer-tui/scripts/launch-parity/dump-goldens.ts`;
-    /// `check-launch-parity.sh` beside it re-dumps them and runs this module.
+    /// `check-parity.sh launch` beside it re-dumps them and runs this module.
     const GOLDENS: &str = include_str!("../../tests/parity/launch/goldens.json");
 
     #[derive(Deserialize)]
