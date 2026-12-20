@@ -221,249 +221,174 @@ impl WriteKind {
     }
 }
 
+/// How a write shows as committed: its rows read as it left them, or its transaction reached
+/// a shape. Rows also confirm a write whose reply was lost.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Confirmation {
-    /// A send: a row with its id in the queued or the events shape, or its txid on the route
-    /// the outcome names. Row presence works before the post answers, across a refetch, and
-    /// for an unresolved post whose outcome is unknown.
-    Message {
-        rows: [(Route, Uuid); 2],
-        txid: Option<(Route, TxId)>,
-    },
+pub(crate) struct Confirmation {
+    routes: Vec<Route>,
+    rows: RowEvidence,
+    txid: Option<(Route, TxId)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RowEvidence {
+    /// An interrupt writes no row of its own.
+    Nothing,
+    /// The row with this client-minted id.
+    Present(String),
     /// A different decision means someone else answered first.
     ApprovalSettled {
-        route: Route,
         session: SessionId,
         approval: ApprovalId,
         decision: Decision,
     },
-    /// The transaction reached this shape (headers.txids or snapshot-end visibility). `None`
-    /// until the post returns the txid.
-    Txid { route: Route, txid: Option<TxId> },
     /// A send-now on a working session only flags the row, so it stays pending until the turn
     /// stops and the txid is the evidence (sendQueuedMessageNowAndAwaitSync).
     QueuedSettled {
-        route: Route,
         session: SessionId,
         queued: QueuedMessageId,
-        txid: Option<TxId>,
     },
-    /// A queued edit: the queued row reads the edited text, or the txid reached the queued
-    /// shape.
     QueuedEdited {
-        route: Route,
         session: SessionId,
         queued: QueuedMessageId,
         text: String,
-        txid: Option<TxId>,
     },
-    /// A session update: the session row shows every patched field, or the txid reached the
-    /// task's sessions shape.
     SessionPatched {
-        route: Route,
         task: TaskId,
         session: SessionId,
         patch: SessionPatch,
-        txid: Option<TxId>,
     },
-    /// A comment: the row with its client-minted id is in the task's comments shape, or its
-    /// txid reached that shape. Like a send, presence confirms an unresolved post too.
-    CommentRow {
-        route: Route,
-        comment: CommentId,
-        txid: Option<TxId>,
-    },
-    /// A resolve: every root reads resolved in the task's comments shape, or the txid reached
-    /// it. A root resolved by someone else first also satisfies it, which is what was wanted.
-    ThreadsResolved {
-        route: Route,
-        task: TaskId,
-        roots: Vec<CommentId>,
-        txid: Option<TxId>,
-    },
+    /// A root resolved by someone else first also counts, which is what was wanted.
+    ThreadsResolved { task: TaskId, roots: Vec<CommentId> },
 }
 
 pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmation {
-    let txid = match posted {
-        Some(Posted::Txid(txid)) => Some(*txid),
-        Some(Posted::Continue(_)) | None => None,
-    };
-    let (target, kind) = match write {
-        Write::Session { target, kind } => (target, kind),
+    let (routes, rows) = match write {
         Write::Artifact { target, kind } => {
-            let route = Route::TaskArtifactComments(target.task.clone());
-            return match kind {
-                ArtifactWrite::Comment { request, .. } => Confirmation::CommentRow {
-                    route,
-                    comment: request.id.clone(),
-                    txid,
-                },
-                ArtifactWrite::Resolve { request } => Confirmation::ThreadsResolved {
-                    route,
-                    task: target.task.clone(),
+            let task = target.task.clone();
+            let rows = match kind {
+                ArtifactWrite::Comment { request } => {
+                    RowEvidence::Present(request.id.as_str().to_owned())
+                }
+                ArtifactWrite::Resolve { request } => RowEvidence::ThreadsResolved {
+                    task: task.clone(),
                     roots: request.roots.clone(),
-                    txid,
                 },
             };
+            (vec![Route::TaskArtifactComments(task)], rows)
+        }
+        Write::Session { target, kind } => {
+            let SessionTarget { task, session } = target.clone();
+            match kind {
+                WriteKind::Send { request, .. } => (
+                    vec![
+                        Route::SessionQueued(session.clone()),
+                        Route::SessionEvents(session),
+                    ],
+                    RowEvidence::Present(request.message_id.hyphenated().to_string()),
+                ),
+                WriteKind::Answer {
+                    approval, decision, ..
+                } => (
+                    vec![Route::SessionApprovals(session.clone())],
+                    RowEvidence::ApprovalSettled {
+                        session,
+                        approval: approval.clone(),
+                        decision: *decision,
+                    },
+                ),
+                WriteKind::Interrupt => (vec![Route::TaskSessions(task)], RowEvidence::Nothing),
+                WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => (
+                    vec![Route::SessionQueued(session.clone())],
+                    RowEvidence::QueuedSettled {
+                        session,
+                        queued: queued.clone(),
+                    },
+                ),
+                WriteKind::EditQueued { queued, text } => (
+                    vec![Route::SessionQueued(session.clone())],
+                    RowEvidence::QueuedEdited {
+                        session,
+                        queued: queued.clone(),
+                        text: text.clone(),
+                    },
+                ),
+                WriteKind::UpdateSession { patch } => (
+                    vec![Route::TaskSessions(task.clone())],
+                    RowEvidence::SessionPatched {
+                        task,
+                        session,
+                        patch: patch.clone(),
+                    },
+                ),
+            }
         }
     };
-    match kind {
-        WriteKind::Send { request, .. } => {
-            let session = &request.session;
-            let txid = match posted {
-                Some(Posted::Continue(ContinueOutcome::Queued(txid))) => {
-                    Some((Route::SessionQueued(session.clone()), *txid))
-                }
-                Some(Posted::Continue(ContinueOutcome::Continued(txid))) => {
-                    Some((Route::SessionEvents(session.clone()), *txid))
-                }
-                Some(Posted::Continue(ContinueOutcome::Rejected { .. }) | Posted::Txid(_))
-                | None => None,
-            };
-            Confirmation::Message {
-                rows: [
-                    (Route::SessionQueued(session.clone()), request.message_id),
-                    (Route::SessionEvents(session.clone()), request.message_id),
-                ],
-                txid,
-            }
+    let txid = match (posted, write) {
+        (Some(Posted::Continue(ContinueOutcome::Queued(txid))), Write::Session { target, .. }) => {
+            Some((Route::SessionQueued(target.session.clone()), *txid))
         }
-        WriteKind::Answer {
-            approval, decision, ..
-        } => Confirmation::ApprovalSettled {
-            route: Route::SessionApprovals(target.session.clone()),
-            session: target.session.clone(),
-            approval: approval.clone(),
-            decision: *decision,
-        },
-        WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => {
-            Confirmation::QueuedSettled {
-                route: Route::SessionQueued(target.session.clone()),
-                session: target.session.clone(),
-                queued: queued.clone(),
-                txid,
-            }
+        (
+            Some(Posted::Continue(ContinueOutcome::Continued(txid))),
+            Write::Session { target, .. },
+        ) => Some((Route::SessionEvents(target.session.clone()), *txid)),
+        // An answer's txid does not say whose decision the row holds.
+        (Some(Posted::Txid(txid)), _) if write.answer().is_none() => {
+            Some((routes[0].clone(), *txid))
         }
-        WriteKind::Interrupt => Confirmation::Txid {
-            route: Route::TaskSessions(target.task.clone()),
-            txid,
-        },
-        WriteKind::EditQueued { queued, text } => Confirmation::QueuedEdited {
-            route: Route::SessionQueued(target.session.clone()),
-            session: target.session.clone(),
-            queued: queued.clone(),
-            text: text.clone(),
-            txid,
-        },
-        WriteKind::UpdateSession { patch } => Confirmation::SessionPatched {
-            route: Route::TaskSessions(target.task.clone()),
-            task: target.task.clone(),
-            session: target.session.clone(),
-            patch: patch.clone(),
-            txid,
-        },
-    }
+        _ => None,
+    };
+    Confirmation { routes, rows, txid }
 }
 
 impl Confirmation {
     fn reads(&self, route: &Route) -> bool {
-        match self {
-            Self::Message { rows, txid } => {
-                rows.iter().any(|(row_route, _)| row_route == route)
-                    || txid.as_ref().is_some_and(|(tx_route, _)| tx_route == route)
-            }
-            Self::ApprovalSettled { route: read, .. }
-            | Self::Txid { route: read, .. }
-            | Self::QueuedSettled { route: read, .. }
-            | Self::QueuedEdited { route: read, .. }
-            | Self::SessionPatched { route: read, .. }
-            | Self::CommentRow { route: read, .. }
-            | Self::ThreadsResolved { route: read, .. } => read == route,
-        }
+        self.routes.contains(route)
     }
 
     fn holds(&self, evidence: &impl Evidence) -> Option<Outcome> {
-        match self {
-            Self::Message { rows, txid } => {
-                let row = rows
-                    .iter()
-                    .any(|(route, id)| evidence.has_row(route, &id.hyphenated().to_string()));
-                let tx = txid
-                    .as_ref()
-                    .is_some_and(|(route, txid)| evidence.has_txid(route, *txid));
-                (row || tx).then_some(Outcome::Confirmed)
-            }
-            Self::ApprovalSettled {
+        if let Some((route, txid)) = &self.txid
+            && evidence.has_txid(route, *txid)
+        {
+            return Some(Outcome::Confirmed);
+        }
+        let shown = match &self.rows {
+            RowEvidence::Nothing => false,
+            RowEvidence::Present(id) => self.routes.iter().any(|route| evidence.has_row(route, id)),
+            RowEvidence::ApprovalSettled {
                 session,
                 approval,
                 decision,
-                ..
-            } => match evidence.approval_status(session, approval)? {
-                ApprovalStatus::Pending => None,
-                ApprovalStatus::Approved if *decision == Decision::Approve => {
-                    Some(Outcome::Confirmed)
-                }
-                ApprovalStatus::Denied if *decision == Decision::Deny => Some(Outcome::Confirmed),
-                ApprovalStatus::Approved | ApprovalStatus::Denied => {
-                    Some(Outcome::AnsweredElsewhere)
-                }
-            },
-            Self::Txid { route, txid } => txid
-                .is_some_and(|txid| evidence.has_txid(route, txid))
-                .then_some(Outcome::Confirmed),
-            Self::QueuedSettled {
-                route,
-                session,
-                queued,
-                txid,
             } => {
-                if txid.is_some_and(|txid| evidence.has_txid(route, txid)) {
-                    return Some(Outcome::Confirmed);
+                let decided = match evidence.approval_status(session, approval)? {
+                    ApprovalStatus::Pending => return None,
+                    ApprovalStatus::Approved => Decision::Approve,
+                    ApprovalStatus::Denied => Decision::Deny,
+                };
+                if decided != *decision {
+                    return Some(Outcome::AnsweredElsewhere);
                 }
-                (!evidence.queued_pending(session, queued)?).then_some(Outcome::Confirmed)
+                true
             }
-            Self::QueuedEdited {
-                route,
+            RowEvidence::QueuedSettled { session, queued } => {
+                !evidence.queued_pending(session, queued)?
+            }
+            RowEvidence::QueuedEdited {
                 session,
                 queued,
                 text,
-                txid,
-            } => (txid.is_some_and(|txid| evidence.has_txid(route, txid))
-                || evidence.queued_text(session, queued) == Some(text.as_str()))
-            .then_some(Outcome::Confirmed),
-            Self::SessionPatched {
-                route,
+            } => evidence.queued_text(session, queued) == Some(text.as_str()),
+            RowEvidence::SessionPatched {
                 task,
                 session,
                 patch,
-                txid,
-            } => (txid.is_some_and(|txid| evidence.has_txid(route, txid))
-                || evidence
-                    .session_row(task, session)
-                    .is_some_and(|row| patch.shown_by(row)))
-            .then_some(Outcome::Confirmed),
-            Self::CommentRow {
-                route,
-                comment,
-                txid,
-            } => (evidence.has_row(route, comment.as_str())
-                || txid.is_some_and(|txid| evidence.has_txid(route, txid)))
-            .then_some(Outcome::Confirmed),
-            Self::ThreadsResolved {
-                route,
-                task,
-                roots,
-                txid,
-            } => {
-                if txid.is_some_and(|txid| evidence.has_txid(route, txid)) {
-                    return Some(Outcome::Confirmed);
-                }
-                let mut states = roots.iter().map(|root| evidence.root(task, root));
-                states
-                    .try_fold(true, |all, state| Some(all && state?.settles_resolve()))?
-                    .then_some(Outcome::Confirmed)
-            }
-        }
+            } => patch.shown_by(evidence.session_row(task, session)?),
+            RowEvidence::ThreadsResolved { task, roots } => roots
+                .iter()
+                .map(|root| evidence.root(task, root))
+                .try_fold(true, |all, state| Some(all && state?.settles_resolve()))?,
+        };
+        shown.then_some(Outcome::Confirmed)
     }
 }
 

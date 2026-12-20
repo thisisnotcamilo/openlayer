@@ -451,6 +451,8 @@ fn an_answer_confirms_when_its_approval_leaves_pending_with_the_same_decision() 
         WriteKind::answer(approval.clone(), Decision::Approve, None),
     );
     assert!(ledger.answering(&approval));
+    // Then its txid on the approvals shape alone does not confirm it
+    shapes.txids.insert((approvals(), 3));
     ledger.posted(write, Ok(Posted::Txid(TxId(3))), &shapes, now);
     assert_eq!(ledger.observe(&approvals(), &shapes, now).settled, []);
 
