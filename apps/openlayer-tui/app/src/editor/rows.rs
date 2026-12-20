@@ -13,31 +13,30 @@ pub(super) fn rows(text: &str, columns: usize) -> Vec<Range<usize>> {
     let mut line_start = 0;
     for line in text.split('\n') {
         let mut start = 0;
-        // Where the word being read starts, and the width of the row up to it.
-        let (mut word, mut word_at) = (0, 0);
+        let (mut word_start, mut width_before_word) = (0, 0);
         let mut used = 0;
         let mut after_space = false;
         for (at, grapheme) in line.grapheme_indices(true) {
             let space = grapheme == " ";
             if after_space && !space {
-                (word, word_at) = (at, used);
+                (word_start, width_before_word) = (at, used);
             }
             after_space = space;
             used += width(grapheme);
             if space || used <= columns {
                 continue;
             }
-            if word > start {
-                rows.push(line_start + start..line_start + word);
-                used -= word_at;
-                start = word;
+            if word_start > start {
+                rows.push(line_start + start..line_start + word_start);
+                used -= width_before_word;
+                start = word_start;
             }
             if used > columns && at > start {
                 rows.push(line_start + start..line_start + at);
                 start = at;
                 used = width(grapheme);
             }
-            (word, word_at) = (start, 0);
+            (word_start, width_before_word) = (start, 0);
         }
         rows.push(line_start + start..line_start + line.len());
         line_start += line.len() + 1;

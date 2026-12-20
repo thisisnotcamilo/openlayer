@@ -192,14 +192,13 @@ pub enum SessionListAction {
     Move(Motion),
     Open,
     Approve,
-    Deny,
+    DenyOrNextMatch,
     ApproveAll,
     GoHome,
     Help,
     Pane,
     Artifacts,
     Search,
-    /// `N`: the previous match. `n` is `Deny`, which goes to the next one while a search is on.
     PreviousMatch,
     FullScreen,
 }
@@ -215,7 +214,7 @@ pub enum TranscriptAction {
     Interrupt,
     InterruptAndSend,
     Approve,
-    Deny,
+    DenyOrNextMatch,
     ApproveAll,
     Back,
     GoHome,
@@ -223,7 +222,6 @@ pub enum TranscriptAction {
     Pane,
     Artifacts,
     Search,
-    /// `N`: the previous match. `n` is `Deny`, which goes to the next one while a search is on.
     PreviousMatch,
     FullScreen,
     OpenWritten,
@@ -551,7 +549,7 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('X')], action: TranscriptAction::Interrupt, help: "Interrupt the agent's turn" },
         Binding { keys: &[ch('I')], action: TranscriptAction::InterruptAndSend, help: "Interrupt the agent's turn and send the composer's text; asks first while subagents run" },
         Binding { keys: &[ch('y')], action: TranscriptAction::Approve, help: "Approve the tool call under the cursor, else the oldest waiting" },
-        Binding { keys: &[ch('n')], action: TranscriptAction::Deny, help: "Deny the tool call under the cursor, else the oldest waiting; while a search is on, next match" },
+        Binding { keys: &[ch('n')], action: TranscriptAction::DenyOrNextMatch, help: "Deny the tool call under the cursor, else the oldest waiting; while a search is on, next match" },
         Binding { keys: &[ch('Y')], action: TranscriptAction::ApproveAll, help: "Approve every tool call waiting now" },
         Binding { keys: &[ch('d'), ch('d')], action: TranscriptAction::Remove, help: "Remove the queued message under the cursor" },
         Binding { keys: &[ch('q')], action: TranscriptAction::Back, help: "Back to the session list" },
@@ -922,7 +920,7 @@ pub static SESSION_LIST_KEYS: KeyTable<SessionListAction> = KeyTable {
         Binding { keys: &[ctrl('b')], action: SessionListAction::Move(Motion::PageUp), help: "A screen up" },
         Binding { keys: &[code(KeyCode::Enter)], action: SessionListAction::Open, help: "Open the session" },
         Binding { keys: &[ch('y')], action: SessionListAction::Approve, help: "Approve the oldest tool call waiting in this session" },
-        Binding { keys: &[ch('n')], action: SessionListAction::Deny, help: "Deny the oldest tool call waiting in this session; while a search is on, next match" },
+        Binding { keys: &[ch('n')], action: SessionListAction::DenyOrNextMatch, help: "Deny the oldest tool call waiting in this session; while a search is on, next match" },
         Binding { keys: &[ch('Y')], action: SessionListAction::ApproveAll, help: "Approve every tool call waiting now in this session" },
         Binding { keys: &[ch('g'), ch('h')], action: SessionListAction::GoHome, help: "Home" },
         Binding { keys: &[ch('?')], action: SessionListAction::Help, help: "Show these keys" },
@@ -1288,9 +1286,11 @@ impl Action for TranscriptAction {
             | Self::Search
             | Self::OpenWritten => Reach::Mode,
             Self::Artifacts | Self::FullScreen => Reach::View,
-            Self::Toggle | Self::Approve | Self::Deny | Self::Remove | Self::EditQueued => {
-                Reach::Item
-            }
+            Self::Toggle
+            | Self::Approve
+            | Self::DenyOrNextMatch
+            | Self::Remove
+            | Self::EditQueued => Reach::Item,
             Self::Send
             | Self::AutoAccept
             | Self::Queue
@@ -1325,7 +1325,7 @@ impl Action for SessionListAction {
         match self {
             Self::Move(_) | Self::PreviousMatch => Reach::Move,
             Self::Open | Self::GoHome | Self::Help | Self::Pane | Self::Search => Reach::Mode,
-            Self::Approve | Self::Deny => Reach::Item,
+            Self::Approve | Self::DenyOrNextMatch => Reach::Item,
             Self::ApproveAll => Reach::Session,
             Self::Artifacts | Self::FullScreen => Reach::View,
         }

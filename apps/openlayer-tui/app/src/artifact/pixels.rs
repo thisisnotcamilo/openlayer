@@ -3,7 +3,8 @@ use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EmbedKey {
-    /// The artifact's `content_hash`, or a hash of an embedded Mermaid source.
+    /// The artifact's `content_hash`, a hash of an embedded Mermaid source, or `elsewhere:` and
+    /// the target of an embed that is no artifact of the task.
     pub content: String,
     pub cols: u16,
     pub max_rows: Option<u16>,

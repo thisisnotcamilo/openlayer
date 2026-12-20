@@ -34,6 +34,9 @@ pub use session::{
 pub use task::TaskScreen;
 pub use transcript_search::{TranscriptSearch, input_summary};
 
+/// The header, the blank row under it, and the status line.
+const SCREEN_CHROME_ROWS: u16 = 3;
+
 #[derive(Debug)]
 pub enum Screen {
     Home,
@@ -248,14 +251,13 @@ impl App {
             .min()
     }
 
-    /// Rows a screenful moves (`ctrl-d` moves half): the terminal less the header, the blank row
-    /// under it, the bottom line, and the title of a task's lists or Home's filter.
+    /// Rows a screenful moves; `ctrl-d` moves half.
     fn page(&self) -> usize {
-        let row = match self.screen {
+        let title_rows = match self.screen {
             Screen::Home => u16::from(self.home.shows_filter()),
             Screen::Task(_) | Screen::Session(_) => 1,
         };
-        usize::from(self.size.1.saturating_sub(3 + row)).max(1)
+        usize::from(self.size.1.saturating_sub(SCREEN_CHROME_ROWS + title_rows)).max(1)
     }
 }
 

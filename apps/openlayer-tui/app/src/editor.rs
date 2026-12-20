@@ -121,9 +121,8 @@ pub struct Editor {
     cursor: usize,
     mode: Mode,
     anchor: usize,
-    /// The display column `j` and `k` aim for, unless stale: then the cursor's own.
-    wanted: usize,
-    wanted_is_stale: bool,
+    /// The display column `j` and `k` aim for; `None` is the cursor's own.
+    wanted: Option<usize>,
     operator: Option<(Operator, Option<u32>)>,
     awaited: Option<Awaited>,
     put: Option<Put>,
@@ -142,8 +141,7 @@ impl Default for Editor {
             cursor: 0,
             mode: Mode::Insert,
             anchor: 0,
-            wanted: 0,
-            wanted_is_stale: true,
+            wanted: None,
             operator: None,
             awaited: None,
             put: None,
@@ -266,7 +264,7 @@ impl Editor {
             Mode::Visual | Mode::VisualLine => self.cursor = self.on_text(self.cursor),
         }
         self.mode = Mode::Normal;
-        self.wanted_is_stale = true;
+        self.wanted = None;
         self.finish_action();
     }
 
@@ -276,7 +274,7 @@ impl Editor {
             self.cursor = at;
         }
         self.mode = Mode::Insert;
-        self.wanted_is_stale = true;
+        self.wanted = None;
     }
 
     /// Puts what the app read for [`Effect::ReadClipboard`]. Text the editor itself put on the
@@ -407,7 +405,7 @@ impl Editor {
     }
 
     fn after_edit(&mut self) {
-        self.wanted_is_stale = true;
+        self.wanted = None;
         if self.mode != Mode::Insert {
             self.mode = Mode::Normal;
             self.cursor = self.on_text(self.cursor);
@@ -431,7 +429,7 @@ impl Editor {
         self.history.open(&self.text, self.cursor);
         self.text.insert_str(self.cursor, text);
         self.cursor = self.snap_forward(self.cursor + text.len());
-        self.wanted_is_stale = true;
+        self.wanted = None;
     }
 
     fn erase_from(&mut self, start: usize) {
@@ -441,7 +439,7 @@ impl Editor {
         self.history.open(&self.text, self.cursor);
         self.text.replace_range(start..self.cursor, "");
         self.cursor = self.snap_forward(start);
-        self.wanted_is_stale = true;
+        self.wanted = None;
     }
 }
 

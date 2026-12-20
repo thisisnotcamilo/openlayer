@@ -27,7 +27,7 @@ impl Editor {
                 } else {
                     lines_up(text, self.cursor, count)
                 }?;
-                self.cursor = at_column(text, line, self.wanted, past_end);
+                self.cursor = at_column(text, line, self.wanted_column(), past_end);
                 return Some(Span::LINES);
             }
             TextMotion::Top | TextMotion::Bottom => {
@@ -36,19 +36,18 @@ impl Editor {
                     (None, TextMotion::Top) => 0,
                     (None, _) => line_start(text, text.len()),
                 };
-                self.cursor = at_column(text, line, self.wanted, past_end);
+                self.cursor = at_column(text, line, self.wanted_column(), past_end);
                 return Some(Span::LINES);
             }
             TextMotion::LineEnd => {
-                self.wanted = LAST_COLUMN;
-                self.wanted_is_stale = false;
+                self.wanted = Some(LAST_COLUMN);
                 let line = lines_down(text, self.cursor, count - 1)?;
                 self.cursor = at_column(text, line, LAST_COLUMN, past_end);
                 return Some(Span::INCLUSIVE);
             }
             // Against the line's edge they leave the wanted column too, as after `$`.
             TextMotion::Left | TextMotion::Right => {}
-            _ => self.wanted_is_stale = true,
+            _ => self.wanted = None,
         }
         let mut span = Span::EXCLUSIVE;
         match motion {
@@ -58,7 +57,7 @@ impl Editor {
                         break;
                     }
                     self.cursor = before(text, self.cursor);
-                    self.wanted_is_stale = true;
+                    self.wanted = None;
                 }
             }
             TextMotion::Right => {
@@ -73,7 +72,7 @@ impl Editor {
                         break;
                     }
                     self.cursor = next;
-                    self.wanted_is_stale = true;
+                    self.wanted = None;
                 }
             }
             TextMotion::LineStart => self.cursor = line,

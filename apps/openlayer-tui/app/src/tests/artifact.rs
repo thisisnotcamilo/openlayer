@@ -601,7 +601,11 @@ fn counts_and_colon_numbers_land_on_the_line_with_that_number() {
     let app = &mut review.app;
     let line = |app: &App| {
         let viewer = viewer(app);
-        viewer.layout().expect("a layout").line(viewer.cursor) + 1
+        viewer
+            .layout()
+            .expect("a layout")
+            .line_index_of(viewer.cursor)
+            + 1
     };
     for (keys, number) in [
         ("3j", 4),

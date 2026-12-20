@@ -63,7 +63,7 @@ impl Editor {
         } = span;
         self.mode = Mode::Normal;
         self.cursor = start;
-        self.wanted_is_stale = true;
+        self.wanted = None;
 
         if visual && !linewise && at_line_end(&self.text, end) {
             // A selection past the line's last character holds its line break.
@@ -213,7 +213,7 @@ impl Editor {
         } else {
             after(&self.text, at)
         };
-        self.wanted_is_stale = true;
+        self.wanted = None;
         if !register.linewise && place != PutAt::Lines {
             let text = register.text.repeat(copies);
             self.text.insert_str(after_cursor, &text);
@@ -280,7 +280,7 @@ impl Editor {
         }
         self.text.replace_range(start..end, &joined);
         self.cursor = self.on_text(start + last);
-        self.wanted_is_stale = true;
+        self.wanted = None;
     }
 
     pub(super) fn replace(&mut self, c: char, count: usize) {
@@ -292,7 +292,7 @@ impl Editor {
             end = after(&self.text, end);
         }
         self.history.open(&self.text, self.cursor);
-        self.wanted_is_stale = true;
+        self.wanted = None;
         if c == '\n' {
             // However many characters go, one line break comes.
             self.text.replace_range(self.cursor..end, "\n");
@@ -313,9 +313,11 @@ impl Editor {
     }
 
     pub(super) fn settle_wanted(&mut self) {
-        if self.wanted_is_stale {
-            self.wanted = column(&self.text, self.cursor);
-            self.wanted_is_stale = false;
-        }
+        self.wanted = Some(self.wanted_column());
+    }
+
+    pub(super) fn wanted_column(&self) -> usize {
+        self.wanted
+            .unwrap_or_else(|| column(&self.text, self.cursor))
     }
 }

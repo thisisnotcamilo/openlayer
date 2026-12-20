@@ -535,9 +535,11 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         }
         TranscriptAction::InterruptAndSend => interrupt_and_send(app),
         TranscriptAction::Approve => answer(app, Decision::Approve),
-        TranscriptAction::Deny if screen.search.is_some() => go_to_match(app, true, count),
+        TranscriptAction::DenyOrNextMatch if screen.search.is_some() => {
+            go_to_match(app, true, count);
+        }
         TranscriptAction::PreviousMatch => go_to_match(app, false, count),
-        TranscriptAction::Deny => answer(app, Decision::Deny),
+        TranscriptAction::DenyOrNextMatch => answer(app, Decision::Deny),
         TranscriptAction::ApproveAll => {
             let target = screen.target.clone();
             approve_all(app, target);

@@ -14,7 +14,7 @@ use openlayer_client::view::{
 };
 use openlayer_client::{Client, TaskId, WriteStatus};
 use openlayer_tui_app::artifact::comments::{Mark, Marks, Section, sections};
-use openlayer_tui_app::artifact::layout::{BOX_ROWS, DocLayout, Piece, Row, clip};
+use openlayer_tui_app::artifact::layout::{BOX_ROWS, Clipped, DocLayout, Piece, Row, clip};
 use openlayer_tui_app::artifact::outline::{headings, section_index};
 use openlayer_tui_app::artifact::{
     ArtifactPane, EmbedStatus, MARGIN_WITHOUT_NUMBERS, PaneFocus, PaneGeometry, Shown, Viewer,
@@ -337,7 +337,7 @@ fn doc_lines(
     let top = usize::try_from(layout.row_of(viewer.top)).unwrap_or(usize::MAX);
     let width = usize::from(area.width.saturating_sub(margin));
     let number_columns = margin.saturating_sub(MARGIN_WITHOUT_NUMBERS);
-    let cursor_line = layout.line(viewer.cursor);
+    let cursor_line = layout.line_index_of(viewer.cursor);
     layout
         .rows
         .iter()
@@ -355,7 +355,7 @@ fn doc_lines(
                 None => " ",
             };
             let bar = side_bar(cursor, focused);
-            let line = markdown.and_then(|_| layout.line_starting(row_index));
+            let line = markdown.and_then(|_| layout.line_index_starting_at(row_index));
             let number = number(app.numbers, line, cursor_line, number_columns);
             let highlight =
                 block.is_some_and(|b| selected.as_ref().is_some_and(|s| s.contains(&b)));
@@ -374,10 +374,18 @@ fn doc_lines(
                 Row::Text {
                     pieces, scrolls, ..
                 } => {
-                    let (cut_left, pieces, cut_right) = if *scrolls {
+                    let Clipped {
+                        cut_left,
+                        pieces,
+                        cut_right,
+                    } = if *scrolls {
                         clip(source, pieces, usize::from(viewer.left), width)
                     } else {
-                        (false, pieces.clone(), false)
+                        Clipped {
+                            cut_left: false,
+                            pieces: pieces.clone(),
+                            cut_right: false,
+                        }
                     };
                     let cut = |mark| Span::styled(mark, Style::new().fg(Color::DarkGray));
                     spans.extend(cut_left.then(|| cut("‹")));

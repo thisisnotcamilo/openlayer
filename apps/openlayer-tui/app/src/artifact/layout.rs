@@ -123,8 +123,7 @@ impl DocLayout {
         };
         let mut rows = Vec::new();
         let mut block_rows: Vec<Range<u32>> = Vec::with_capacity(markdown.document.blocks().len());
-        // The start of the first line no block has laid out yet.
-        let mut at = 0;
+        let mut laid_out_to = 0;
         // The cells of a table row share a line, and looking for its start again from each of
         // many cells is quadratic.
         let mut on = 0..0;
@@ -135,7 +134,7 @@ impl DocLayout {
             }
             let start = on.start;
             let in_table = tables.contains_key(&start);
-            if start < at {
+            if start < laid_out_to {
                 // A block on a line the previous one took, such as a table cell, shares its rows.
                 let taken = block_rows
                     .last()
@@ -143,14 +142,14 @@ impl DocLayout {
                 block_rows.push(taken.cloned().unwrap_or(len(&rows)..len(&rows)));
                 continue;
             }
-            rows.extend(lines(text, at..start).filter_map(|line| {
+            rows.extend(lines(text, laid_out_to..start).filter_map(|line| {
                 if text[line.clone()].trim().is_empty() {
                     Some(Row::Blank)
                 } else {
                     table_row(None, line.start)
                 }
             }));
-            at = start;
+            laid_out_to = start;
             let first = len(&rows);
             if block.source.is_empty() && !in_table {
                 // An implicit empty paragraph stands for the blank lines just laid out.
@@ -187,9 +186,11 @@ impl DocLayout {
                 }
             }
             block_rows.push(first..len(&rows));
-            at = (line_end(text, block.source.end) + 1).min(text.len());
+            laid_out_to = (line_end(text, block.source.end) + 1).min(text.len());
         }
-        rows.extend(lines(text, at..text.len()).filter_map(|line| table_row(None, line.start)));
+        rows.extend(
+            lines(text, laid_out_to..text.len()).filter_map(|line| table_row(None, line.start)),
+        );
         let scroll_columns = rows
             .iter()
             .filter_map(|row| match row {
@@ -274,14 +275,13 @@ impl DocLayout {
 
     /// Every cell of a table row, else `block` alone.
     pub fn line_of(&self, block: BlockIndex) -> Range<BlockIndex> {
-        match self.lines.get(self.line(block)) {
+        match self.lines.get(self.line_index_of(block)) {
             Some(line) if line.contains(&block) => line.clone(),
             _ => block..block + 1,
         }
     }
 
-    /// The first block of line `line`.
-    pub fn stop(&self, line: usize) -> Option<BlockIndex> {
+    pub fn first_block_of_line(&self, line: usize) -> Option<BlockIndex> {
         Some(self.lines.get(line)?.start)
     }
 
@@ -292,8 +292,8 @@ impl DocLayout {
             .count()
     }
 
-    /// The line `block` is on, an index into `lines`. A block without rows is on the line before.
-    pub fn line(&self, block: BlockIndex) -> usize {
+    /// A block without rows is on the line before.
+    pub fn line_index_of(&self, block: BlockIndex) -> usize {
         self.lines
             .partition_point(|line| line.start <= block)
             .saturating_sub(1)
@@ -320,11 +320,9 @@ impl DocLayout {
         (rows.start, None)
     }
 
-    /// The line that starts on row `row`, an index into `lines`. A wrapped line's other rows
-    /// carry no number.
-    pub fn line_starting(&self, row: u32) -> Option<usize> {
+    pub fn line_index_starting_at(&self, row: u32) -> Option<usize> {
         let block = self.rows.get(row as usize)?.block()?;
-        (self.block_rows.get(block)?.start == row).then(|| self.line(block))
+        (self.block_rows.get(block)?.start == row).then(|| self.line_index_of(block))
     }
 
     pub fn embeds_in(&self, rows: Range<u32>) -> Vec<(EmbedKey, Range<u32>)> {
@@ -438,10 +436,15 @@ fn columns(text: &str, pieces: &[Piece]) -> usize {
         .sum()
 }
 
-/// The pieces of a row in the `width` columns from column `left`, as a table row or a code line
-/// scrolls sideways, and whether text was cut left and right of them. A cut leaves its edge column
-/// to the mark the view draws there.
-pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<Piece>, bool) {
+#[derive(Debug, PartialEq, Eq)]
+pub struct Clipped {
+    pub cut_left: bool,
+    pub pieces: Vec<Piece>,
+    pub cut_right: bool,
+}
+
+/// A cut leaves its edge column to the mark the view draws there.
+pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> Clipped {
     let mut total = 0;
     for piece in row {
         total += columns(text, std::slice::from_ref(piece));
@@ -451,7 +454,11 @@ pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<
     }
     let (cut_left, cut_right) = (left > 0 && total > 0, total > left + width);
     if !cut_left && !cut_right {
-        return (false, row.to_vec(), false);
+        return Clipped {
+            cut_left,
+            pieces: row.to_vec(),
+            cut_right,
+        };
     }
     let shown = left + usize::from(cut_left)..left + width.saturating_sub(usize::from(cut_right));
     let mut kept = Vec::new();
@@ -489,7 +496,11 @@ pub fn clip(text: &str, row: &[Piece], left: usize, width: usize) -> (bool, Vec<
             }
         }
     }
-    (cut_left, kept, cut_right)
+    Clipped {
+        cut_left,
+        pieces: kept,
+        cut_right,
+    }
 }
 
 struct Shown {
@@ -616,10 +627,8 @@ struct TableCell {
 
 struct TableRow {
     start: usize,
-    /// What the line holds up to its first pipe, when that is only space, and whether a pipe
-    /// ends it.
-    lead: Option<Range<usize>>,
-    trail: bool,
+    leading_space: Option<Range<usize>>,
+    ends_with_pipe: bool,
     delimiter: bool,
     cells: Vec<TableCell>,
 }
@@ -642,11 +651,11 @@ impl TableRow {
         }
         parts.push(at..line.end);
         let blank = |part: &Range<usize>| text[part.clone()].trim().is_empty();
-        let trail = parts.len() > 1 && parts.last().is_some_and(blank);
-        if trail {
+        let ends_with_pipe = parts.len() > 1 && parts.last().is_some_and(blank);
+        if ends_with_pipe {
             parts.pop();
         }
-        let lead = (parts.len() > 1 && blank(&parts[0])).then(|| parts.remove(0));
+        let leading_space = (parts.len() > 1 && blank(&parts[0])).then(|| parts.remove(0));
         let cells: Vec<TableCell> = parts
             .into_iter()
             .map(|part| {
@@ -667,8 +676,8 @@ impl TableRow {
         };
         Self {
             start: line.start,
-            lead,
-            trail,
+            leading_space,
+            ends_with_pipe,
             delimiter: !cells.is_empty() && cells.iter().all(dashes),
             cells,
         }
@@ -677,7 +686,7 @@ impl TableRow {
     fn padded(self, widths: &[usize]) -> Vec<Piece> {
         let mut out = Vec::new();
         let fill = |c, count: usize| Piece::Fill(c, u16::try_from(count).unwrap_or(u16::MAX));
-        if let Some(indent) = self.lead {
+        if let Some(indent) = self.leading_space {
             out.extend([Piece::Source(indent), fill('|', 1), fill(' ', 1)]);
         }
         for (column, (cell, width)) in self.cells.into_iter().zip(widths).enumerate() {
@@ -697,7 +706,7 @@ impl TableRow {
                 out.push(fill(' ', missing));
             }
         }
-        if self.trail {
+        if self.ends_with_pipe {
             out.extend([fill(' ', 1), fill('|', 1)]);
         }
         out.retain(|piece| !matches!(piece, Piece::Fill(_, 0)));
@@ -833,10 +842,13 @@ mod tests {
         assert_eq!(layout.block_at(3), None);
         let starts: Vec<BlockIndex> = layout.lines.iter().map(|line| line.start).collect();
         assert_eq!(starts, [0, 1, 3]);
-        assert_eq!([0, 2, 4].map(|block| layout.line(block)), [0, 1, 2]);
+        assert_eq!(
+            [0, 2, 4].map(|block| layout.line_index_of(block)),
+            [0, 1, 2]
+        );
         assert_eq!(
             (0..5)
-                .map(|row| layout.line_starting(row))
+                .map(|row| layout.line_index_starting_at(row))
                 .collect::<Vec<_>>(),
             [Some(0), None, Some(1), None, Some(2)]
         );
@@ -872,15 +884,15 @@ mod tests {
         let text = "abcdef 日本";
         let row = [Piece::Source(0..3), Piece::Source(3..text.len())];
         let cut = |left, width| -> String {
-            let (before, pieces, after) = clip(text, &row, left, width);
-            let mut shown = String::from(if before { "‹" } else { "" });
-            for piece in pieces {
+            let clipped = clip(text, &row, left, width);
+            let mut shown = String::from(if clipped.cut_left { "‹" } else { "" });
+            for piece in clipped.pieces {
                 match piece {
                     Piece::Source(range) => shown.push_str(&text[range]),
                     Piece::Fill(c, count) => shown.extend((0..count).map(|_| c)),
                 }
             }
-            shown + if after { "›" } else { "" }
+            shown + if clipped.cut_right { "›" } else { "" }
         };
         assert_eq!(cut(0, 11), "abcdef 日本");
         assert_eq!(cut(0, 5), "abcd›");
@@ -890,11 +902,12 @@ mod tests {
         assert_eq!(cut(7, 4), "‹ 本");
         assert_eq!(cut(20, 5), "‹");
         let padding = [Piece::Fill('-', 20)];
-        let (before, pieces, after) = clip(text, &padding, 5, 6);
-        assert_eq!(
-            (before, pieces, after),
-            (true, vec![Piece::Fill('-', 4)], true)
-        );
+        let expected = Clipped {
+            cut_left: true,
+            pieces: vec![Piece::Fill('-', 4)],
+            cut_right: true,
+        };
+        assert_eq!(clip(text, &padding, 5, 6), expected);
     }
 
     #[test]

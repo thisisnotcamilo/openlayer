@@ -109,7 +109,7 @@ impl Editor {
     fn enter_insert(&mut self, at: usize) {
         self.cursor = at;
         self.mode = Mode::Insert;
-        self.wanted_is_stale = true;
+        self.wanted = None;
     }
 
     fn open_line(&mut self, line_break: usize, line: usize) {
@@ -143,7 +143,7 @@ impl Editor {
             };
             self.cursor = self.on_text(cursor);
         }
-        self.wanted_is_stale = true;
+        self.wanted = None;
     }
 
     fn take_operator(&mut self, count: Option<u32>) -> (Option<Operator>, Option<u32>) {
@@ -159,7 +159,7 @@ impl Editor {
 
     fn motion(&mut self, motion: TextMotion, count: Option<u32>) -> Effect {
         let (operator, count) = self.take_operator(count);
-        let (from, wanted) = (self.cursor, self.wanted);
+        let (from, wanted) = (self.cursor, self.wanted_column());
         match (self.travel(motion, count, operator), operator) {
             (Some(span), Some(operator)) => self.operate(operator, from, span, wanted),
             _ => Effect::None,
@@ -170,7 +170,7 @@ impl Editor {
         let (Some(operator), count) = self.take_operator(count) else {
             return Effect::None;
         };
-        let (from, wanted) = (self.cursor, self.wanted);
+        let (from, wanted) = (self.cursor, self.wanted_column());
         let Some(line) = lines_down(&self.text, from, times(count) - 1) else {
             return Effect::None;
         };
@@ -186,7 +186,7 @@ impl Editor {
             linewise: self.mode == Mode::VisualLine,
             inclusive: true,
         };
-        self.operate(operator, self.operated_anchor(), span, self.wanted)
+        self.operate(operator, self.operated_anchor(), span, self.wanted_column())
     }
 
     pub(super) fn operated_anchor(&self) -> usize {
@@ -214,12 +214,12 @@ impl Editor {
         repeated: bool,
     ) -> Effect {
         let (operator, count) = self.take_operator(count);
-        let (from, wanted) = (self.cursor, self.wanted);
+        let (from, wanted) = (self.cursor, self.wanted_column());
         let Some(at) = self.find_from(search, c, times(count), repeated) else {
             return Effect::None;
         };
         self.cursor = at;
-        self.wanted_is_stale = true;
+        self.wanted = None;
         let span = if search.forward {
             Span::INCLUSIVE
         } else {
@@ -233,7 +233,7 @@ impl Editor {
     pub(super) fn object(&mut self, name: char, around: bool, count: Option<u32>) -> Effect {
         let visual = self.in_visual();
         let (operator, count) = self.take_operator(count);
-        let wanted = self.wanted;
+        let wanted = self.wanted_column();
         let mut target = Target {
             text: &self.text,
             cursor: self.cursor,
@@ -249,7 +249,7 @@ impl Editor {
             ..
         } = target;
         self.cursor = cursor;
-        self.wanted_is_stale = true;
+        self.wanted = None;
         if visual {
             self.anchor = snap_back(&self.text, anchor);
             if found {

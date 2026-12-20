@@ -88,9 +88,11 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
                 app.screen = Screen::Session(opened);
             }
         }
-        SessionListAction::Deny if screen.search.is_some() => go_to_match(app, true, count),
+        SessionListAction::DenyOrNextMatch if screen.search.is_some() => {
+            go_to_match(app, true, count);
+        }
         SessionListAction::PreviousMatch => go_to_match(app, false, count),
-        SessionListAction::Approve | SessionListAction::Deny => {
+        SessionListAction::Approve | SessionListAction::DenyOrNextMatch => {
             let decision = if action == SessionListAction::Approve {
                 Decision::Approve
             } else {

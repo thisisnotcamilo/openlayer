@@ -15,8 +15,7 @@ pub struct Search {
     pub(super) query: String,
     pub(super) content_hash: String,
     pub(super) matches: Vec<Match>,
-    /// The match `n` or `N` went to last.
-    pub(super) at: Option<usize>,
+    pub(super) current: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -48,7 +47,7 @@ impl Search {
             query,
             content_hash,
             matches: Vec::new(),
-            at: None,
+            current: None,
         };
         let needle = folded(&search.query);
         if needle.is_empty() {
@@ -108,7 +107,7 @@ impl Search {
         cursor: usize,
         line: impl Fn(BlockIndex) -> usize,
     ) -> Option<(Match, bool)> {
-        let here = self.at.filter(|&at| {
+        let here = self.current.filter(|&at| {
             self.matches
                 .get(at)
                 .is_some_and(|m| line(m.block) == cursor)
@@ -121,7 +120,7 @@ impl Search {
             From::Match,
         );
         let (at, wrapped) = step(self.matches.len(), from, forward, count)?;
-        self.at = Some(at);
+        self.current = Some(at);
         Some((self.matches[at].clone(), wrapped))
     }
 
@@ -134,7 +133,7 @@ impl Search {
         self.matches[index]
             .source
             .contains(&at)
-            .then(|| self.at == Some(index))
+            .then(|| self.current == Some(index))
     }
 }
 
@@ -200,7 +199,7 @@ mod tests {
             query: "x".to_owned(),
             content_hash: String::new(),
             matches: matches.clone(),
-            at: None,
+            current: None,
         };
         let mut go = |forward, count, cursor| {
             let (found, wrapped) = search

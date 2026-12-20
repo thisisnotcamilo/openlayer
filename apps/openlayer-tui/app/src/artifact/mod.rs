@@ -19,7 +19,7 @@ use self::layout::{DocLayout, LayoutKey, Top};
 use self::outline::{headings, section_index};
 use self::pixels::{Demand, EmbedKey, EmbedSize, EmbedSource, PixelDemand, Urgency};
 use self::search::{Search, Text};
-use super::{App, Flow, Notice, Numbers, Overlay, Refused, Screen};
+use super::{App, Flow, Notice, Numbers, Overlay, Refused, SCREEN_CHROME_ROWS, Screen};
 use crate::editor::Editor;
 use crate::keys::{
     ArtifactListAction, DocumentAction, Layer, Motion, OutlineAction, SearchAction,
@@ -29,6 +29,8 @@ use crate::matches::step_rows;
 use crate::message_box;
 
 pub const SPLIT_COLUMNS: u16 = 120;
+/// The title and the blank row under it, which keeps an image scrolled to the top off the title.
+const PANE_CHROME_ROWS: u16 = 2;
 pub const MARGIN_WITHOUT_NUMBERS: u16 = 3;
 /// The web's approve verdict (`APPROVE_ACTION` in `review-actions.ts`).
 const APPROVE_TEXT: &str = "Looks good";
@@ -57,8 +59,6 @@ pub struct PaneGeometry {
     pub outline: u16,
     /// The comments column's, its rule included; 0 when hidden.
     pub comments: u16,
-    /// Rows of the document under the pane's title and the blank row below it, which keeps an
-    /// image scrolled to the top off the title.
     pub doc_rows: u16,
 }
 
@@ -72,9 +72,10 @@ impl PaneGeometry {
                 margin: MARGIN_WITHOUT_NUMBERS + Numbers::columns(asked.blocks),
                 outline: room(outline, OUTLINE_COLUMNS),
                 comments: room(comments, COMMENTS_COLUMNS),
-                // The header, the status line, the pane's title, and the blank row under each
-                // title.
-                doc_rows: size.1.saturating_sub(5).max(1),
+                doc_rows: size
+                    .1
+                    .saturating_sub(SCREEN_CHROME_ROWS + PANE_CHROME_ROWS)
+                    .max(1),
             }
         };
         let Asked {
@@ -98,7 +99,8 @@ impl PaneGeometry {
     }
 
     pub fn editor_rows(self, editor: &Editor) -> u16 {
-        message_box::rows(editor, self.document_columns(), self.doc_rows + 5)
+        let screen_rows = self.doc_rows + PANE_CHROME_ROWS + SCREEN_CHROME_ROWS;
+        message_box::rows(editor, self.document_columns(), screen_rows)
     }
 
     pub fn text_columns(self) -> u16 {
@@ -117,8 +119,7 @@ pub enum PaneFocus {
 pub struct ArtifactPane {
     pub shown: Shown,
     pub full: bool,
-    /// `q` closed the list, so it does not open by itself again in this run.
-    closed: bool,
+    dismissed_by_user: bool,
     pub search: Option<String>,
     back: Vec<Viewer>,
 }
@@ -266,8 +267,13 @@ impl Viewer {
                 return;
             }
             Motion::Down | Motion::Up | Motion::Top | Motion::Bottom => {
-                let line = motion.apply(layout.line(self.cursor), layout.lines.len(), count, 1);
-                self.cursor = layout.stop(line).unwrap_or(0);
+                let line = motion.apply(
+                    layout.line_index_of(self.cursor),
+                    layout.lines.len(),
+                    count,
+                    1,
+                );
+                self.cursor = layout.first_block_of_line(line).unwrap_or(0);
             }
             Motion::HalfDown | Motion::PageDown | Motion::HalfUp | Motion::PageUp => {
                 let by = rows(if matches!(motion, Motion::HalfDown | Motion::HalfUp) {
@@ -306,8 +312,13 @@ impl Viewer {
             return;
         }
         let motion = if down { Motion::Down } else { Motion::Up };
-        let line = motion.apply(layout.line(self.cursor), layout.lines.len(), None, 1);
-        self.cursor = layout.stop(line).unwrap_or(0);
+        let line = motion.apply(
+            layout.line_index_of(self.cursor),
+            layout.lines.len(),
+            None,
+            1,
+        );
+        self.cursor = layout.first_block_of_line(line).unwrap_or(0);
         self.keep_cursor_visible(page);
     }
 
@@ -328,7 +339,7 @@ impl Viewer {
     fn stop_of(&self, block: BlockIndex) -> BlockIndex {
         self.layout
             .as_ref()
-            .and_then(|layout| layout.stop(layout.line(block)))
+            .and_then(|layout| layout.first_block_of_line(layout.line_index_of(block)))
             .unwrap_or(block)
     }
 
@@ -402,11 +413,13 @@ impl Viewer {
         page: usize,
     ) -> Option<bool> {
         let layout = self.layout.as_ref()?;
-        let cursor = layout.line(self.cursor);
+        let cursor = layout.line_index_of(self.cursor);
         let (found, wrapped) =
             self.search
                 .as_mut()?
-                .step(forward, count.unwrap_or(1), cursor, |b| layout.line(b))?;
+                .step(forward, count.unwrap_or(1), cursor, |b| {
+                    layout.line_index_of(b)
+                })?;
         let (row, column) = layout.place_of(text, found.block, found.source.start);
         if let Some(column) = column {
             let line = text[found.source].lines().next().unwrap_or_default();
@@ -603,7 +616,7 @@ pub(super) fn show_by_default(app: &mut App) {
         Screen::Home => return,
     };
     if !closed
-        && !pane.closed
+        && !pane.dismissed_by_user
         && matches!(pane.shown, Shown::Hidden)
         && !client.task_artifacts(task).is_empty()
     {
@@ -626,7 +639,7 @@ pub(super) fn show_list(app: &mut App) {
     }
     if let Some((pane, _)) = pane_mut(app) {
         pane.shown = Shown::List { cursor: None };
-        pane.closed = false;
+        pane.dismissed_by_user = false;
     }
     give_keys(app, PaneFocus::Artifact);
 }
@@ -946,7 +959,7 @@ pub(super) fn list(app: &mut App, action: ArtifactListAction, count: Option<u32>
         ArtifactListAction::Close => {
             artifacts.shown = Shown::Hidden;
             artifacts.full = false;
-            artifacts.closed = true;
+            artifacts.dismissed_by_user = true;
             artifacts.search = None;
             if let Screen::Task(screen) = &app.screen {
                 app.closed_lists.insert(screen.task.clone());
