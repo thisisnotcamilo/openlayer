@@ -581,14 +581,6 @@ fn pane(app: &App) -> Option<&ArtifactPane> {
     }
 }
 
-fn task_of(app: &App) -> Option<openlayer_client::TaskId> {
-    match &app.screen {
-        Screen::Session(screen) => Some(screen.target.task.clone()),
-        Screen::Task(screen) => Some(screen.task.clone()),
-        Screen::Home => None,
-    }
-}
-
 fn give_keys(app: &mut App, side: PaneFocus) {
     match &mut app.screen {
         Screen::Session(screen) => screen.pane = side,
@@ -925,12 +917,12 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
 
 pub(super) fn list(app: &mut App, action: ArtifactListAction, count: Option<u32>) -> Flow {
     let page = app.page();
-    let Some(task) = task_of(app) else {
+    let Some(task) = task_ref(app) else {
         return Flow::Continue;
     };
     let ids: Vec<ArtifactId> = app
         .client
-        .artifact_list(&task)
+        .artifact_list(task)
         .rows
         .iter()
         .map(|row| row.artifact.id.clone())
@@ -1401,12 +1393,12 @@ fn embedded_artifact(app: &App, viewer: &Viewer) -> Option<ArtifactId> {
 }
 
 fn back(app: &mut App) {
-    let Some(task) = task_of(app) else {
+    let Some(task) = task_ref(app) else {
         return;
     };
     let live: Vec<ArtifactId> = app
         .client
-        .task_artifacts(&task)
+        .task_artifacts(task)
         .iter()
         .map(|artifact| artifact.id.clone())
         .collect();
