@@ -5,7 +5,7 @@
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     clippy::cast_sign_loss,
-    reason = "raster math converts between f32 CSS px and u32 device px and 8-bit channels, bounded by the 8192 px cap"
+    reason = "raster math converts between f32 CSS px, u32 device px, and 8-bit channels; a float cast saturates, and Page::paint checks the size it paints"
 )]
 #![allow(
     clippy::needless_pass_by_value,
