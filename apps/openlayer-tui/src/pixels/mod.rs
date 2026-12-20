@@ -2,7 +2,7 @@
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     clippy::cast_sign_loss,
-    reason = "converts between u32 device px, f32 cell px, and u16 cells, all bounded by the worker's 65535 px paint limit"
+    reason = "converts between u32 device px, f32 cell px, and u16 cells, where one painted slice is bounded by the worker's 65535 px limit and a page's row count saturates"
 )]
 
 mod kitty;
