@@ -658,7 +658,8 @@ pub(super) fn rename(app: &mut App, title: String) {
     });
 }
 
-fn remember_screen(app: &mut App) {
+/// Call it before another screen replaces a session's.
+pub(super) fn remember_screen(app: &mut App) {
     if let Screen::Session(screen) = &mut app.screen {
         let session = &screen.target.session;
         let pane = std::mem::take(&mut screen.artifacts);
