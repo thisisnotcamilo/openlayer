@@ -281,7 +281,6 @@ mod tests {
                     auto_advance: (&row.flags).into(),
                 })
                 .collect();
-            // The TUI passes an empty user id when it has none.
             let user = golden.user_id.as_deref().unwrap_or_default();
             let flags = effective_flags(&task, user, &rows);
             for step in ALL_STEPS {

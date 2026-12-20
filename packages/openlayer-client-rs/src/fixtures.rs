@@ -374,7 +374,7 @@ impl ClientFixture {
     }
 
     /// An artifact of `task` stored inline, owned by the fixture user; its kind follows the
-    /// file name's extension, as the row decoder's does.
+    /// file name's extension, for fewer extensions than the row decoder knows.
     pub fn artifact(&mut self, task: &TaskId, file_name: &str, content: &str) -> ArtifactId {
         let (id, at) = self.mint();
         let id = ArtifactId::from(id);

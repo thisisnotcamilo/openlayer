@@ -22,7 +22,7 @@ pub enum StopCause {
     /// A deploy without this route, or a route id the proxy refused.
     #[error("the sync service has no route for this shape")]
     RouteMissing,
-    /// The reader panicked. The driver's spawn wrapper reports it, so even a bug is loud.
+    /// The reader panicked, reported so that even a bug is loud.
     #[error("the shape reader failed")]
     Panicked,
 }

@@ -41,7 +41,7 @@ enum Answer {
     Nothing,
     Refetch,
     SignedOut,
-    /// 404, or 400 on a scoped route: the proxy lacks the route or refuses its id.
+    /// 404, or 400 on any route but Home's two: the proxy lacks the route or refuses its id.
     Missing,
     Retry(SyncFault),
 }
@@ -101,7 +101,7 @@ struct Pending {
     removed: BTreeSet<String>,
     txids: Vec<TxId>,
     bounds: Option<SnapshotBounds>,
-    /// When the oldest row here arrived, for the partial flush timer.
+    /// When the first message since the last delta arrived, for the partial flush timer.
     since: Option<Instant>,
 }
 

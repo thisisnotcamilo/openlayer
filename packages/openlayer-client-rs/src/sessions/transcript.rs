@@ -100,7 +100,7 @@ impl ToolCall {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolOutcome {
     Running,
-    /// Waiting for the user; answered through `SessionFollow::answer`.
+    /// `status` is pending while it waits for the user, or denied when the call has no result.
     NeedsApproval {
         approval: crate::domain::ApprovalId,
         status: ApprovalStatus,

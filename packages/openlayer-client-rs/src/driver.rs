@@ -52,7 +52,7 @@ impl Inbox {
 pub struct Driver {
     origins: Origins,
     file: SessionFile,
-    /// Built on the first command, after the first frame: loading TLS roots is not free.
+    /// Built when the first reader starts: loading TLS roots is not free.
     http: Option<reqwest::Client>,
     credential: watch::Sender<Option<Credential>>,
     api: watch::Sender<Option<Api>>,

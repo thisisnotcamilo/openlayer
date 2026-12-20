@@ -234,8 +234,9 @@ pub fn check_host(host: Option<&Host>) -> std::result::Result<(), HostProblem> {
     };
     match host.daemon_version.as_deref() {
         // As the API contract's `isBelowDaemonVersionFloor`: no version means a daemon from before
-        // the field existed, and an unparseable one is a desktop release tag or a `dev` build that
-        // updates on its own, so only a CLI version can be below the floor.
+        // the field existed, and an unparseable one is a build from source.
+        // shortcut: refuses a desktop daemon whose release tag parses below the floor, and a host
+        // with attached sessions only; add both fields to `Host` before launch calls this.
         None => Err(too_old("unknown")),
         Some(version) => match (cli_version(version), cli_version(DAEMON_VERSION_FLOOR)) {
             (Some(found), Some(floor)) if found < floor => Err(too_old(version)),

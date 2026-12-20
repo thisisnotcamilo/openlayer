@@ -33,7 +33,7 @@ impl SnapshotBounds {
     }
 }
 
-/// What one response body changed.
+/// What one `apply_messages` call changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Batch {
     pub changed: BTreeSet<String>,
@@ -104,7 +104,7 @@ impl Shape {
         };
     }
 
-    /// Applies a response body. A `must-refetch` resets the shape and drops the rest of the body.
+    /// A `must-refetch` resets the shape and drops the messages after it.
     #[allow(
         clippy::too_many_lines,
         reason = "one pass over Electric's message kinds in protocol order"

@@ -97,7 +97,7 @@ struct Opened {
     fixture: ClientFixture,
 }
 
-/// A task with one idle session of two messages, opened and synced.
+/// A task with one session of two messages, opened and synced.
 fn opened(status: SessionStatus, approval: bool) -> Opened {
     let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
     let task = fixture.task("Fix login", "fix-login");
