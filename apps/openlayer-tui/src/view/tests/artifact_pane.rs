@@ -411,7 +411,7 @@ fn kitty() -> crate::terminal::Capabilities {
     crate::terminal::Capabilities {
         kitty_graphics: true,
         unicode_placeholders: true,
-        cell_size_px: Some((8, 16)),
+        reported_cell_size: Some(crate::pixels::tests::cell(8, 16)),
         ..crate::terminal::Capabilities::default()
     }
 }

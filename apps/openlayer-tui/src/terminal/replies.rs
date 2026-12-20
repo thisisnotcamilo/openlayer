@@ -1,5 +1,7 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
+use super::CellSize;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Token<'a> {
     /// `params` holds any `?` or `>` prefix.
@@ -88,8 +90,7 @@ pub(crate) struct Replies {
     pub kitty_keyboard: bool,
     pub synchronized_output: bool,
     pub rgb: bool,
-    /// (width, height) in pixels.
-    pub cell_size: Option<(u16, u16)>,
+    pub cell_size: Option<CellSize>,
     pub typed: Vec<u8>,
 }
 
@@ -138,12 +139,15 @@ impl Replies {
             }
             (b't', _) => {
                 let mut fields = params.split(';').map(str::parse::<u16>);
-                if let (Some(Ok(6)), Some(Ok(height)), Some(Ok(width))) =
+                if let (Some(Ok(6)), Some(Ok(height_px)), Some(Ok(width_px))) =
                     (fields.next(), fields.next(), fields.next())
-                    && width > 0
-                    && height > 0
+                    && width_px > 0
+                    && height_px > 0
                 {
-                    self.cell_size = Some((width, height));
+                    self.cell_size = Some(CellSize {
+                        width_px,
+                        height_px,
+                    });
                 }
             }
             _ => {
@@ -270,7 +274,11 @@ mod tests {
         assert!(replies.kitty_keyboard);
         assert!(replies.synchronized_output);
         assert!(replies.rgb);
-        assert_eq!(replies.cell_size, Some((8, 16)));
+        let cell = CellSize {
+            width_px: 8,
+            height_px: 16,
+        };
+        assert_eq!(replies.cell_size, Some(cell));
         assert!(replies.typed.is_empty());
     }
 

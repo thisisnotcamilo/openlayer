@@ -38,8 +38,14 @@ pub struct Capabilities {
     pub true_color: bool,
     pub hyperlinks: bool,
     pub inside_tmux: bool,
-    pub cell_size_px: Option<(u16, u16)>,
+    pub reported_cell_size: Option<CellSize>,
     pub terminal_version: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellSize {
+    pub width_px: u16,
+    pub height_px: u16,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +58,10 @@ pub enum Keyboard {
 }
 
 /// Used when the terminal did not report its cell size, as Rex does for a background tab.
-const FALLBACK_CELL_SIZE_PX: (u16, u16) = (8, 16);
+const FALLBACK_CELL_SIZE: CellSize = CellSize {
+    width_px: 8,
+    height_px: 16,
+};
 
 impl Capabilities {
     pub fn graphics(&self) -> bool {
@@ -67,17 +76,19 @@ impl Capabilities {
         }
     }
 
-    pub fn cell_size(&self) -> (u16, u16) {
-        self.cell_size_px.unwrap_or(FALLBACK_CELL_SIZE_PX)
+    pub fn cell_size(&self) -> CellSize {
+        self.reported_cell_size.unwrap_or(FALLBACK_CELL_SIZE)
     }
 }
 
-/// One cell in pixels by `TIOCGWINSZ`, which describes the pane, also inside tmux. `None` when
-/// the terminal leaves its pixel size out.
-pub fn cell_size_px() -> Option<(u16, u16)> {
+/// By `TIOCGWINSZ`, which describes the pane, also inside tmux. `None` when the terminal leaves
+/// its pixel size out.
+pub fn cell_size() -> Option<CellSize> {
     let size = crossterm::terminal::window_size().ok()?;
-    (size.width > 0 && size.columns > 0 && size.height > 0 && size.rows > 0)
-        .then(|| (size.width / size.columns, size.height / size.rows))
+    (size.width > 0 && size.columns > 0 && size.height > 0 && size.rows > 0).then(|| CellSize {
+        width_px: size.width / size.columns,
+        height_px: size.height / size.rows,
+    })
 }
 
 pub fn tmux_passthrough(sequence: &str) -> String {

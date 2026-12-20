@@ -131,14 +131,14 @@ fn run() -> io::Result<Probe> {
     capabilities.synchronized_output =
         second.synchronized_output && !(inside_tmux && capabilities.graphics());
     capabilities.true_color = second.rgb || colorterm_true_color();
-    capabilities.cell_size_px = second.cell_size;
+    capabilities.reported_cell_size = second.cell_size;
     capabilities.terminal_version = second.version.or(first.version);
     let typed = [first.typed, second.typed].concat();
     Ok(finish(capabilities, &typed, notice))
 }
 
 fn finish(mut capabilities: Capabilities, typed: &[u8], notice: Option<String>) -> Probe {
-    capabilities.cell_size_px = capabilities.cell_size_px.or_else(super::cell_size_px);
+    capabilities.reported_cell_size = capabilities.reported_cell_size.or_else(super::cell_size);
     if !capabilities.true_color {
         capabilities.true_color = colorterm_true_color();
     }

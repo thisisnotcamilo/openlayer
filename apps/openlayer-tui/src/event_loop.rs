@@ -19,7 +19,7 @@ use openlayer_tui_app::{
 use crate::clipboard::{self, Clipboard};
 use crate::external_editor::{self, Editing};
 use crate::pixels::Pixels;
-use crate::pixels::samples::Frame;
+use crate::pixels::samples::{Frame, Sample};
 use crate::terminal::{Capabilities, TerminalGuard, Tui, take_owed_replies};
 use crate::timing::{Budget, Process, Timing};
 use crate::view::View;
@@ -221,7 +221,7 @@ impl Shell {
         self.input = TerminalInput::Unread;
         self.guard.resume()?;
         let size = crate::terminal::blank(&mut self.terminal)?;
-        if let Some(cell) = crate::terminal::cell_size_px() {
+        if let Some(cell) = crate::terminal::cell_size() {
             pixels.set_cell(cell);
         }
         step(app, driver, Msg::Resize(size.width, size.height));
@@ -564,7 +564,7 @@ impl Marks {
                 timing.record(Budget::ScrollFrame, read, drawn);
             }
         }
-        for (budget, from) in rasters.samples {
+        for Sample { budget, from } in rasters.samples {
             timing.record(budget, from, drawn);
         }
         if let Some(received) = self.live.take() {
@@ -621,7 +621,7 @@ fn terminal_event(event: Event, pixels: &mut Pixels) -> Option<Msg> {
         return None;
     }
     if matches!(event, Event::Resize(..))
-        && let Some(cell) = crate::terminal::cell_size_px()
+        && let Some(cell) = crate::terminal::cell_size()
     {
         pixels.set_cell(cell);
     }

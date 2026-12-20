@@ -11,11 +11,18 @@ pub(crate) fn stand_in() -> Command {
     command
 }
 
+pub(crate) fn cell(width_px: u16, height_px: u16) -> CellSize {
+    CellSize {
+        width_px,
+        height_px,
+    }
+}
+
 fn graphics() -> Capabilities {
     Capabilities {
         kitty_graphics: true,
         unicode_placeholders: true,
-        cell_size_px: Some((8, 16)),
+        reported_cell_size: Some(cell(8, 16)),
         ..Capabilities::default()
     }
 }
@@ -355,10 +362,10 @@ fn a_new_cell_size_drops_every_raster_and_asks_for_it_at_that_size() {
     );
     while pixels.pump(&mut Vec::new(), usize::MAX).expect("written") {}
     // When the same size is reported again, then the raster stays
-    pixels.set_cell((8, 16));
+    pixels.set_cell(cell(8, 16));
     pixels.want(&demand(vec![diagram(Some(0..10))]), now);
     assert!(sent(&pixels).is_empty());
-    pixels.set_cell((17, 33));
+    pixels.set_cell(cell(17, 33));
     let slicing = pixels.slicing();
     assert_eq!((slicing.cell_px.0.get(), slicing.cell_px.1.get()), (17, 33));
     assert_eq!(slicing.slice_height_px.get(), 64 * 33);
@@ -379,9 +386,9 @@ fn an_image_reads_at_the_same_size_whatever_pixels_the_terminal_counts_in() {
     // Given a page 40 columns wide on cells counted at 1x, at 2x as Rex does on a Retina
     // screen, and at 3x
     for (cell, width_css, scale, row_px) in [
-        ((8, 16), 320, 2.0, 32.0),
-        ((17, 33), 340, 2.0, 33.0),
-        ((24, 48), 320, 3.0, 48.0),
+        (cell(8, 16), 320, 2.0, 32.0),
+        (cell(17, 33), 340, 2.0, 33.0),
+        (cell(24, 48), 320, 3.0, 48.0),
     ] {
         let mut pixels = Pixels::with_launch(&graphics(), stand_in);
         pixels.set_cell(cell);

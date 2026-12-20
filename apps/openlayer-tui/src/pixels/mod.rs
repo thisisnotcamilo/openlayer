@@ -28,7 +28,7 @@ use openlayer_tui_app::{EmbedKey, EmbedSize, PixelDemand};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::terminal::Capabilities;
+use crate::terminal::{Capabilities, CellSize};
 use crate::timing::Budget;
 
 use self::kitty::{ImageId, Kitty};
@@ -184,8 +184,7 @@ impl Embed {
 
 pub struct Pixels {
     graphics: bool,
-    /// One cell in the terminal's pixels.
-    cell: (u16, u16),
+    cell: CellSize,
     embeds: HashMap<EmbedKey, Embed>,
     jobs: HashMap<JobId, Pending>,
     faults: Faults,
@@ -225,7 +224,7 @@ impl Pixels {
     /// Takes the cell size of a resized terminal. Every raster was made for the old cells, which
     /// the terminal would now scale and center, so all are dropped and asked again by the next
     /// `want`. Rex reports a placeholder size until its app first shows the pane.
-    pub fn set_cell(&mut self, cell: (u16, u16)) {
+    pub fn set_cell(&mut self, cell: CellSize) {
         if cell == self.cell {
             return;
         }
@@ -269,7 +268,9 @@ impl Pixels {
     /// The terminal's pixels per CSS px. Rex reports 17x33 cells once its app shows the pane on
     /// a Retina screen, which are 8.5x16.5 CSS px, and 8x16 before that or on another screen.
     fn density(&self) -> f32 {
-        (f32::from(self.cell.1) / CELL_HEIGHT_CSS).round().max(1.0)
+        (f32::from(self.cell.height_px) / CELL_HEIGHT_CSS)
+            .round()
+            .max(1.0)
     }
 
     /// Raster pixels per CSS px. A cell is a whole number of them, so a raster can fill it.
@@ -278,19 +279,19 @@ impl Pixels {
     }
 
     fn width_css(&self, columns: u16) -> u32 {
-        (f32::from(columns) * f32::from(self.cell.0) / self.density()) as u32
+        (f32::from(columns) * f32::from(self.cell.width_px) / self.density()) as u32
     }
 
     fn height_css(&self, rows: f32) -> f32 {
-        rows * f32::from(self.cell.1) / self.density()
+        rows * f32::from(self.cell.height_px) / self.density()
     }
 
     fn row_px(&self) -> f32 {
-        f32::from(self.cell.1) * self.scale() / self.density()
+        f32::from(self.cell.height_px) * self.scale() / self.density()
     }
 
     fn col_px(&self) -> f32 {
-        f32::from(self.cell.0) * self.scale() / self.density()
+        f32::from(self.cell.width_px) * self.scale() / self.density()
     }
 
     fn slicing(&self) -> Slicing {

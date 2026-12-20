@@ -10,21 +10,29 @@ use crate::timing::Budget;
 #[derive(Default)]
 pub(super) struct Samples {
     asked: HashSet<EmbedKey>,
-    /// First rasters waiting for their frame: the budget and when the reader first wanted it.
-    first: HashMap<EmbedKey, (Budget, Instant)>,
+    awaiting_first_frame: HashMap<EmbedKey, Sample>,
     shown: HashMap<EmbedKey, HashSet<u32>>,
     returning: HashMap<EmbedKey, Instant>,
-    /// The frame being drawn: slices placed per embed, places tried, and any that drew nothing.
-    placed: HashMap<EmbedKey, Vec<u32>>,
-    tried: u32,
-    missed: bool,
+    current: CurrentFrame,
     /// Embeds placed in the frame before.
     previous: HashSet<EmbedKey>,
 }
 
+#[derive(Default)]
+struct CurrentFrame {
+    placed: HashMap<EmbedKey, Vec<u32>>,
+    tried: bool,
+    missed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sample {
+    pub budget: Budget,
+    pub from: Instant,
+}
+
 pub struct Frame {
-    /// Each sample's budget and start; it ends at the frame.
-    pub samples: Vec<(Budget, Instant)>,
+    pub samples: Vec<Sample>,
     pub resident: bool,
 }
 
@@ -40,7 +48,8 @@ impl Samples {
             && urgency == Urgency::Visible
             && let Some(budget) = budget
         {
-            self.first.insert(key.clone(), (budget, now));
+            self.awaiting_first_frame
+                .insert(key.clone(), Sample { budget, from: now });
         }
     }
 
@@ -65,35 +74,38 @@ impl Samples {
     }
 
     pub(super) fn placed(&mut self, key: &EmbedKey, slices: Option<&[u32]>) {
-        self.tried += 1;
+        self.current.tried = true;
         match slices {
             Some(slices) => self
+                .current
                 .placed
                 .entry(key.clone())
                 .or_default()
                 .extend_from_slice(slices),
-            None => self.missed = true,
+            None => self.current.missed = true,
         }
     }
 
     pub(super) fn frame(&mut self) -> Frame {
         let mut samples = Vec::new();
         let previous = std::mem::take(&mut self.previous);
-        for (key, slices) in self.placed.drain() {
-            if let Some(first) = self.first.remove(&key) {
+        let current = std::mem::take(&mut self.current);
+        for (key, slices) in current.placed {
+            if let Some(first) = self.awaiting_first_frame.remove(&key) {
                 samples.push(first);
             } else if !previous.contains(&key)
-                && let Some(at) = self.returning.remove(&key)
+                && let Some(from) = self.returning.remove(&key)
             {
-                samples.push((Budget::CachedRaster, at));
+                let budget = Budget::CachedRaster;
+                samples.push(Sample { budget, from });
             }
             self.shown.entry(key.clone()).or_default().extend(slices);
             self.previous.insert(key);
         }
-        let resident = self.tried > 0 && !self.missed;
-        self.tried = 0;
-        self.missed = false;
-        Frame { samples, resident }
+        Frame {
+            samples,
+            resident: current.tried && !current.missed,
+        }
     }
 }
 
@@ -124,7 +136,11 @@ mod tests {
         samples.placed(&key("ahead"), Some(&[0]));
         let placed = samples.frame();
         assert!(missed.samples.is_empty() && !missed.resident);
-        assert_eq!(placed.samples, [(Budget::FirstMermaidRaster, t0)]);
+        let first = Sample {
+            budget: Budget::FirstMermaidRaster,
+            from: t0,
+        };
+        assert_eq!(placed.samples, [first]);
         assert!(placed.resident);
         samples.asked(&key("seen"), mermaid, Urgency::Visible, t0);
         samples.placed(&key("seen"), Some(&[0]));
@@ -150,7 +166,11 @@ mod tests {
         samples.frame();
         samples.placed(&key("diagram"), Some(&[0]));
         let returned = samples.frame();
-        assert_eq!(returned.samples, [(Budget::CachedRaster, back)]);
+        let cached = Sample {
+            budget: Budget::CachedRaster,
+            from: back,
+        };
+        assert_eq!(returned.samples, [cached]);
         // And while it stays on screen, nothing more is timed
         samples.visible([(&key("diagram"), 0..1)].into_iter(), back);
         samples.placed(&key("diagram"), Some(&[0]));
