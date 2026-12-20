@@ -14,9 +14,14 @@ use crate::error::LiveFault;
 /// the oldest finished block goes first.
 pub(crate) const MAX_LIVE_BLOCKS: usize = 64;
 
-/// Deltas held at most behind a missing `delta_seq`. Past this the reader reports
-/// `LiveFault::Gap` and re-hydrates, so a lost delta cannot grow memory (ADR 0011).
+/// Deltas held at most behind a missing `delta_seq`, so a lost delta cannot grow memory
+/// (ADR 0011).
 pub(crate) const MAX_HELD_DELTAS: usize = 1_024;
+
+/// More than `MAX_HELD_DELTAS` deltas wait behind a missing one, so the stream must be
+/// hydrated again.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Gap;
 
 const MAX_UNSAVED_EVENTS: usize = 1_024;
 
@@ -49,8 +54,6 @@ pub enum LiveStatus {
 pub struct LiveText {
     /// In the web's display order.
     pub blocks: Vec<LiveBlock>,
-    /// When the stream reply behind this text arrived, so the shell can time it to the screen.
-    pub received_at: Option<Instant>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,9 +183,8 @@ impl LiveTextState {
         changed
     }
 
-    /// Applies one change; returns whether `text` changed. `Err(Gap)` when a block held more
-    /// than `MAX_HELD_DELTAS` deltas behind a missing one: the reader re-hydrates.
-    pub(crate) fn apply(&mut self, change: StreamValue) -> Result<bool, LiveFault> {
+    /// Applies one change; returns whether `text` changed.
+    pub(crate) fn apply(&mut self, change: StreamValue) -> Result<bool, Gap> {
         let (kind, part) = match change.kind.as_str() {
             "conversation_event" => {
                 if change.headers.operation != "delete"
@@ -252,7 +254,7 @@ impl LiveTextState {
                 state.held.insert(delta_seq, value.content);
                 if state.held.len() > MAX_HELD_DELTAS {
                     state.held.clear();
-                    return Err(LiveFault::Gap);
+                    return Err(Gap);
                 }
                 let mut released = false;
                 while let Some(content) = state.held.remove(&state.next_delta_seq) {
@@ -396,7 +398,7 @@ mod tests {
             "headers": {"operation": "delete", "timestamp": "2026-12-13T20:25:21.000Z"}})
     }
 
-    fn apply(state: &mut LiveTextState, value: Value) -> Result<bool, LiveFault> {
+    fn apply(state: &mut LiveTextState, value: Value) -> Result<bool, Gap> {
         state.apply(serde_json::from_value(value).unwrap())
     }
 
@@ -527,7 +529,7 @@ mod tests {
         let next = MAX_HELD_DELTAS as u64 + 1;
         let fault = apply(&mut state, delta("text_delta", "over", BLOCK, next, "x"));
         // Then the reader is told to re-hydrate
-        assert_eq!(fault, Err(LiveFault::Gap));
+        assert_eq!(fault, Err(Gap));
     }
 
     #[test]

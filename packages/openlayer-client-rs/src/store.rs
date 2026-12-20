@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::time::Instant;
 
 use crate::artifacts::{ArtifactTables, BodyState};
 use crate::client::Want;
@@ -12,7 +11,7 @@ use crate::home::HomeTables;
 use crate::sessions::live::{LiveStatus, LiveTextState};
 use crate::sessions::turns::EventLog;
 use crate::sessions::{Followed, Live, SessionTables};
-use crate::sync::{Delta, DeltaKind, Route, RowRejection, SyncState, TxWindow};
+use crate::sync::{Delta, DeltaKind, Route, SyncState, TxWindow};
 
 /// Rows of one id-keyed table, unordered, as a slice so the pure rules
 /// (`board::task_list`, the fold) read them in place.
@@ -83,9 +82,9 @@ impl<R: Keyed> Table<R> {
 #[derive(Debug, Clone)]
 pub(crate) struct ShapeHealth {
     pub(crate) state: SyncState,
-    /// Rows skipped because they did not decode, with the last one for the details view.
+    /// Rows skipped because they did not decode.
     pub(crate) rejected: u32,
-    pub(crate) last_rejection: Option<RowRejection>,
+    pub(crate) first_batch_arrived: bool,
     /// The first `UpToDate` arrived; until then the table is a partial load.
     pub(crate) loaded: bool,
 }
@@ -95,8 +94,6 @@ pub(crate) struct Synced<T> {
     pub(crate) table: T,
     pub(crate) health: ShapeHealth,
     pub(crate) txids: TxWindow,
-    /// When the last delta's bytes arrived, for the live-to-frame budget.
-    pub(crate) last_received_at: Option<Instant>,
 }
 
 impl<T: Default> Synced<T> {
@@ -106,11 +103,10 @@ impl<T: Default> Synced<T> {
             health: ShapeHealth {
                 state: SyncState::Connecting,
                 rejected: 0,
-                last_rejection: None,
+                first_batch_arrived: false,
                 loaded: false,
             },
             txids: TxWindow::default(),
-            last_received_at: None,
         }
     }
 }
@@ -120,7 +116,6 @@ impl<T> Synced<T> {
         Bookkeeping {
             health: &mut self.health,
             txids: &mut self.txids,
-            last_received_at: &mut self.last_received_at,
         }
     }
 
@@ -132,7 +127,6 @@ impl<T> Synced<T> {
 struct Bookkeeping<'a> {
     health: &'a mut ShapeHealth,
     txids: &'a mut TxWindow,
-    last_received_at: &'a mut Option<Instant>,
 }
 
 #[derive(Debug, Default)]
@@ -235,12 +229,9 @@ impl Store {
         };
         book.health.loaded |= delta.kind != DeltaKind::Partial;
         book.txids.record(&delta.txids, delta.bounds.clone());
-        if let Some(last) = delta.rejected.last() {
-            let count = u32::try_from(delta.rejected.len()).unwrap_or(u32::MAX);
-            book.health.rejected = book.health.rejected.saturating_add(count);
-            book.health.last_rejection = Some(last.clone());
-        }
-        *book.last_received_at = Some(delta.received_at);
+        let rejected = u32::try_from(delta.rejected.len()).unwrap_or(u32::MAX);
+        book.health.rejected = book.health.rejected.saturating_add(rejected);
+        book.health.first_batch_arrived = true;
         match route {
             Route::Tasks | Route::Sessions | Route::TaskSessions(_) => {
                 self.home.apply(route, delta);
@@ -432,6 +423,7 @@ impl Keyed for Approval {
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
+    use std::time::Instant;
 
     use super::*;
     use crate::domain::TaskId;

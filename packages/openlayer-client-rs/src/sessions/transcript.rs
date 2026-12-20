@@ -39,8 +39,6 @@ pub struct Transcript {
     /// Every approval still waiting, oldest first. An approval can wait with no event linked to it
     /// (a subagent's call is saved only when it finishes), so the shell cannot rely on `items`.
     pub pending_approvals: Vec<Approval>,
-    /// Bumped on every fold, so the shell can skip unchanged frames.
-    pub revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,7 +137,7 @@ pub struct ArtifactGroups {
 }
 
 /// Folds a session's rows the way the web's `useSessionEvents` and conversation rows do.
-pub fn fold(input: FoldInput<'_>, revision: u64) -> Transcript {
+pub fn fold(input: FoldInput<'_>) -> Transcript {
     let saved: HashSet<&str> = input.events.iter().map(|e| e.id.as_str()).collect();
 
     // The web sorts by `created_at` because forks copy history rows with their old timestamps,
@@ -228,7 +226,6 @@ pub fn fold(input: FoldInput<'_>, revision: u64) -> Transcript {
         items,
         queued,
         pending_approvals,
-        revision,
     }
 }
 
@@ -698,17 +695,14 @@ mod tests {
             approval("answered", ApprovalStatus::Approved, 10),
             approval("early", ApprovalStatus::Pending, 20),
         ];
-        let transcript = fold(
-            FoldInput {
-                session: None,
-                events: &[message("e1", 1)],
-                queued: &[],
-                approvals: &approvals,
-                artifacts: &[],
-                live: None,
-            },
-            1,
-        );
+        let transcript = fold(FoldInput {
+            session: None,
+            events: &[message("e1", 1)],
+            queued: &[],
+            approvals: &approvals,
+            artifacts: &[],
+            live: None,
+        });
         let ids: Vec<&str> = transcript
             .pending_approvals
             .iter()
@@ -764,11 +758,10 @@ mod tests {
             queued("q-early", QueuedMessageStatus::Pending, 20),
             queued("q-done", QueuedMessageStatus::Delivered, 5),
         ];
-        let transcript = fold(input(&events, &rows, None), 3);
+        let transcript = fold(input(&events, &rows, None));
         // Then only the undelivered pending messages remain, oldest first
         let ids: Vec<&str> = transcript.queued.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["q-early", "q-late"]);
-        assert_eq!(transcript.revision, 3);
     }
 
     #[test]
@@ -781,9 +774,8 @@ mod tests {
                 block("thinking", LiveBlockKind::Thinking),
                 block("typing", LiveBlockKind::Text),
             ],
-            received_at: None,
         };
-        let transcript = fold(input(&events, &[], Some(&live)), 1);
+        let transcript = fold(input(&events, &[], Some(&live)));
         // Then the saved row shows once, followed by the in-progress blocks in stream order
         assert_eq!(
             transcript.items,
@@ -818,7 +810,7 @@ mod tests {
         child.id = "child".into();
         child.parent_tool_use_id = Some("tc".into());
         let events = [call, child];
-        let transcript = fold(input(&events, &[], None), 1);
+        let transcript = fold(input(&events, &[], None));
         // Then the call shows its child once and stops there
         let [TranscriptItem::Tool(root)] = transcript.items.as_slice() else {
             panic!("expected one tool call, got {:?}", transcript.items);
@@ -840,13 +832,10 @@ mod tests {
         result.tool_result_content = Some("The user denied this tool call".into());
         let events = [call, result];
         let approvals = [approval("no", ApprovalStatus::Denied, 1)];
-        let transcript = fold(
-            FoldInput {
-                approvals: &approvals,
-                ..input(&events, &[], None)
-            },
-            1,
-        );
+        let transcript = fold(FoldInput {
+            approvals: &approvals,
+            ..input(&events, &[], None)
+        });
         // Then the outcome is done, as the web folds it, and the call still says it was denied
         let [TranscriptItem::Tool(folded)] = transcript.items.as_slice() else {
             panic!("expected one tool call, got {:?}", transcript.items);

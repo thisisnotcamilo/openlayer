@@ -17,7 +17,6 @@ pub(crate) mod turns;
 mod write_tests;
 
 use std::collections::HashMap;
-use std::time::Instant;
 
 use crate::client::Want;
 use crate::commands::ReportedCommands;
@@ -25,13 +24,12 @@ use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Decision, HostState, PermissionsMode, QueuedMessage,
     QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
 };
-use crate::error::LiveFault;
 use crate::store::{Store, Synced, Table};
 use crate::sync::{Delta, DeltaKind, Route, Rows};
 use crate::writes::{
     AnswerRefused, Delivery, Ledger, QueuedRefused, SessionTarget, SubmitRefused, WriteKind,
 };
-use live::{LiveStatus, LiveTextState, StreamValue};
+use live::{Gap, LiveStatus, LiveTextState, StreamValue};
 use turns::{EventLog, TranscriptCache, TranscriptChange};
 
 /// A session is here while its shapes run: the open one, and the one under the session list's
@@ -375,8 +373,7 @@ impl SessionTables {
         &mut self,
         session: &SessionId,
         values: Vec<StreamValue>,
-        received_at: Instant,
-    ) -> Result<bool, LiveFault> {
+    ) -> Result<bool, Gap> {
         let Some(followed) = self.followed.get_mut(session) else {
             return Ok(false);
         };
@@ -387,7 +384,6 @@ impl SessionTables {
         for value in values {
             changed |= live.text.apply(value)?;
         }
-        live.text.text.received_at = Some(received_at);
         let events = followed.events.as_ref().map(|events| &events.table);
         // A reply can carry a block whose saved row the events shape already delivered.
         changed |= live

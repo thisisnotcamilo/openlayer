@@ -268,11 +268,10 @@ fn a_session_focus_wants_the_live_reader_only_once_its_events_are_live() {
         health: ShapeHealth {
             state,
             rejected: 0,
-            last_rejection: None,
+            first_batch_arrived: loaded,
             loaded,
         },
         txids: TxWindow::default(),
-        last_received_at: None,
     };
     store.sessions.followed.insert(
         "s1".into(),

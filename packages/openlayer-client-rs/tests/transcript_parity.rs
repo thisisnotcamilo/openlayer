@@ -182,17 +182,14 @@ fn fold_fixture(path: &Path) -> Value {
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("fixture"))
         .expect("fixture JSON");
     let rows = decode(&fixture);
-    let transcript = fold(
-        FoldInput {
-            session: None,
-            events: &rows.events,
-            queued: &[],
-            approvals: &rows.approvals,
-            artifacts: &rows.artifacts,
-            live: None,
-        },
-        1,
-    );
+    let transcript = fold(FoldInput {
+        session: None,
+        events: &rows.events,
+        queued: &[],
+        approvals: &rows.approvals,
+        artifacts: &rows.artifacts,
+        live: None,
+    });
     to_golden(&transcript, &rows.artifacts)
 }
 

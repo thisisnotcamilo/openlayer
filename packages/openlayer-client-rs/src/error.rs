@@ -35,18 +35,11 @@ pub enum LiveFault {
     Status { status: u16 },
     #[error("the stream response broke off")]
     BodyBroken,
-    /// 404 on a read or on the liveness HEAD: the stream expired, so the reader re-hydrates.
-    #[error("the stream is gone")]
-    Gone,
     #[error("the stream could not be hydrated")]
     HydrateFailed(ApiError),
     /// The reply was no JSON array or named no next offset; the reader retries.
     #[error("a stream value did not parse")]
     Malformed,
-    /// More than `MAX_HELD_DELTAS` deltas waited behind a missing `delta_seq`; the reader
-    /// re-hydrates the stream instead of holding more.
-    #[error("the stream skipped a delta")]
-    Gap,
 }
 
 /// An unknown code keeps its text for display only.

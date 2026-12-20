@@ -22,7 +22,7 @@ use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
 use crate::feedback::ExportMode;
 use crate::sessions::SessionPatch;
-use crate::sessions::live::{LiveStatus, StreamValue};
+use crate::sessions::live::{Gap, LiveStatus, StreamValue};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
 use crate::writes::{
@@ -290,22 +290,14 @@ impl Client {
                 // A body load reports through `InputKind::Body`, never a shape state.
                 Some(Want::Live(_) | Want::Body(_)) | None => return Applied::default(),
             },
-            InputKind::Live {
-                sub,
-                values,
-                received_at,
-            } => {
+            InputKind::Live { sub, values, .. } => {
                 let Some(Want::Live(session)) = self.running_by_sub.get(&sub).cloned() else {
                     return Applied::default();
                 };
-                match self
-                    .store
-                    .sessions
-                    .apply_live(&session, values, received_at)
-                {
+                match self.store.sessions.apply_live(&session, values) {
                     Ok(changed) => applied.dirty = changed,
                     // A delta is lost for good: a fresh reader re-hydrates from the start.
-                    Err(_gap) => self.restart_live(&session),
+                    Err(Gap) => self.restart_live(&session),
                 }
             }
             InputKind::LiveState { sub, status } => {

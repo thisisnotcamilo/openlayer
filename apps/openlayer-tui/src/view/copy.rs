@@ -103,10 +103,8 @@ fn live_fault(fault: &LiveFault) -> &'static str {
         LiveFault::Unreachable => "no connection",
         LiveFault::Status { .. } => "the server failed",
         LiveFault::BodyBroken => "the connection dropped",
-        LiveFault::Gone => "the stream ended",
         LiveFault::HydrateFailed(_) => "it could not be loaded",
         LiveFault::Malformed => "the answer was unreadable",
-        LiveFault::Gap => "updates were missed",
     }
 }
 

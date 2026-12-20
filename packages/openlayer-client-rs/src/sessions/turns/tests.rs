@@ -124,17 +124,14 @@ impl Rng {
 }
 
 fn whole(events: &[ConversationEvent], approvals: &[Approval]) -> Vec<TranscriptItem> {
-    transcript::fold(
-        FoldInput {
-            session: None,
-            events,
-            queued: &[],
-            approvals,
-            artifacts: &[],
-            live: None,
-        },
-        0,
-    )
+    transcript::fold(FoldInput {
+        session: None,
+        events,
+        queued: &[],
+        approvals,
+        artifacts: &[],
+        live: None,
+    })
     .items
 }
 

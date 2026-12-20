@@ -55,11 +55,10 @@ impl HomeTables {
     /// `None` until both shapes delivered a first batch, and while the mine scope does not know
     /// the user yet: an empty list there would read as "you have no tasks".
     pub(crate) fn rebuild_list(&mut self, scope: &TaskScope) {
-        let started = |received: Option<_>| received.is_some();
         self.list = match (&self.tasks, &self.sessions) {
             (Some(tasks), Some(sessions))
-                if started(tasks.last_received_at)
-                    && started(sessions.last_received_at)
+                if tasks.health.first_batch_arrived
+                    && sessions.health.first_batch_arrived
                     && (scope.mode != ScopeMode::Mine || scope.current_user_id.is_some()) =>
             {
                 Some((

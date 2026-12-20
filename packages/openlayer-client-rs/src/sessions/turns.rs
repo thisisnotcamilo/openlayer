@@ -286,17 +286,14 @@ impl TranscriptCache {
 /// Folds one turn's rows with the pure fold. Returns the turn, its `compacted` flag still
 /// unset, and whether it holds a compaction boundary.
 fn fold_turn(rows: &[ConversationEvent], approvals: &[Approval]) -> (Turn, bool) {
-    let items = transcript::fold(
-        FoldInput {
-            session: None,
-            events: rows,
-            queued: &[],
-            approvals,
-            artifacts: &[],
-            live: None,
-        },
-        0,
-    )
+    let items = transcript::fold(FoldInput {
+        session: None,
+        events: rows,
+        queued: &[],
+        approvals,
+        artifacts: &[],
+        live: None,
+    })
     .items;
     // The fold keeps the log's order and drops rows, so its items are a subsequence of `rows`.
     let mut rest = rows.iter();
