@@ -53,7 +53,18 @@ impl Unfinished {
             Some(SessionStatus::Interrupted | SessionStatus::InterruptRequested) => {
                 Self::Interrupted
             }
-            _ => Self::Quiet,
+            Some(
+                SessionStatus::ReadyForLaunch
+                | SessionStatus::WaitingForWorkspace
+                | SessionStatus::Draft
+                | SessionStatus::Failed
+                | SessionStatus::ReadyForInput
+                | SessionStatus::NeedsApproval
+                | SessionStatus::WaitingForUsageLimit
+                | SessionStatus::Resuming
+                | SessionStatus::Lost,
+            )
+            | None => Self::Quiet,
         }
     }
 }
@@ -498,8 +509,8 @@ impl Walker<'_> {
         // author, the word above a thought, or the facts on a call's card, and not the summary
         // there, which an open card repeats below.
         let read: &dyn Fn(usize, usize) -> bool = match &self.turns[t].items[i] {
-            TranscriptItem::User { .. } | TranscriptItem::Thinking { .. } if open => {
-                &|row, _| row > 0
+            TranscriptItem::User { .. } | TranscriptItem::Thinking { .. } => {
+                &move |row, _| !open || row > 0
             }
             TranscriptItem::Tool(call) => {
                 let children = last.saturating_sub(call.children.len());
@@ -511,7 +522,7 @@ impl Walker<'_> {
                     _ => true,
                 }
             }
-            _ => &|_, _| true,
+            TranscriptItem::Assistant { .. } | TranscriptItem::System { .. } => &|_, _| true,
         };
         found::find(lines, self.width, read, &search.folded_query)
     }
@@ -575,7 +586,7 @@ impl Walker<'_> {
         let lines = self.lines(anchor);
         let rows = match anchor {
             Pos::Tail(_) => self.tail.iter().map(Vec::len).sum(),
-            _ => lines.len(),
+            Pos::Compacted | Pos::Item(..) => lines.len(),
         };
         let room = height.saturating_sub(rows);
         let reveal = self

@@ -183,7 +183,17 @@ pub(super) fn session_error(
     let tone = match session.status {
         SessionStatus::Failed => Tone::Error,
         SessionStatus::Lost => Tone::Warn,
-        _ => return None,
+        SessionStatus::ReadyForLaunch
+        | SessionStatus::WaitingForWorkspace
+        | SessionStatus::Draft
+        | SessionStatus::Launching
+        | SessionStatus::Running
+        | SessionStatus::ReadyForInput
+        | SessionStatus::NeedsApproval
+        | SessionStatus::WaitingForUsageLimit
+        | SessionStatus::InterruptRequested
+        | SessionStatus::Interrupted
+        | SessionStatus::Resuming => return None,
     };
     // The start-failure copy shows even when no message was saved, as the web resolves the
     // reason before it reads the message.
