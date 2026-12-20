@@ -228,7 +228,7 @@ impl<R: ShapeRow> Follower<R> {
             .send()
             .await
             .map_err(|_| SyncFault::Unreachable)?;
-        match classify(response.status().as_u16(), !self.route.is_home()) {
+        match classify(response.status().as_u16(), self.route.names_an_id()) {
             Answer::Body => {
                 self.set_state(self.steady()).await;
                 self.stream_body(response).await?;

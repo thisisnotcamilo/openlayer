@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 
 use super::*;
 use crate::auth::SavedSession;
-use crate::domain::{Task, TaskId};
+use crate::domain::{Session, SessionHost, Task, TaskId};
 
 const SCHEMA: &str = r#"{"id":{"type":"uuid","pk_index":0},"name":{"type":"text"},"archived":{"type":"bool"},"is_draft":{"type":"bool"},"resource_owner_user_id":{"type":"text"},"created_at":{"type":"int8"},"updated_at":{"type":"int8"}}"#;
 
@@ -580,6 +580,32 @@ async fn a_panic_in_the_follower_is_reported_as_stopped() {
     .await;
     let stopped = h.until_state(|s| matches!(s, SyncState::Stopped(_))).await;
     assert_eq!(stopped, SyncState::Stopped(StopCause::Panicked));
+}
+
+#[tokio::test]
+async fn a_400_retries_a_route_that_names_no_id_and_stops_one_that_does() {
+    // Given the hosts of every session, whose path carries no id the proxy could refuse
+    let mut hosts =
+        start_as::<SessionHost>(Route::SessionHosts, vec![status(400)], Rows::SessionHosts).await;
+    let retrying = hosts
+        .until_state(|s| matches!(s, SyncState::Retrying { .. } | SyncState::Stopped(_)))
+        .await;
+    assert!(
+        matches!(retrying, SyncState::Retrying { .. }),
+        "{retrying:?}"
+    );
+
+    // Given the sessions of one task, when the proxy refuses the task's id
+    let mut scoped = start_as::<Session>(
+        Route::TaskSessions("t1".into()),
+        vec![status(400)],
+        Rows::Sessions,
+    )
+    .await;
+    let stopped = scoped
+        .until_state(|s| matches!(s, SyncState::Retrying { .. } | SyncState::Stopped(_)))
+        .await;
+    assert!(matches!(stopped, SyncState::Stopped(_)), "{stopped:?}");
 }
 
 #[test]

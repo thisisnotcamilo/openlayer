@@ -66,6 +66,19 @@ impl Route {
         }
     }
 
+    /// Whether the path carries an id, which the proxy answers with a 400 when it is malformed.
+    pub(crate) fn names_an_id(&self) -> bool {
+        match self {
+            Self::Tasks | Self::Sessions | Self::SessionHosts | Self::AgentSlashCommands => false,
+            Self::TaskSessions(_)
+            | Self::SessionEvents(_)
+            | Self::SessionQueued(_)
+            | Self::SessionApprovals(_)
+            | Self::TaskArtifacts(_)
+            | Self::TaskArtifactComments(_) => true,
+        }
+    }
+
     /// Home's shapes stay warm once started: returning to Home must not refetch every task.
     pub(crate) fn is_home(&self) -> bool {
         matches!(self, Self::Tasks | Self::Sessions)
