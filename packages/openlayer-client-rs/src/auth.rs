@@ -238,14 +238,7 @@ impl Auth {
     }
 
     pub(crate) fn rejected(&mut self, epoch: Epoch) -> Vec<AuthEffect> {
-        if self
-            .current
-            .as_ref()
-            .is_none_or(|current| current.epoch != epoch)
-        {
-            return Vec::new();
-        }
-        let Some(refused) = self.current.take() else {
+        let Some(refused) = self.current.take_if(|current| current.epoch == epoch) else {
             return Vec::new();
         };
         // Every task parks until the guarded clear says whether another credential exists.
