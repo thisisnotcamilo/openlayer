@@ -72,6 +72,7 @@ macro_rules! uuid_id {
 uuid_id!(TaskId);
 uuid_id!(SessionId);
 uuid_id!(ApprovalId);
+uuid_id!(QueuedMessageId);
 
 uuid_id!(ArtifactId);
 uuid_id!(CommentId);
@@ -132,7 +133,6 @@ pub struct Comment {
 }
 
 pub type EventId = String;
-pub type QueuedMessageId = String;
 /// The daemon's host id, a UUID kept as text in `online_hosts.host_id`.
 pub type HostId = String;
 

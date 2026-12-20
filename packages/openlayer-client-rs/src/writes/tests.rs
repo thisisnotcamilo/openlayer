@@ -32,12 +32,12 @@ impl Evidence for Shapes {
         self.approvals.get(approval).copied()
     }
 
-    fn queued_pending(&self, _session: &SessionId, queued: &str) -> Option<bool> {
-        Some(self.queued_rows.as_ref()?.get(queued) == Some(&QueuedMessageStatus::Pending))
+    fn queued_pending(&self, _session: &SessionId, queued: &QueuedMessageId) -> Option<bool> {
+        Some(self.queued_rows.as_ref()?.get(queued.as_str()) == Some(&QueuedMessageStatus::Pending))
     }
 
-    fn queued_text(&self, _session: &SessionId, queued: &str) -> Option<&str> {
-        self.queued_texts.get(queued).map(String::as_str)
+    fn queued_text(&self, _session: &SessionId, queued: &QueuedMessageId) -> Option<&str> {
+        self.queued_texts.get(queued.as_str()).map(String::as_str)
     }
 
     // The client tests read session rows through the real store.
@@ -96,8 +96,8 @@ fn message_id(request: &Request) -> String {
 fn status(ledger: &Ledger, write: WriteId) -> Option<WriteStatus> {
     ledger
         .of_session(&"s1".into())
-        .find(|(id, _, _)| *id == write)
-        .map(|(_, _, status)| status)
+        .find(|row| row.write == write)
+        .map(|row| row.status)
 }
 
 fn accepted(outcome: ContinueOutcome) -> Posted {
@@ -729,7 +729,7 @@ fn a_removed_queued_message_stays_hidden_until_its_row_leaves_and_comes_back_if_
         }
     );
     // Then it is hidden from the queue at once and gets no pending row of its own
-    assert!(ledger.taking_queued("q1"));
+    assert!(ledger.taking_queued(&"q1".into()));
     assert_eq!(status(&ledger, write), None);
 
     // When the API accepts it while the row is still pending, then nothing settles yet
@@ -768,7 +768,7 @@ fn a_removed_queued_message_stays_hidden_until_its_row_leaves_and_comes_back_if_
         .settled;
     // Then it is refused and q2 is back in the queue
     assert!(matches!(settled.as_slice(), [Settled::Refused { write, .. }] if *write == second));
-    assert!(!ledger.taking_queued("q2"));
+    assert!(!ledger.taking_queued(&"q2".into()));
 }
 
 #[test]
@@ -849,7 +849,7 @@ fn a_remove_whose_outcome_is_unknown_is_not_reposted_and_gives_the_row_back() {
     );
     assert!(ledger.tick(now + Duration::from_secs(60)).is_empty());
     // And q1, still pending, is back in the queue
-    assert!(!ledger.taking_queued("q1"));
+    assert!(!ledger.taking_queued(&"q1".into()));
 
     // When the row leaves the shape after all, then it confirms
     shapes.queued_rows = Some(HashMap::new());
@@ -1141,7 +1141,7 @@ fn a_queued_edit_shows_at_once_confirms_on_the_rows_text_and_is_never_reposted()
             text: "new".into(),
         }
     );
-    assert_eq!(ledger.edited("q1"), Some("new"));
+    assert_eq!(ledger.edited(&"q1".into()), Some("new"));
     assert_eq!(ledger.of_session(&"s1".into()).count(), 0);
 
     // When the post's outcome is unknown, then it is not reposted
@@ -1154,7 +1154,7 @@ fn a_queued_edit_shows_at_once_confirms_on_the_rows_text_and_is_never_reposted()
         ledger.observe(&queued(), &shapes, now).settled,
         [Settled::Confirmed { write }]
     );
-    assert_eq!(ledger.edited("q1"), None);
+    assert_eq!(ledger.edited(&"q1".into()), None);
 }
 
 #[test]
@@ -1186,7 +1186,7 @@ fn an_edit_of_a_delivered_message_is_refused_and_the_queue_reads_as_it_was() {
             why: Refusal::Api(why)
         }]
     );
-    assert_eq!(ledger.edited("q1"), None);
+    assert_eq!(ledger.edited(&"q1".into()), None);
 }
 
 #[test]

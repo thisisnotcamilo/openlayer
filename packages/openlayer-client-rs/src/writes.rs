@@ -23,6 +23,7 @@ use crate::error::{ApiError, ErrorCode};
 use crate::sessions::SessionPatch;
 use crate::store::Store;
 use crate::sync::Route;
+use crate::view::WriteRow;
 
 /// After this long without confirmation an accepted write shows as unconfirmed. It is not a
 /// failure: the server committed it, and it still confirms when its row arrives.
@@ -399,8 +400,8 @@ pub(crate) trait Evidence {
     -> Option<ApprovalStatus>;
     /// Whether the queued row is still pending; `false` once it is delivered or gone, `None`
     /// while the session's queued messages are not loaded.
-    fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool>;
-    fn queued_text(&self, session: &SessionId, queued: &str) -> Option<&str>;
+    fn queued_pending(&self, session: &SessionId, queued: &QueuedMessageId) -> Option<bool>;
+    fn queued_text(&self, session: &SessionId, queued: &QueuedMessageId) -> Option<&str>;
     fn session_row(&self, task: &TaskId, session: &SessionId) -> Option<&Session>;
     /// Where a thread root stands on the task's comments shape. `None` only while that shape
     /// has not loaded: a root missing from a loaded shape is [`RootState::Gone`], never `None`,
@@ -456,20 +457,22 @@ impl Evidence for Store {
             })
     }
 
-    fn queued_text(&self, session: &SessionId, queued: &str) -> Option<&str> {
+    fn queued_text(&self, session: &SessionId, queued: &QueuedMessageId) -> Option<&str> {
         let rows = self.sessions.followed(session)?.queued.as_ref()?;
-        rows.table.get(queued).map(|row| row.content.as_str())
+        rows.table
+            .get(queued.as_str())
+            .map(|row| row.content.as_str())
     }
 
     fn session_row(&self, task: &TaskId, session: &SessionId) -> Option<&Session> {
         self.home.session(task, session)
     }
 
-    fn queued_pending(&self, session: &SessionId, queued: &str) -> Option<bool> {
+    fn queued_pending(&self, session: &SessionId, queued: &QueuedMessageId) -> Option<bool> {
         let rows = self.sessions.followed(session)?.queued.as_ref()?;
         rows.health.loaded.then(|| {
             rows.table
-                .get(queued)
+                .get(queued.as_str())
                 .is_some_and(|row| row.status == QueuedMessageStatus::Pending)
         })
     }
@@ -670,7 +673,7 @@ impl Write {
     }
 
     /// Hidden at once, as the web removes it.
-    fn queued(&self) -> Option<&str> {
+    fn queued(&self) -> Option<&QueuedMessageId> {
         match self {
             Self::Session {
                 kind: WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued },
@@ -745,7 +748,7 @@ impl Entry {
         self.write.text()
     }
 
-    fn queued(&self) -> Option<&str> {
+    fn queued(&self) -> Option<&QueuedMessageId> {
         self.write.queued()
     }
 
@@ -1237,7 +1240,7 @@ impl Ledger {
     }
 
     /// A refused or unresolved one gives the row back.
-    pub(crate) fn taking_queued(&self, queued: &str) -> bool {
+    pub(crate) fn taking_queued(&self, queued: &QueuedMessageId) -> bool {
         self.entries.values().any(|entry| {
             entry.queued() == Some(queued)
                 && !matches!(
@@ -1267,7 +1270,7 @@ impl Ledger {
 
     /// The text an open edit gives `queued`, the newest edit's, shown in the queue until the
     /// row reads it.
-    pub(crate) fn edited(&self, queued: &str) -> Option<&str> {
+    pub(crate) fn edited(&self, queued: &QueuedMessageId) -> Option<&str> {
         self.entries
             .values()
             .filter(|entry| entry.state.overlays())
@@ -1318,14 +1321,13 @@ impl Ledger {
         (unknown_outcome > 0).then_some(QuitRisk { unknown_outcome })
     }
 
-    /// The open and recently refused writes of one session, oldest first, for the view. The
-    /// `&str` is a send's text, rendered as a pending row below the transcript until its
-    /// confirmation holds, then never again, so the saved row is the only copy; pending rows
+    /// The open and recently refused writes of one session, oldest first, for the view. A row
+    /// is gone once its confirmation holds, so the saved row is the only copy; pending rows
     /// never enter the synced tables, so they cannot flicker against the synced row.
     pub(crate) fn of_session<'a>(
         &'a self,
         session: &'a SessionId,
-    ) -> impl Iterator<Item = (WriteId, &'a str, WriteStatus)> + 'a {
+    ) -> impl Iterator<Item = WriteRow<'a>> + 'a {
         self.entries
             .iter()
             .filter(move |(_, entry)| {
@@ -1336,7 +1338,11 @@ impl Ledger {
             })
             .filter(|(_, entry)| entry.write.has_pending_row())
             .filter_map(|(write, entry)| {
-                Some((*write, entry.text().unwrap_or(""), entry.state.status()?))
+                Some(WriteRow {
+                    write: *write,
+                    text: entry.text(),
+                    status: entry.state.status()?,
+                })
             })
     }
 }

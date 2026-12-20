@@ -15,8 +15,8 @@ use crate::artifacts::{
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
 use crate::domain::{
-    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, Member, SessionId,
-    TaskId,
+    ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, Member,
+    QueuedMessageId, SessionId, TaskId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
@@ -467,7 +467,7 @@ impl Client {
     pub fn remove_queued(
         &mut self,
         target: SessionTarget,
-        queued: &str,
+        queued: &QueuedMessageId,
     ) -> Result<WriteId, QueuedRefused> {
         let kind = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)
             .map(|queued| WriteKind::RemoveQueued { queued })?;
@@ -478,7 +478,7 @@ impl Client {
     pub fn send_queued_now(
         &mut self,
         target: SessionTarget,
-        queued: &str,
+        queued: &QueuedMessageId,
     ) -> Result<WriteId, QueuedRefused> {
         let kind = crate::sessions::take_queued(&self.store, &self.writes, &target, queued)
             .map(|queued| WriteKind::SendQueuedNow { queued })?;
@@ -488,7 +488,7 @@ impl Client {
     pub fn edit_queued(
         &mut self,
         target: SessionTarget,
-        queued: &str,
+        queued: &QueuedMessageId,
         text: String,
     ) -> Result<WriteId, QueuedRefused> {
         if text.trim().is_empty() {

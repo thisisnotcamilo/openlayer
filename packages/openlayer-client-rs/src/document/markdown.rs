@@ -116,12 +116,19 @@ enum ListKind {
 /// them become Tiptap's implicit empty paragraphs.
 struct ContainerFrame {
     depth: usize,
-    /// Whether children gaps produce empty paragraphs (false for Tiptap-tokenized list items).
-    implicit_paragraphs: bool,
-    quote: bool,
+    kind: ContainerKind,
     prev_child: Option<(usize, TrailingNewlines)>,
-    /// Extra indentation Tiptap's ordered tokenizer leaves on the item's first nested block.
-    ordered_extra_indent: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ContainerKind {
+    Quote,
+    MarkedItem,
+    TaskItem,
+    /// Tiptap's ordered tokenizer leaves `extra_indent` on the item's first nested block.
+    OrderedItem {
+        extra_indent: usize,
+    },
 }
 
 struct ListFrame {
@@ -629,11 +636,14 @@ impl<'a> Mapper<'a> {
         );
         if is_block {
             if let Some(container) = self.containers.last()
-                && container.implicit_paragraphs
+                && matches!(
+                    container.kind,
+                    ContainerKind::Quote | ContainerKind::MarkedItem
+                )
                 && container.depth == self.depth
                 && container.prev_child.is_some()
             {
-                let quote = container.quote;
+                let quote = container.kind == ContainerKind::Quote;
                 let empties = self.gap_empty_paragraphs_in(
                     container.prev_child,
                     self.line_start(range.start),
@@ -656,13 +666,14 @@ impl<'a> Mapper<'a> {
                 // Tiptap's ordered tokenizer dedents by `indent + 2` and trims the fence line, so the
                 // first nested code block keeps the rest of the item's content indentation per line.
                 let depth = self.depth - 1;
-                if let Some(extra) = self
-                    .containers
-                    .last()
-                    .filter(|c| c.depth == depth)
-                    .and_then(|c| c.ordered_extra_indent)
+                if let Some(ContainerFrame {
+                    depth: item_depth,
+                    kind: ContainerKind::OrderedItem { extra_indent },
+                    ..
+                }) = self.containers.last()
+                    && *item_depth == depth
                 {
-                    self.open.as_mut().unwrap().code_line_prefix = " ".repeat(extra);
+                    self.open.as_mut().unwrap().code_line_prefix = " ".repeat(*extra_indent);
                 }
             }
             Tag::HtmlBlock => self.open_block("paragraph", range.start),
@@ -670,10 +681,8 @@ impl<'a> Mapper<'a> {
                 self.close_block();
                 self.containers.push(ContainerFrame {
                     depth: self.depth,
-                    implicit_paragraphs: true,
-                    quote: true,
+                    kind: ContainerKind::Quote,
                     prev_child: None,
-                    ordered_extra_indent: None,
                 });
             }
             Tag::TableCell => {
@@ -711,25 +720,29 @@ impl<'a> Mapper<'a> {
                 }
                 self.in_fresh_item = true;
                 let indent = range.start - self.line_start(range.start);
-                let kind = self.lists.last().map(|l| l.kind);
+                let list_kind = self.lists.last().map(|l| l.kind);
                 if let Some(list) = self.lists.last_mut() {
                     list.item_indent = indent;
                 }
-                let ordered_extra_indent = (kind == Some(ListKind::TiptapOrdered)).then(|| {
-                    let marker = &self.src[range.start..];
-                    let digits = marker.bytes().take_while(u8::is_ascii_digit).count();
-                    let spaces = marker[digits + 1..]
-                        .bytes()
-                        .take_while(|c| *c == b' ')
-                        .count();
-                    (digits + 1 + spaces).saturating_sub(2)
-                });
+                let kind = match list_kind {
+                    Some(ListKind::MarkedBullet) => ContainerKind::MarkedItem,
+                    Some(ListKind::TiptapOrdered) => {
+                        let marker = &self.src[range.start..];
+                        let digits = marker.bytes().take_while(u8::is_ascii_digit).count();
+                        let spaces = marker[digits + 1..]
+                            .bytes()
+                            .take_while(|c| *c == b' ')
+                            .count();
+                        ContainerKind::OrderedItem {
+                            extra_indent: (digits + 1 + spaces).saturating_sub(2),
+                        }
+                    }
+                    Some(ListKind::TiptapTask) | None => ContainerKind::TaskItem,
+                };
                 self.containers.push(ContainerFrame {
                     depth: self.depth,
-                    implicit_paragraphs: kind == Some(ListKind::MarkedBullet),
-                    quote: false,
+                    kind,
                     prev_child: None,
-                    ordered_extra_indent,
                 });
             }
             Tag::Image { dest_url, .. } => {
@@ -796,8 +809,10 @@ impl<'a> Mapper<'a> {
             && container.depth == self.depth
         {
             // Only the item's first line paragraph precedes the trimmed block content.
-            if container.prev_child.is_some() || !matches!(tag, TagEnd::Paragraph) {
-                container.ordered_extra_indent = None;
+            if (container.prev_child.is_some() || !matches!(tag, TagEnd::Paragraph))
+                && let ContainerKind::OrderedItem { extra_indent } = &mut container.kind
+            {
+                *extra_indent = 0;
             }
             container.prev_child = Some((content_end, trailing));
         }

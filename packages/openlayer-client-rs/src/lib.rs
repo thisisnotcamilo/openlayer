@@ -57,7 +57,9 @@ pub use artifacts::{
 };
 pub use auth::{AuthState, DeviceCode, LoginFailure, SavedSession, SessionFile, SignedOutReason};
 pub use client::{Applied, Client, Cmd, Focus, Input};
-pub use domain::{ApprovalId, ArtifactId, CommentId, CommentKind, IdError, SessionId, TaskId};
+pub use domain::{
+    ApprovalId, ArtifactId, CommentId, CommentKind, IdError, QueuedMessageId, SessionId, TaskId,
+};
 pub use driver::{Driver, Inbox};
 pub use env::{EnvChoice, EnvKind, Environment, Server, StackId};
 pub use error::{

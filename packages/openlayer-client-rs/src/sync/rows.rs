@@ -13,8 +13,8 @@ use crate::commands::{Reported, ReportedCommands};
 use crate::domain::{
     Approval, ApprovalStatus, Artifact, ArtifactBody, ArtifactKind, AutoAdvanceFlags, Comment,
     CommentKind, ConversationEvent, EventType, Host, MultiplayerPrompting, PermissionsMode,
-    QueuedMessage, QueuedMessageStatus, Role, Session, SessionErrorReason, SessionHost,
-    SessionLabel, SessionStatus, Task, TaskUserSettings,
+    QueuedMessage, QueuedMessageId, QueuedMessageStatus, Role, Session, SessionErrorReason,
+    SessionHost, SessionLabel, SessionStatus, Task, TaskUserSettings,
 };
 use crate::domain::{ApprovalId, ArtifactId, CommentId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
@@ -405,7 +405,7 @@ impl ShapeRow for QueuedMessage {
             _ => QueuedMessageStatus::Delivered,
         };
         Ok(Self {
-            id: text(row, what, "id")?,
+            id: id(row, what, "id", QueuedMessageId::parse)?,
             session_id: id(row, what, "session_id", SessionId::parse)?,
             content: text(row, what, "content")?,
             status,
@@ -521,6 +521,7 @@ mod tests {
     const TASK: &str = "01a27114-cad0-7903-89d0-000000000001";
     const SESSION: &str = "01a27114-cad0-7903-89d0-000000000002";
     const APPROVAL: &str = "01a27114-cad0-7903-89d0-000000000003";
+    const QUEUED: &str = "01a27114-cad0-7903-89d0-000000000004";
 
     /// The `electric-schema` header the devstack proxy sends for `artifact_comments` (Electric 1.7.12).
     const COMMENTS_SCHEMA: &str = r#"{"anchor_json":{"type":"jsonb"},"anonymous_author_id":{"type":"uuid"},"anonymous_guest_name":{"type":"text"},"artifact_id":{"type":"uuid","not_null":true},"commented_upon_block_text":{"type":"text"},"content_json":{"type":"jsonb"},"content_text":{"type":"text","not_null":true},"created_at":{"type":"int8","not_null":true},"created_at_artifact_version_id":{"type":"uuid"},"created_by_agent":{"type":"bool","not_null":true},"created_by_user_id":{"type":"text"},"created_via_public_share":{"type":"bool","not_null":true},"id":{"type":"uuid","not_null":true,"pk_index":0},"is_deleted":{"type":"bool","not_null":true},"is_resolved":{"type":"bool","not_null":true},"kind":{"type":"text","not_null":true},"next_block_text":{"type":"text"},"previous_block_text":{"type":"text"},"reply_to_comment_id":{"type":"uuid"},"resolved_by_user_id":{"type":"text"},"resource_owner_user_id":{"type":"text","not_null":true},"task_id":{"type":"uuid","not_null":true},"updated_at":{"type":"int8","not_null":true}}"#;
@@ -905,7 +906,7 @@ mod tests {
 
         let queued: QueuedMessage = decode_raw(
             &[("created_at", "int8")],
-            json!({"id": "q1", "session_id": SESSION, "content": "hi", "status": "cancelled",
+            json!({"id": QUEUED, "session_id": SESSION, "content": "hi", "status": "cancelled",
                 "author_display_name": null, "created_at": "7"}),
         )
         .unwrap();
@@ -971,7 +972,7 @@ mod tests {
 
         let queued: QueuedMessage = decode_raw(
             &[("created_at", "int8"), ("deliver_on_interrupt", "bool")],
-            json!({"id": "q1", "session_id": SESSION, "content": "also add tests", "status": "pending",
+            json!({"id": QUEUED, "session_id": SESSION, "content": "also add tests", "status": "pending",
                 "author_display_name": "Ana", "deliver_on_interrupt": "f", "created_at": "7"}),
         )
         .unwrap();

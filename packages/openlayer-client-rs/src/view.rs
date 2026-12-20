@@ -77,8 +77,8 @@ pub struct TaskView<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteRow<'a> {
     pub write: WriteId,
-    /// A send's text; empty for an answer or an interrupt.
-    pub text: &'a str,
+    /// `None` for an answer or an interrupt.
+    pub text: Option<&'a str>,
     pub status: WriteStatus,
 }
 
@@ -241,14 +241,7 @@ impl<'a> SessionView<'a> {
 
     /// Sends, answers, and interrupts of this session that are open or recently settled.
     pub fn writes(&self) -> impl Iterator<Item = WriteRow<'a>> + 'a {
-        self.client
-            .ledger()
-            .of_session(&self.target.session)
-            .map(|(write, text, status)| WriteRow {
-                write,
-                text,
-                status,
-            })
+        self.client.ledger().of_session(&self.target.session)
     }
 }
 

@@ -410,7 +410,7 @@ impl Keyed for Session {
 
 impl Keyed for QueuedMessage {
     fn key(&self) -> &str {
-        &self.id
+        self.id.as_str()
     }
 }
 

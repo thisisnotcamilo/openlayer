@@ -117,7 +117,7 @@ fn opened(status: SessionStatus, approval: bool) -> Opened {
 
 fn queued_row(target: &SessionTarget, id: &str, text: &str) -> QueuedMessage {
     QueuedMessage {
-        id: id.to_owned(),
+        id: id.into(),
         session_id: target.session.clone(),
         content: text.to_owned(),
         status: QueuedMessageStatus::Pending,

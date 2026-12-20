@@ -22,8 +22,8 @@ use generated::types;
 use crate::auth::{Credential, SavedSession};
 use crate::document::AnchorV2;
 use crate::domain::{
-    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, Member, PermissionsMode, SessionId,
-    TxId,
+    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, Member, PermissionsMode,
+    QueuedMessageId, SessionId, TxId,
 };
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
@@ -210,10 +210,10 @@ impl Api {
     pub(crate) async fn delete_queued(
         &self,
         session: &SessionId,
-        queued: &str,
+        queued: &QueuedMessageId,
     ) -> Result<TxId, ApiError> {
         let body = types::SessionsQueuedMessagesDeleteBody {
-            queued_message_id: uuid(queued)?,
+            queued_message_id: uuid(queued.as_str())?,
             session_id: uuid(session.as_str())?,
         };
         parse_txid(&call(self.client.sessions_queued_messages_delete(&body).await)?.transaction_id)
@@ -223,10 +223,10 @@ impl Api {
     pub(crate) async fn send_queued_now(
         &self,
         session: &SessionId,
-        queued: &str,
+        queued: &QueuedMessageId,
     ) -> Result<TxId, ApiError> {
         let body = types::SessionsQueuedMessagesSendNowBody {
-            queued_message_id: uuid(queued)?,
+            queued_message_id: uuid(queued.as_str())?,
             session_id: uuid(session.as_str())?,
         };
         parse_txid(
@@ -238,11 +238,11 @@ impl Api {
     pub(crate) async fn update_queued(
         &self,
         session: &SessionId,
-        queued: &str,
+        queued: &QueuedMessageId,
         text: &str,
     ) -> Result<TxId, ApiError> {
         let body = types::SessionsQueuedMessagesUpdateBody {
-            queued_message_id: uuid(queued)?,
+            queued_message_id: uuid(queued.as_str())?,
             session_id: uuid(session.as_str())?,
             text: text
                 .try_into()
@@ -881,15 +881,15 @@ mod tests {
         // Then each returns its txid, and the delivered one is the typed refusal the ledger
         // settles as done
         assert_eq!(
-            api.delete_queued(&SESSION.into(), MESSAGE).await,
+            api.delete_queued(&SESSION.into(), &MESSAGE.into()).await,
             Ok(TxId(41))
         );
         assert_eq!(
-            api.send_queued_now(&SESSION.into(), MESSAGE).await,
+            api.send_queued_now(&SESSION.into(), &MESSAGE.into()).await,
             Ok(TxId(42))
         );
         assert!(matches!(
-            api.send_queued_now(&SESSION.into(), MESSAGE).await,
+            api.send_queued_now(&SESSION.into(), &MESSAGE.into()).await,
             Err(ApiError::Refused {
                 code: ErrorCode::QueuedMessageSendFailed,
                 ..

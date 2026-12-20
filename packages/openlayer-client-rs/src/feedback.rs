@@ -11,7 +11,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use crate::document::{AnchorPlacement, AnchorScope, Document};
+use crate::document::{AnchorPlacement, AnchorScope, BlockIndex, Document, Utf16Offset};
 use crate::domain::{ArtifactId, Comment, CommentId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,9 +72,18 @@ impl Placements {
     }
 }
 
-/// Where a located thread sits on the rail: block, range after block, offset. `None` sorts
-/// after every located one.
-type RailPosition = Option<(usize, bool, u32)>;
+/// Where a thread sits on the rail. The variants are declared in rail order.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum RailPosition {
+    Located { block: BlockIndex, within: Within },
+    Unlocated,
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Within {
+    WholeBlock,
+    Text(Utf16Offset),
+}
 
 /// Roots without a V2 anchor are left out, as the V2 viewer does. Resolved roots stay, for the
 /// pane's filter.
@@ -130,11 +139,19 @@ pub fn project(
                 .or_insert_with(|| document.resolve(anchor))
                 .clone();
             let position = match placement {
-                // A whole-block placement starts at the block node, before any text position in it.
-                AnchorPlacement::Exact { start, .. } => {
-                    Some((start.0, anchor.scope == AnchorScope::Range, start.1.0))
+                AnchorPlacement::Exact {
+                    start: (block, offset),
+                    ..
+                } => RailPosition::Located {
+                    block,
+                    within: match anchor.scope {
+                        AnchorScope::Block => Within::WholeBlock,
+                        AnchorScope::Range => Within::Text(offset),
+                    },
+                },
+                AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => {
+                    RailPosition::Unlocated
                 }
-                AnchorPlacement::Approximate { .. } | AnchorPlacement::Outdated => None,
             };
             let thread = Thread {
                 root: (*root).clone(),
@@ -145,13 +162,10 @@ pub fn project(
         })
         .collect();
     // `compareThreads`: located threads by position, then the rest, each tie by creation.
-    threads.sort_by(|(a_pos, a), (b_pos, b)| match (a_pos, b_pos) {
-        (Some(a_pos), Some(b_pos)) => a_pos
+    threads.sort_by(|(a_pos, a), (b_pos, b)| {
+        a_pos
             .cmp(b_pos)
-            .then_with(|| compare_created(&a.root, &b.root)),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => compare_created(&a.root, &b.root),
+            .then_with(|| compare_created(&a.root, &b.root))
     });
     Projection {
         threads: threads.into_iter().map(|(_, thread)| thread).collect(),

@@ -22,7 +22,7 @@ use crate::client::Want;
 use crate::commands::ReportedCommands;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Decision, HostState, PermissionsMode, QueuedMessage,
-    QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
+    QueuedMessageId, QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
 };
 use crate::store::{Store, Synced, Table};
 use crate::sync::{Delta, DeltaKind, Route, Rows};
@@ -297,16 +297,16 @@ pub(crate) fn take_queued(
     store: &Store,
     ledger: &Ledger,
     target: &SessionTarget,
-    queued: &str,
-) -> Result<String, QueuedRefused> {
+    queued: &QueuedMessageId,
+) -> Result<QueuedMessageId, QueuedRefused> {
     let pending = store
         .sessions
         .followed(&target.session)
         .and_then(|followed| followed.queued.as_ref())
-        .and_then(|rows| rows.table.get(queued))
+        .and_then(|rows| rows.table.get(queued.as_str()))
         .is_some_and(|row| row.status == QueuedMessageStatus::Pending);
     if pending && !ledger.taking_queued(queued) {
-        Ok(queued.to_owned())
+        Ok(queued.clone())
     } else {
         Err(QueuedRefused::NotPending)
     }

@@ -16,8 +16,8 @@ use crate::document::Document;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Artifact, ArtifactBody, ArtifactId, ArtifactKind,
     Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, Member,
-    PermissionsMode, QueuedMessage, Role, Session, SessionHost, SessionId, SessionStatus, Task,
-    TaskId, TxId,
+    PermissionsMode, QueuedMessage, QueuedMessageId, Role, Session, SessionHost, SessionId,
+    SessionStatus, Task, TaskId, TxId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, FetchFault, SyncFault};
@@ -364,7 +364,7 @@ impl ClientFixture {
     pub fn queued_message(&mut self, session: &SessionId, text: &str) {
         let (id, at) = self.mint();
         self.queued.push(QueuedMessage {
-            id: id.hyphenated().to_string(),
+            id: id.into(),
             session_id: session.clone(),
             content: text.to_owned(),
             status: crate::domain::QueuedMessageStatus::Pending,
@@ -653,15 +653,15 @@ pub enum Call {
     },
     RemoveQueued {
         write: WriteId,
-        queued: String,
+        queued: QueuedMessageId,
     },
     SendQueuedNow {
         write: WriteId,
-        queued: String,
+        queued: QueuedMessageId,
     },
     EditQueued {
         write: WriteId,
-        queued: String,
+        queued: QueuedMessageId,
         text: String,
     },
     UpdateSession {

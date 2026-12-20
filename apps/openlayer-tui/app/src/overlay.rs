@@ -1,3 +1,4 @@
+use openlayer_client::QueuedMessageId;
 use openlayer_client::view::{Member, ScopeMode};
 
 use super::{App, Flow, Notice, Refused, Screen, artifact};
@@ -28,7 +29,7 @@ pub enum Overlay {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Interrupting {
     SendDraft,
-    SendQueued(String),
+    SendQueued(QueuedMessageId),
 }
 
 impl Overlay {

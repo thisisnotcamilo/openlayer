@@ -848,12 +848,10 @@ fn live_lines(block: &LiveBlock, width: usize) -> Vec<Line<'static>> {
 
 fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
     let (status, tone) = copy::write_status(row.status);
-    let sent = row.text.lines().next().unwrap_or("");
-    let sent = if sent.is_empty() {
-        "Answer or interrupt"
-    } else {
-        sent
-    };
+    let sent = row
+        .text
+        .and_then(|text| text.lines().next())
+        .unwrap_or("Answer or interrupt");
     let mut lines = vec![Line::styled(
         text::truncate(&format!("› {sent}"), width),
         tone_style(Tone::Quiet),

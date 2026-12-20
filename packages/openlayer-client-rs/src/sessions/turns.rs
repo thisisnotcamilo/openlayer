@@ -183,7 +183,7 @@ impl TranscriptCache {
         // on every change instead of tracking which change touches them.
         self.queued = queued
             .iter()
-            .filter(|m| m.status == QueuedMessageStatus::Pending && !log.contains(&m.id))
+            .filter(|m| m.status == QueuedMessageStatus::Pending && !log.contains(m.id.as_str()))
             .cloned()
             .collect();
         self.queued.sort_by_key(|m| m.created_at_ms);

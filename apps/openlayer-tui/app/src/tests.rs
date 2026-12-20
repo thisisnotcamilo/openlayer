@@ -6,8 +6,8 @@ use openlayer_client::view::{
     TranscriptItem,
 };
 use openlayer_client::{
-    AnswerRefused, ApprovalId, AuthState, Client, Delivery, Focus, QueuedRefused, QuitRisk,
-    SessionId, SessionPatch, SessionTarget, Settled, TaskId,
+    AnswerRefused, ApprovalId, AuthState, Client, Delivery, Focus, QueuedMessageId, QueuedRefused,
+    QuitRisk, SessionId, SessionPatch, SessionTarget, Settled, TaskId,
 };
 
 use super::*;
@@ -1031,7 +1031,7 @@ fn capital_i_with_an_empty_composer_sends_nothing_even_while_a_subagent_runs() {
     );
 }
 
-fn queued_ids(app: &App) -> Vec<String> {
+fn queued_ids(app: &App) -> Vec<QueuedMessageId> {
     let screen = session_screen(app);
     app.client
         .session_view(&screen.target)
@@ -1101,7 +1101,7 @@ fn capital_s_on_a_queued_message_sends_that_message_now_not_the_draft() {
         [Call::SendQueuedNow { queued, .. }] if *queued == ids[0]
     ));
     assert_eq!(session_screen(&app).composer.text(), "a draft");
-    assert_eq!(queued_ids(&app), Vec::<String>::new());
+    assert!(queued_ids(&app).is_empty());
     assert_eq!(session_screen(&app).cursor, TranscriptCursor::Tail);
 }
 

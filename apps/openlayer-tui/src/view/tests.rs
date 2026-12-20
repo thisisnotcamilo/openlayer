@@ -13,8 +13,8 @@ use openlayer_client::view::{
     SessionStatus, Task, TaskScope, TaskStatus, TaskView,
 };
 use openlayer_client::{
-    ApprovalId, AuthState, DeviceCode, LiveFault, LoginFailure, SessionFileError, SessionId,
-    SessionTarget, SignedOutReason, StopCause, SyncFault, TaskId,
+    ApprovalId, AuthState, DeviceCode, LiveFault, LoginFailure, QueuedMessageId, SessionFileError,
+    SessionId, SessionTarget, SignedOutReason, StopCause, SyncFault, TaskId,
 };
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{HomeState, Numbers, PaneFocus, SessionScreen, TaskScreen};
@@ -516,7 +516,7 @@ fn queue_shows_three_rows_and_scrolls_to_the_message_under_the_cursor() {
     .iter()
     .zip(31..)
     .map(|(text, n)| QueuedMessage {
-        id: uuid(n),
+        id: QueuedMessageId::parse(&uuid(n)).expect("a queued message id"),
         session_id: SessionId::parse(&uuid(11)).expect("a session id"),
         content: (*text).to_owned(),
         status: QueuedMessageStatus::Pending,

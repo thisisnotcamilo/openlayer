@@ -6,7 +6,7 @@ use openlayer_client::view::{
     Artifact, ArtifactId, Decision, ItemKey, PermissionsMode, QueuedMessage, Session,
     SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
 };
-use openlayer_client::{ApprovalId, Delivery, SessionPatch, SessionTarget};
+use openlayer_client::{ApprovalId, Delivery, QueuedMessageId, SessionPatch, SessionTarget};
 
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
@@ -28,7 +28,7 @@ pub enum TranscriptCursor {
     Entering,
     Tail,
     At(ItemKey),
-    Queued(String),
+    Queued(QueuedMessageId),
 }
 
 #[derive(Debug, Default)]
@@ -42,7 +42,7 @@ pub struct Composer {
 
 #[derive(Debug)]
 struct QueuedEdit {
-    message: String,
+    message: QueuedMessageId,
     editor: Box<Editor>,
 }
 
@@ -80,7 +80,7 @@ impl Composer {
         self.edit.as_ref().map(|edit| edit.message.as_str())
     }
 
-    fn start_edit(&mut self, message: String, text: &str) {
+    fn start_edit(&mut self, message: QueuedMessageId, text: &str) {
         let editor = Box::new(Editor::with_text(text));
         self.edit = Some(QueuedEdit { message, editor });
     }
@@ -173,7 +173,7 @@ impl SessionScreen {
         }
     }
 
-    fn queued_target(&self, client: &Client) -> Option<String> {
+    fn queued_target(&self, client: &Client) -> Option<QueuedMessageId> {
         let TranscriptCursor::Queued(id) = &self.cursor else {
             return None;
         };
@@ -751,7 +751,7 @@ pub(super) fn confirm_interrupt(app: &mut App, action: ConfirmInterruptAction) -
     Flow::Continue
 }
 
-fn send_queued_now(app: &mut App, queued: String) {
+fn send_queued_now(app: &mut App, queued: QueuedMessageId) {
     let Screen::Session(screen) = &app.screen else {
         return;
     };
@@ -766,7 +766,7 @@ fn send_queued_now(app: &mut App, queued: String) {
     }
 }
 
-fn deliver_queued_now(app: &mut App, queued: &str) {
+fn deliver_queued_now(app: &mut App, queued: &QueuedMessageId) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
     };
@@ -777,10 +777,14 @@ fn deliver_queued_now(app: &mut App, queued: &str) {
     }
 }
 
-fn past_queued(client: &Client, target: &SessionTarget, queued: &str) -> TranscriptCursor {
+fn past_queued(
+    client: &Client,
+    target: &SessionTarget,
+    queued: &QueuedMessageId,
+) -> TranscriptCursor {
     let view = client.session_view(target);
     let messages = view.queued();
-    let Some(index) = messages.iter().position(|message| message.id == queued) else {
+    let Some(index) = messages.iter().position(|message| message.id == *queued) else {
         return TranscriptCursor::Tail;
     };
     messages
