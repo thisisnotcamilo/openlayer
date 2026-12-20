@@ -14,8 +14,8 @@ pub(crate) struct HomeTables {
     /// For owner names and the owner filter.
     pub(crate) members: Option<Vec<Member>>,
     pub(crate) host_aliases: HashMap<String, String>,
-    /// Home's list for the scope last asked for, rebuilt when tasks or sessions change.
-    list: Option<(TaskScope, Vec<ListRow>)>,
+    /// Home's list for the scope last given to `rebuild_list`.
+    list: Option<Vec<ListRow>>,
 }
 
 pub(crate) fn wanted_for_home() -> Vec<Want> {
@@ -61,9 +61,10 @@ impl HomeTables {
                     && sessions.health.first_batch_arrived
                     && (scope.mode != ScopeMode::Mine || scope.current_user_id.is_some()) =>
             {
-                Some((
-                    scope.clone(),
-                    crate::board::task_list(tasks.table.rows(), sessions.table.rows(), scope),
+                Some(crate::board::task_list(
+                    tasks.table.rows(),
+                    sessions.table.rows(),
+                    scope,
                 ))
             }
             _ => None,
@@ -71,7 +72,7 @@ impl HomeTables {
     }
 
     pub(crate) fn list(&self) -> Option<&[ListRow]> {
-        self.list.as_ref().map(|(_, rows)| rows.as_slice())
+        self.list.as_deref()
     }
 
     pub(crate) fn task(&self, task: &TaskId) -> Option<&Task> {
