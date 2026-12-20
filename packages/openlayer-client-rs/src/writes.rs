@@ -367,7 +367,9 @@ impl Confirmation {
                     ApprovalStatus::Denied => Decision::Deny,
                 };
                 if decided != *decision {
-                    return Some(Outcome::AnsweredElsewhere);
+                    return Some(Outcome::AnsweredElsewhere {
+                        approval: approval.clone(),
+                    });
                 }
                 true
             }
@@ -478,10 +480,10 @@ impl Evidence for Store {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Outcome {
     Confirmed,
-    AnsweredElsewhere,
+    AnsweredElsewhere { approval: ApprovalId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -769,15 +771,9 @@ impl Entry {
                 self.state = State::Confirmed { at: now };
                 Some(Settled::Confirmed { write })
             }
-            Outcome::AnsweredElsewhere => {
+            Outcome::AnsweredElsewhere { approval } => {
                 self.state = State::AnsweredElsewhere { at: now };
-                let Some(approval) = self.write.answer() else {
-                    return Some(Settled::Confirmed { write });
-                };
-                Some(Settled::AnsweredElsewhere {
-                    write,
-                    approval: approval.clone(),
-                })
+                Some(Settled::AnsweredElsewhere { write, approval })
             }
         }
     }
