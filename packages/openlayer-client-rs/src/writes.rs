@@ -502,23 +502,19 @@ enum State {
     },
     Refused {
         at: Instant,
-        why: Refusal,
     },
     AnsweredElsewhere {
         at: Instant,
     },
     /// Retries ran out and the outcome is still unknown. Still watching for its rows, which
     /// confirm it. The text stays visible on the pending row.
-    Unresolved {
-        since: Instant,
-        cause: ApiError,
-    },
+    Unresolved,
 }
 
 impl State {
     fn settled_at(&self) -> Option<Instant> {
         match self {
-            Self::Confirmed { at } | Self::Refused { at, .. } | Self::AnsweredElsewhere { at } => {
+            Self::Confirmed { at } | Self::Refused { at } | Self::AnsweredElsewhere { at } => {
                 Some(*at)
             }
             Self::Posting
@@ -526,7 +522,7 @@ impl State {
             | Self::WaitingForSignIn
             | Self::Accepted { .. }
             | Self::Unconfirmed
-            | Self::Unresolved { .. } => None,
+            | Self::Unresolved => None,
         }
     }
 
@@ -537,7 +533,7 @@ impl State {
             | Self::WaitingForSignIn
             | Self::Accepted { .. }
             | Self::Unconfirmed
-            | Self::Unresolved { .. } => true,
+            | Self::Unresolved => true,
             Self::Confirmed { .. } | Self::Refused { .. } | Self::AnsweredElsewhere { .. } => false,
         }
     }
@@ -545,7 +541,7 @@ impl State {
     fn outcome_unknown(&self) -> bool {
         matches!(
             self,
-            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved { .. }
+            Self::Posting | Self::RetryAt { .. } | Self::WaitingForSignIn | Self::Unresolved
         )
     }
 
@@ -559,7 +555,7 @@ impl State {
             Self::Confirmed { .. } => return None,
             Self::Refused { .. } => WriteStatus::Refused,
             Self::AnsweredElsewhere { .. } => WriteStatus::AnsweredElsewhere,
-            Self::Unresolved { .. } => WriteStatus::Unresolved,
+            Self::Unresolved => WriteStatus::Unresolved,
         })
     }
 }
@@ -781,10 +777,7 @@ impl Entry {
     }
 
     fn refuse(&mut self, write: WriteId, why: Refusal, now: Instant) -> Settled {
-        self.state = State::Refused {
-            at: now,
-            why: why.clone(),
-        };
+        self.state = State::Refused { at: now };
         self.then = None;
         match &self.write {
             Write::Session {
@@ -1075,7 +1068,7 @@ impl Ledger {
         self.entries.values().any(|entry| {
             entry.write.answer() == Some(approval)
                 && entry.state.overlays()
-                && !matches!(entry.state, State::Unresolved { .. })
+                && !matches!(entry.state, State::Unresolved)
         })
     }
 
@@ -1174,7 +1167,7 @@ impl Ledger {
                     };
                     entry.retries += 1;
                 } else {
-                    entry.state = State::Unresolved { since: now, cause };
+                    entry.state = State::Unresolved;
                     settled.push(Settled::Unresolved { write });
                 }
             }
@@ -1243,10 +1236,7 @@ impl Ledger {
     pub(crate) fn taking_queued(&self, queued: &QueuedMessageId) -> bool {
         self.entries.values().any(|entry| {
             entry.queued() == Some(queued)
-                && !matches!(
-                    entry.state,
-                    State::Refused { .. } | State::Unresolved { .. }
-                )
+                && !matches!(entry.state, State::Refused { .. } | State::Unresolved)
         })
     }
 
@@ -1290,7 +1280,7 @@ impl Ledger {
 
     pub(crate) fn take_unresolved(&mut self, write: WriteId) -> Option<(SessionTarget, String)> {
         let entry = self.entries.get(&write)?;
-        if !matches!(entry.state, State::Unresolved { .. }) {
+        if !matches!(entry.state, State::Unresolved) {
             return None;
         }
         let text = entry.text()?.to_owned();
