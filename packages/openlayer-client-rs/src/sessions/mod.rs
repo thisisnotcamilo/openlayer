@@ -345,26 +345,31 @@ fn decide_answer(
 
 impl SessionTables {
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
-        if let (Route::SessionHosts, Some(hosts)) = (route, &mut self.hosts) {
-            if let Rows::SessionHosts(rows) = delta.upserts {
-                hosts.table.apply(delta.kind, rows, &delta.removed);
+        match route {
+            Route::SessionHosts => {
+                if let (Some(hosts), Rows::SessionHosts(rows)) = (&mut self.hosts, delta.upserts) {
+                    hosts.table.apply(delta.kind, rows, &delta.removed);
+                }
             }
-            return;
-        }
-        if let (Route::AgentSlashCommands, Some(reported)) = (route, &mut self.slash_commands) {
-            if let Rows::SlashCommands(rows) = delta.upserts {
-                reported.table.apply(delta.kind, rows, &delta.removed);
+            Route::AgentSlashCommands => {
+                if let (Some(reported), Rows::SlashCommands(rows)) =
+                    (&mut self.slash_commands, delta.upserts)
+                {
+                    reported.table.apply(delta.kind, rows, &delta.removed);
+                }
             }
-            return;
-        }
-        let (Route::SessionEvents(session)
-        | Route::SessionQueued(session)
-        | Route::SessionApprovals(session)) = route
-        else {
-            return;
-        };
-        if let Some(followed) = self.followed.get_mut(session) {
-            followed.apply(delta);
+            Route::SessionEvents(session)
+            | Route::SessionQueued(session)
+            | Route::SessionApprovals(session) => {
+                if let Some(followed) = self.followed.get_mut(session) {
+                    followed.apply(delta);
+                }
+            }
+            Route::Tasks
+            | Route::Sessions
+            | Route::TaskSessions(_)
+            | Route::TaskArtifacts(_)
+            | Route::TaskArtifactComments(_) => {}
         }
     }
 
