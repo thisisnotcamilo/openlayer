@@ -423,7 +423,9 @@ impl Pixels {
             State::New => {
                 let deadline = match source {
                     EmbedSource::Html(_) => PAGE_SLICE_DEADLINE,
-                    _ => PICTURE_DEADLINE,
+                    EmbedSource::Mermaid(_) | EmbedSource::Image(_) | EmbedSource::Svg(_) => {
+                        PICTURE_DEADLINE
+                    }
                 };
                 vec![(Part::Sizing, self.sizing_job(key, source), deadline)]
             }
