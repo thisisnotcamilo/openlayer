@@ -370,6 +370,17 @@ impl Driver {
         }
     }
 
+    /// What `finish_sign_out` is for a run that quits before it has a driver: of the commands
+    /// still waiting, only a sign-out matters then, and its file can go without the server.
+    pub fn sign_out_unconnected(environment: &Environment, waiting: impl Iterator<Item = Cmd>) {
+        for Cmd(cmd) in waiting {
+            if let CmdKind::Auth(AuthEffect::EndSession(credential)) = cmd {
+                // The app is gone, so there is no one left to tell that the file stayed.
+                let _ = SessionFile::of(environment).clear_if(&credential.saved);
+            }
+        }
+    }
+
     pub(crate) fn follower_ctx(&mut self) -> FollowerCtx {
         // reqwest's gzip feature makes every request send `accept-encoding: gzip` (ADR 0010),
         // and its rustls default verifies against the platform roots, which hold Caddy's
@@ -1198,6 +1209,18 @@ mod tests {
 
         // And the server was asked, but the next start is signed out either way
         assert_eq!(log.lock().unwrap().len(), 1);
+        assert_eq!(file.load().map(|saved| saved.is_none()), Ok(true));
+    }
+
+    #[test]
+    fn a_sign_out_before_the_driver_exists_deletes_the_session_file() {
+        let home = tempfile::tempdir().unwrap();
+        let environment = Environment::scripted(home.path().to_owned());
+        let file = SessionFile::of(&environment);
+        file.save(&credential("one", 1).saved).unwrap();
+        let (mut auth, started) = crate::auth::Auth::start(file.load());
+        let waiting = started.into_iter().chain(auth.sign_out());
+        Driver::sign_out_unconnected(&environment, waiting.map(|e| Cmd(CmdKind::Auth(e))));
         assert_eq!(file.load().map(|saved| saved.is_none()), Ok(true));
     }
 
