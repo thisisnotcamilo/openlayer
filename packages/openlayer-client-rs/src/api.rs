@@ -630,28 +630,16 @@ impl Api {
 /// The web's `buildLaunchTaskDraftInput`.
 fn launch_task_body(request: &LaunchTaskRequest) -> Result<types::TasksLaunchDraftBody, ApiError> {
     let LaunchTaskRequest { run, first, .. } = request;
-    let (workflow_type, guided, auto_advance) = match request.workflow {
-        Workflow::Freeform => (
-            types::TasksLaunchDraftBodyWorkflowType::Freeform,
-            false,
-            false,
-        ),
-        Workflow::Rpi { auto_advance } => (
-            types::TasksLaunchDraftBodyWorkflowType::OutlineOnly,
-            true,
-            auto_advance,
-        ),
-        Workflow::PrdTdd { auto_advance } => (
-            types::TasksLaunchDraftBodyWorkflowType::PrdTdd,
-            true,
-            auto_advance,
-        ),
+    let workflow_type = match request.workflow {
+        Workflow::Freeform => types::TasksLaunchDraftBodyWorkflowType::Freeform,
+        Workflow::Rpi { .. } => types::TasksLaunchDraftBodyWorkflowType::OutlineOnly,
+        Workflow::PrdTdd { .. } => types::TasksLaunchDraftBodyWorkflowType::PrdTdd,
     };
-    let advances = guided && auto_advance;
+    let advances = request.workflow.auto_advances();
     Ok(types::TasksLaunchDraftBody {
         attachments: Vec::new(),
         auto_advance_after_plan: false,
-        auto_advance_implementation_to_pr: !guided && auto_advance,
+        auto_advance_implementation_to_pr: false,
         auto_advance_questions_to_research: advances,
         auto_advance_research_to_design: advances,
         auto_advance_worktree_to_implementation: advances && !request.no_worktree,

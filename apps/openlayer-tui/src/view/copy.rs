@@ -7,8 +7,8 @@ use openlayer_client::view::{
 };
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, CommentRefused, CopyReason, DeliverRefused, DiscoveryError,
-    ErrorCode, FetchFault, ForkRefused, LaunchHost, LaunchRefused, LiveFault, LoginFailure,
-    OriginRefusal, QueuedRefused, Refusal, ResolveRefused, SessionFileError, Settled,
+    ErrorCode, FetchFault, ForkRefused, LaunchHost, LaunchInto, LaunchRefused, LiveFault,
+    LoginFailure, OriginRefusal, QueuedRefused, Refusal, ResolveRefused, SessionFileError, Settled,
     SignedOutReason, StopCause, SubmitRefused, SyncFault, Workflow, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode, Layer};
@@ -582,23 +582,23 @@ pub(super) fn launch_host(host: &LaunchHost) -> String {
 }
 
 /// The web's `describeHostState`.
-pub(super) fn launch_host_note(host: &LaunchHost, into_task: bool) -> Option<(String, Tone)> {
+pub(super) fn launch_host_note(host: &LaunchHost, into: &LaunchInto) -> Option<(String, Tone)> {
     let label = &host.label;
-    Some(match (host.state, into_task) {
+    Some(match (host.state, into) {
         (HostState::Online, _) => return None,
-        (HostState::Updating, false) => (
+        (HostState::Updating, LaunchInto::NewTask | LaunchInto::Draft(_)) => (
             format!("{label} is updating. Your task runs when it's back."),
             Tone::Quiet,
         ),
-        (HostState::Updating, true) => (
+        (HostState::Updating, LaunchInto::Task(_)) => (
             format!("{label} is updating. Your session runs when it's back."),
             Tone::Quiet,
         ),
-        (HostState::Offline, false) => (
+        (HostState::Offline, LaunchInto::NewTask | LaunchInto::Draft(_)) => (
             format!("{label} is offline. Your task runs when it reconnects."),
             Tone::Warn,
         ),
-        (HostState::Offline, true) => (
+        (HostState::Offline, LaunchInto::Task(_)) => (
             format!("{label} is offline. Choose another host, or start its daemon."),
             Tone::Warn,
         ),

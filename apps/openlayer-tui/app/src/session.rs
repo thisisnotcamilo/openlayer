@@ -676,7 +676,9 @@ pub(super) fn shows(app: &App, session: &SessionId) -> bool {
 pub(super) fn composer_of<'a>(app: &'a mut App, target: &SessionTarget) -> &'a mut Composer {
     match &mut app.screen {
         Screen::Session(screen) if &screen.target == target => &mut screen.composer,
-        _ => app.drafts.entry(target.session.clone()).or_default(),
+        Screen::Home | Screen::Task(_) | Screen::Session(_) | Screen::Launch(_) => {
+            app.drafts.entry(target.session.clone()).or_default()
+        }
     }
 }
 

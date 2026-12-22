@@ -784,13 +784,19 @@ impl Write {
 
     /// Whether the session it targets exists only once it commits.
     fn creates_session(&self) -> bool {
-        matches!(
-            self,
-            Self::Session {
-                kind: WriteKind::Fork { .. } | WriteKind::Launch(_),
-                ..
-            }
-        )
+        match self {
+            Self::Session { kind, .. } => match kind {
+                WriteKind::Fork { .. } | WriteKind::Launch(_) => true,
+                WriteKind::Send { .. }
+                | WriteKind::Answer { .. }
+                | WriteKind::Interrupt
+                | WriteKind::RemoveQueued { .. }
+                | WriteKind::SendQueuedNow { .. }
+                | WriteKind::EditQueued { .. }
+                | WriteKind::UpdateSession { .. } => false,
+            },
+            Self::Artifact { .. } => false,
+        }
     }
 
     fn session(&self) -> Option<&SessionTarget> {

@@ -131,7 +131,6 @@ fn row(
 }
 
 fn notes_of(screen: &LaunchScreen, plan: &LaunchPlan) -> Vec<(String, Tone)> {
-    let into_task = matches!(screen.launches_into(), LaunchInto::Task(_));
     let mut notes = Vec::new();
     if let Some(workflow) = plan.workflow {
         notes.push((copy::workflow_note(workflow).to_owned(), Tone::Quiet));
@@ -148,7 +147,7 @@ fn notes_of(screen: &LaunchScreen, plan: &LaunchPlan) -> Vec<(String, Tone)> {
         )
     });
     if let Some(host) = plan.chosen_host() {
-        notes.extend(copy::launch_host_note(host, into_task));
+        notes.extend(copy::launch_host_note(host, screen.launches_into()));
     }
     notes
 }

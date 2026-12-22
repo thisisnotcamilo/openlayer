@@ -44,7 +44,7 @@ impl Workflow {
         Self::Freeform,
     ];
 
-    fn auto_advances(self) -> bool {
+    pub(crate) fn auto_advances(self) -> bool {
         match self {
             Self::Freeform => false,
             Self::Rpi { auto_advance } | Self::PrdTdd { auto_advance } => auto_advance,
@@ -647,7 +647,7 @@ fn slug_suffix() -> String {
             if byte >= 252 || suffix.len() == SLUG_SUFFIX_LENGTH {
                 continue;
             }
-            suffix.push(SLUG_SUFFIX_ALPHABET[usize::from(byte) % 36] as char);
+            suffix.push(char::from(SLUG_SUFFIX_ALPHABET[usize::from(byte) % 36]));
         }
     }
     suffix

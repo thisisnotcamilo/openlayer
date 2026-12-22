@@ -283,7 +283,7 @@ pub(super) fn launch_refused(app: &mut App, session: &SessionId, draft: LaunchDr
             screen.composer.restore(&prompt);
             screen
         }
-        _ => app
+        Screen::Home | Screen::Task(_) | Screen::Session(_) | Screen::Launch(_) => app
             .launches
             .entry(into.clone())
             .and_modify(|screen| {
