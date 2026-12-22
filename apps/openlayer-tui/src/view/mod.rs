@@ -19,14 +19,14 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
-use openlayer_client::{AuthState, LaunchInto};
 use openlayer_tui_app::artifact::{Shown, takes_comments};
 use openlayer_tui_app::editor::{Editor, Mode};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
-    App, ArtifactPane, Connection, LaunchField, LaunchScreen, Numbers, Overlay, PaneFocus, Screen,
-    SessionScreen, TranscriptCursor, TranscriptFrame,
+    App, ArtifactPane, Connection, LaunchField, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
+    TranscriptCursor, TranscriptFrame,
 };
 
 use self::copy::Tone;
@@ -120,7 +120,7 @@ impl View {
                 }
             }
             Screen::Launch(screen) => {
-                draw_launch(
+                launch::draw(
                     frame,
                     (header, body),
                     app,
@@ -226,37 +226,6 @@ impl View {
         );
         session::draw(frame, main, screen, content, (turns, message_top), now_ms)
     }
-}
-
-fn draw_launch(
-    frame: &mut Frame<'_>,
-    (header, body): (Rect, Rect),
-    app: &App,
-    screen: &LaunchScreen,
-    environment: &str,
-    message_top: &mut usize,
-) {
-    let title = match screen.launches_into() {
-        LaunchInto::NewTask => "New task".to_owned(),
-        LaunchInto::Draft(_) => "Launch a draft".to_owned(),
-        LaunchInto::Task(task) => app.client.task_view(task).task.map_or_else(
-            || "New session".to_owned(),
-            |task| format!("New session · {}", task.name),
-        ),
-    };
-    let health = app.client.launch_health();
-    draw_header(frame, header, environment, &title, None, &health, None);
-    let plan = app.client.launch_plan(screen.choices());
-    let commands = screen.slash_commands(&app.client, plan.as_ref());
-    let covered = app.overlay.is_some();
-    launch::draw(
-        frame,
-        body,
-        screen,
-        plan.as_ref(),
-        &commands,
-        (covered, message_top),
-    );
 }
 
 fn with_pane(
@@ -452,20 +421,15 @@ fn full_screen_hint(app: &App) -> Option<&'static str> {
 
 fn hint(app: &App) -> String {
     let keys = match app.layer() {
-        Layer::Composer if matches!(app.screen, Screen::Launch(_)) => {
-            return box_hint(app, "Enter launches");
-        }
         Layer::Composer if composer_forks(app) => {
             return box_hint(app, "Enter forks · ctrl-t archives this one");
         }
-        Layer::Composer if composer_edits(app) => {
-            return box_hint(app, "Enter saves");
-        }
-        Layer::Composer if composer_menu(app) => {
+        Layer::Composer if !composer_edits(app) && composer_menu(app) => {
             "-- INSERT --  ctrl-n/ctrl-p choose · ctrl-y completes · Enter sends"
         }
-        Layer::Composer => return box_hint(app, "Enter sends"),
-        Layer::BoxNormal | Layer::BoxVisual => return box_hint(app, box_enter(app)),
+        Layer::Composer | Layer::CommentEditor | Layer::BoxNormal | Layer::BoxVisual => {
+            return box_hint(app, box_enter(app));
+        }
         Layer::Transcript => return transcript_hint(app),
         Layer::HomeFilter => "Enter keeps the filter · Esc clears it",
         Layer::Disconnected
@@ -483,7 +447,6 @@ fn hint(app: &App) -> String {
         Layer::ArtifactList => return list_hint(app, "q closes · Tab sessions"),
         Layer::Document => return document_hint(app),
         Layer::Selecting => "-- SELECT --  j/k extend · c comment · Esc cancels",
-        Layer::CommentEditor => return box_hint(app, "Enter posts"),
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
         Layer::Outline => "Enter goes to the heading · Esc back to the document · ? keys",
         Layer::Launch if launch_field(app) == Some(LaunchField::Directory) => {

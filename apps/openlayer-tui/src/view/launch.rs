@@ -3,26 +3,39 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use openlayer_client::LaunchPlan;
-use openlayer_client::view::{PermissionsMode, SlashCommand};
+use openlayer_client::view::PermissionsMode;
+use openlayer_client::{LaunchInto, LaunchPlan};
 use openlayer_tui_app::message_box;
-use openlayer_tui_app::{LaunchField, LaunchMode, LaunchScreen};
+use openlayer_tui_app::{App, LaunchField, LaunchMode, LaunchScreen};
 
 use super::copy::{self, Tone};
 use super::message_box::MessageBox;
 use super::session::{MENU_ROWS, draw_menu};
-use super::{cursor_style, text, tone_style};
+use super::{cursor_style, draw_header, text, tone_style};
 
 const LABEL_COLUMNS: usize = 11;
 
 pub(super) fn draw(
     frame: &mut Frame<'_>,
-    area: Rect,
+    (header, area): (Rect, Rect),
+    app: &App,
     screen: &LaunchScreen,
-    plan: Option<&LaunchPlan>,
-    commands: &[SlashCommand],
-    (covered, top): (bool, &mut usize),
+    environment: &str,
+    top: &mut usize,
 ) {
+    let title = match screen.launches_into() {
+        LaunchInto::NewTask => "New task".to_owned(),
+        LaunchInto::Draft(_) => "Launch a draft".to_owned(),
+        LaunchInto::Task(task) => app.client.task_view(task).task.map_or_else(
+            || "New session".to_owned(),
+            |task| format!("New session · {}", task.name),
+        ),
+    };
+    let health = app.client.launch_health();
+    draw_header(frame, header, environment, &title, None, &health, None);
+    let plan = app.client.launch_plan(screen.choices());
+    let plan = plan.as_ref();
+    let commands = screen.slash_commands(&app.client, plan);
     let composer = message_box::rows(screen.composer.editor(), area.width, frame.area().height);
     let fields = u16::try_from(screen.fields().len()).unwrap_or(u16::MAX);
     let [settings, _, notes, menu, prompt] = Layout::vertical([
@@ -52,13 +65,13 @@ pub(super) fn draw(
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), notes);
-    draw_menu(frame, menu, commands, screen.composer.command());
+    draw_menu(frame, menu, &commands, screen.composer.command());
     let message = MessageBox {
         editor: screen.composer.editor(),
         title: "Prompt",
         placeholder: "Describe the task",
         focused: screen.mode == LaunchMode::Prompt,
-        covered,
+        covered: app.overlay.is_some(),
     };
     message.draw(frame, prompt, top);
 }
@@ -118,7 +131,7 @@ fn row(
 }
 
 fn notes_of(screen: &LaunchScreen, plan: &LaunchPlan) -> Vec<(String, Tone)> {
-    let into_task = !screen.fields().contains(&LaunchField::Workflow);
+    let into_task = matches!(screen.launches_into(), LaunchInto::Task(_));
     let mut notes = Vec::new();
     if let Some(workflow) = plan.workflow {
         notes.push((copy::workflow_note(workflow).to_owned(), Tone::Quiet));
