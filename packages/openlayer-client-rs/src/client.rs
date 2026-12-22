@@ -22,13 +22,13 @@ use crate::domain::{
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
 use crate::feedback::ExportMode;
-use crate::sessions::fork::{ForkPoint, ForkRefused};
+use crate::sessions::SessionPatch;
+use crate::sessions::fork::{self, ForkDraft, ForkPoint, ForkRefused};
 use crate::sessions::launch::{
     self, Here, LaunchDraft, LaunchInto, LaunchPlan, LaunchRefused, StoredDefaults,
 };
 use crate::sessions::live::{Gap, LiveStatus, StreamValue};
 use crate::sessions::turns::ItemKey;
-use crate::sessions::{ForkDraft, SessionPatch};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
 use crate::writes::{
@@ -492,7 +492,7 @@ impl Client {
         target: &SessionTarget,
         item: &ItemKey,
     ) -> Result<ForkPoint, ForkRefused> {
-        crate::sessions::fork_point(&self.store, target, item, self.me_id(), wall_clock_ms())
+        fork::fork_point(&self.store, target, item, self.me_id(), wall_clock_ms())
     }
 
     /// Returns the new session, which shows the text as pending until its row arrives.
@@ -502,7 +502,7 @@ impl Client {
         draft: &ForkDraft,
     ) -> Result<SessionTarget, ForkRefused> {
         let (target, kind) =
-            crate::sessions::fork_write(&self.store, source, draft, self.me_id(), wall_clock_ms())?;
+            fork::fork_write(&self.store, source, draft, self.me_id(), wall_clock_ms())?;
         self.open(target.clone(), kind);
         Ok(target)
     }

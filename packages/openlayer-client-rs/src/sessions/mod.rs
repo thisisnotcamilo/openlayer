@@ -10,11 +10,10 @@ mod write_tests;
 
 use std::collections::HashMap;
 
-use crate::api::ForkRequest;
 use crate::client::Want;
 use crate::commands::ReportedCommands;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, Decision, EventId, Host, HostState, PermissionsMode,
+    Approval, ApprovalId, ApprovalStatus, Decision, Host, HostState, PermissionsMode,
     QueuedMessage, QueuedMessageId, QueuedMessageStatus, Session, SessionHost, SessionId,
     SessionStatus,
 };
@@ -23,11 +22,9 @@ use crate::sync::{Delta, DeltaKind, Route, Rows};
 use crate::writes::{
     AnswerRefused, Delivery, Ledger, QueuedRefused, SessionTarget, SubmitRefused, WriteKind,
 };
-use fork::{ForkPoint, ForkRefused, ForkableAgent};
-use uuid::Uuid;
 
 use live::{Gap, LiveStatus, LiveTextState, StreamValue};
-use turns::{EventLog, ItemKey, TranscriptCache, TranscriptChange};
+use turns::{EventLog, TranscriptCache, TranscriptChange};
 
 /// A session is here while its shapes run: the open one, and the one under the session list's
 /// cursor.
@@ -93,14 +90,6 @@ impl SessionPatch {
     }
 }
 
-/// What the user composed for a fork. It branches before the user message `at`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ForkDraft {
-    pub at: EventId,
-    pub text: String,
-    pub archive_source: bool,
-}
-
 #[derive(Debug)]
 pub(crate) struct Live {
     pub(crate) status: LiveStatus,
@@ -154,17 +143,11 @@ pub(crate) fn host_of<'a>(
         .rows()
         .iter()
         .find(|row| row.host_id == host_id && row.user_id == session.created_by);
-    // The web labels a host with the user's nickname first (useCodingAgentSetupHost).
-    let alias = store.home.host_aliases.get(host_id).map(String::as_str);
-    Some(match row {
-        Some(row) => HostView {
-            state: row.state(now_ms),
-            label: alias.unwrap_or_else(|| row.label()),
-        },
-        None => HostView {
-            state: HostState::Offline,
-            label: alias.unwrap_or_else(|| host_id.get(..6).unwrap_or(host_id)),
-        },
+    Some(HostView {
+        state: row.map_or(HostState::Offline, |row| row.state(now_ms)),
+        label: store
+            .home
+            .host_label(host_id, row.and_then(|row| row.host_name.as_deref())),
     })
 }
 
@@ -296,84 +279,6 @@ fn decide_submit(
 /// (`captureResponseSubmission` in ContinueSessionInput.tsx).
 fn sent_text(draft: &str) -> String {
     crate::commands::message_text(draft).trim().to_owned()
-}
-
-/// The fork point under the item `key`, once every rule but the text holds.
-pub(crate) fn fork_point(
-    store: &Store,
-    target: &SessionTarget,
-    key: &ItemKey,
-    user: Option<&str>,
-    now_ms: i64,
-) -> Result<ForkPoint, ForkRefused> {
-    forkable(store, target, user, now_ms)?;
-    let turns = store
-        .sessions
-        .followed(&target.session)
-        .filter(|followed| {
-            followed
-                .events
-                .as_ref()
-                .is_some_and(|events| events.health.loaded)
-        })
-        .map(|followed| followed.transcript.turns())
-        .ok_or(ForkRefused::NotLoaded)?;
-    let index = turns
-        .iter()
-        .flat_map(|turn| &turn.keys)
-        .position(|k| k == key)
-        .ok_or(ForkRefused::NotUserMessage)?;
-    fork::fork_point_among(turns.iter().flat_map(|turn| &turn.items), index)
-}
-
-/// The new session's target, and the write that creates it.
-pub(crate) fn fork_write(
-    store: &Store,
-    source: &SessionTarget,
-    draft: &ForkDraft,
-    user: Option<&str>,
-    now_ms: i64,
-) -> Result<(SessionTarget, WriteKind), ForkRefused> {
-    let agent = forkable(store, source, user, now_ms)?;
-    if draft.text.trim().is_empty() {
-        return Err(ForkRefused::Empty);
-    }
-    let request = ForkRequest {
-        session: Uuid::now_v7(),
-        event: Uuid::now_v7(),
-        source: source.session.clone(),
-        draft: ForkDraft {
-            text: draft.text.trim().to_owned(),
-            ..draft.clone()
-        },
-        agent,
-    };
-    let target = SessionTarget {
-        task: source.task.clone(),
-        session: SessionId::from(request.session),
-    };
-    Ok((target, WriteKind::Fork { request }))
-}
-
-fn forkable(
-    store: &Store,
-    target: &SessionTarget,
-    user: Option<&str>,
-    now_ms: i64,
-) -> Result<ForkableAgent, ForkRefused> {
-    let session = store
-        .home
-        .session(&target.task, &target.session)
-        .ok_or(ForkRefused::NotLoaded)?;
-    let agent = ForkableAgent::parse(&session.coding_agent).ok_or(ForkRefused::Agent)?;
-    if access::cannot_prompt(session, user, now_ms) {
-        return Err(ForkRefused::NoAccess);
-    }
-    let host = host_of(store, session, now_ms);
-    if host.is_some_and(|host| host.state == HostState::Offline) {
-        return Err(ForkRefused::HostOffline);
-    }
-    Ok(agent)
 }
 
 /// The queued message a remove or send-now takes: only one still pending in the store and

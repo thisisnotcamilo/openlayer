@@ -18,7 +18,6 @@ use crate::domain::{
 };
 use crate::domain::{ApprovalId, ArtifactId, CommentId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
-use crate::sessions::launch::mirrors_only;
 
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
@@ -438,6 +437,19 @@ impl ShapeRow for Approval {
             created_at_ms: int8(row, what, "created_at")?,
         })
     }
+}
+
+/// The heartbeat capability of a host that only mirrors sessions started elsewhere.
+const ATTACHED_SESSIONS_ONLY: &str = "attachedSessionsOnly";
+
+/// Whether a `capabilities` array in its text form, `{a,b}`, names the mirror capability.
+fn mirrors_only(capabilities: Option<&str>) -> bool {
+    capabilities.is_some_and(|names| {
+        names
+            .trim_matches(['{', '}'])
+            .split(',')
+            .any(|name| name.trim_matches('"') == ATTACHED_SESSIONS_ONLY)
+    })
 }
 
 impl ShapeRow for Host {
@@ -1078,5 +1090,14 @@ mod tests {
 
         let host = json!({"host_id": "h1", "user_id": "u1", "status": "online", "last_seen": null});
         assert!(decode_raw::<Host>(&[("last_seen", "int8")], host).is_err());
+    }
+
+    #[test]
+    fn a_mirror_host_is_read_from_the_array_column() {
+        assert!(mirrors_only(Some("{attachedSessionsOnly}")));
+        assert!(mirrors_only(Some("{\"x\",\"attachedSessionsOnly\"}")));
+        assert!(!mirrors_only(Some("{attachedSessionsOnlyNot}")));
+        assert!(!mirrors_only(Some("{}")));
+        assert!(!mirrors_only(None));
     }
 }

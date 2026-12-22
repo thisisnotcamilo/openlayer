@@ -449,13 +449,9 @@ impl Host {
             now_ms,
         )
     }
-
-    pub(crate) fn label(&self) -> &str {
-        host_label(self.host_name.as_deref(), &self.host_id)
-    }
 }
 
-fn host_label<'a>(name: Option<&'a str>, id: &'a str) -> &'a str {
+pub(crate) fn host_label<'a>(name: Option<&'a str>, id: &'a str) -> &'a str {
     name.filter(|name| !name.is_empty())
         .unwrap_or_else(|| id.get(..6).unwrap_or(id))
 }
@@ -471,10 +467,6 @@ impl SessionHost {
             self.last_seen_ms,
             now_ms,
         )
-    }
-
-    pub fn label(&self) -> &str {
-        host_label(self.host_name.as_deref(), &self.host_id)
     }
 }
 
@@ -589,7 +581,11 @@ mod display_title_tests {
             HostState::Offline
         );
         // Given no name, the label is the first six characters of the id
-        assert_eq!(host(true, false, now).label(), "0193ab");
+        let nameless = host(true, false, now);
+        assert_eq!(
+            host_label(nameless.host_name.as_deref(), &nameless.host_id),
+            "0193ab"
+        );
     }
 
     #[test]

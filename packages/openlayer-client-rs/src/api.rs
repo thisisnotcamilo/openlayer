@@ -27,9 +27,9 @@ use crate::domain::{
 };
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
-use crate::sessions::fork::ForkableAgent;
+use crate::sessions::SessionPatch;
+use crate::sessions::fork::{ForkDraft, ForkableAgent};
 use crate::sessions::launch::{FirstSession, StoredDefaults, Workflow};
-use crate::sessions::{ForkDraft, SessionPatch};
 use crate::writes::Posted;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

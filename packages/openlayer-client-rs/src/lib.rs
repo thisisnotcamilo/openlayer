@@ -62,11 +62,11 @@ pub use error::{
 };
 pub use feedback::{ExportMode, ExportedFeedback, Projection, Thread, Visibility};
 pub use models::ModelOption;
-pub use sessions::fork::{ForkPoint, ForkRefused};
+pub use sessions::SessionPatch;
+pub use sessions::fork::{ForkDraft, ForkPoint, ForkRefused};
 pub use sessions::launch::{
     Here, LaunchDraft, LaunchHost, LaunchInto, LaunchPlan, LaunchRefused, Workflow, these_hosts,
 };
-pub use sessions::{ForkDraft, SessionPatch};
 pub use writes::{
     AnswerRefused, ArtifactTarget, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused,
     SessionTarget, Settled, SubmitRefused, Submitted, WriteId, WriteStatus,

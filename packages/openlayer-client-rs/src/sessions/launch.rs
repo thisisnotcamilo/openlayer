@@ -18,9 +18,6 @@ use crate::writes::{SessionTarget, WriteKind};
 /// No launch procedure checks it, so the client does.
 const DAEMON_VERSION_FLOOR: &str = "0.41.0";
 
-/// The heartbeat capability of a host that only mirrors sessions started elsewhere.
-const ATTACHED_SESSIONS_ONLY: &str = "attachedSessionsOnly";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Workflow {
     Freeform,
@@ -84,6 +81,16 @@ pub enum LaunchInto {
     Draft(TaskId),
     /// A new session on a task that exists.
     Task(TaskId),
+}
+
+impl LaunchInto {
+    /// `None` for a new task, which has no row yet.
+    fn task(&self) -> Option<&TaskId> {
+        match self {
+            Self::NewTask => None,
+            Self::Draft(task) | Self::Task(task) => Some(task),
+        }
+    }
 }
 
 /// What the user chose. `None` takes the default, which follows the rows as they load.
@@ -226,9 +233,9 @@ pub(crate) fn resolve_launch(
     if !synced.health.loaded {
         return None;
     }
-    let task = match &draft.into {
-        LaunchInto::NewTask => None,
-        LaunchInto::Draft(task) | LaunchInto::Task(task) => Some(store.home.task(task)?),
+    let task = match draft.into.task() {
+        Some(task) => Some(store.home.task(task)?),
+        None => None,
     };
     let mine: Vec<&Session> = match &draft.into {
         LaunchInto::Task(task) => store.home.sessions_of(task),
@@ -250,10 +257,8 @@ pub(crate) fn resolve_launch(
             id: host.host_id.clone(),
             label: store
                 .home
-                .host_aliases
-                .get(&host.host_id)
-                .cloned()
-                .unwrap_or_else(|| host.label().to_owned()),
+                .host_label(&host.host_id, host.host_name.as_deref())
+                .to_owned(),
             state: host.state(now_ms),
             this_device: here.hosts.contains(&host.host_id),
             too_old: below_floor(host),
@@ -263,14 +268,14 @@ pub(crate) fn resolve_launch(
     let host = preferred_host(&hosts, draft, &mine);
     let host_id = host.map(|index| hosts[index].id.as_str());
 
-    let workflow = match (&draft.into, task) {
-        (LaunchInto::Task(_), _) => None,
-        (LaunchInto::Draft(_), Some(task)) => draft.workflow.or_else(|| Workflow::of_draft(task)),
-        _ => draft.workflow,
-    };
     let workflow = match draft.into {
         LaunchInto::Task(_) => None,
-        LaunchInto::NewTask | LaunchInto::Draft(_) => Some(workflow.unwrap_or(Workflow::ALL[0])),
+        LaunchInto::NewTask | LaunchInto::Draft(_) => Some(
+            draft
+                .workflow
+                .or_else(|| task.and_then(Workflow::of_draft))
+                .unwrap_or(Workflow::ALL[0]),
+        ),
     };
     let directory = draft
         .directory
@@ -455,10 +460,7 @@ pub(crate) fn launch_write(
     now_ms: i64,
 ) -> Result<(SessionTarget, WriteKind), LaunchRefused> {
     let plan = resolve_launch(store, here, draft, user, now_ms).ok_or(LaunchRefused::NotLoaded)?;
-    let row = match &draft.into {
-        LaunchInto::NewTask => None,
-        LaunchInto::Draft(task) | LaunchInto::Task(task) => store.home.task(task),
-    };
+    let row = draft.into.task().and_then(|task| store.home.task(task));
     if row.is_some_and(|task| task.workspace_id.is_some()) {
         return Err(LaunchRefused::ProjectTask);
     }
@@ -515,30 +517,25 @@ pub(crate) fn launch_write(
         permissions_mode: plan.permissions_mode,
     };
     let session = SessionId::from(run.session);
-    let (task, request) = match &draft.into {
-        LaunchInto::Task(task) => (
-            task.clone(),
-            LaunchRequest::Session(LaunchSessionRequest {
-                task: task.clone(),
-                prompt: prompt.to_owned(),
-                run,
-            }),
-        ),
-        LaunchInto::NewTask | LaunchInto::Draft(_) => {
-            let task = match &draft.into {
-                LaunchInto::Draft(task) => task.clone(),
-                _ => TaskId::from(Uuid::now_v7()),
-            };
-            let request = new_task(
-                &task,
-                row,
-                prompt,
-                plan.workflow.unwrap_or(Workflow::ALL[0]),
-                run,
-                &slug_suffix(),
-            );
-            (task, LaunchRequest::Task(request))
-        }
+    let task = draft
+        .into
+        .task()
+        .cloned()
+        .unwrap_or_else(|| TaskId::from(Uuid::now_v7()));
+    let request = match draft.into {
+        LaunchInto::Task(_) => LaunchRequest::Session(LaunchSessionRequest {
+            task: task.clone(),
+            prompt: prompt.to_owned(),
+            run,
+        }),
+        LaunchInto::NewTask | LaunchInto::Draft(_) => LaunchRequest::Task(new_task(
+            &task,
+            row,
+            prompt,
+            plan.workflow.unwrap_or(Workflow::ALL[0]),
+            run,
+            &slug_suffix(),
+        )),
     };
     let target = SessionTarget { task, session };
     let draft = draft.clone();
@@ -693,16 +690,6 @@ fn below_floor(host: &Host) -> Option<String> {
     };
     let (found, floor) = (cli_version(version)?, cli_version(DAEMON_VERSION_FLOOR)?);
     (found < floor).then(|| version.to_owned())
-}
-
-/// Whether a `capabilities` array in its text form, `{a,b}`, names the mirror capability.
-pub(crate) fn mirrors_only(capabilities: Option<&str>) -> bool {
-    capabilities.is_some_and(|names| {
-        names
-            .trim_matches(['{', '}'])
-            .split(',')
-            .any(|name| name.trim_matches('"') == ATTACHED_SESSIONS_ONLY)
-    })
 }
 
 /// `major.minor.patch` with an optional `v` and prerelease or build suffix, which the floor
@@ -905,15 +892,6 @@ mod tests {
         ] {
             assert_eq!(below_floor(&host(Some(version))), None, "{version}");
         }
-    }
-
-    #[test]
-    fn a_mirror_host_is_read_from_the_array_column() {
-        assert!(mirrors_only(Some("{attachedSessionsOnly}")));
-        assert!(mirrors_only(Some("{\"x\",\"attachedSessionsOnly\"}")));
-        assert!(!mirrors_only(Some("{attachedSessionsOnlyNot}")));
-        assert!(!mirrors_only(Some("{}")));
-        assert!(!mirrors_only(None));
     }
 
     #[test]

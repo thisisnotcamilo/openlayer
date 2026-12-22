@@ -1,8 +1,17 @@
-//! Which transcript items a session can fork from, as the web's `useSessionForkMode` decides.
+//! Which transcript items a session can fork from, as the web's `useSessionForkMode` decides,
+//! and the write that forks it.
 //! The server checks again; this keeps the key from offering a fork it refuses.
 
-use crate::domain::EventId;
+use uuid::Uuid;
+
+use crate::api::ForkRequest;
+use crate::domain::{EventId, HostState, SessionId};
+use crate::sessions::access::cannot_prompt;
+use crate::sessions::host_of;
 use crate::sessions::transcript::{TranscriptItem, is_injected_user_text};
+use crate::sessions::turns::ItemKey;
+use crate::store::Store;
+use crate::writes::{SessionTarget, WriteKind};
 
 /// The agents the daemon launches, the only ones `sessions.v2.fork` accepts
 /// (`LAUNCHABLE_CODING_AGENT_VALUES`).
@@ -31,6 +40,14 @@ pub struct ForkPoint {
     pub text: String,
 }
 
+/// What the user composed for a fork. It branches before the user message `at`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForkDraft {
+    pub at: EventId,
+    pub text: String,
+    pub archive_source: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForkRefused {
     Agent,
@@ -45,7 +62,85 @@ pub enum ForkRefused {
     Empty,
 }
 
-pub(crate) fn fork_point_among<'a>(
+/// The fork point under the item `key`, once every rule but the text holds.
+pub(crate) fn fork_point(
+    store: &Store,
+    target: &SessionTarget,
+    key: &ItemKey,
+    user: Option<&str>,
+    now_ms: i64,
+) -> Result<ForkPoint, ForkRefused> {
+    forkable(store, target, user, now_ms)?;
+    let turns = store
+        .sessions
+        .followed(&target.session)
+        .filter(|followed| {
+            followed
+                .events
+                .as_ref()
+                .is_some_and(|events| events.health.loaded)
+        })
+        .map(|followed| followed.transcript.turns())
+        .ok_or(ForkRefused::NotLoaded)?;
+    let index = turns
+        .iter()
+        .flat_map(|turn| &turn.keys)
+        .position(|k| k == key)
+        .ok_or(ForkRefused::NotUserMessage)?;
+    fork_point_among(turns.iter().flat_map(|turn| &turn.items), index)
+}
+
+/// The new session's target, and the write that creates it.
+pub(crate) fn fork_write(
+    store: &Store,
+    source: &SessionTarget,
+    draft: &ForkDraft,
+    user: Option<&str>,
+    now_ms: i64,
+) -> Result<(SessionTarget, WriteKind), ForkRefused> {
+    let agent = forkable(store, source, user, now_ms)?;
+    if draft.text.trim().is_empty() {
+        return Err(ForkRefused::Empty);
+    }
+    let request = ForkRequest {
+        session: Uuid::now_v7(),
+        event: Uuid::now_v7(),
+        source: source.session.clone(),
+        draft: ForkDraft {
+            text: draft.text.trim().to_owned(),
+            ..draft.clone()
+        },
+        agent,
+    };
+    let target = SessionTarget {
+        task: source.task.clone(),
+        session: SessionId::from(request.session),
+    };
+    Ok((target, WriteKind::Fork { request }))
+}
+
+fn forkable(
+    store: &Store,
+    target: &SessionTarget,
+    user: Option<&str>,
+    now_ms: i64,
+) -> Result<ForkableAgent, ForkRefused> {
+    let session = store
+        .home
+        .session(&target.task, &target.session)
+        .ok_or(ForkRefused::NotLoaded)?;
+    let agent = ForkableAgent::parse(&session.coding_agent).ok_or(ForkRefused::Agent)?;
+    if cannot_prompt(session, user, now_ms) {
+        return Err(ForkRefused::NoAccess);
+    }
+    let host = host_of(store, session, now_ms);
+    if host.is_some_and(|host| host.state == HostState::Offline) {
+        return Err(ForkRefused::HostOffline);
+    }
+    Ok(agent)
+}
+
+fn fork_point_among<'a>(
     items: impl IntoIterator<Item = &'a TranscriptItem>,
     index: usize,
 ) -> Result<ForkPoint, ForkRefused> {

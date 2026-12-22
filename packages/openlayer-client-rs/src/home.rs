@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::board::{ListRow, ScopeMode, TaskScope, activity_minute};
 use crate::client::Want;
-use crate::domain::{Member, Session, SessionId, Task, TaskId};
+use crate::domain::{Member, Session, SessionId, Task, TaskId, host_label};
 use crate::sessions::launch::StoredDefaults;
 use crate::store::{Synced, Table};
 use crate::sync::{Delta, Route, Rows};
@@ -32,6 +32,13 @@ pub(crate) fn wanted_for_task(task: &TaskId, approvals_of: Option<&SessionId>) -
 }
 
 impl HomeTables {
+    /// The web labels a host with the user's nickname first (useCodingAgentSetupHost).
+    pub(crate) fn host_label<'a>(&'a self, id: &'a str, name: Option<&'a str>) -> &'a str {
+        self.host_aliases
+            .get(id)
+            .map_or_else(|| host_label(name, id), String::as_str)
+    }
+
     pub(crate) fn apply(&mut self, route: &Route, delta: Delta) {
         match (route, delta.upserts) {
             (Route::Tasks, Rows::Tasks(rows)) => {
