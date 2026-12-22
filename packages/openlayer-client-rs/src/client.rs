@@ -25,7 +25,7 @@ use crate::feedback::ExportMode;
 use crate::sessions::SessionPatch;
 use crate::sessions::fork::{self, ForkDraft, ForkPoint, ForkRefused};
 use crate::sessions::launch::{
-    self, Here, LaunchDraft, LaunchInto, LaunchPlan, LaunchRefused, StoredDefaults,
+    self, Here, LaunchChoices, LaunchDraft, LaunchInto, LaunchPlan, LaunchRefused, StoredDefaults,
 };
 use crate::sessions::live::{Gap, LiveStatus, StreamValue};
 use crate::sessions::turns::ItemKey;
@@ -503,11 +503,11 @@ impl Client {
     }
 
     /// `None` while the hosts and the defaults load.
-    pub fn launch_plan(&self, draft: &LaunchDraft) -> Option<LaunchPlan> {
+    pub fn launch_plan(&self, choices: &LaunchChoices) -> Option<LaunchPlan> {
         launch::resolve_launch(
             &self.store,
             &self.here,
-            draft,
+            choices,
             self.me_id(),
             wall_clock_ms(),
         )

@@ -95,26 +95,30 @@ impl LaunchInto {
 
 /// What the user chose. `None` takes the default, which follows the rows as they load.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LaunchDraft {
+pub struct LaunchChoices {
     pub into: LaunchInto,
-    pub prompt: String,
     pub workflow: Option<Workflow>,
     pub host: Option<HostId>,
     pub directory: Option<String>,
     pub model: Option<String>,
 }
 
-impl LaunchDraft {
+impl LaunchChoices {
     pub fn new(into: LaunchInto) -> Self {
         Self {
             into,
-            prompt: String::new(),
             workflow: None,
             host: None,
             directory: None,
             model: None,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaunchDraft {
+    pub choices: LaunchChoices,
+    pub prompt: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,7 +130,7 @@ pub struct LaunchHost {
     too_old: Option<String>,
 }
 
-/// The defaults and the choices of a [`LaunchDraft`], resolved against the rows.
+/// The defaults and the choices of a launch, resolved against the rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchPlan {
     /// `None` for a session on an existing task, which keeps the task's.
@@ -224,7 +228,7 @@ fn first_session(workflow: Workflow, title: &str, slug: &str, prompt: &str) -> F
 pub(crate) fn resolve_launch(
     store: &Store,
     here: &Here,
-    draft: &LaunchDraft,
+    choices: &LaunchChoices,
     user: Option<&str>,
     now_ms: i64,
 ) -> Option<LaunchPlan> {
@@ -233,11 +237,11 @@ pub(crate) fn resolve_launch(
     if !synced.health.loaded {
         return None;
     }
-    let task = match draft.into.task() {
+    let task = match choices.into.task() {
         Some(task) => Some(store.home.task(task)?),
         None => None,
     };
-    let mine: Vec<&Session> = match &draft.into {
+    let mine: Vec<&Session> = match &choices.into {
         LaunchInto::Task(task) => store.home.sessions_of(task),
         LaunchInto::NewTask | LaunchInto::Draft(_) => store.home.sessions_by_recency(),
     }
@@ -265,19 +269,19 @@ pub(crate) fn resolve_launch(
         })
         .collect();
     hosts.sort_by_cached_key(|host| (host_rank(host.state), host.label.to_lowercase()));
-    let host = preferred_host(&hosts, draft, &mine);
+    let host = preferred_host(&hosts, choices, &mine);
     let host_id = host.map(|index| hosts[index].id.as_str());
 
-    let workflow = match draft.into {
+    let workflow = match choices.into {
         LaunchInto::Task(_) => None,
         LaunchInto::NewTask | LaunchInto::Draft(_) => Some(
-            draft
+            choices
                 .workflow
                 .or_else(|| task.and_then(Workflow::of_draft))
                 .unwrap_or(Workflow::ALL[0]),
         ),
     };
-    let directory = draft
+    let directory = choices
         .directory
         .clone()
         .unwrap_or_else(|| default_directory(here, task, &mine, host_id, user));
@@ -286,7 +290,7 @@ pub(crate) fn resolve_launch(
         .iter()
         .find(|row| Some(row.host_id.as_str()) == host_id)
         .and_then(|row| row.supported_models.clone());
-    let chosen = choose_model(defaults, draft.model.as_deref(), catalog);
+    let chosen = choose_model(defaults, choices.model.as_deref(), catalog);
     Some(LaunchPlan {
         permissions_mode: workflow.map_or(PermissionsMode::Default, Workflow::permissions_mode),
         workflow,
@@ -390,16 +394,20 @@ fn host_rank(state: HostState) -> u8 {
 /// `pickPreferredHostId`: the choice, else the last one used, else this device, else the first
 /// online. A session on a task prefers the last one used only while it is online
 /// (DraftLauncher), because the server refuses it otherwise.
-fn preferred_host(hosts: &[LaunchHost], draft: &LaunchDraft, mine: &[&Session]) -> Option<usize> {
+fn preferred_host(
+    hosts: &[LaunchHost],
+    choices: &LaunchChoices,
+    mine: &[&Session],
+) -> Option<usize> {
     let find = |id: &str| hosts.iter().position(|host| host.id == id);
     let online = |index: &usize| hosts[*index].state != HostState::Offline;
-    let needs_online = matches!(draft.into, LaunchInto::Task(_));
+    let needs_online = matches!(choices.into, LaunchInto::Task(_));
     let last_used = mine
         .iter()
         .find_map(|session| session.host_id.as_deref())
         .and_then(find);
     let this_device = hosts.iter().position(|host| host.this_device);
-    draft
+    choices
         .host
         .as_deref()
         .and_then(find)
@@ -459,12 +467,17 @@ pub(crate) fn launch_write(
     user: Option<&str>,
     now_ms: i64,
 ) -> Result<(SessionTarget, WriteKind), LaunchRefused> {
-    let plan = resolve_launch(store, here, draft, user, now_ms).ok_or(LaunchRefused::NotLoaded)?;
-    let row = draft.into.task().and_then(|task| store.home.task(task));
+    let plan = resolve_launch(store, here, &draft.choices, user, now_ms)
+        .ok_or(LaunchRefused::NotLoaded)?;
+    let row = draft
+        .choices
+        .into
+        .task()
+        .and_then(|task| store.home.task(task));
     if row.is_some_and(|task| task.workspace_id.is_some()) {
         return Err(LaunchRefused::ProjectTask);
     }
-    if let (LaunchInto::Draft(_), Some(task)) = (&draft.into, row)
+    if let (LaunchInto::Draft(_), Some(task)) = (&draft.choices.into, row)
         && (task.ticket_provider.is_some()
             || task.worktree_timing.as_deref() == Some("now")
             || Workflow::of_draft(task).is_none())
@@ -483,7 +496,7 @@ pub(crate) fn launch_write(
             floor: DAEMON_VERSION_FLOOR,
         });
     }
-    let into_task = matches!(draft.into, LaunchInto::Task(_));
+    let into_task = matches!(draft.choices.into, LaunchInto::Task(_));
     if into_task && host.state == HostState::Offline {
         return Err(LaunchRefused::HostOffline {
             host: host.label.clone(),
@@ -518,11 +531,12 @@ pub(crate) fn launch_write(
     };
     let session = SessionId::from(run.session);
     let task = draft
+        .choices
         .into
         .task()
         .cloned()
         .unwrap_or_else(|| TaskId::from(Uuid::now_v7()));
-    let request = match draft.into {
+    let request = match draft.choices.into {
         LaunchInto::Task(_) => LaunchRequest::Session(LaunchSessionRequest {
             task: task.clone(),
             prompt: prompt.to_owned(),

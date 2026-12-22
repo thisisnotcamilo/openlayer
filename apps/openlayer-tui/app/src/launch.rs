@@ -1,6 +1,7 @@
 use openlayer_client::view::SlashCommand;
 use openlayer_client::{
-    LaunchDraft, LaunchInto, LaunchPlan, LaunchRefused, SessionId, SessionTarget, TaskId,
+    LaunchChoices, LaunchDraft, LaunchInto, LaunchPlan, LaunchRefused, SessionId, SessionTarget,
+    TaskId,
 };
 
 use super::session::{Composer, open as open_session, remember_screen};
@@ -25,18 +26,17 @@ pub enum LaunchMode {
 
 #[derive(Debug)]
 pub struct LaunchScreen {
-    /// Its prompt is empty until the launch: the composer holds the text.
-    choices: LaunchDraft,
+    choices: LaunchChoices,
     pub composer: Composer,
     pub mode: LaunchMode,
     pub field: LaunchField,
 }
 
 impl LaunchScreen {
-    fn new(choices: LaunchDraft) -> Self {
+    fn new(LaunchDraft { choices, prompt }: LaunchDraft) -> Self {
         let mut composer = Composer::default();
-        if !choices.prompt.is_empty() {
-            composer.restore(&choices.prompt);
+        if !prompt.is_empty() {
+            composer.restore(&prompt);
         }
         let mut screen = Self {
             choices,
@@ -44,7 +44,6 @@ impl LaunchScreen {
             mode: LaunchMode::Prompt,
             field: LaunchField::Host,
         };
-        screen.choices.prompt.clear();
         screen.field = screen.fields()[0];
         screen
     }
@@ -53,7 +52,7 @@ impl LaunchScreen {
         &self.choices.into
     }
 
-    pub fn choices(&self) -> &LaunchDraft {
+    pub fn choices(&self) -> &LaunchChoices {
         &self.choices
     }
 
@@ -80,7 +79,7 @@ impl LaunchScreen {
     }
 
     fn is_untouched(&self) -> bool {
-        self.composer.is_blank() && self.choices == LaunchDraft::new(self.choices.into.clone())
+        self.composer.is_blank() && self.choices == LaunchChoices::new(self.choices.into.clone())
     }
 
     fn step(&mut self, plan: &LaunchPlan, forward: bool) {
@@ -121,17 +120,20 @@ impl LaunchScreen {
 pub(super) fn open(app: &mut App, into: LaunchInto) {
     remember_screen(app);
     let screen = app.launches.remove(&into).unwrap_or_else(|| {
-        let mut choices = LaunchDraft::new(into);
-        if let LaunchInto::Draft(task) = &choices.into {
+        let prompt = match &into {
             // The web saves a draft's prompt there.
-            choices.prompt = app
+            LaunchInto::Draft(task) => app
                 .client
                 .task_view(task)
                 .task
                 .and_then(|task| task.ticket_description.clone())
-                .unwrap_or_default();
-        }
-        LaunchScreen::new(choices)
+                .unwrap_or_default(),
+            LaunchInto::NewTask | LaunchInto::Task(_) => String::new(),
+        };
+        LaunchScreen::new(LaunchDraft {
+            choices: LaunchChoices::new(into),
+            prompt,
+        })
     });
     app.screen = Screen::Launch(screen);
 }
@@ -283,8 +285,8 @@ pub(super) fn launch(app: &mut App) {
         return;
     };
     let draft = LaunchDraft {
+        choices: screen.choices.clone(),
         prompt: screen.composer.text().to_owned(),
-        ..screen.choices.clone()
     };
     match app.client.launch(&draft) {
         Ok(created) => {
@@ -299,7 +301,7 @@ pub(super) fn launch(app: &mut App) {
 /// what was typed in it since. Another launch begun meanwhile keeps its choices.
 pub(super) fn launch_refused(app: &mut App, session: &SessionId, draft: LaunchDraft) {
     let shown = shows(app, session);
-    let into = draft.into.clone();
+    let into = draft.choices.into.clone();
     let prompt = draft.prompt.clone();
     if shown {
         remember_screen(app);

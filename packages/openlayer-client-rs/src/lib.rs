@@ -65,7 +65,8 @@ pub use models::ModelOption;
 pub use sessions::SessionPatch;
 pub use sessions::fork::{ForkDraft, ForkPoint, ForkRefused};
 pub use sessions::launch::{
-    Here, LaunchDraft, LaunchHost, LaunchInto, LaunchPlan, LaunchRefused, Workflow, these_hosts,
+    Here, LaunchChoices, LaunchDraft, LaunchHost, LaunchInto, LaunchPlan, LaunchRefused, Workflow,
+    these_hosts,
 };
 pub use writes::{
     AnswerRefused, ArtifactTarget, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused,
