@@ -9,4 +9,8 @@ It includes the following code under the MIT License. Each folder keeps its own 
   packages/y-durable-streams   Copyright (c) 2025 durable-stream
   tools/oxlint/anti-slop       Copyright (c) 2026 Dillon Mulroy
 
+Its tests include the Inter font under the SIL Open Font License 1.1, with its LICENSE file.
+
+  packages/openlayer-render-rs/tests/fonts   Copyright (c) 2016 The Inter Project Authors
+
 openlayer is a modified fork of humanlayer/humanlayer (https://github.com/humanlayer/humanlayer), renamed to openlayer by thisisnotcamilo.

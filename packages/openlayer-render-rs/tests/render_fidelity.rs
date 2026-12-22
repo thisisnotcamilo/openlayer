@@ -2,9 +2,11 @@
 //! study that chose these renderers. Its scores are the floors here.
 //!
 //! - Synthetic fixtures (`apps/openlayer-tui/corpus/local`) against committed Chrome
-//!   references in `tests/render-references`, made by `scripts/render-references.mjs`.
+//!   references in `tests/render-references`, made by `scripts/render-references.mjs`. The
+//!   candidates draw with `tests/fonts`, so the scores do not depend on the machine's fonts.
 //! - OD-97 against references made by the same script under
-//!   `$OPENLAYER_TUI_CORPUS/render-references`, skipped when absent.
+//!   `$OPENLAYER_TUI_CORPUS/render-references`, skipped when absent. Both sides draw with the
+//!   system's fonts, so its floors hold only on the machine that made the references.
 //!
 //! Blitz and SSIM are slow without optimization; run with `cargo test --release`.
 
@@ -163,15 +165,24 @@ fn work_for(path: &Path, theme: Theme) -> Work {
     }
 }
 
-fn score_all(sources: &[PathBuf], refs: &Path, theme: Theme) -> Vec<(String, Score)> {
-    let service = RenderService::start().unwrap();
+const FONTS: &[&[u8]] = &[
+    include_bytes!("fonts/Inter-Regular.ttf"),
+    include_bytes!("fonts/Inter-Bold.ttf"),
+];
+
+fn score_all(
+    service: &RenderService,
+    sources: &[PathBuf],
+    refs: &Path,
+    theme: Theme,
+) -> Vec<(String, Score)> {
     sources
         .iter()
         .map(|path| {
             let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
             let reference = image::open(refs.join(format!("{stem}.png"))).unwrap();
             let key = format!("{stem}-{theme:?}");
-            let candidate = DynamicImage::ImageRgba8(render(&service, &key, work_for(path, theme)));
+            let candidate = DynamicImage::ImageRgba8(render(service, &key, work_for(path, theme)));
             // Set RENDER_DUMP_DIR to look at the candidates; keep it outside git for OD-97.
             if let Some(dir) = std::env::var_os("RENDER_DUMP_DIR") {
                 candidate
@@ -254,28 +265,43 @@ const HTML_BANDS: &[(&str, usize, usize)] = &[
     ("mockup-form-flex", 1, 1),
     ("mockup-kanban", 0, 0),
     ("mockup-mobile-cards", 0, 0),
-    ("mockup-svg-diagram", 1, 2),
+    ("mockup-svg-diagram", 1, 1),
     ("mockup-table-sticky", 3, 3),
 ];
 
 #[test]
 fn synthetic_mermaid_dark_stays_in_its_bands() {
     let sources = files(&repo_path("apps/openlayer-tui/corpus/local/mermaid"), "mmd");
-    let scores = score_all(&sources, &references("mermaid-dark"), Theme::Dark);
+    let scores = score_all(
+        &RenderService::start_with_fonts(FONTS).unwrap(),
+        &sources,
+        &references("mermaid-dark"),
+        Theme::Dark,
+    );
     assert_bands(&scores, MERMAID_DARK_BANDS);
 }
 
 #[test]
 fn synthetic_mermaid_light_stays_in_its_bands() {
     let sources = files(&repo_path("apps/openlayer-tui/corpus/local/mermaid"), "mmd");
-    let scores = score_all(&sources, &references("mermaid-light"), Theme::Light);
+    let scores = score_all(
+        &RenderService::start_with_fonts(FONTS).unwrap(),
+        &sources,
+        &references("mermaid-light"),
+        Theme::Light,
+    );
     assert_bands(&scores, MERMAID_LIGHT_BANDS);
 }
 
 #[test]
 fn synthetic_mockups_stay_in_their_bands() {
     let sources = files(&repo_path("apps/openlayer-tui/corpus/local/html"), "html");
-    let scores = score_all(&sources, &references("html"), Theme::Light);
+    let scores = score_all(
+        &RenderService::start_with_fonts(FONTS).unwrap(),
+        &sources,
+        &references("html"),
+        Theme::Light,
+    );
     assert_bands(&scores, HTML_BANDS);
 }
 
@@ -345,8 +371,9 @@ fn od97_scores_do_not_regress_from_s5() {
     // fixed nodeBorder, so nodes have borders, and they clip short pages to the
     // document height instead of padding them to the 800 px viewport.
     let refs = corpus.join("render-references");
-    let mermaid = score_all(&diagrams, &refs.join("mermaid-dark"), Theme::Dark);
-    let html = score_all(&mockups, &refs.join("html"), Theme::Light);
+    let service = RenderService::start().unwrap();
+    let mermaid = score_all(&service, &diagrams, &refs.join("mermaid-dark"), Theme::Dark);
+    let html = score_all(&service, &mockups, &refs.join("html"), Theme::Light);
     for (i, (_, s)) in mermaid.iter().chain(&html).enumerate() {
         eprintln!("item {i:02} ssim={:.3} banded={:.3}", s.ssim, s.banded);
     }

@@ -2,8 +2,13 @@
 // Chrome. Tooling only: the TUI never runs a browser.
 //
 // Usage, from the repo root:
-//   bun packages/openlayer-render-rs/scripts/render-references.mjs <mmd-dir> <html-dir> <out-dir>
+//   bun packages/openlayer-render-rs/scripts/render-references.mjs <mmd-dir> <html-dir> <out-dir> [<regular.ttf> <bold.ttf>]
 // Writes <out>/mermaid-dark/<stem>.png, <out>/mermaid-light/<stem>.png, <out>/html/<stem>.png.
+// The browser is the Chromium that playwright-core pins; install it with that package's
+// `cli.js install chromium-headless-shell`. With the two font files, the HTML pages are drawn with
+// them instead of the system's fonts; the committed ones use those in tests/fonts. Diagrams always
+// use the system's fonts, and the committed ones come from macOS: merman lays text out with its own
+// metrics, which match the macOS font's line height and not Inter's.
 // Commit only references of synthetic fixtures, never of real task data.
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -16,7 +21,8 @@ const playwrightDir = readdirSync(bunModules).find((d) => d.startsWith('playwrig
 const playwright = await import(join(bunModules, playwrightDir, 'node_modules/playwright-core/index.mjs'))
 const mermaidJs = join(bunModules, 'mermaid@11.16.0/node_modules/mermaid/dist/mermaid.min.js')
 
-const [mmdDir, htmlDir, outDir] = process.argv.slice(2)
+const [mmdDir, htmlDir, outDir, ...fontFiles] = process.argv.slice(2)
+const fonts = fontFiles.map((file) => readFileSync(file).toString('base64'))
 
 // Must match `palette()` in src/renderers.rs.
 const PALETTES = {
@@ -61,15 +67,42 @@ const mermaidConfig = (p) => ({
 	securityLevel: 'strict',
 })
 
-const browser = await playwright.chromium.launch({ channel: 'chrome' })
-const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1, colorScheme: 'light' })
+const browser = await playwright.chromium.launch()
+const page = await browser.newPage({
+	viewport: { width: 1200, height: 800 },
+	deviceScaleFactor: 1,
+	colorScheme: 'light',
+})
+
+// CSS cannot redefine a generic family, so the page's styles are rewritten to name the pinned one.
+const pinFonts = () =>
+	page.evaluate(async (fonts) => {
+		if (fonts.length === 0) return
+		for (const [index, weight] of ['400', '700'].entries()) {
+			const face = new FontFace('Pinned', `url(data:font/ttf;base64,${fonts[index]})`, { weight })
+			document.fonts.add(await face.load())
+		}
+		for (const style of document.querySelectorAll('style')) {
+			style.textContent = style.textContent.replace(
+				/\b(ui-sans-serif|system-ui|sans-serif|monospace)\b/g,
+				'Pinned',
+			)
+		}
+		const defaults = document.createElement('style')
+		defaults.textContent = 'html, button, input, select, textarea { font-family: Pinned }'
+		document.head.prepend(defaults)
+	}, fonts)
 
 for (const [theme, palette] of Object.entries(PALETTES)) {
 	const dir = join(outDir, `mermaid-${theme}`)
 	mkdirSync(dir, { recursive: true })
-	await page.setContent(`<html><body style="margin:0;background:${palette.bg}"><div id="c" style="width:1200px"></div></body></html>`)
+	await page.setContent(
+		`<html><body style="margin:0;background:${palette.bg}"><div id="c" style="width:1200px"></div></body></html>`,
+	)
 	await page.addScriptTag({ content: readFileSync(mermaidJs, 'utf8') })
-	for (const f of readdirSync(mmdDir).filter((f) => f.endsWith('.mmd')).sort()) {
+	for (const f of readdirSync(mmdDir)
+		.filter((f) => f.endsWith('.mmd'))
+		.sort()) {
 		const stem = basename(f, '.mmd')
 		const error = await page.evaluate(
 			async ([code, cfg, id]) => {
@@ -98,13 +131,20 @@ for (const [theme, palette] of Object.entries(PALETTES)) {
 }
 
 mkdirSync(join(outDir, 'html'), { recursive: true })
-for (const f of readdirSync(htmlDir).filter((f) => f.endsWith('.html')).sort()) {
+for (const f of readdirSync(htmlDir)
+	.filter((f) => f.endsWith('.html'))
+	.sort()) {
 	const stem = basename(f, '.html')
 	await page.goto('file://' + resolve(htmlDir, f))
+	await pinFonts()
 	// The document's own height, like the renderer, instead of at least the 800 px viewport
 	// that a full-page screenshot pads short pages to.
 	const height = await page.evaluate(() => Math.ceil(document.documentElement.getBoundingClientRect().height))
-	await page.screenshot({ path: join(outDir, 'html', `${stem}.png`), fullPage: true, clip: { x: 0, y: 0, width: 1200, height: Math.max(height, 1) } })
+	await page.screenshot({
+		path: join(outDir, 'html', `${stem}.png`),
+		fullPage: true,
+		clip: { x: 0, y: 0, width: 1200, height: Math.max(height, 1) },
+	})
 	console.log('html', stem)
 }
 await browser.close()

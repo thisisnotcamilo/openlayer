@@ -87,7 +87,7 @@ static HTML_FONTS: LazyLock<Mutex<blitz_dom::FontContext>> =
     LazyLock::new(|| Mutex::new(blitz_dom::FontContext::default()));
 
 pub(super) fn preload_fonts() {
-    let resolvers = svg_resolvers();
+    let resolvers = svg_resolvers(&SVG_FONTS);
     // A text node forces the lazy font database to load.
     let svg =
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><text>a</text></svg>"#;
@@ -102,14 +102,14 @@ fn html_font_context() -> blitz_dom::FontContext {
         .clone()
 }
 
-fn svg_resolvers() -> usvg::Resolvers<'static> {
+fn svg_resolvers(fonts: &usvg::FontdbResolver) -> usvg::Resolvers<'_> {
     usvg::Resolvers {
         image_href: usvg::ImageHrefResolver {
             resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
             // Artifacts are untrusted: an `<image href>` must never read a local file.
             resolve_string: Box::new(|_, _, _| None),
         },
-        font: &*SVG_FONTS,
+        font: fonts,
     }
 }
 
@@ -118,6 +118,8 @@ pub(super) struct Renderers {
     mermaid_dark: merman::Renderer,
     /// One per thread, so the pool keeps two live documents.
     page: Option<(protocol::Page, Page)>,
+    /// Drawn with instead of the system's fonts, so a score is the same on every machine.
+    pinned_fonts: Option<(usvg::FontdbResolver, blitz_dom::FontContext)>,
 }
 
 impl Renderers {
@@ -126,7 +128,47 @@ impl Renderers {
             mermaid_light: mermaid_renderer(Theme::Light),
             mermaid_dark: mermaid_renderer(Theme::Dark),
             page: None,
+            pinned_fonts: None,
         }
+    }
+
+    /// `fonts` are the faces of one family, which answers every generic family.
+    #[cfg(feature = "bench")]
+    pub fn with_fonts(fonts: &'static [&'static [u8]]) -> Self {
+        let mut html = blitz_dom::build_single_font_ctx(fonts[0]);
+        for font in &fonts[1..] {
+            html.collection
+                .register_fonts(peniko::Blob::new(Arc::new(*font)), None);
+        }
+        let svg = usvg::FontdbResolver::new(move || {
+            let mut db = usvg::fontdb::Database::new();
+            for font in fonts {
+                db.load_font_data(font.to_vec());
+            }
+            let family = db.faces().next().expect("a font face").families[0]
+                .0
+                .clone();
+            db.set_sans_serif_family(family.as_str());
+            db.set_serif_family(family.as_str());
+            db.set_monospace_family(family);
+            db
+        });
+        Self {
+            pinned_fonts: Some((svg, html)),
+            ..Self::new()
+        }
+    }
+
+    fn svg_fonts(&self) -> &usvg::FontdbResolver {
+        self.pinned_fonts
+            .as_ref()
+            .map_or(&*SVG_FONTS, |(svg, _)| svg)
+    }
+
+    fn html_fonts(&self) -> blitz_dom::FontContext {
+        self.pinned_fonts
+            .as_ref()
+            .map_or_else(html_font_context, |(_, html)| html.clone())
     }
 
     pub fn measure(&mut self, page: &protocol::Page) -> PageMeasure {
@@ -151,7 +193,10 @@ impl Renderers {
             // Drop the old document before building the next, so a thread never holds two.
             self.page = None;
             let target = Target::new(page.width_css, None, page.scale);
-            self.page = Some((page.clone(), Page::lay_out(&page.html, &target, page.theme)));
+            self.page = Some((
+                page.clone(),
+                Page::lay_out(&page.html, &target, page.theme, self.html_fonts()),
+            ));
         }
         &mut self.page.as_mut().expect("just laid out").1
     }
@@ -160,14 +205,14 @@ impl Renderers {
         let target = Target::new(fit.width_css, fit.max_height_css, fit.scale);
         match source {
             PictureSource::Image(bytes) => render_image(bytes, &target),
-            PictureSource::Svg(text) => render_svg(text, &target, None),
+            PictureSource::Svg(text) => render_svg(text, &target, None, self.svg_fonts()),
             PictureSource::Mermaid(source) => {
                 let engine = match fit.theme {
                     Theme::Light => &self.mermaid_light,
                     Theme::Dark => &self.mermaid_dark,
                 };
                 let svg = mermaid_to_svg(engine, source)?;
-                render_svg(&svg, &target, Some(palette(fit.theme).bg))
+                render_svg(&svg, &target, Some(palette(fit.theme).bg), self.svg_fonts())
                     .map_err(|_| RenderFault::InvalidMermaid)
             }
         }
@@ -297,8 +342,13 @@ fn rgba_rows(image: &DynamicImage, rows: u32) -> Raster {
 
 /// Draws at natural CSS size times the scale, shrunk to fit the box like the web's
 /// `max-width: 100%`.
-fn render_svg(text: &str, target: &Target, background: Option<Rgb>) -> Result<Raster, RenderFault> {
-    let resolvers = svg_resolvers();
+fn render_svg(
+    text: &str,
+    target: &Target,
+    background: Option<Rgb>,
+    fonts: &usvg::FontdbResolver,
+) -> Result<Raster, RenderFault> {
+    let resolvers = svg_resolvers(fonts);
     let tree = usvg::Tree::from_str(text, &usvg::Options::default(), &resolvers)
         .map_err(|_| RenderFault::InvalidSvg)?;
     let size = tree.size();
@@ -435,7 +485,7 @@ static SCRIPT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)<script\b").expect("valid regex"));
 
 impl Page {
-    fn lay_out(text: &str, target: &Target, theme: Theme) -> Self {
+    fn lay_out(text: &str, target: &Target, theme: Theme, fonts: blitz_dom::FontContext) -> Self {
         use blitz_traits::shell::{ColorScheme, Viewport};
         let scheme = match theme {
             Theme::Light => ColorScheme::Light,
@@ -448,7 +498,7 @@ impl Page {
         let refused = Arc::new(AtomicBool::new(false));
         let config = blitz_dom::DocumentConfig {
             viewport: Some(Viewport::new(width, 800, scale, scheme)),
-            font_ctx: Some(html_font_context()),
+            font_ctx: Some(fonts),
             net_provider: Some(Arc::new(DataUrlOnly {
                 refused: Arc::clone(&refused),
             })),
@@ -817,7 +867,12 @@ mod tests {
     }
 
     fn paint_page(html: &str, width_css: u32, scale: f32, theme: Theme) -> Raster {
-        let mut page = Page::lay_out(html, &target(width_css, None, scale), theme);
+        let mut page = Page::lay_out(
+            html,
+            &target(width_css, None, scale),
+            theme,
+            html_font_context(),
+        );
         page.paint(0, page.height_px()).unwrap()
     }
 
@@ -886,7 +941,12 @@ mod tests {
     const SLICE_PX: NonZeroU32 = NonZeroU32::new(512).unwrap();
 
     fn assert_seamless(html: &str) -> u32 {
-        let mut page = Page::lay_out(html, &target(600, None, 2.0), Theme::Light);
+        let mut page = Page::lay_out(
+            html,
+            &target(600, None, 2.0),
+            Theme::Light,
+            html_font_context(),
+        );
         let whole = page.paint(0, page.height_px()).unwrap();
         let mut stitched = Vec::new();
         let mut slices = 0;
@@ -937,7 +997,12 @@ mod tests {
         // Given a page 1001 CSS px tall, which ends partway into its fourth 256 px slice
         assert_eq!(assert_seamless(&boxes_page(1001)), 4);
         // Then the last slice holds only the rows left: 1001 - 768 = 233 CSS px at 2x
-        let mut page = Page::lay_out(&boxes_page(1001), &target(600, None, 2.0), Theme::Light);
+        let mut page = Page::lay_out(
+            &boxes_page(1001),
+            &target(600, None, 2.0),
+            Theme::Light,
+            html_font_context(),
+        );
         let last = page.slice(SLICE_PX, 3).unwrap();
         assert_eq!(last.height, 2002 - 3 * 512);
         assert_eq!(
@@ -982,7 +1047,7 @@ mod tests {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="{}" width="10" height="10"/></svg>"#,
             png.display()
         );
-        let image = render_svg(&svg, &target(10, None, 1.0), None).unwrap();
+        let image = render_svg(&svg, &target(10, None, 1.0), None, &SVG_FONTS).unwrap();
         // Then the image stays transparent
         assert_eq!(pixel(&image, 5, 5)[3], 0);
         std::fs::remove_dir_all(dir).unwrap();
@@ -1094,7 +1159,7 @@ mod tests {
     fn svg_draws_at_its_css_size_times_the_scale_and_fits_the_box() {
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="400"><rect width="100" height="400" fill="red"/></svg>"#;
         let size = |box_: Target| {
-            let raster = render_svg(svg, &box_, None).unwrap();
+            let raster = render_svg(svg, &box_, None, &SVG_FONTS).unwrap();
             (raster.width, raster.height)
         };
         assert_eq!(size(target(800, None, 2.0)), (200, 800));

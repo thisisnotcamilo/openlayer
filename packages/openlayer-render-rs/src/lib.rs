@@ -153,6 +153,28 @@ pub struct RenderService {
     shared: Arc<Shared>,
 }
 
+fn render_with(mut renderers: Renderers) -> Render {
+    Box::new(move |work| match work {
+        Work::Picture {
+            source,
+            fit,
+            slicing,
+        } => Ok(Rendered::Picture {
+            raster: renderers.picture(source, fit)?,
+            slicing: *slicing,
+        }),
+        Work::Measure(page) => Ok(Rendered::Measured(renderers.measure(page))),
+        Work::PageSlice {
+            page,
+            slicing,
+            index,
+        } => Ok(Rendered::Slice {
+            raster: renderers.page_slice(page, slicing.slice_height_px, *index)?,
+            slicing: *slicing,
+        }),
+    })
+}
+
 impl RenderService {
     /// The first font scan costs about 230 ms.
     pub fn start() -> Result<Self> {
@@ -160,28 +182,13 @@ impl RenderService {
             .name("render-fonts".into())
             .spawn(renderers::preload_fonts)
             .map_err(RenderPoolError)?;
-        Self::start_with(Arc::new(|| {
-            let mut renderers = Renderers::new();
-            Box::new(move |work| match work {
-                Work::Picture {
-                    source,
-                    fit,
-                    slicing,
-                } => Ok(Rendered::Picture {
-                    raster: renderers.picture(source, fit)?,
-                    slicing: *slicing,
-                }),
-                Work::Measure(page) => Ok(Rendered::Measured(renderers.measure(page))),
-                Work::PageSlice {
-                    page,
-                    slicing,
-                    index,
-                } => Ok(Rendered::Slice {
-                    raster: renderers.page_slice(page, slicing.slice_height_px, *index)?,
-                    slicing: *slicing,
-                }),
-            })
-        }))
+        Self::start_with(Arc::new(|| render_with(Renderers::new())))
+    }
+
+    /// Draws all text with these faces of one family and none of the system's.
+    #[cfg(feature = "bench")]
+    pub fn start_with_fonts(fonts: &'static [&'static [u8]]) -> Result<Self> {
+        Self::start_with(Arc::new(move || render_with(Renderers::with_fonts(fonts))))
     }
 
     fn start_with(make_render: MakeRender) -> Result<Self> {
