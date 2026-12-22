@@ -1,5 +1,5 @@
 use openlayer_client::view::{Member, ScopeMode};
-use openlayer_client::{Client, QueuedMessageId};
+use openlayer_client::{Client, LaunchInto, QueuedMessageId};
 
 use super::{App, Flow, Notice, Refused, Screen, artifact, session};
 use crate::keys::{
@@ -23,6 +23,9 @@ pub enum Overlay {
     OwnerPicker {
         cursor: usize,
         selected: Vec<String>,
+    },
+    Drafts {
+        cursor: usize,
     },
 }
 
@@ -49,6 +52,7 @@ impl Overlay {
             Self::ConfirmQuit => Layer::ConfirmQuit,
             Self::ConfirmInterrupt { .. } => Layer::ConfirmInterrupt,
             Self::OwnerPicker { .. } => Layer::OwnerPicker,
+            Self::Drafts { .. } => Layer::Drafts,
         }
     }
 }
@@ -177,6 +181,9 @@ pub(super) fn command_line(app: &mut App, action: CommandLineAction) -> Flow {
                     Ok(numbers) => app.numbers = numbers,
                     Err(word) => app.notify(Notice::Refused(Refused::UnknownOption(word))),
                 },
+                Some(Command::New) => crate::launch::open(app, LaunchInto::NewTask),
+                Some(Command::NewSession) => crate::launch::open_new_session(app),
+                Some(Command::Drafts) => app.overlay = Some(Overlay::Drafts { cursor: 0 }),
                 Some(Command::Owners) => {
                     app.overlay = Some(Overlay::OwnerPicker {
                         cursor: 0,

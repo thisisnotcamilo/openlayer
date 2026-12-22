@@ -1278,3 +1278,79 @@ fn a_session_update_whose_outcome_is_unknown_posts_the_same_patch_again() {
         [&post.request]
     );
 }
+
+fn fork(ledger: &mut Ledger) -> (WriteId, Request) {
+    let request = ForkRequest {
+        session: Uuid::now_v7(),
+        event: Uuid::now_v7(),
+        source: "s0".into(),
+        draft: ForkDraft {
+            at: "e1".into(),
+            text: "again".into(),
+            archive_source: false,
+        },
+        agent: crate::sessions::fork::ForkableAgent::Claude,
+    };
+    let (write, post) = ledger.open(target(), WriteKind::Fork { request });
+    (write, post.request)
+}
+
+fn forbidden() -> ApiError {
+    ApiError::Refused {
+        status: 403,
+        code: ErrorCode::Forbidden,
+        message: "Host not found or not owned by user".to_owned(),
+    }
+}
+
+#[test]
+fn a_fork_whose_reply_was_lost_confirms_on_its_session_row_though_the_repeat_fails() {
+    // Given a fork that committed, whose reply was lost
+    let mut ledger = Ledger::default();
+    let mut shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, first) = fork(&mut ledger);
+    ledger.posted(write, Err(ApiError::Unreachable), &shapes, now);
+    let due = ledger.next_deadline().expect("a repost is due");
+    // When it is posted again, then the ids are the same, so the server's key refuses it
+    assert_eq!(ledger.tick(due)[0].request, first);
+    ledger.posted(write, Err(server_error()), &shapes, due);
+    // Then the new session's row confirms it
+    let sessions = Route::TaskSessions("t1".into());
+    shapes.rows.insert((sessions.clone(), "s1".to_owned()));
+    assert_eq!(
+        ledger.observe(&sessions, &shapes, due).settled,
+        [Settled::Confirmed { write }]
+    );
+}
+
+#[test]
+fn a_refused_fork_gives_its_text_back_only_when_no_earlier_attempt_may_have_committed() {
+    // Given a fork the server refuses at once, then nothing was created and the draft returns
+    let mut ledger = Ledger::default();
+    let shapes = Shapes::default();
+    let now = Instant::now();
+    let (write, _) = fork(&mut ledger);
+    let settled = ledger.posted(write, Err(forbidden()), &shapes, now).settled;
+    assert!(
+        matches!(&settled[..], [Settled::ForkRefused { source, draft, .. }]
+            if source.session.as_str() == "s0" && draft.text == "again"),
+        "{settled:?}"
+    );
+
+    // Given one whose first outcome is unknown, and whose host is offline for the second
+    let (write, first) = fork(&mut ledger);
+    ledger.posted(write, Err(ApiError::Unreachable), &shapes, now);
+    let due = now + Duration::from_secs(1);
+    assert_eq!(ledger.tick(due).len(), 1);
+    // When that one is refused, then the outcome stays unknown
+    assert_eq!(
+        ledger.posted(write, Err(forbidden()), &shapes, due).settled,
+        [Settled::Unresolved { write }]
+    );
+    assert_eq!(ledger.quit_risk(), Some(QuitRisk { unknown_outcome: 1 }));
+    // And posting it again keeps its ids
+    let again = ledger.post_again(&"s1".into()).expect("an unresolved fork");
+    assert_eq!((again.write, again.request), (write, first));
+    assert!(ledger.post_again(&"s1".into()).is_none(), "already posting");
+}

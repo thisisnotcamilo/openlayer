@@ -14,6 +14,7 @@ use super::*;
 use crate::keys::{KeyCode, Layer};
 
 mod artifact;
+mod launch;
 mod message_box;
 mod sides;
 
@@ -1516,4 +1517,128 @@ fn a_slash_word_opens_the_menu_and_ctrl_y_completes_the_chosen_command() {
     );
     assert!(menu(&app).is_empty());
     assert_eq!(app.layer(), Layer::Composer);
+}
+
+/// Session 1 of task 1 as a Claude Code session that is idle, on its host.
+fn fork_world(online: bool) -> ClientFixture {
+    let mut fixture = world().fixture;
+    fixture.edit_session(&session_id(1), |session| {
+        session.coding_agent = "claude".to_owned();
+        session.status = SessionStatus::ReadyForInput;
+    });
+    fixture.host(&session_id(1), "laptop", online, i64::MAX);
+    fixture
+}
+
+fn fork_app(fixture: &mut ClientFixture) -> App {
+    let mut app = app_with(fixture, Screen::Session(SessionScreen::open(target(1, 1))));
+    send(&mut app, Msg::Tick);
+    app
+}
+
+#[test]
+fn f_forks_from_a_message_into_a_new_session_and_keeps_the_draft() {
+    // Given a draft, and the cursor on the second message the user wrote
+    let mut app = fork_app(&mut fork_world(true));
+    press(&mut app, "ikeep this<Esc>qgg2jF");
+    let screen = session_screen(&app);
+    assert_eq!(screen.composer.text(), "Message 3");
+    assert!(
+        screen
+            .composer
+            .forking()
+            .is_some_and(|fork| !fork.archive_source)
+    );
+
+    // When it is edited, set to archive this session, and sent
+    press(&mut app, " again<C-t><Enter>");
+    let calls = calls(&mut app);
+    let [
+        Call::Fork {
+            session,
+            source,
+            draft,
+            ..
+        },
+    ] = calls.as_slice()
+    else {
+        panic!("expected one fork, got {calls:?}");
+    };
+    assert_eq!(source, &session_id(1));
+    assert_eq!(draft.text, "Message 3 again");
+    assert!(draft.archive_source);
+    // Then the new session is on screen with the text pending in it
+    let screen = session_screen(&app);
+    assert_eq!(&screen.target.session, session);
+    let view = app.client.session_view(&screen.target);
+    let pending: Vec<_> = view.writes().filter_map(|write| write.text).collect();
+    assert_eq!(pending, ["Message 3 again"]);
+    // And the source still has its draft
+    press(&mut app, "q");
+    app.screen = Screen::Task(TaskScreen::with_cursor_on(task_id(1), session_id(1)));
+    press(&mut app, "<Enter>");
+    assert_eq!(session_screen(&app).composer.text(), "keep this");
+}
+
+#[test]
+fn only_a_later_message_the_user_typed_forks_and_only_on_an_online_host() {
+    use openlayer_client::ForkRefused;
+    for (online, keys, why) in [
+        (true, "ggF", ForkRefused::FirstMessage),
+        (true, "ggjF", ForkRefused::NotUserMessage),
+        (false, "gg2jF", ForkRefused::HostOffline),
+    ] {
+        let mut app = fork_app(&mut fork_world(online));
+        press(&mut app, keys);
+        assert_eq!(app.notice(), Some(&Notice::Refused(Refused::Fork(why))));
+        assert_eq!(app.layer(), Layer::Transcript);
+    }
+}
+
+#[test]
+fn a_refused_fork_returns_to_its_session_with_the_text_and_the_archive_choice() {
+    let mut app = fork_app(&mut fork_world(true));
+    press(&mut app, "gg2jF again<C-t><Enter>");
+    let call = calls(&mut app).remove(0);
+    let input = fixtures::refuse(&call).expect("a post");
+    send(&mut app, Msg::Core(input));
+
+    let screen = session_screen(&app);
+    assert_eq!(screen.target, target(1, 1));
+    assert_eq!(screen.composer.text(), "Message 3 again");
+    assert!(
+        screen
+            .composer
+            .forking()
+            .is_some_and(|fork| fork.archive_source)
+    );
+    assert!(matches!(app.notice(), Some(Notice::ForkRefused(_))));
+    // And it can be sent again, as a new fork
+    press(&mut app, "<Enter>");
+    assert!(matches!(calls(&mut app).as_slice(), [Call::Fork { .. }]));
+}
+
+#[test]
+fn s_posts_an_unresolved_fork_again_with_the_same_ids() {
+    // Given a fork whose every attempt got no answer
+    let mut app = fork_app(&mut fork_world(true));
+    press(&mut app, "gg2jF<Enter>");
+    let first = calls(&mut app).remove(0);
+    let mut call = first.clone();
+    for _ in 0..4 {
+        let input = fixtures::reply(&call, Reply::Unreachable).expect("a post");
+        send(&mut app, Msg::Core(input));
+        let later = app.now + Duration::from_secs(5);
+        update(&mut app, Msg::Tick, later);
+        if let Some(next) = calls(&mut app).pop() {
+            call = next;
+        }
+    }
+    assert_eq!(
+        app.client.quit_risk(),
+        Some(QuitRisk { unknown_outcome: 1 })
+    );
+
+    press(&mut app, "S");
+    assert_eq!(calls(&mut app), [first]);
 }

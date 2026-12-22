@@ -143,6 +143,7 @@ impl Store {
             Want::Shape(Route::Tasks) => home.tasks = Some(Synced::empty()),
             Want::Shape(Route::Sessions) => home.sessions = Some(Synced::empty()),
             Want::Shape(Route::SessionHosts) => self.sessions.hosts = Some(Synced::empty()),
+            Want::Shape(Route::OwnHosts) => self.sessions.own_hosts = Some(Synced::empty()),
             Want::Shape(Route::AgentSlashCommands) => {
                 self.sessions.slash_commands = Some(Synced::empty());
             }
@@ -190,6 +191,7 @@ impl Store {
             Want::Shape(Route::Tasks) => home.tasks = None,
             Want::Shape(Route::Sessions) => home.sessions = None,
             Want::Shape(Route::SessionHosts) => self.sessions.hosts = None,
+            Want::Shape(Route::OwnHosts) => self.sessions.own_hosts = None,
             Want::Shape(Route::AgentSlashCommands) => self.sessions.slash_commands = None,
             Want::Shape(Route::TaskSessions(task)) => {
                 home.task_sessions.remove(task);
@@ -238,6 +240,7 @@ impl Store {
                 self.home.apply(route, delta);
             }
             Route::SessionHosts
+            | Route::OwnHosts
             | Route::AgentSlashCommands
             | Route::SessionEvents(_)
             | Route::SessionQueued(_)
@@ -270,6 +273,11 @@ impl Store {
                 .is_some_and(|s| s.table.get(key).is_some()),
             Route::Sessions => home
                 .sessions
+                .as_ref()
+                .is_some_and(|s| s.table.get(key).is_some()),
+            Route::OwnHosts => self
+                .sessions
+                .own_hosts
                 .as_ref()
                 .is_some_and(|s| s.table.get(key).is_some()),
             Route::SessionHosts => self
@@ -323,6 +331,7 @@ impl Store {
             Route::Tasks => home.tasks.as_mut().map(Synced::bookkeeping),
             Route::Sessions => home.sessions.as_mut().map(Synced::bookkeeping),
             Route::SessionHosts => self.sessions.hosts.as_mut().map(Synced::bookkeeping),
+            Route::OwnHosts => self.sessions.own_hosts.as_mut().map(Synced::bookkeeping),
             Route::AgentSlashCommands => self
                 .sessions
                 .slash_commands
@@ -362,6 +371,7 @@ impl Store {
             Route::Tasks => home.tasks.as_ref().map(Synced::status),
             Route::Sessions => home.sessions.as_ref().map(Synced::status),
             Route::SessionHosts => self.sessions.hosts.as_ref().map(Synced::status),
+            Route::OwnHosts => self.sessions.own_hosts.as_ref().map(Synced::status),
             Route::AgentSlashCommands => self.sessions.slash_commands.as_ref().map(Synced::status),
             Route::TaskSessions(task) => home.task_sessions.get(task).map(Synced::status),
             Route::SessionEvents(s) => followed(s)?.events.as_ref().map(Synced::status),
@@ -386,6 +396,12 @@ impl Keyed for crate::domain::Comment {
 }
 
 impl Keyed for crate::commands::ReportedCommands {
+    fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+impl Keyed for crate::domain::Host {
     fn key(&self) -> &str {
         &self.key
     }

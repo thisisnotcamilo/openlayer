@@ -79,6 +79,8 @@ pub struct WriteRow<'a> {
     pub write: WriteId,
     /// `None` for an answer or an interrupt.
     pub text: Option<&'a str>,
+    /// The session does not exist until this write is confirmed.
+    pub creates_session: bool,
     pub status: WriteStatus,
 }
 
@@ -315,6 +317,10 @@ impl Client {
             rows: self.store().home.list(),
             health: health_of(self.store(), &[Route::Tasks, Route::Sessions]),
         }
+    }
+
+    pub fn launch_health(&self) -> HealthLine {
+        health_of(self.store(), &[Route::OwnHosts])
     }
 
     pub fn task_view(&self, task: &TaskId) -> TaskView<'_> {

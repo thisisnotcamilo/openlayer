@@ -2,45 +2,80 @@
 //! The server checks again; this keeps the key from offering a fork it refuses.
 
 use crate::domain::EventId;
-use crate::sessions::transcript::is_injected_user_text;
-use crate::sessions::transcript::{Transcript, TranscriptItem};
+use crate::sessions::transcript::{TranscriptItem, is_injected_user_text};
 
-/// The agents the daemon launches, the only ones `sessions.fork` accepts
+/// The agents the daemon launches, the only ones `sessions.v2.fork` accepts
 /// (`LAUNCHABLE_CODING_AGENT_VALUES`).
-const FORKABLE_AGENTS: [&str; 3] = ["claude", "codelayer", "fold"];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForkableAgent {
+    Claude,
+    Codelayer,
+    Fold,
+}
+
+impl ForkableAgent {
+    pub fn parse(coding_agent: &str) -> Option<Self> {
+        match coding_agent {
+            "claude" => Some(Self::Claude),
+            "codelayer" => Some(Self::Codelayer),
+            "fold" => Some(Self::Fold),
+            _ => None,
+        }
+    }
+}
+
+/// The user message a fork starts before, and its text for the composer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForkPoint {
+    pub at: EventId,
+    pub text: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ForkRefusal {
+pub enum ForkRefused {
     Agent,
     NotUserMessage,
     /// The session's first message; forking there is a new session.
     FirstMessage,
     NotTyped,
+    NoAccess,
+    NotLoaded,
+    /// The server refuses a fork on an offline host.
+    HostOffline,
+    Empty,
 }
 
-/// The event id, and its text for the composer.
-pub fn fork_point(
-    transcript: &Transcript,
+pub(crate) fn fork_point_among<'a>(
+    items: impl IntoIterator<Item = &'a TranscriptItem>,
     index: usize,
-    coding_agent: &str,
-) -> Result<(EventId, String), ForkRefusal> {
-    if !FORKABLE_AGENTS.contains(&coding_agent) {
-        return Err(ForkRefusal::Agent);
+) -> Result<ForkPoint, ForkRefused> {
+    let mut earlier_message = false;
+    for (at, item) in items.into_iter().enumerate() {
+        let TranscriptItem::User { id, text, .. } = item else {
+            if at == index {
+                break;
+            }
+            continue;
+        };
+        if at < index {
+            earlier_message = true;
+            continue;
+        }
+        if at > index {
+            break;
+        }
+        if !earlier_message {
+            return Err(ForkRefused::FirstMessage);
+        }
+        if is_injected_user_text(text) {
+            return Err(ForkRefused::NotTyped);
+        }
+        return Ok(ForkPoint {
+            at: id.clone(),
+            text: text.clone(),
+        });
     }
-    let Some(TranscriptItem::User { id, text, .. }) = transcript.items.get(index) else {
-        return Err(ForkRefusal::NotUserMessage);
-    };
-    let first = transcript
-        .items
-        .iter()
-        .position(|item| matches!(item, TranscriptItem::User { .. }));
-    if first == Some(index) {
-        return Err(ForkRefusal::FirstMessage);
-    }
-    if is_injected_user_text(text) {
-        return Err(ForkRefusal::NotTyped);
-    }
-    Ok((id.clone(), text.clone()))
+    Err(ForkRefused::NotUserMessage)
 }
 
 #[cfg(test)]
@@ -55,17 +90,10 @@ mod tests {
         }
     }
 
-    fn transcript(items: Vec<TranscriptItem>) -> Transcript {
-        Transcript {
-            items,
-            ..Transcript::default()
-        }
-    }
-
     #[test]
     fn a_later_typed_user_message_is_a_fork_point() {
         // Given a first message, an answer, and a second message
-        let t = transcript(vec![
+        let items = [
             user("e1", "Fix the login"),
             TranscriptItem::Assistant {
                 id: "e2".into(),
@@ -73,20 +101,25 @@ mod tests {
                 live: false,
             },
             user("e3", "Now the logout"),
-        ]);
+        ];
         // Then the second message forks, with its text for the composer
         assert_eq!(
-            fork_point(&t, 2, "claude"),
-            Ok(("e3".into(), "Now the logout".into()))
+            fork_point_among(&items, 2),
+            Ok(ForkPoint {
+                at: "e3".into(),
+                text: "Now the logout".into()
+            })
         );
-        // And the first message and the answer do not
-        assert_eq!(fork_point(&t, 0, "claude"), Err(ForkRefusal::FirstMessage));
+        // And the first message, the answer, and a row past the end do not
+        assert_eq!(fork_point_among(&items, 0), Err(ForkRefused::FirstMessage));
         assert_eq!(
-            fork_point(&t, 1, "claude"),
-            Err(ForkRefusal::NotUserMessage)
+            fork_point_among(&items, 1),
+            Err(ForkRefused::NotUserMessage)
         );
-        // And an agent the daemon does not run refuses every item
-        assert_eq!(fork_point(&t, 2, "opencode"), Err(ForkRefusal::Agent));
+        assert_eq!(
+            fork_point_among(&items, 3),
+            Err(ForkRefused::NotUserMessage)
+        );
     }
 
     #[test]
@@ -98,10 +131,10 @@ mod tests {
             "  <skill name=\"plan\">",
             "[Request interrupted by user]",
         ] {
-            let t = transcript(vec![user("e1", "Start"), user("e2", text)]);
+            let items = [user("e1", "Start"), user("e2", text)];
             assert_eq!(
-                fork_point(&t, 1, "fold"),
-                Err(ForkRefusal::NotTyped),
+                fork_point_among(&items, 1),
+                Err(ForkRefused::NotTyped),
                 "{text}"
             );
         }

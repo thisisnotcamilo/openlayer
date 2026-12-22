@@ -7,9 +7,9 @@ use openlayer_client::view::{
 };
 use openlayer_client::{
     AnswerRefused, ApiError, AuthState, CommentRefused, CopyReason, DeliverRefused, DiscoveryError,
-    ErrorCode, FetchFault, LiveFault, LoginFailure, OriginRefusal, QueuedRefused, Refusal,
-    ResolveRefused, SessionFileError, Settled, SignedOutReason, StopCause, SubmitRefused,
-    SyncFault, WriteStatus,
+    ErrorCode, FetchFault, ForkRefused, LaunchHost, LaunchRefused, LiveFault, LoginFailure,
+    OriginRefusal, QueuedRefused, Refusal, ResolveRefused, SessionFileError, Settled,
+    SignedOutReason, StopCause, SubmitRefused, SyncFault, Workflow, WriteStatus,
 };
 use openlayer_tui_app::keys::{Key, KeyCode, Layer};
 use openlayer_tui_app::{EditorFault, Notice, Refused};
@@ -244,6 +244,11 @@ pub(super) fn write_status(status: WriteStatus) -> (&'static str, Tone) {
     }
 }
 
+pub(super) const SESSION_UNRESOLVED: (&str, Tone) = (
+    "Could not confirm the session started. Press S to try again; it never starts twice.",
+    Tone::Error,
+);
+
 pub(super) fn quit_question(unknown_outcome: usize) -> String {
     let changes = plural(unknown_outcome, "change is", "changes are");
     format!("{changes} not confirmed yet. Quit anyway?")
@@ -431,6 +436,9 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
                 ),
                 Tone::Error,
             ),
+            Settled::ForkRefused { why, .. } => fork_not_started(why),
+            Settled::LaunchRefused { why, .. } => not_launched(why),
+            Settled::LaunchedElsewhere { .. } => launched_elsewhere(),
             Settled::EditRefused {
                 why:
                     Refusal::Api(ApiError::Refused {
@@ -477,6 +485,9 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             Tone::Warn,
         ),
         Notice::SendRefused { why, above_draft } => message_not_sent(why, *above_draft),
+        Notice::ForkRefused(why) => fork_not_started(why),
+        Notice::LaunchRefused(why) => not_launched(why),
+        Notice::LaunchedElsewhere => launched_elsewhere(),
         Notice::CommentRefused { why, reopened } => comment_not_posted(why, *reopened),
     }
 }
@@ -494,6 +505,146 @@ fn message_not_sent(why: &Refusal, above_draft: bool) -> (String, Tone) {
     )
 }
 
+/// Why the server created no session. It words a host that went offline and one that is not the
+/// user's the same way, as one refusal.
+fn session_refusal(why: &Refusal) -> String {
+    match why {
+        Refusal::Api(ApiError::Refused {
+            code: ErrorCode::Forbidden,
+            ..
+        }) => "The host went offline, or you can't use it or the task.".to_owned(),
+        Refusal::Api(ApiError::Refused {
+            code: ErrorCode::Other(code),
+            ..
+        }) if code == "TASK_LAUNCH_CONFLICT" => {
+            "Another task already uses its slug or its id.".to_owned()
+        }
+        why => refusal(why),
+    }
+}
+
+fn not_launched(why: &Refusal) -> (String, Tone) {
+    let why = session_refusal(why);
+    (
+        format!("Could not launch. {why} Your prompt is back in the launch screen."),
+        Tone::Error,
+    )
+}
+
+fn launched_elsewhere() -> (String, Tone) {
+    (
+        "This draft was already launched. Your prompt is in its session's composer.".to_owned(),
+        Tone::Warn,
+    )
+}
+
+pub(super) fn workflow(workflow: Workflow) -> &'static str {
+    match workflow {
+        Workflow::Freeform => "Freeform",
+        Workflow::Rpi { auto_advance: true } => "RPI",
+        Workflow::Rpi {
+            auto_advance: false,
+        } => "RPI, step by step",
+        Workflow::PrdTdd { auto_advance: true } => "PRD / TDD",
+        Workflow::PrdTdd {
+            auto_advance: false,
+        } => "PRD / TDD, step by step",
+    }
+}
+
+/// The web's `WORKFLOW_OPTIONS`.
+pub(super) fn workflow_note(workflow: Workflow) -> &'static str {
+    match workflow {
+        Workflow::Freeform => "Start direct work from the prompt without a guided workflow.",
+        Workflow::Rpi { .. } => {
+            "Research, design, outline, implement, and prepare the pull request."
+        }
+        Workflow::PrdTdd { .. } => {
+            "Define product requirements and technical design before implementation."
+        }
+    }
+}
+
+pub(super) fn launch_host(host: &LaunchHost) -> String {
+    let state = match host.state {
+        HostState::Online => None,
+        HostState::Updating => Some("updating"),
+        HostState::Offline => Some("offline"),
+    };
+    [
+        Some(host.label.as_str()),
+        host.this_device.then_some("this device"),
+        state,
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
+/// The web's `describeHostState`.
+pub(super) fn launch_host_note(host: &LaunchHost, into_task: bool) -> Option<(String, Tone)> {
+    let label = &host.label;
+    Some(match (host.state, into_task) {
+        (HostState::Online, _) => return None,
+        (HostState::Updating, false) => (
+            format!("{label} is updating. Your task runs when it's back."),
+            Tone::Quiet,
+        ),
+        (HostState::Updating, true) => (
+            format!("{label} is updating. Your session runs when it's back."),
+            Tone::Quiet,
+        ),
+        (HostState::Offline, false) => (
+            format!("{label} is offline. Your task runs when it reconnects."),
+            Tone::Warn,
+        ),
+        (HostState::Offline, true) => (
+            format!("{label} is offline. Choose another host, or start its daemon."),
+            Tone::Warn,
+        ),
+    })
+}
+
+fn launch_blocker(why: &LaunchRefused) -> String {
+    match why {
+        LaunchRefused::NotLoaded => {
+            "Could not launch yet. Your hosts are still loading.".to_owned()
+        }
+        LaunchRefused::EmptyPrompt => "Describe the task to launch it.".to_owned(),
+        LaunchRefused::NoHost => "Start a daemon to launch. You have no hosts.".to_owned(),
+        LaunchRefused::HostOffline { host } => format!(
+            "Could not launch. {host} is offline. Choose another host, or start its daemon."
+        ),
+        LaunchRefused::DaemonTooOld {
+            host,
+            version,
+            floor,
+        } => format!(
+            "Could not launch. The daemon on {host} is version {version}. Update it to {floor} or later."
+        ),
+        LaunchRefused::NoDirectory => "Choose a directory on the host to launch.".to_owned(),
+        LaunchRefused::RelativeDirectory => {
+            "Type the directory's full path, starting with / or ~.".to_owned()
+        }
+        LaunchRefused::ProjectTask => {
+            "Launch this from the web app. The task belongs to a project.".to_owned()
+        }
+        LaunchRefused::DraftNeedsWeb => {
+            "Launch this draft from the web app. It has a ticket or a workspace set up there."
+                .to_owned()
+        }
+    }
+}
+
+fn fork_not_started(why: &Refusal) -> (String, Tone) {
+    let why = session_refusal(why);
+    (
+        format!("Could not fork the session. {why} Your text is back in the composer."),
+        Tone::Error,
+    )
+}
+
 fn comment_not_posted(why: &Refusal, reopened: bool) -> (String, Tone) {
     let text = if reopened {
         "Your text is back in the editor."
@@ -507,6 +658,7 @@ fn comment_not_posted(why: &Refusal, reopened: bool) -> (String, Tone) {
     )
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm per refusal")]
 fn refused(refused: &Refused) -> String {
     match refused {
         Refused::Submit(why) => submit_refused(why).to_owned(),
@@ -592,6 +744,15 @@ fn refused(refused: &Refused) -> String {
         }
         Refused::NoLineNumbers => {
             "Line numbers work in a conversation and an open artifact.".to_owned()
+        }
+        Refused::Fork(why) => fork_refused(*why).to_owned(),
+        Refused::Launch(why) => launch_blocker(why),
+        Refused::DirectoryIsTyped => "Press Enter to type another directory.".to_owned(),
+        Refused::NoTaskOpen => {
+            "Open a task to add a session to it. :new launches a new task.".to_owned()
+        }
+        Refused::NotForking => {
+            "Press F on a message of yours to fork from it first.".to_owned()
         }
         Refused::NoTitle => "Type a title after :rename.".to_owned(),
         Refused::NoQueuedMessageToEdit => {
@@ -679,6 +840,23 @@ fn submit_refused(why: &SubmitRefused) -> &'static str {
         SubmitRefused::HostOffline { .. } => {
             "Could not send. The host is offline. Start its daemon, then send again."
         }
+    }
+}
+
+fn fork_refused(why: ForkRefused) -> &'static str {
+    match why {
+        ForkRefused::Agent => "Could not fork. This session's agent does not support forks.",
+        ForkRefused::NotUserMessage => "Move to a message of yours to fork from it.",
+        ForkRefused::FirstMessage => {
+            "Could not fork from the first message. Fork from a later one, or start a new session."
+        }
+        ForkRefused::NotTyped => "Could not fork here. You did not type this message.",
+        ForkRefused::NoAccess => "Could not fork. You don't have access to message this session.",
+        ForkRefused::NotLoaded => "Could not fork yet. The session is still loading.",
+        ForkRefused::HostOffline => {
+            "Could not fork. The host is offline. Start its daemon, then fork again."
+        }
+        ForkRefused::Empty => "Nothing to send. Type a message for the fork first.",
     }
 }
 

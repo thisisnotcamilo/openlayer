@@ -287,6 +287,8 @@ pub struct Task {
     pub ticket_provider: Option<String>,
     pub workflow_type: Option<String>,
     pub worktree_timing: Option<String>,
+    /// The workspace of a project-backed task.
+    pub workspace_id: Option<String>,
     /// The owner's switches; other users read them through their `TaskUserSettings` overrides.
     pub auto_advance: AutoAdvanceFlags,
 }
@@ -424,25 +426,55 @@ pub enum HostState {
 /// The web's `isUpdateStalled` (host-update.ts).
 const UPDATE_STALLED_AFTER_MS: i64 = 5 * 60_000;
 
+fn derive_host_state(
+    online: bool,
+    installing_update: bool,
+    last_seen_ms: i64,
+    now_ms: i64,
+) -> HostState {
+    if installing_update && now_ms - last_seen_ms < UPDATE_STALLED_AFTER_MS {
+        HostState::Updating
+    } else if online {
+        HostState::Online
+    } else {
+        HostState::Offline
+    }
+}
+impl Host {
+    pub(crate) fn state(&self, now_ms: i64) -> HostState {
+        derive_host_state(
+            self.online,
+            self.installing_update,
+            self.last_seen_ms,
+            now_ms,
+        )
+    }
+
+    pub(crate) fn label(&self) -> &str {
+        host_label(self.host_name.as_deref(), &self.host_id)
+    }
+}
+
+fn host_label<'a>(name: Option<&'a str>, id: &'a str) -> &'a str {
+    name.filter(|name| !name.is_empty())
+        .unwrap_or_else(|| id.get(..6).unwrap_or(id))
+}
+
 impl SessionHost {
     /// `deriveHostState` then `deriveSessionHostState`, for a registration that exists; a
     /// missing one is offline (`removed`). A session reads a stale host that last recorded
     /// itself online as online, so the 30 s staleness of `getHostStatus` never decides here.
     pub fn state(&self, now_ms: i64) -> HostState {
-        if self.installing_update && now_ms - self.last_seen_ms < UPDATE_STALLED_AFTER_MS {
-            HostState::Updating
-        } else if self.online {
-            HostState::Online
-        } else {
-            HostState::Offline
-        }
+        derive_host_state(
+            self.online,
+            self.installing_update,
+            self.last_seen_ms,
+            now_ms,
+        )
     }
 
     pub fn label(&self) -> &str {
-        self.host_name
-            .as_deref()
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| self.host_id.get(..6).unwrap_or(&self.host_id))
+        host_label(self.host_name.as_deref(), &self.host_id)
     }
 }
 
@@ -453,16 +485,19 @@ pub struct Member {
 }
 
 #[derive(Debug, Clone)]
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(dead_code, reason = "hosts are read once launch is built")
-)]
 pub struct Host {
+    /// `host_id/user_id`, the shape's composite key.
+    pub(crate) key: String,
     pub host_id: HostId,
     pub host_name: Option<String>,
     pub online: bool,
     pub daemon_version: Option<String>,
     pub last_seen_ms: i64,
+    pub installing_update: bool,
+    /// Installed with the desktop app, whose daemon reports the app's version.
+    pub desktop: bool,
+    /// It mirrors sessions started elsewhere and launches none.
+    pub attached_sessions_only: bool,
     /// The models the host's runtimes reported; `None` before a probe or when it does not parse.
     pub supported_models: Option<crate::models::HostModelCatalog>,
 }

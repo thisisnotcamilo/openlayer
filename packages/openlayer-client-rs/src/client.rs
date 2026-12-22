@@ -14,15 +14,21 @@ use crate::artifacts::{
 };
 use crate::auth::{Auth, AuthEffect, AuthInput, AuthState, Epoch, SavedSession};
 use crate::board::TaskScope;
+use crate::commands::SlashCommand;
 use crate::domain::{
     ApprovalId, ArtifactId, ArtifactKind, CommentId, CommentKind, Decision, Member,
-    QueuedMessageId, SessionId, TaskId,
+    QueuedMessageId, SessionId, Task, TaskId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, SessionFileError};
 use crate::feedback::ExportMode;
-use crate::sessions::SessionPatch;
+use crate::sessions::fork::{ForkPoint, ForkRefused};
+use crate::sessions::launch::{
+    self, Here, LaunchDraft, LaunchInto, LaunchPlan, LaunchRefused, StoredDefaults,
+};
 use crate::sessions::live::{Gap, LiveStatus, StreamValue};
+use crate::sessions::turns::ItemKey;
+use crate::sessions::{ForkDraft, SessionPatch};
 use crate::store::Store;
 use crate::sync::{Delta, Route, SyncState};
 use crate::writes::{
@@ -45,6 +51,7 @@ pub enum Focus {
         target: SessionTarget,
         artifacts: ArtifactsFocus,
     },
+    Launch(LaunchInto),
 }
 
 impl Focus {
@@ -99,6 +106,9 @@ pub(crate) enum CmdKind {
     FetchHostAliases {
         epoch: Epoch,
     },
+    FetchLaunchDefaults {
+        epoch: Epoch,
+    },
     /// The answer arrives as a row of the slash commands shape.
     DiscoverCommands {
         host: String,
@@ -150,6 +160,10 @@ pub(crate) enum InputKind {
         epoch: Epoch,
         members: Vec<Member>,
     },
+    LaunchDefaults {
+        epoch: Epoch,
+        defaults: StoredDefaults,
+    },
     /// Host id to nickname.
     HostAliases {
         epoch: Epoch,
@@ -187,6 +201,7 @@ impl Input {
             | InputKind::Auth(_)
             | InputKind::Me { .. }
             | InputKind::Members { .. }
+            | InputKind::LaunchDefaults { .. }
             | InputKind::HostAliases { .. } => None,
         }
     }
@@ -212,6 +227,7 @@ pub struct Client {
     next_sub: u64,
     outbox: Vec<Cmd>,
     discovered: HashSet<(String, String)>,
+    here: Here,
 }
 
 impl Client {
@@ -233,6 +249,7 @@ impl Client {
             next_sub: 0,
             outbox: Vec::new(),
             discovered: HashSet::new(),
+            here: Here::default(),
         };
         client.push_auth(effects);
         client.reconcile();
@@ -340,6 +357,7 @@ impl Client {
             }
             lookup @ (InputKind::Me { .. }
             | InputKind::Members { .. }
+            | InputKind::LaunchDefaults { .. }
             | InputKind::HostAliases { .. }) => {
                 if !self.found(lookup) {
                     return Applied::default();
@@ -365,6 +383,9 @@ impl Client {
             InputKind::Members { epoch, members } if current == Some(epoch) => {
                 self.store.home.members = Some(members);
                 self.rebuild_review();
+            }
+            InputKind::LaunchDefaults { epoch, defaults } if current == Some(epoch) => {
+                self.store.home.launch_defaults = Some(defaults);
             }
             InputKind::HostAliases { epoch, aliases } if current == Some(epoch) => {
                 self.store.home.host_aliases = aliases;
@@ -405,6 +426,8 @@ impl Client {
             WriteKind::Answer { approval, .. } => Some(approval.clone()),
             WriteKind::Send { .. }
             | WriteKind::Interrupt
+            | WriteKind::Fork { .. }
+            | WriteKind::Launch(_)
             | WriteKind::RemoveQueued { .. }
             | WriteKind::SendQueuedNow { .. }
             | WriteKind::EditQueued { .. }
@@ -462,6 +485,77 @@ impl Client {
 
     pub fn interrupt(&mut self, target: SessionTarget) -> WriteId {
         self.open(target, WriteKind::Interrupt)
+    }
+
+    pub fn fork_point(
+        &self,
+        target: &SessionTarget,
+        item: &ItemKey,
+    ) -> Result<ForkPoint, ForkRefused> {
+        crate::sessions::fork_point(&self.store, target, item, self.me_id(), wall_clock_ms())
+    }
+
+    /// Returns the new session, which shows the text as pending until its row arrives.
+    pub fn fork(
+        &mut self,
+        source: &SessionTarget,
+        draft: &ForkDraft,
+    ) -> Result<SessionTarget, ForkRefused> {
+        let (target, kind) =
+            crate::sessions::fork_write(&self.store, source, draft, self.me_id(), wall_clock_ms())?;
+        self.open(target.clone(), kind);
+        Ok(target)
+    }
+
+    /// Where the TUI runs, for the defaults of a launch.
+    pub fn set_here(&mut self, here: Here) {
+        self.here = here;
+    }
+
+    /// `None` while the hosts and the defaults load.
+    pub fn launch_plan(&self, draft: &LaunchDraft) -> Option<LaunchPlan> {
+        launch::resolve_launch(
+            &self.store,
+            &self.here,
+            draft,
+            self.me_id(),
+            wall_clock_ms(),
+        )
+    }
+
+    pub fn launch_commands(&self, plan: &LaunchPlan, typed: &str) -> Vec<SlashCommand> {
+        launch::slash_commands(&self.store, plan, typed)
+    }
+
+    /// Returns the new session, which shows the prompt as pending until its row arrives.
+    pub fn launch(&mut self, draft: &LaunchDraft) -> Result<SessionTarget, LaunchRefused> {
+        let (target, kind) = launch::launch_write(
+            &self.store,
+            &self.here,
+            draft,
+            self.me_id(),
+            wall_clock_ms(),
+        )?;
+        self.open(target.clone(), kind);
+        Ok(target)
+    }
+
+    /// The user's own drafts, the latest first; `None` while the tasks load.
+    pub fn drafts(&self) -> Option<Vec<Task>> {
+        let tasks = self.store.home.tasks.as_ref()?;
+        let user = self.me_id()?;
+        tasks
+            .health
+            .loaded
+            .then(|| crate::board::own_drafts(tasks.table.rows(), user))
+    }
+
+    /// Posts the unresolved write that creates `session` again. `false` when there is none.
+    pub fn create_again(&mut self, session: &SessionId) -> bool {
+        let post = self.writes.post_again(session);
+        let posted = post.is_some();
+        self.queue_posts(post.into_iter().collect());
+        posted
     }
 
     pub fn remove_queued(
@@ -674,11 +768,14 @@ impl Client {
                 self.me = None;
                 self.store.home.members = None;
                 self.store.home.host_aliases.clear();
+                self.store.home.launch_defaults = None;
                 self.rebuild_home_list();
                 self.rebuild_review();
                 self.outbox.push(Cmd(CmdKind::FetchMe { epoch }));
                 self.outbox.push(Cmd(CmdKind::FetchMembers { epoch }));
                 self.outbox.push(Cmd(CmdKind::FetchHostAliases { epoch }));
+                self.outbox
+                    .push(Cmd(CmdKind::FetchLaunchDefaults { epoch }));
                 let posts = self.writes.resume_after_sign_in();
                 self.queue_posts(posts);
             }
@@ -741,7 +838,7 @@ impl Client {
     fn rebuild_review(&mut self) {
         let artifacts = match &self.focus {
             Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts,
-            Focus::Home(_) => return,
+            Focus::Home(_) | Focus::Launch(_) => return,
         };
         let members = self.store.home.members.as_deref().unwrap_or_default();
         self.store
@@ -800,6 +897,7 @@ impl Client {
     fn wanted(&self) -> Vec<Want> {
         let (mut wants, artifacts) = match &self.focus {
             Focus::Home(_) => (crate::home::wanted_for_home(), None),
+            Focus::Launch(into) => (crate::sessions::launch::wanted(into), None),
             Focus::Task {
                 task,
                 approvals_of,

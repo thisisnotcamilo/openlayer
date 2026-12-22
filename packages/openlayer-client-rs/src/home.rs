@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::board::{ListRow, ScopeMode, TaskScope, activity_minute};
 use crate::client::Want;
 use crate::domain::{Member, Session, SessionId, Task, TaskId};
+use crate::sessions::launch::StoredDefaults;
 use crate::store::{Synced, Table};
 use crate::sync::{Delta, Route, Rows};
 
@@ -14,6 +15,7 @@ pub(crate) struct HomeTables {
     /// For owner names and the owner filter.
     pub(crate) members: Option<Vec<Member>>,
     pub(crate) host_aliases: HashMap<String, String>,
+    pub(crate) launch_defaults: Option<StoredDefaults>,
     /// Home's list for the scope last given to `rebuild_list`.
     list: Option<Vec<ListRow>>,
 }
@@ -94,6 +96,18 @@ impl HomeTables {
         scoped
             .and_then(|table| table.get(session.as_str()))
             .or_else(|| self.sessions.as_ref()?.table.get(session.as_str()))
+    }
+
+    /// Every session the user sees, the most recently active first.
+    pub(crate) fn sessions_by_recency(&self) -> Vec<&Session> {
+        let mut sessions: Vec<&Session> = self
+            .sessions
+            .as_ref()
+            .map_or_else(Vec::new, |all| all.table.rows().iter().collect());
+        sessions.sort_by_key(|session| {
+            std::cmp::Reverse((session.last_activity_at_ms, session.created_at_ms))
+        });
+        sessions
     }
 
     /// From Home's shape until the scoped one has loaded, so opening a task shows its sessions at

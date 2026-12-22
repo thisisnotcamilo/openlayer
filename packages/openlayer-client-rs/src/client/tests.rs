@@ -491,6 +491,7 @@ fn task_row(id: TaskId, owner: &str, updated_at_ms: i64) -> Task {
         ticket_provider: None,
         workflow_type: None,
         worktree_timing: None,
+        workspace_id: None,
         auto_advance: crate::domain::AutoAdvanceFlags::default(),
     }
 }

@@ -76,7 +76,7 @@
 		},
 		"/v2/task-workspace-setup-for-host": {
 			"status": "deferred",
-			"reason": "Workspace setup progress shown before a new session's first event. Needed with launch, after A+B."
+			"reason": "Workspace setup progress shown before a new session's first event."
 		},
 		"/v2/provider-login-requests": {
 			"status": "web-only",
@@ -92,8 +92,9 @@
 			"reason": "The task's artifact list and bodies, followed on every task and session screen after the screen's own shapes (ADR 0016)."
 		},
 		"/v3/hosts": {
-			"status": "deferred",
-			"reason": "The caller's own hosts: launch defaults and host checks. Launch comes after A+B."
+			"status": "covered",
+			"slice": "C",
+			"reason": "The user's own hosts, read while a launch is composed."
 		},
 		"/v3/session-hosts": {
 			"status": "covered",
@@ -282,8 +283,9 @@
 			"reason": "Settings: personal access token management."
 		},
 		"auth.user.settings.get": {
-			"status": "deferred",
-			"reason": "Launch defaults (model, effort, agent). Launch comes after A+B."
+			"status": "covered",
+			"slice": "C",
+			"reason": "The stored default agent and model of a launch. The web keeps its other launch defaults in the browser."
 		},
 		"auth.user.settings.update": {
 			"status": "web-only",
@@ -387,19 +389,20 @@
 		},
 		"sessions.create": {
 			"status": "deferred",
-			"reason": "New session on a task, with launch, after A+B."
+			"reason": "Saves a draft session. The TUI launches through sessions.launch and saves none."
 		},
 		"sessions.fork": {
 			"status": "deferred",
-			"reason": "Fork, after A+B. The web's main path (useSessionActions) moved to sessions.v2.fork, so the TUI should too."
+			"reason": "The web's older fork path; the TUI forks through sessions.v2.fork."
 		},
 		"sessions.handoff": {
 			"status": "deferred",
 			"reason": "Handoff to another agent harness, after A+B."
 		},
 		"sessions.v2.fork": {
-			"status": "deferred",
-			"reason": "Fork, after A+B. The web's main fork path."
+			"status": "covered",
+			"slice": "C",
+			"reason": "Fork from a message of the user's."
 		},
 		"sessions.v2.continue": {
 			"status": "covered",
@@ -408,11 +411,12 @@
 		},
 		"sessions.v2.create": {
 			"status": "deferred",
-			"reason": "New session on a task, with launch, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"sessions.launch": {
-			"status": "deferred",
-			"reason": "Launch a session on a host, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"reason": "A new session on a task that has no project workspace."
 		},
 		"sessions.update": {
 			"status": "covered",
@@ -456,15 +460,16 @@
 		},
 		"tasks.create": {
 			"status": "deferred",
-			"reason": "Older task create path (mobile page, useTaskActions). New tasks come with launch, after A+B."
+			"reason": "Older task create path (mobile page, useTaskActions). The TUI launches through tasks.launchDraft."
 		},
 		"tasks.createDraft": {
 			"status": "web-only",
 			"reason": "Drafts are composed in the web's rich launcher. The TUI only launches an existing draft (tasks.launchDraft)."
 		},
 		"tasks.launchDraft": {
-			"status": "deferred",
-			"reason": "Launch a draft, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"reason": "A new task, or a draft saved in the web app."
 		},
 		"tasks.saveDraft": {
 			"status": "web-only",
@@ -488,15 +493,15 @@
 		},
 		"tasks.v2.create": {
 			"status": "deferred",
-			"reason": "The web launcher's task create, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"projects.v2.list": {
 			"status": "deferred",
-			"reason": "Launching into a project workspace reads the project, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"projects.v2.get": {
 			"status": "deferred",
-			"reason": "Launching into a project workspace reads the project, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"projects.v2.create": {
 			"status": "web-only",
@@ -520,15 +525,15 @@
 		},
 		"projects.v2.repositorySources.get": {
 			"status": "deferred",
-			"reason": "Launch reads the project's repository sources, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"projectWorkspaces.getStatus": {
 			"status": "deferred",
-			"reason": "Launch guard: the workspace setup state a launch needs, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"projectWorkspaces.repositorySources.get": {
 			"status": "deferred",
-			"reason": "Launch guard: the workspace setup state a launch needs, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"projectWorkspaces.repositorySources.upsert": {
 			"status": "web-only",
@@ -689,7 +694,7 @@
 		},
 		"ai.generateTitle": {
 			"status": "deferred",
-			"reason": "Title suggestion in the launcher, after A+B."
+			"reason": "Out of scope until it runs on Claude Code instead of an API key (TODO.md). A launch is titled by the prompt's first line."
 		},
 		"sync.v2.sessions": {
 			"status": "deferred",
@@ -810,7 +815,7 @@
 		},
 		"integrations.github.getIssuePreview": {
 			"status": "deferred",
-			"reason": "Issue preview in the launcher, after A+B."
+			"reason": "Tickets are attached in the web launcher."
 		},
 		"integrations.github.pullRequests.ensureStream": {
 			"status": "deferred",
@@ -838,11 +843,11 @@
 		},
 		"integrations.linear.getIssue": {
 			"status": "deferred",
-			"reason": "Ticket lookup in the launcher, after A+B."
+			"reason": "Tickets are attached in the web launcher."
 		},
 		"integrations.linear.getIssueMetadata": {
 			"status": "deferred",
-			"reason": "Ticket lookup in the launcher, after A+B."
+			"reason": "Tickets are attached in the web launcher."
 		},
 		"integrations.slack.createInstallUrl": {
 			"status": "web-only",
@@ -957,8 +962,9 @@
 			"fn": "sortHostsByState",
 			"file": "apps/openlayer-ui/src/lib/host-state.ts",
 			"what": "Hosts online first, then starting or updating, offline, removed, then by label.",
-			"status": "deferred",
-			"reason": "The host picker in launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:resolve_launch"
 		},
 		"comment-thread-order": {
 			"fn": "compareThreads",
@@ -1113,8 +1119,9 @@
 			"fn": "draftTasksQuery",
 			"file": "apps/openlayer-ui/src/lib/tasks/draftTasksQuery.ts",
 			"what": "The drafts list holds the user's own non-archived drafts.",
-			"status": "deferred",
-			"reason": "Home's drafts view; the TUI launches drafts but never creates them."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/board/mod.rs:own_drafts"
 		},
 		"sidebar-session-eligible": {
 			"fn": "isEligibleSession",
@@ -1195,8 +1202,9 @@
 			"fn": "applyOptimisticTaskDraftLaunch",
 			"file": "apps/openlayer-ui/src/actions/tasks.ts",
 			"what": "Launching a draft writes the task, first session, and first event optimistically.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/writes.rs:of_session"
 		},
 		"approval-resolve-optimistic": {
 			"fn": "createApprovalActions",
@@ -1333,15 +1341,17 @@
 			"fn": "useSessionForkMode",
 			"file": "apps/openlayer-ui/src/hooks/session-detail/useSessionForkMode.ts",
 			"what": "Only launchable agents fork, never from the first user message, only at root messages; fork can archive the source.",
-			"status": "deferred",
-			"reason": "Fork, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/fork.rs:fork_point_among"
 		},
 		"fork-excluded-messages": {
 			"fn": "isForkExcludedMessage",
 			"file": "apps/openlayer-ui/src/utils/sidebar-transforms.ts",
 			"what": "Local command, synthetic skill prompt, and interrupted messages are not fork points.",
-			"status": "deferred",
-			"reason": "Fork, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/transcript.rs:is_injected_user_text"
 		},
 		"slash-command-rewrite": {
 			"fn": "getTextFromContent",
@@ -1555,8 +1565,9 @@
 			"fn": "projectTaskAutoAdvanceFlags",
 			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow.ts",
 			"what": "Launcher per-phase auto-advance flags by workflow; after-plan is always false.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/api.rs:launch_task_body"
 		},
 		"session-auto-advance": {
 			"fn": "useSessionAutoAdvance",
@@ -1597,50 +1608,54 @@
 			"fn": "getFirstSessionParams",
 			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
 			"what": "The first session's skill and bypass by workflow.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:first_session"
 		},
 		"default-effort": {
 			"fn": "getDefaultSessionEffort",
 			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
 			"what": "Configured effort if the model supports it, else the model default, else none.",
-			"status": "deferred",
-			"reason": "Launch defaults, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/models/mod.rs:default_effort"
 		},
 		"default-fast-mode": {
 			"fn": "getDefaultSessionFastMode",
 			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
 			"what": "Fast mode defaults only where the model supports it.",
 			"status": "deferred",
-			"reason": "Launch defaults, after A+B."
+			"reason": "The web keeps this default in the browser. The TUI launches with fast mode off."
 		},
 		"default-model-for-provider": {
 			"fn": "getDefaultModelForProvider",
 			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
 			"what": "Configured model per provider, else the first MODEL_OPTIONS entry.",
 			"status": "deferred",
-			"reason": "Launch defaults, after A+B."
+			"reason": "The web keeps these defaults in the browser. For an agent other than Claude Code the TUI starts at the first model listed."
 		},
 		"default-launch-config": {
 			"fn": "getDefaultLaunchConfiguration",
 			"file": "apps/openlayer-ui/src/lib/auto-advance.ts",
 			"what": "Resolves agent, provider, and model; the fold flag swaps codelayer to fold.",
-			"status": "deferred",
-			"reason": "Launch defaults, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:resolve_launch"
 		},
 		"fold-no-fast-mode": {
 			"fn": "resolveNewSessionFastMode",
 			"file": "apps/openlayer-ui/src/lib/resolve-new-codex-backend.ts",
 			"what": "Fast mode is off for fold sessions.",
 			"status": "deferred",
-			"reason": "Launch defaults, after A+B."
+			"reason": "The TUI launches with fast mode off."
 		},
 		"model-slug-resolve": {
 			"fn": "resolveModelSlug",
 			"file": "apps/openlayer-ui/src/lib/model-registry.ts",
 			"what": "Stored model tag to a picker option: host catalog, then legacy aliases, then opus.",
-			"status": "deferred",
-			"reason": "Model display and choice, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/models/mod.rs:resolve_model_slug"
 		},
 		"context-warning-threshold": {
 			"fn": "getContextWarningThreshold",
@@ -1712,14 +1727,15 @@
 			"file": "apps/openlayer-ui/src/lib/host-status.ts",
 			"what": "Offline if recorded offline, stale if last_seen is 30 s old or more, else online.",
 			"status": "deferred",
-			"reason": "Host state for launch, after A+B. The web reads the 30 s stale state only in the launcher (use-effective-host.ts:55, useLauncherSelectedHost.ts:42 and LauncherHostControlWired.tsx:78 through host-state.ts:23) and the daemons settings list (DaemonsSettingsSection.tsx:234). The session screen follows deriveSessionHostState, which reads a stale host that recorded itself online as online (session-host-state.ts:15-16). Moved out of slice B at its gate 1 by the owner."
+			"reason": "The 30 s stale state. A host that recorded itself online reads as online, as on the session screen; the server decides."
 		},
 		"host-state": {
 			"fn": "deriveHostState",
 			"file": "apps/openlayer-ui/src/lib/host-state.ts",
 			"what": "removed, then updating, online, starting, else offline.",
-			"status": "deferred",
-			"reason": "Host state for launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/domain.rs:derive_host_state"
 		},
 		"session-host-state": {
 			"fn": "deriveSessionHostState",
@@ -1781,15 +1797,17 @@
 			"fn": "generateTaskSlug",
 			"file": "apps/openlayer-ui/src/lib/task-slug.ts",
 			"what": "Lowercase, hyphenated, a-z0-9 and hyphen only, capped at 100.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:task_slug"
 		},
 		"launcher-task-slug": {
 			"fn": "generateLauncherTaskSlug",
 			"file": "apps/openlayer-ui/src/lib/launcher-task-slug.ts",
 			"what": "Slug prefix plus a 6-character random suffix within the cap.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:launcher_slug"
 		},
 		"launcher-draft-meaningful": {
 			"fn": "launcherV3DraftIsMeaningful",
@@ -1802,64 +1820,70 @@
 			"fn": "getLaunchReadiness",
 			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-form.ts",
 			"what": "Launch blocked without title, slug, or model, or while the host blocks it.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:launch_write"
 		},
 		"create-task-input": {
 			"fn": "buildCreateTaskV2Input",
 			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-launch.ts",
 			"what": "The canonical tasks.v2.create payload from the launcher form.",
 			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"reason": "Project-backed tasks launch from the web only; the TUI says so."
 		},
 		"resolve-task-workflow": {
 			"fn": "resolveTaskWorkflow",
 			"file": "apps/openlayer-ui/src/modules/launcher-v3/launcher-v3-workflow.ts",
 			"what": "Workflow choice to workflow type and auto-advance.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:auto_advances"
 		},
 		"host-accepts-launch": {
 			"fn": "hostAcceptsLaunch",
 			"file": "apps/openlayer-ui/src/lib/host-state.ts",
 			"what": "Only a registered host accepts a launch; under queue policy an unavailable host still accepts.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:launch_write"
 		},
 		"host-launch-blocker": {
 			"fn": "describeHostLaunchBlocker",
 			"file": "apps/openlayer-ui/src/lib/host-state.ts",
 			"what": "The blocker text for a host that cannot take a launch.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "apps/openlayer-tui/src/view/copy.rs:launch_blocker"
 		},
 		"preferred-host": {
 			"fn": "pickPreferredHostId",
 			"file": "apps/openlayer-ui/src/hooks/use-effective-host.ts",
 			"what": "Selection, else last-used, else local, else first online; attached-only hosts skipped.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:preferred_host"
 		},
 		"workspace-launch-choices": {
 			"fn": "deriveWorkspaceLaunchChoices",
 			"file": "apps/openlayer-ui/src/lib/workspace-launch.ts",
 			"what": "Per-repo launch directories for a workspace.",
 			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"reason": "A task with a workspace of its own keeps the directory of its last session; the server refuses the launch when the host has none."
 		},
 		"requires-repo-dir": {
 			"fn": "requiresRepositoryDirectoryForLaunch",
 			"file": "apps/openlayer-ui/src/lib/workspace-launch.ts",
 			"what": "When a launch must have a repository directory.",
 			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"reason": "A task with a workspace of its own keeps the directory of its last session; the server refuses the launch when the host has none."
 		},
 		"draft-working-directory": {
 			"fn": "resolveDraftWorkingDirectory",
 			"file": "apps/openlayer-ui/src/lib/draft-working-directory.ts",
 			"what": "Selected directory, else the planned workspace directory, else empty.",
-			"status": "deferred",
-			"reason": "Launch, after A+B."
+			"status": "covered",
+			"slice": "C",
+			"rust": "packages/openlayer-client-rs/src/sessions/launch.rs:default_directory"
 		},
 		"composer-drafts": {
 			"fn": "useDraftsStore",

@@ -10,11 +10,9 @@ Paths are relative to `packages/openlayer-client-rs/src`.
 
 | Feature | Code | Checked by | What is missing |
 |---|---|---|---|
-| Launch a task, a session, or a draft | `sessions/launch.rs`, `Host` in `domain.rs`, `launcher_fallback` in `commands/mod.rs` | `check:tui-launch-parity` | The writes on `Client` (ledger entries confirmed by row presence, like a send), the `/v3/hosts` shape, launch defaults, and a screen |
-| Fork a session | `sessions/fork.rs`, `NewFork` in `sessions/launch.rs` | Unit tests in `sessions/fork.rs` | The write, through `sessions.v2.fork`, and a key |
-| Home's board and drafts | `board/mod.rs` | `check:tui-board-parity` | A view beside the list ([ADR 0007](docs/adr/0007-home-is-a-list.md)) |
+| Home's board | `board/mod.rs` | `check:tui-board-parity` | A view beside the list ([ADR 0007](docs/adr/0007-home-is-a-list.md)) |
 | Auto-advance switches | `auto_advance.rs`, `TaskUserSettings` in `domain.rs` and `sync/rows.rs` | `check:tui-auto-advance-parity` | The `/v2/task-user-settings` shape, the `tasks.update` write, and a view |
-| Model name, choice, and context use | `models/mod.rs` | `check:tui-model-parity` | The host's model catalog, the composer bar, and the model change write |
+| Model name, change, and context use of an open session | `models/mod.rs` | `check:tui-model-parity` | The composer bar and the model change write |
 | Artifacts grouped as created, edited, and source | `artifact_groups` in `sessions/transcript.rs` | `check:tui-transcript-parity` | The grouped list in the artifact pane |
 | Send an unresolved message again | `Client::resend` in `client.rs` | `client/tests.rs` | A key. It is the user's choice, never automatic ([ADR 0011](docs/adr/0011-session-follow-and-writes.md)) |
 
@@ -36,6 +34,15 @@ Paths are relative to `packages/openlayer-client-rs/src`.
 | Keep unsent text across restarts | `composer-drafts` |
 | Page through folded history | `transcript-compaction-reveal` |
 | Read through the API when a shape is unhealthy | The query-mode fallback rows |
+
+## Out of scope of launch and fork
+
+| Feature | Why it waits |
+|---|---|
+| Titles from `ai.generateTitle` | It calls a model through an API key. It must first be refactored to run on Claude Code. Until then a launch is titled by the prompt's first line (`task_title` in `sessions/launch.rs`) |
+| Launch into a project (`tasks.v2.create`, `sessions.v2.create`) | The TUI refuses and names the web app ([ADR 0024](docs/adr/0024-writes-that-create-their-target.md)) |
+| Launch a draft that has a ticket or a workspace | `tasks.launchDraft` would erase them. The TUI refuses and names the web app |
+| Compare a launch and a fork with the web on a devstack | A journey script like `e2e/session-journey.ts` that does both in the TUI and in the web and compares the rows. It needs a devstack |
 
 ## Checks
 

@@ -44,17 +44,18 @@ const WORKFLOWS = [
 	{ workflowType: 'prd_tdd', autoAdvance: false },
 ] as const
 
-async function firstSession(
+const IDS = {
+	taskId: '019b1c2d-0000-7000-8000-000000000001',
+	firstSessionId: '019b1c2d-0000-7000-8000-000000000002',
+	firstEventId: '019b1c2d-0000-7000-8000-000000000003',
+}
+
+async function launchInput(
 	prompt: string,
-	slug: string,
+	title: string,
 	workflow: (typeof WORKFLOWS)[number],
-): Promise<{
-	taskContent: string
-	title: string | null
-	text: string
-	permissionsMode: string
-	autoAdvanceFlags: Record<string, unknown>
-}> {
+	worktreeTiming: 'later' | 'never',
+) {
 	let captured: Parameters<LauncherV3LaunchDependencies['tasks']['launchDraft']>[0] | undefined
 	// Only the launchDraft input is compared, so the launch stops there instead of faking a server reply.
 	const stop = new Error('captured launchDraft input')
@@ -77,39 +78,31 @@ async function firstSession(
 			command: {
 				promptText: prompt,
 				ticket: null,
-				title: 'Launcher title',
-				slug,
+				title,
+				slug: generateLauncherTaskSlug(title, () => SUFFIX),
 				hostId: 'host',
 				directory: '/work',
 				workflowType: workflow.workflowType,
 				autoAdvance: workflow.autoAdvance,
-				worktreeTiming: 'later',
-				autoAdvanceFlags: projectTaskAutoAdvanceFlags(workflow, 'later'),
-				// The launcher's browser-local setting; the TUI has none, so it is not compared.
+				worktreeTiming,
+				autoAdvanceFlags: projectTaskAutoAdvanceFlags(workflow, worktreeTiming),
+				// A browser-local setting, read for a freeform task only. The TUI has none and asks.
 				permissionsMode: 'default',
 				agent: 'claude',
 				provider: 'anthropic',
 				model: 'opus',
+				effort: 'high',
 				fastMode: false,
 				attachments: [],
 			},
-			ids: { taskId: 't', firstSessionId: 's', firstEventId: 'e' },
+			ids: IDS,
 		},
 		dependencies,
 	).catch((error: unknown) => {
 		if (error !== stop) throw error
 	})
 	if (!captured) throw new Error('launchTask did not call launchDraft')
-	const { title, text, permissionsMode } = captured.firstSession
-	const autoAdvanceFlags = {
-		worktreeTiming: captured.worktreeTiming,
-		autoAdvanceQuestionsToResearch: captured.autoAdvanceQuestionsToResearch,
-		autoAdvanceResearchToDesign: captured.autoAdvanceResearchToDesign,
-		autoAdvanceAfterPlan: captured.autoAdvanceAfterPlan,
-		autoAdvanceWorktreeToImplementation: captured.autoAdvanceWorktreeToImplementation,
-		autoAdvanceImplementationToPr: captured.autoAdvanceImplementationToPr,
-	}
-	return { taskContent: captured.taskContent, title, text, permissionsMode, autoAdvanceFlags }
+	return captured
 }
 
 const slugs = TITLES.map((title) => ({
@@ -118,14 +111,17 @@ const slugs = TITLES.map((title) => ({
 	launcherSlug: generateLauncherTaskSlug(title, () => SUFFIX),
 }))
 
-const sessions = []
+const launches = []
 for (const prompt of PROMPTS) {
+	const title = prompt.split('\n')[0] ?? ''
 	for (const workflow of WORKFLOWS) {
-		const slug = generateLauncherTaskSlug(prompt, () => SUFFIX)
-		sessions.push({ prompt, slug, ...workflow, ...(await firstSession(prompt, slug, workflow)) })
+		for (const never of [false, true]) {
+			const input = await launchInput(prompt, title, workflow, never ? 'never' : 'later')
+			launches.push({ prompt, title, ...workflow, never, input })
+		}
 	}
 }
 
 const out = process.argv[2]
 if (!out) throw new Error('usage: bun dump-goldens.ts <out.json>')
-writeFileSync(out, `${JSON.stringify({ suffix: SUFFIX, slugs, sessions }, null, '\t')}\n`)
+writeFileSync(out, `${JSON.stringify({ suffix: SUFFIX, slugs, launches }, null, '\t')}\n`)

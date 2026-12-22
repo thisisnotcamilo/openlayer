@@ -97,6 +97,19 @@ pub(super) fn one_line(text: &str) -> String {
         .collect()
 }
 
+/// Cuts the start of a path or of typed text, whose end says the most.
+pub(super) fn truncate_start(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+    let Some(room) = width.checked_sub(1) else {
+        return String::new();
+    };
+    let starts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let cut = starts.partition_point(|&start| text[start..].width() > room);
+    format!("…{}", starts.get(cut).map_or("", |&start| &text[start..]))
+}
+
 /// Measured over the kept text as a whole, so an emoji with its presentation selector counts two
 /// columns.
 pub(super) fn truncate(text: &str, width: usize) -> String {
@@ -119,6 +132,14 @@ pub(super) fn truncate(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_path_keeps_its_end() {
+        assert_eq!(truncate_start("/home/me/src/app", 8), "…src/app");
+        assert_eq!(truncate_start("/src", 8), "/src");
+        assert_eq!(truncate_start("/日本語", 5), "…本語");
+        assert_eq!(truncate_start("/src", 0), "");
+    }
 
     #[test]
     fn wrap_breaks_at_words_splits_long_words_and_keeps_blank_lines() {

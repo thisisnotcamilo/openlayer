@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use openlayer_client::view::{
     Artifact, ArtifactId, Decision, ItemKey, PermissionsMode, QueuedMessage, Session,
-    SessionStatus, SessionView, ToolCall, ToolOutcome, TranscriptItem, Turn,
+    SessionStatus, SessionView, SlashCommand, ToolCall, ToolOutcome, TranscriptItem, Turn,
 };
 use openlayer_client::{
-    ApprovalId, Delivery, QueuedMessageId, SessionPatch, SessionTarget, SubmitRefused,
+    ApprovalId, Delivery, EventId, ForkDraft, ForkPoint, ForkRefused, QueuedMessageId, SessionId,
+    SessionPatch, SessionTarget, SubmitRefused,
 };
 
 use super::{
@@ -16,6 +17,7 @@ use super::{
 use crate::artifact::{self, ArtifactPane, PaneFocus};
 use crate::editor::Editor;
 use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
+use crate::launch;
 use crate::message_box;
 use crate::transcript_search::{Nothing, TranscriptSearch};
 
@@ -36,26 +38,41 @@ pub enum TranscriptCursor {
 #[derive(Debug, Default)]
 pub struct Composer {
     draft: Box<Editor>,
-    edit: Option<QueuedEdit>,
+    /// Text for something other than a new message. It leaves the draft as it was.
+    aside: Option<Aside>,
     /// The slash command chosen in the menu, an index into what the typed `/` word matches;
     /// back to the first whenever the text changes.
     command: usize,
 }
 
 #[derive(Debug)]
-struct QueuedEdit {
-    message: QueuedMessageId,
+struct Aside {
+    purpose: Purpose,
     editor: Box<Editor>,
+}
+
+#[derive(Debug)]
+enum Purpose {
+    EditQueued(QueuedMessageId),
+    Fork(Fork),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fork {
+    at: EventId,
+    pub archive_source: bool,
 }
 
 impl Composer {
     pub fn editor(&self) -> &Editor {
-        self.edit.as_ref().map_or(&self.draft, |edit| &edit.editor)
+        self.aside
+            .as_ref()
+            .map_or(&self.draft, |aside| &aside.editor)
     }
 
     pub(crate) fn editor_mut(&mut self) -> &mut Editor {
-        match &mut self.edit {
-            Some(edit) => &mut edit.editor,
+        match &mut self.aside {
+            Some(aside) => &mut aside.editor,
             None => &mut self.draft,
         }
     }
@@ -79,16 +96,78 @@ impl Composer {
     }
 
     pub fn editing(&self) -> Option<&str> {
-        self.edit.as_ref().map(|edit| edit.message.as_str())
+        match &self.aside.as_ref()?.purpose {
+            Purpose::EditQueued(message) => Some(message.as_str()),
+            Purpose::Fork(_) => None,
+        }
+    }
+
+    pub fn forking(&self) -> Option<&Fork> {
+        match &self.aside.as_ref()?.purpose {
+            Purpose::Fork(fork) => Some(fork),
+            Purpose::EditQueued(_) => None,
+        }
     }
 
     fn start_edit(&mut self, message: QueuedMessageId, text: &str) {
-        let editor = Box::new(Editor::with_text(text));
-        self.edit = Some(QueuedEdit { message, editor });
+        self.set_aside(Purpose::EditQueued(message), text);
     }
 
-    pub(super) fn cancel_edit(&mut self) {
-        self.edit = None;
+    fn start_fork(&mut self, at: EventId, archive_source: bool, text: &str) {
+        self.set_aside(Purpose::Fork(Fork { at, archive_source }), text);
+    }
+
+    fn set_aside(&mut self, purpose: Purpose, text: &str) {
+        let editor = Box::new(Editor::with_text(text));
+        self.aside = Some(Aside { purpose, editor });
+    }
+
+    pub(super) fn cancel_aside(&mut self) {
+        self.aside = None;
+    }
+
+    /// Below what is written already.
+    pub(super) fn append(&mut self, text: &str) {
+        let mut whole = self.draft.text().to_owned();
+        if !whole.is_empty() {
+            whole.push_str("\n\n");
+        }
+        whole.push_str(text);
+        *self.draft = Editor::with_text(&whole);
+    }
+
+    pub(super) fn reset_menu(&mut self) {
+        self.command = 0;
+    }
+
+    /// Moves through the slash command menu, or completes the word with the chosen one.
+    pub(super) fn menu(&mut self, action: ComposerAction, commands: &[SlashCommand]) {
+        let last = commands.len().saturating_sub(1);
+        match action {
+            ComposerAction::NextCommand if self.command >= last => self.command = 0,
+            ComposerAction::NextCommand => self.command += 1,
+            ComposerAction::PreviousCommand if self.command == 0 => self.command = last,
+            ComposerAction::PreviousCommand => self.command -= 1,
+            ComposerAction::PickCommand => {
+                if let Some(command) = commands.get(self.command) {
+                    self.complete(command.inserted());
+                }
+            }
+            ComposerAction::Edit(_) | ComposerAction::ArchiveOnFork => {}
+        }
+    }
+
+    pub(super) fn is_blank(&self) -> bool {
+        self.draft.is_empty() && self.aside.is_none()
+    }
+
+    fn fork_draft(&self) -> Option<ForkDraft> {
+        let Fork { at, archive_source } = self.forking()?.clone();
+        Some(ForkDraft {
+            at,
+            text: self.text().to_owned(),
+            archive_source,
+        })
     }
 
     pub fn take(&mut self) -> String {
@@ -514,10 +593,14 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         }
         TranscriptAction::Send => match screen.queued_target(&app.client) {
             Some(queued) => send_queued_now(app, queued),
+            None if screen.composer.forking().is_some() => fork(app),
+            // On a session whose create is unresolved there is nothing else to send to.
+            None if app.client.create_again(&screen.target.session) => {}
             None => {
                 submit(app, Delivery::Send);
             }
         },
+        TranscriptAction::Fork => start_fork(app),
         TranscriptAction::Remove => match screen.queued_target(&app.client) {
             Some(queued) => {
                 let target = screen.target.clone();
@@ -571,6 +654,88 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
         TranscriptAction::AutoAccept => toggle_auto_accept(app),
     }
     Flow::Continue
+}
+
+/// Opens `target` as it was left, in place of the screen shown now.
+pub(super) fn open(app: &mut App, target: SessionTarget) {
+    remember_screen(app);
+    let mut opened = SessionScreen::open(target);
+    if let Some(pane) = app.panes.remove(&opened.target.session) {
+        opened.artifacts = pane;
+    }
+    if let Some(draft) = app.drafts.remove(&opened.target.session) {
+        opened.composer = draft;
+    }
+    app.screen = Screen::Session(opened);
+}
+
+fn start_fork(app: &mut App) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let turns = app.client.session_view(&screen.target).turns();
+    let point = screen
+        .cursor_key(turns)
+        .ok_or(ForkRefused::NotUserMessage)
+        .and_then(|key| app.client.fork_point(&screen.target, key));
+    match point {
+        Ok(ForkPoint { at, text }) => {
+            screen.composer.start_fork(at, false, &text);
+            screen.mode = SessionMode::Insert;
+        }
+        Err(refused) => app.notify(Notice::Refused(Refused::Fork(refused))),
+    }
+}
+
+/// A refused fork stays open, so its text is not lost.
+fn fork(app: &mut App) {
+    let Screen::Session(screen) = &mut app.screen else {
+        return;
+    };
+    let Some(draft) = screen.composer.fork_draft() else {
+        return;
+    };
+    match app.client.fork(&screen.target, &draft) {
+        Ok(created) => {
+            screen.composer.cancel_aside();
+            screen.mode = SessionMode::Normal;
+            open(app, created);
+        }
+        Err(refused) => app.notify(Notice::Refused(Refused::Fork(refused))),
+    }
+}
+
+/// The session `fork` was never created, so its screen gives way to the one it came from. The
+/// text goes back to the fork it was typed in, or above the draft when another one is open.
+pub(super) fn fork_refused(
+    app: &mut App,
+    source: &SessionTarget,
+    fork: &SessionId,
+    draft: &ForkDraft,
+) {
+    let shown = matches!(&app.screen, Screen::Session(screen) if &screen.target.session == fork);
+    let mut typed_since = String::new();
+    if shown {
+        open(app, source.clone());
+    }
+    if let Some(mut composer) = app.drafts.remove(fork) {
+        typed_since = composer.take();
+    }
+    let composer = match &mut app.screen {
+        Screen::Session(screen) if &screen.target == source => &mut screen.composer,
+        _ => app.drafts.entry(source.session.clone()).or_default(),
+    };
+    if !typed_since.is_empty() {
+        composer.restore(&typed_since);
+    }
+    if composer.aside.is_none() {
+        composer.start_fork(draft.at.clone(), draft.archive_source, &draft.text);
+    } else {
+        composer.restore(&draft.text);
+    }
+    if shown && let Screen::Session(screen) = &mut app.screen {
+        screen.mode = SessionMode::Insert;
+    }
 }
 
 fn edit_queued(app: &mut App) {
@@ -666,12 +831,17 @@ pub(super) fn remember_screen(app: &mut App) {
             let pane = std::mem::take(&mut screen.artifacts);
             app.panes.insert(session.clone(), pane);
             let draft = std::mem::take(&mut screen.composer);
-            if !draft.draft.is_empty() {
+            if !draft.is_blank() {
                 app.drafts.insert(session.clone(), draft);
             }
         }
         // Its pane is not kept, so only the comment being written in it is.
         Screen::Task(_) => artifact::cancel_mode(app),
+        Screen::Launch(_) => {
+            if let Screen::Launch(screen) = std::mem::replace(&mut app.screen, Screen::Home) {
+                launch::remember(app, screen);
+            }
+        }
         Screen::Home => {}
     }
 }
@@ -804,33 +974,34 @@ fn past_queued(
 }
 
 pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
+    if matches!(app.screen, Screen::Launch(_)) {
+        return launch::composer(app, action);
+    }
     let Screen::Session(screen) = &mut app.screen else {
         return Flow::Continue;
     };
-    let commands = || {
-        app.client
-            .session_view(&screen.target)
-            .slash_commands(screen.composer.typed())
-    };
     match action {
         ComposerAction::Edit(action) => {
-            screen.composer.command = 0;
+            screen.composer.reset_menu();
             return message_box::insert(app, action);
         }
-        ComposerAction::NextCommand | ComposerAction::PreviousCommand => {
-            let last = commands().len().saturating_sub(1);
-            let composer = &mut screen.composer;
-            composer.command = match action {
-                ComposerAction::NextCommand if composer.command >= last => 0,
-                ComposerAction::NextCommand => composer.command + 1,
-                _ if composer.command == 0 => last,
-                _ => composer.command - 1,
-            };
-        }
-        ComposerAction::PickCommand => {
-            if let Some(command) = commands().get(screen.composer.command) {
-                screen.composer.complete(command.inserted());
+        ComposerAction::ArchiveOnFork => {
+            if let Some(Aside {
+                purpose: Purpose::Fork(fork),
+                ..
+            }) = &mut screen.composer.aside
+            {
+                fork.archive_source = !fork.archive_source;
+            } else {
+                app.notify(Notice::Refused(Refused::NotForking));
             }
+        }
+        ComposerAction::NextCommand
+        | ComposerAction::PreviousCommand
+        | ComposerAction::PickCommand => {
+            let view = app.client.session_view(&screen.target);
+            let commands = view.slash_commands(screen.composer.typed());
+            screen.composer.menu(action, &commands);
         }
     }
     Flow::Continue
@@ -841,8 +1012,10 @@ pub(super) fn submit_composer(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
     };
-    if screen.composer.edit.is_some() {
+    if screen.composer.editing().is_some() {
         save_edit(app);
+    } else if screen.composer.forking().is_some() {
+        fork(app);
     } else if screen.composer.text().trim().is_empty() {
         let refused = Refused::Submit(openlayer_client::SubmitRefused::Empty);
         app.notify(Notice::Refused(refused));
@@ -856,7 +1029,7 @@ pub(super) fn submit_composer(app: &mut App) {
 pub(super) fn leave_composer(app: &mut App) {
     if let Screen::Session(screen) = &mut app.screen {
         screen.mode = SessionMode::Normal;
-        screen.composer.cancel_edit();
+        screen.composer.cancel_aside();
     }
 }
 
@@ -865,17 +1038,19 @@ fn save_edit(app: &mut App) {
     let Screen::Session(screen) = &mut app.screen else {
         return;
     };
-    let Some(edit) = &screen.composer.edit else {
+    let Some(Aside {
+        purpose: Purpose::EditQueued(message),
+        editor,
+    }) = &screen.composer.aside
+    else {
         return;
     };
-    let edited = app.client.edit_queued(
-        screen.target.clone(),
-        &edit.message,
-        edit.editor.text().to_owned(),
-    );
+    let edited = app
+        .client
+        .edit_queued(screen.target.clone(), message, editor.text().to_owned());
     match edited {
         Ok(_) => {
-            screen.composer.cancel_edit();
+            screen.composer.cancel_aside();
             screen.mode = SessionMode::Normal;
         }
         Err(refused) => app.notify(Notice::Refused(Refused::Queued(refused))),

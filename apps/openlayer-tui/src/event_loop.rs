@@ -342,7 +342,7 @@ fn viewer_of(app: &App) -> Option<&Viewer> {
     match &app.screen {
         Screen::Session(screen) => screen.artifacts.viewer(),
         Screen::Task(screen) => screen.artifacts.viewer(),
-        Screen::Home => None,
+        Screen::Home | Screen::Launch(_) => None,
     }
 }
 

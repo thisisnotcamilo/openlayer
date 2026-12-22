@@ -7,7 +7,7 @@ use std::time::Instant;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::api::{ContinueIntent, ContinueOutcome};
+use crate::api::{ContinueIntent, ContinueOutcome, LaunchRequest};
 use crate::artifacts::{BodyState, parse_body};
 use crate::auth::{AuthInput, DeviceCode, SavedSession};
 use crate::client::{Client, CmdKind, Focus, Input, InputKind, SubId, Want};
@@ -15,14 +15,15 @@ use crate::commands::{Reported, ReportedCommands};
 use crate::document::Document;
 use crate::domain::{
     Approval, ApprovalId, ApprovalStatus, Artifact, ArtifactBody, ArtifactId, ArtifactKind,
-    Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, Member,
+    Comment, CommentId, CommentKind, ConversationEvent, Decision, EventType, Host, HostId, Member,
     PermissionsMode, QueuedMessage, QueuedMessageId, Role, Session, SessionHost, SessionId,
     SessionStatus, Task, TaskId, TxId,
 };
 use crate::env::Environment;
 use crate::error::{ApiError, FetchFault, SyncFault};
-use crate::sessions::SessionPatch;
+use crate::sessions::launch::StoredDefaults;
 use crate::sessions::live::{LiveBlockKind, LiveStatus};
+use crate::sessions::{ForkDraft, SessionPatch};
 use crate::sync::{Delta, DeltaKind, Route, Rows, SyncState};
 use crate::writes::{Delivery, Posted, Request, WriteId};
 
@@ -38,6 +39,7 @@ pub struct ClientFixture {
     approvals: Vec<Approval>,
     queued: Vec<QueuedMessage>,
     hosts: Vec<SessionHost>,
+    own_hosts: Vec<Host>,
     artifacts: Vec<Artifact>,
     comments: Vec<Comment>,
     members: Vec<Member>,
@@ -60,6 +62,7 @@ impl ClientFixture {
             approvals: Vec::new(),
             queued: Vec::new(),
             hosts: Vec::new(),
+            own_hosts: Vec::new(),
             artifacts: Vec::new(),
             comments: Vec::new(),
             members: Vec::new(),
@@ -146,6 +149,7 @@ impl ClientFixture {
             ticket_provider: None,
             workflow_type: None,
             worktree_timing: None,
+            workspace_id: None,
             auto_advance: crate::domain::AutoAdvanceFlags::default(),
         });
         id
@@ -223,6 +227,31 @@ impl ClientFixture {
             last_seen_ms,
             installing_update: false,
         });
+    }
+
+    /// A host of the user's own that launches sessions.
+    pub fn own_host(&mut self, name: &str, online: bool) -> HostId {
+        let (id, at) = self.mint();
+        let host_id = id.hyphenated().to_string();
+        self.own_hosts.push(Host {
+            key: format!("{host_id}/{USER}"),
+            host_id: host_id.clone(),
+            host_name: Some(name.to_owned()),
+            online,
+            daemon_version: Some("1.0.0".to_owned()),
+            last_seen_ms: at,
+            installing_update: false,
+            desktop: false,
+            attached_sessions_only: false,
+            supported_models: None,
+        });
+        host_id
+    }
+
+    pub fn edit_own_host(&mut self, host: &str, edit: impl FnOnce(&mut Host)) {
+        if let Some(row) = self.own_hosts.iter_mut().find(|row| row.host_id == host) {
+            edit(row);
+        }
     }
 
     /// A pending approval for a Bash call with this command in `session`: the call's event
@@ -498,6 +527,11 @@ impl ClientFixture {
                 let members = self.members.clone();
                 client.apply(Input(InputKind::Members { epoch, members }), Instant::now());
             }
+            let defaults = StoredDefaults::default();
+            client.apply(
+                Input(InputKind::LaunchDefaults { epoch, defaults }),
+                Instant::now(),
+            );
             let aliases = self.host_aliases.clone();
             client.apply(
                 Input(InputKind::HostAliases { epoch, aliases }),
@@ -571,6 +605,7 @@ impl ClientFixture {
             Route::Tasks => Rows::Tasks(self.tasks.clone()),
             Route::Sessions => Rows::Sessions(self.sessions.clone()),
             Route::SessionHosts => Rows::SessionHosts(self.hosts.clone()),
+            Route::OwnHosts => Rows::OwnHosts(self.own_hosts.clone()),
             Route::AgentSlashCommands => Rows::SlashCommands(self.slash_commands.clone()),
             Route::TaskSessions(task) => {
                 Rows::Sessions(of(&self.sessions, |s| s.task_id.as_ref() == Some(task)))
@@ -651,6 +686,31 @@ pub enum Call {
         write: WriteId,
         session: SessionId,
     },
+    LaunchTask {
+        write: WriteId,
+        task: TaskId,
+        session: SessionId,
+        name: String,
+        message: String,
+        host: HostId,
+        directory: String,
+        model: String,
+        permissions_mode: PermissionsMode,
+    },
+    LaunchSession {
+        write: WriteId,
+        task: TaskId,
+        session: SessionId,
+        prompt: String,
+        host: HostId,
+        directory: String,
+    },
+    Fork {
+        write: WriteId,
+        session: SessionId,
+        source: SessionId,
+        draft: ForkDraft,
+    },
     RemoveQueued {
         write: WriteId,
         queued: QueuedMessageId,
@@ -712,6 +772,33 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
                     decision: request.decision,
                     comment: request.comment,
                 },
+                Request::Launch(request) => match *request {
+                    LaunchRequest::Task(request) => Call::LaunchTask {
+                        write: post.write,
+                        task: request.task,
+                        session: request.run.session.into(),
+                        name: request.name,
+                        message: request.first.message,
+                        host: request.run.host,
+                        directory: request.run.directory,
+                        model: request.run.model,
+                        permissions_mode: request.run.permissions_mode,
+                    },
+                    LaunchRequest::Session(request) => Call::LaunchSession {
+                        write: post.write,
+                        task: request.task,
+                        session: request.run.session.into(),
+                        prompt: request.prompt,
+                        host: request.run.host,
+                        directory: request.run.directory,
+                    },
+                },
+                Request::Fork(request) => Call::Fork {
+                    write: post.write,
+                    session: request.session.into(),
+                    source: request.source,
+                    draft: request.draft,
+                },
                 Request::Interrupt(session) => Call::Interrupt {
                     write: post.write,
                     session,
@@ -755,7 +842,8 @@ pub fn calls(client: &mut Client) -> Vec<Call> {
             | CmdKind::Stop { .. }
             | CmdKind::FetchMe { .. }
             | CmdKind::FetchMembers { .. }
-            | CmdKind::FetchHostAliases { .. } => None,
+            | CmdKind::FetchHostAliases { .. }
+            | CmdKind::FetchLaunchDefaults { .. } => None,
             CmdKind::DiscoverCommands { host, workspace } => {
                 Some(Call::DiscoverCommands { host, workspace })
             }
@@ -774,6 +862,9 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         Call::Send { write, .. }
         | Call::Answer { write, .. }
         | Call::Interrupt { write, .. }
+        | Call::Fork { write, .. }
+        | Call::LaunchTask { write, .. }
+        | Call::LaunchSession { write, .. }
         | Call::RemoveQueued { write, .. }
         | Call::SendQueuedNow { write, .. }
         | Call::EditQueued { write, .. }
@@ -789,9 +880,25 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         (Reply::Accepted(txid), Call::Send { .. }) => {
             Ok(Posted::Continue(ContinueOutcome::Queued(TxId(txid))))
         }
+        (Reply::Accepted(txid), Call::LaunchTask { session, .. }) => Ok(Posted::Launched {
+            session: session.clone(),
+            txid: TxId(txid),
+        }),
         (Reply::Accepted(txid), _) => Ok(Posted::Txid(TxId(txid))),
         (Reply::Unreachable, _) => Err(ApiError::Unreachable),
     };
+    Some(Input(InputKind::Posted { write, result }))
+}
+
+/// The server answers that the draft of a posted launch already runs as `session`.
+pub fn launched_as(call: &Call, session: &SessionId) -> Option<Input> {
+    let Some(Input(InputKind::Posted { write, .. })) = reply(call, Reply::Unreachable) else {
+        return None;
+    };
+    let result = Ok(Posted::Launched {
+        session: session.clone(),
+        txid: TxId(1),
+    });
     Some(Input(InputKind::Posted { write, result }))
 }
 

@@ -1365,3 +1365,129 @@ fn the_key_help_scrolls_to_its_end_and_back_at_once() {
     assert_ne!(above, end);
     assert_eq!(drive(&mut app, &mut view, "j"), end);
 }
+
+fn launch_world() -> (ClientFixture, openlayer_client::Here) {
+    let mut fixture = ClientFixture::signed_in(Focus::Home(mine()));
+    fixture.task("Fix login", "fix-login");
+    let laptop = fixture.own_host("laptop", true);
+    fixture.own_host("build-server", false);
+    let here = openlayer_client::Here {
+        host: Some(laptop),
+        directory: "/home/me/code/a-long-company-name/services/checkout-frontend".to_owned(),
+    };
+    (fixture, here)
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        update(app, Msg::Key(key_of(c)), Instant::now());
+    }
+}
+
+fn enter(app: &mut App) {
+    let key = openlayer_tui_app::keys::Key {
+        code: openlayer_tui_app::keys::KeyCode::Enter,
+        ctrl: false,
+        alt: false,
+    };
+    update(app, Msg::Key(key), Instant::now());
+}
+
+#[test]
+fn the_launch_screen_shows_what_it_sends_and_what_an_offline_host_means() {
+    // Given :new with a prompt, wide and then narrow, where the path keeps its end
+    let (mut fixture, here) = launch_world();
+    let mut app = app_on(&mut fixture, Screen::Home);
+    app.client.set_here(here);
+    type_text(&mut app, ":new");
+    enter(&mut app);
+    for input in fixture.inputs(&app.client) {
+        update(&mut app, Msg::Core(input), Instant::now());
+    }
+    type_text(&mut app, "Fix the login");
+    let mut view = View::default();
+    insta::assert_snapshot!("launch_100", draw(&mut view, &app, 100, 20));
+    update(&mut app, Msg::Resize(48, 20), Instant::now());
+    insta::assert_snapshot!("launch_48", draw(&mut view, &app, 48, 20));
+
+    // When the offline host is chosen, then it says the task waits, and asks for a directory
+    update(&mut app, Msg::Key(esc()), Instant::now());
+    update(&mut app, Msg::Resize(80, 20), Instant::now());
+    type_text(&mut app, "qjl");
+    insta::assert_snapshot!("launch_offline_host", draw(&mut view, &app, 80, 20));
+}
+
+#[test]
+fn the_drafts_list_names_an_untitled_draft_by_its_prompt() {
+    let (mut fixture, _) = launch_world();
+    for (name, prompt) in [("Dark mode", "Add a dark mode"), ("", "Speed up the build")] {
+        let draft = fixture.task(name, "slug");
+        fixture.edit_task(&draft, |task| {
+            task.is_draft = true;
+            task.ticket_description = Some(prompt.to_owned());
+        });
+    }
+    let mut app = app_on(&mut fixture, Screen::Home);
+    type_text(&mut app, ":drafts");
+    enter(&mut app);
+    let mut view = View {
+        fixed_now_ms: Some(1_796_833_800_000),
+        ..View::default()
+    };
+    insta::assert_snapshot!("drafts", draw(&mut view, &app, 80, 12));
+}
+
+#[test]
+fn a_fork_names_what_the_box_sends_and_whether_it_archives() {
+    let (mut fixture, target) = session_world(4);
+    fixture.edit_session(&target.session, |session| {
+        session.coding_agent = "claude".to_owned();
+        session.status = SessionStatus::ReadyForInput;
+    });
+    let mut app = app_on(&mut fixture, session_screen(&target));
+    type_text(&mut app, "gg2jF");
+    let ctrl_t = openlayer_tui_app::keys::Key {
+        ctrl: true,
+        ..key_of('t')
+    };
+    update(&mut app, Msg::Key(ctrl_t), Instant::now());
+    let mut view = View::default();
+    insta::assert_snapshot!("fork_80", draw(&mut view, &app, 80, 20));
+}
+
+#[test]
+fn a_launch_nobody_answered_shows_its_whole_prompt_and_how_to_try_again() {
+    // Given a two-line launch whose every attempt got no answer
+    let (mut fixture, here) = launch_world();
+    let mut app = app_on(&mut fixture, Screen::Home);
+    app.client.set_here(here);
+    type_text(&mut app, ":new");
+    enter(&mut app);
+    for input in fixture.inputs(&app.client) {
+        update(&mut app, Msg::Core(input), Instant::now());
+    }
+    update(
+        &mut app,
+        Msg::Paste("Fix the login\nand its tests".to_owned()),
+        Instant::now(),
+    );
+    enter(&mut app);
+    let mut now = Instant::now();
+    for _ in 0..4 {
+        for call in fixtures::calls(&mut app.client) {
+            if let Some(input) = fixtures::reply(&call, Reply::Unreachable) {
+                update(&mut app, Msg::Core(input), now);
+            }
+        }
+        now += Duration::from_secs(5);
+        update(&mut app, Msg::Tick, now);
+    }
+    let shown = draw(&mut View::default(), &app, 100, 20);
+    for line in [
+        "› Fix the login",
+        "  and its tests",
+        "Could not confirm the session started. Press S to try again; it never starts twice.",
+    ] {
+        assert!(shown.contains(line), "{line:?} is not in\n{shown}");
+    }
+}

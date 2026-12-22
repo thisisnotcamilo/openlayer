@@ -14,8 +14,8 @@ use std::time::Instant;
 
 use crate::commands::ReportedCommands;
 use crate::domain::{
-    Approval, Artifact, Comment, ConversationEvent, QueuedMessage, Session, SessionHost, SessionId,
-    Task, TaskId, TxId,
+    Approval, Artifact, Comment, ConversationEvent, Host, QueuedMessage, Session, SessionHost,
+    SessionId, Task, TaskId, TxId,
 };
 use crate::error::{DecodeError, StopCause, SyncFault};
 
@@ -24,6 +24,8 @@ pub(crate) enum Route {
     Tasks,
     Sessions,
     SessionHosts,
+    /// The user's own registrations, for a launch.
+    OwnHosts,
     TaskSessions(TaskId),
     SessionEvents(SessionId),
     SessionQueued(SessionId),
@@ -40,6 +42,7 @@ impl Route {
             Self::Tasks => "v2/tasks".to_owned(),
             Self::Sessions => "v2/sessions".to_owned(),
             Self::SessionHosts => "v3/session-hosts".to_owned(),
+            Self::OwnHosts => "v3/hosts".to_owned(),
             Self::TaskSessions(task) => format!("v2/tasks/{task}/sessions"),
             Self::SessionEvents(session) => format!("v2/sessions/{session}/events"),
             Self::SessionQueued(session) => format!("v2/sessions/{session}/queued-messages"),
@@ -53,7 +56,11 @@ impl Route {
     /// Whether the path carries an id, which the proxy answers with a 400 when it is malformed.
     pub(crate) fn names_an_id(&self) -> bool {
         match self {
-            Self::Tasks | Self::Sessions | Self::SessionHosts | Self::AgentSlashCommands => false,
+            Self::Tasks
+            | Self::Sessions
+            | Self::SessionHosts
+            | Self::OwnHosts
+            | Self::AgentSlashCommands => false,
             Self::TaskSessions(_)
             | Self::SessionEvents(_)
             | Self::SessionQueued(_)
@@ -76,6 +83,7 @@ pub(crate) enum Rows {
     Queued(Vec<QueuedMessage>),
     Approvals(Vec<Approval>),
     SessionHosts(Vec<SessionHost>),
+    OwnHosts(Vec<Host>),
     Artifacts(Vec<Artifact>),
     Comments(Vec<Comment>),
     SlashCommands(Vec<ReportedCommands>),

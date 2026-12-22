@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::api::{
-    ContinueIntent, ContinueOutcome, ContinueRequest, CreateCommentRequest, ResolveCommentsRequest,
-    ResolveRequest,
+    ContinueIntent, ContinueOutcome, ContinueRequest, CreateCommentRequest, ForkRequest,
+    LaunchRequest, ResolveCommentsRequest, ResolveRequest,
 };
 use crate::artifacts::PendingComment;
 use crate::domain::{
@@ -20,7 +20,8 @@ use crate::domain::{
     QueuedMessageStatus, Session, SessionId, TaskId, TxId,
 };
 use crate::error::{ApiError, ErrorCode};
-use crate::sessions::SessionPatch;
+use crate::sessions::launch::LaunchDraft;
+use crate::sessions::{ForkDraft, SessionPatch};
 use crate::store::Store;
 use crate::sync::Route;
 use crate::view::WriteRow;
@@ -106,6 +107,8 @@ pub enum AnswerRefused {
 pub(crate) enum Request {
     Continue(ContinueRequest),
     Resolve(ResolveRequest),
+    Fork(ForkRequest),
+    Launch(Box<LaunchRequest>),
     Interrupt(SessionId),
     RemoveQueued {
         session: SessionId,
@@ -132,6 +135,11 @@ pub(crate) enum Request {
 pub(crate) enum Posted {
     Continue(ContinueOutcome),
     Txid(TxId),
+    /// `session` is another one when the draft was launched elsewhere first.
+    Launched {
+        session: SessionId,
+        txid: TxId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +168,19 @@ pub(crate) enum WriteKind {
     UpdateSession {
         patch: SessionPatch,
     },
+    /// Creates the session it targets: the client minted its id (ADR 0024).
+    Fork {
+        request: ForkRequest,
+    },
+    /// Creates the session it targets, and its task unless the task exists.
+    Launch(Box<Launch>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Launch {
+    pub(crate) request: LaunchRequest,
+    /// For the launch screen, when the server refuses it.
+    draft: LaunchDraft,
 }
 
 /// Who composed a send. A refused composer send gives its text back to the composer; a refused
@@ -176,6 +197,10 @@ impl WriteKind {
     /// carries a message from queued to delivered (ADR 0011).
     pub(crate) fn send(session: SessionId, text: String, delivery: Delivery) -> Self {
         Self::send_from(Origin::Composer, session, text, delivery)
+    }
+
+    pub(crate) fn launch(request: LaunchRequest, draft: LaunchDraft) -> Self {
+        Self::Launch(Box::new(Launch { request, draft }))
     }
 
     pub(crate) fn feedback(
@@ -298,6 +323,11 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
                         decision: *decision,
                     },
                 ),
+                // Home's shape too: the user may have left the new session's screen.
+                WriteKind::Fork { .. } | WriteKind::Launch(_) => (
+                    vec![Route::TaskSessions(task), Route::Sessions],
+                    RowEvidence::Present(session.as_str().to_owned()),
+                ),
                 WriteKind::Interrupt => (vec![Route::TaskSessions(task)], RowEvidence::Nothing),
                 WriteKind::RemoveQueued { queued } | WriteKind::SendQueuedNow { queued } => (
                     vec![Route::SessionQueued(session.clone())],
@@ -333,6 +363,7 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
             Some((Route::SessionEvents(target.session.clone()), *txid))
         }
         // An answer's txid does not say whose decision the row holds.
+        (Posted::Launched { txid, .. }, _) => Some((routes[0].clone(), *txid)),
         (Posted::Txid(txid), _) => write.answer().is_none().then(|| (routes[0].clone(), *txid)),
         (Posted::Continue(ContinueOutcome::Rejected { .. }), _)
         | (
@@ -618,6 +649,8 @@ impl Write {
             Self::Session { target, kind } => match kind {
                 WriteKind::Send { request, .. } => Request::Continue(request.clone()),
                 WriteKind::Answer { request, .. } => Request::Resolve(request.clone()),
+                WriteKind::Fork { request } => Request::Fork(request.clone()),
+                WriteKind::Launch(launch) => Request::Launch(Box::new(launch.request.clone())),
                 WriteKind::Interrupt => Request::Interrupt(target.session.clone()),
                 WriteKind::RemoveQueued { queued } => Request::RemoveQueued {
                     session: target.session.clone(),
@@ -651,6 +684,14 @@ impl Write {
                 ..
             } => Some(&request.text),
             Self::Session {
+                kind: WriteKind::Fork { request },
+                ..
+            } => Some(&request.draft.text),
+            Self::Session {
+                kind: WriteKind::Launch(launch),
+                ..
+            } => Some(&launch.draft.prompt),
+            Self::Session {
                 kind:
                     WriteKind::Answer { .. }
                     | WriteKind::Interrupt
@@ -667,7 +708,11 @@ impl Write {
     fn has_pending_row(&self) -> bool {
         match self {
             Self::Session { kind, .. } => match kind {
-                WriteKind::Send { .. } | WriteKind::Answer { .. } | WriteKind::Interrupt => true,
+                WriteKind::Send { .. }
+                | WriteKind::Answer { .. }
+                | WriteKind::Interrupt
+                | WriteKind::Fork { .. }
+                | WriteKind::Launch(_) => true,
                 WriteKind::RemoveQueued { .. }
                 | WriteKind::SendQueuedNow { .. }
                 | WriteKind::EditQueued { .. }
@@ -689,6 +734,8 @@ impl Write {
                     WriteKind::Send { .. }
                     | WriteKind::Answer { .. }
                     | WriteKind::Interrupt
+                    | WriteKind::Fork { .. }
+                    | WriteKind::Launch(_)
                     | WriteKind::EditQueued { .. }
                     | WriteKind::UpdateSession { .. },
                 ..
@@ -702,6 +749,8 @@ impl Write {
             Self::Session { kind, .. } => match kind {
                 WriteKind::Send { .. }
                 | WriteKind::Answer { .. }
+                | WriteKind::Fork { .. }
+                | WriteKind::Launch(_)
                 | WriteKind::UpdateSession { .. } => true,
                 // A repeat of a delete, send-now, or edit that committed is refused as not
                 // found or already delivered, so the row is left to confirm it instead.
@@ -714,6 +763,17 @@ impl Write {
             // repeated resolve finds the rows resolved.
             Self::Artifact { .. } => true,
         }
+    }
+
+    /// Whether the session it targets exists only once it commits.
+    fn creates_session(&self) -> bool {
+        matches!(
+            self,
+            Self::Session {
+                kind: WriteKind::Fork { .. } | WriteKind::Launch(_),
+                ..
+            }
+        )
     }
 
     fn session(&self) -> Option<&SessionTarget> {
@@ -733,6 +793,8 @@ impl Write {
                 kind:
                     WriteKind::Send { .. }
                     | WriteKind::Interrupt
+                    | WriteKind::Fork { .. }
+                    | WriteKind::Launch(_)
                     | WriteKind::RemoveQueued { .. }
                     | WriteKind::SendQueuedNow { .. }
                     | WriteKind::EditQueued { .. }
@@ -789,6 +851,32 @@ impl Entry {
         }
     }
 
+    /// The draft already runs as `session`, so nothing was created for this write.
+    fn launched_elsewhere(
+        &mut self,
+        write: WriteId,
+        session: SessionId,
+        now: Instant,
+    ) -> Option<Settled> {
+        let Write::Session {
+            target,
+            kind: WriteKind::Launch(launch),
+        } = &self.write
+        else {
+            return None;
+        };
+        self.state = State::AnsweredElsewhere { at: now };
+        Some(Settled::LaunchedElsewhere {
+            write,
+            session: target.session.clone(),
+            launched: SessionTarget {
+                task: target.task.clone(),
+                session,
+            },
+            prompt: launch.draft.prompt.clone(),
+        })
+    }
+
     fn refuse(&mut self, write: WriteId, why: Refusal, now: Instant) -> Settled {
         self.state = State::Refused { at: now };
         self.then = None;
@@ -840,6 +928,28 @@ impl Entry {
                 kind: WriteKind::UpdateSession { .. },
                 ..
             } => Settled::UpdateRefused { write, why },
+            Write::Session {
+                target,
+                kind: WriteKind::Launch(launch),
+            } => Settled::LaunchRefused {
+                write,
+                session: target.session.clone(),
+                draft: launch.draft.clone(),
+                why,
+            },
+            Write::Session {
+                target,
+                kind: WriteKind::Fork { request },
+            } => Settled::ForkRefused {
+                write,
+                source: SessionTarget {
+                    task: target.task.clone(),
+                    session: request.source.clone(),
+                },
+                fork: target.session.clone(),
+                draft: request.draft.clone(),
+                why,
+            },
             Write::Session {
                 kind: WriteKind::EditQueued { .. },
                 ..
@@ -906,6 +1016,29 @@ pub enum Settled {
     UpdateRefused {
         write: WriteId,
         why: Refusal,
+    },
+    /// No session `fork` exists. `draft` goes back to the composer of `source`.
+    ForkRefused {
+        write: WriteId,
+        source: SessionTarget,
+        fork: SessionId,
+        draft: ForkDraft,
+        why: Refusal,
+    },
+    /// No session `session` exists. `draft` goes back to the launch screen.
+    LaunchRefused {
+        write: WriteId,
+        session: SessionId,
+        draft: LaunchDraft,
+        why: Refusal,
+    },
+    /// The draft was already launched, into `launched`, so `session` does not exist and `prompt`
+    /// was not sent.
+    LaunchedElsewhere {
+        write: WriteId,
+        session: SessionId,
+        launched: SessionTarget,
+        prompt: String,
     },
     EditRefused {
         write: WriteId,
@@ -1141,6 +1274,11 @@ impl Ledger {
             Ok(Posted::Continue(ContinueOutcome::Rejected { reason })) => {
                 settled.push(entry.refuse(write, Refusal::Rejected { reason }, now));
             }
+            Ok(Posted::Launched { session, .. })
+                if entry.write.session().is_some_and(|t| t.session != session) =>
+            {
+                settled.extend(entry.launched_elsewhere(write, session, now));
+            }
             Ok(posted) => {
                 let interrupt_queued = matches!(
                     (&entry.write, &posted),
@@ -1183,6 +1321,12 @@ impl Ledger {
                     entry.state = State::Unresolved;
                     settled.push(Settled::Unresolved { write });
                 }
+            }
+            // An earlier attempt may have created the session, and only this one was refused, as
+            // when the host went offline between them. Its text must not invite a second one.
+            Err(_) if entry.write.creates_session() && entry.retries > 0 => {
+                entry.state = State::Unresolved;
+                settled.push(Settled::Unresolved { write });
             }
             Err(cause) => settled.push(entry.refuse(write, Refusal::Api(cause), now)),
         }
@@ -1304,6 +1448,21 @@ impl Ledger {
         Some((target, text))
     }
 
+    /// Posts an unresolved create of `session` again with the ids it was minted with, so it
+    /// cannot make a second one (ADR 0024).
+    pub(crate) fn post_again(&mut self, session: &SessionId) -> Option<Post> {
+        let (write, entry) = self.entries.iter_mut().find(|(_, entry)| {
+            entry.state == State::Unresolved
+                && entry.write.creates_session()
+                && entry.write.session().is_some_and(|t| t.session == *session)
+        })?;
+        entry.state = State::Posting;
+        Some(Post {
+            write: *write,
+            request: entry.request(),
+        })
+    }
+
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
         self.entries
             .values()
@@ -1344,6 +1503,7 @@ impl Ledger {
                 Some(WriteRow {
                     write: *write,
                     text: entry.text(),
+                    creates_session: entry.write.creates_session(),
                     status: entry.state.status()?,
                 })
             })

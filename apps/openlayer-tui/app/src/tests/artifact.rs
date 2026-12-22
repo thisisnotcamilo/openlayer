@@ -62,7 +62,7 @@ fn sync(review: &mut Review) {
 fn artifacts_focus(app: &App) -> ArtifactsFocus {
     match fixtures::focus(&app.client) {
         Focus::Task { artifacts, .. } | Focus::Session { artifacts, .. } => artifacts.clone(),
-        Focus::Home(_) => ArtifactsFocus::Hidden,
+        Focus::Home(_) | Focus::Launch(_) => ArtifactsFocus::Hidden,
     }
 }
 
@@ -822,7 +822,7 @@ impl Review {
         match &self.app.screen {
             Screen::Session(screen) => screen.target.task.clone(),
             Screen::Task(screen) => screen.task.clone(),
-            Screen::Home => panic!("a task on screen"),
+            Screen::Home | Screen::Launch(_) => panic!("a task on screen"),
         }
     }
 
@@ -830,7 +830,7 @@ impl Review {
         match &self.app.screen {
             Screen::Session(screen) => &screen.artifacts,
             Screen::Task(screen) => &screen.artifacts,
-            Screen::Home => panic!("a task on screen"),
+            Screen::Home | Screen::Launch(_) => panic!("a task on screen"),
         }
     }
 }

@@ -19,13 +19,14 @@ use crate::client::{Cmd, CmdKind, Input, InputKind, SubId, Want};
 use crate::commands::ReportedCommands;
 use crate::discovery;
 use crate::domain::{
-    Approval, Artifact, ArtifactKind, Comment, ConversationEvent, QueuedMessage, Session,
+    Approval, Artifact, ArtifactKind, Comment, ConversationEvent, Host, QueuedMessage, Session,
     SessionHost, SessionId, Task,
 };
 use crate::env::{EnvKind, Environment, Origins};
 use crate::error::{
     ApiError, DiscoveryError, ErrorCode, FetchFault, LiveFault, SessionFileError, StopCause,
 };
+use crate::sessions::launch::StoredDefaults;
 use crate::sessions::live::{LiveStatus, StreamValue, stream_path};
 use crate::sync::follower::{FollowerCtx, follow};
 use crate::sync::{Route, Rows, SyncState};
@@ -133,6 +134,10 @@ impl Driver {
                             forever(follow::<Approval>(route, sub, ctx, Rows::Approvals)),
                             stopped,
                         ),
+                        Route::OwnHosts => self.spawn(
+                            forever(follow::<Host>(route, sub, ctx, Rows::OwnHosts)),
+                            stopped,
+                        ),
                         Route::SessionHosts => self.spawn(
                             forever(follow::<SessionHost>(route, sub, ctx, Rows::SessionHosts)),
                             stopped,
@@ -185,6 +190,7 @@ impl Driver {
             CmdKind::FetchMe { epoch } => self.fetch_user(epoch),
             CmdKind::FetchMembers { epoch } => self.fetch_members(epoch),
             CmdKind::FetchHostAliases { epoch } => self.fetch_host_aliases(epoch),
+            CmdKind::FetchLaunchDefaults { epoch } => self.fetch_launch_defaults(epoch),
             CmdKind::DiscoverCommands { host, workspace } => {
                 self.discover_commands(host, workspace);
             }
@@ -267,6 +273,22 @@ impl Driver {
             Input(InputKind::HostAliases {
                 epoch,
                 aliases: std::collections::HashMap::new(),
+            })
+        });
+    }
+
+    fn fetch_launch_defaults(&mut self, epoch: Epoch) {
+        let fetch = fetch_label(
+            self.api.subscribe(),
+            epoch,
+            self.out.clone(),
+            async |api: Api| api.launch_defaults().await,
+            move |defaults| InputKind::LaunchDefaults { epoch, defaults },
+        );
+        self.spawn(fetch, move || {
+            Input(InputKind::LaunchDefaults {
+                epoch,
+                defaults: StoredDefaults::default(),
             })
         });
     }
@@ -437,6 +459,8 @@ async fn post(api: &Api, request: &Request) -> Result<Posted, ApiError> {
     match request {
         Request::Continue(request) => api.continue_session(request).await.map(Posted::Continue),
         Request::Resolve(request) => api.resolve_approval(request).await.map(Posted::Txid),
+        Request::Launch(request) => api.launch(request).await,
+        Request::Fork(request) => api.fork_session(request).await.map(Posted::Txid),
         Request::Interrupt(session) => api.interrupt(session).await.map(Posted::Txid),
         Request::RemoveQueued { session, queued } => {
             api.delete_queued(session, queued).await.map(Posted::Txid)

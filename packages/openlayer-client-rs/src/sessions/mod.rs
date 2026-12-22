@@ -1,13 +1,5 @@
 pub(crate) mod access;
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(dead_code, reason = "fork is not built yet")
-)]
 pub(crate) mod fork;
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(dead_code, reason = "launch is not built yet")
-)]
 pub(crate) mod launch;
 pub(crate) mod live;
 pub mod markdown;
@@ -18,19 +10,24 @@ mod write_tests;
 
 use std::collections::HashMap;
 
+use crate::api::ForkRequest;
 use crate::client::Want;
 use crate::commands::ReportedCommands;
 use crate::domain::{
-    Approval, ApprovalId, ApprovalStatus, Decision, HostState, PermissionsMode, QueuedMessage,
-    QueuedMessageId, QueuedMessageStatus, Session, SessionHost, SessionId, SessionStatus,
+    Approval, ApprovalId, ApprovalStatus, Decision, EventId, Host, HostState, PermissionsMode,
+    QueuedMessage, QueuedMessageId, QueuedMessageStatus, Session, SessionHost, SessionId,
+    SessionStatus,
 };
 use crate::store::{Store, Synced, Table};
 use crate::sync::{Delta, DeltaKind, Route, Rows};
 use crate::writes::{
     AnswerRefused, Delivery, Ledger, QueuedRefused, SessionTarget, SubmitRefused, WriteKind,
 };
+use fork::{ForkPoint, ForkRefused, ForkableAgent};
+use uuid::Uuid;
+
 use live::{Gap, LiveStatus, LiveTextState, StreamValue};
-use turns::{EventLog, TranscriptCache, TranscriptChange};
+use turns::{EventLog, ItemKey, TranscriptCache, TranscriptChange};
 
 /// A session is here while its shapes run: the open one, and the one under the session list's
 /// cursor.
@@ -39,6 +36,8 @@ pub(crate) struct SessionTables {
     pub(crate) followed: HashMap<SessionId, Followed>,
     /// `Some` while a session is open.
     pub(crate) hosts: Option<Synced<Table<SessionHost>>>,
+    /// `Some` while a launch is composed.
+    pub(crate) own_hosts: Option<Synced<Table<Host>>>,
     /// `Some` while a session is open.
     pub(crate) slash_commands: Option<Synced<Table<ReportedCommands>>>,
 }
@@ -92,6 +91,14 @@ impl SessionPatch {
                 .permissions_mode
                 .is_none_or(|mode| session.permissions_mode == mode)
     }
+}
+
+/// What the user composed for a fork. It branches before the user message `at`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForkDraft {
+    pub at: EventId,
+    pub text: String,
+    pub archive_source: bool,
 }
 
 #[derive(Debug)]
@@ -291,6 +298,84 @@ fn sent_text(draft: &str) -> String {
     crate::commands::message_text(draft).trim().to_owned()
 }
 
+/// The fork point under the item `key`, once every rule but the text holds.
+pub(crate) fn fork_point(
+    store: &Store,
+    target: &SessionTarget,
+    key: &ItemKey,
+    user: Option<&str>,
+    now_ms: i64,
+) -> Result<ForkPoint, ForkRefused> {
+    forkable(store, target, user, now_ms)?;
+    let turns = store
+        .sessions
+        .followed(&target.session)
+        .filter(|followed| {
+            followed
+                .events
+                .as_ref()
+                .is_some_and(|events| events.health.loaded)
+        })
+        .map(|followed| followed.transcript.turns())
+        .ok_or(ForkRefused::NotLoaded)?;
+    let index = turns
+        .iter()
+        .flat_map(|turn| &turn.keys)
+        .position(|k| k == key)
+        .ok_or(ForkRefused::NotUserMessage)?;
+    fork::fork_point_among(turns.iter().flat_map(|turn| &turn.items), index)
+}
+
+/// The new session's target, and the write that creates it.
+pub(crate) fn fork_write(
+    store: &Store,
+    source: &SessionTarget,
+    draft: &ForkDraft,
+    user: Option<&str>,
+    now_ms: i64,
+) -> Result<(SessionTarget, WriteKind), ForkRefused> {
+    let agent = forkable(store, source, user, now_ms)?;
+    if draft.text.trim().is_empty() {
+        return Err(ForkRefused::Empty);
+    }
+    let request = ForkRequest {
+        session: Uuid::now_v7(),
+        event: Uuid::now_v7(),
+        source: source.session.clone(),
+        draft: ForkDraft {
+            text: draft.text.trim().to_owned(),
+            ..draft.clone()
+        },
+        agent,
+    };
+    let target = SessionTarget {
+        task: source.task.clone(),
+        session: SessionId::from(request.session),
+    };
+    Ok((target, WriteKind::Fork { request }))
+}
+
+fn forkable(
+    store: &Store,
+    target: &SessionTarget,
+    user: Option<&str>,
+    now_ms: i64,
+) -> Result<ForkableAgent, ForkRefused> {
+    let session = store
+        .home
+        .session(&target.task, &target.session)
+        .ok_or(ForkRefused::NotLoaded)?;
+    let agent = ForkableAgent::parse(&session.coding_agent).ok_or(ForkRefused::Agent)?;
+    if access::cannot_prompt(session, user, now_ms) {
+        return Err(ForkRefused::NoAccess);
+    }
+    let host = host_of(store, session, now_ms);
+    if host.is_some_and(|host| host.state == HostState::Offline) {
+        return Err(ForkRefused::HostOffline);
+    }
+    Ok(agent)
+}
+
 /// The queued message a remove or send-now takes: only one still pending in the store and
 /// not already being taken, so a second key press posts nothing.
 pub(crate) fn take_queued(
@@ -348,6 +433,11 @@ impl SessionTables {
         match route {
             Route::SessionHosts => {
                 if let (Some(hosts), Rows::SessionHosts(rows)) = (&mut self.hosts, delta.upserts) {
+                    hosts.table.apply(delta.kind, rows, &delta.removed);
+                }
+            }
+            Route::OwnHosts => {
+                if let (Some(hosts), Rows::OwnHosts(rows)) = (&mut self.own_hosts, delta.upserts) {
                     hosts.table.apply(delta.kind, rows, &delta.removed);
                 }
             }
@@ -475,6 +565,7 @@ impl Followed {
             Rows::Tasks(_)
             | Rows::Sessions(_)
             | Rows::SessionHosts(_)
+            | Rows::OwnHosts(_)
             | Rows::SlashCommands(_)
             | Rows::Artifacts(_)
             | Rows::Comments(_) => {}

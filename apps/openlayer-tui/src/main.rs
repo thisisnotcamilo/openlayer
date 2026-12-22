@@ -11,7 +11,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use openlayer_client::{Client, EnvChoice, EnvError, Environment, Focus, SessionFile, TaskId};
+use openlayer_client::{
+    Client, EnvChoice, EnvError, Environment, Focus, Here, SessionFile, TaskId, this_host,
+};
 use openlayer_tui_app::{App, OpenArg, first_screen, focus_of};
 
 use crate::timing::{Budget, Timing};
@@ -131,6 +133,11 @@ fn main() -> ExitCode {
     let (screen, home) = first_screen(args.open);
     let client = Client::new(environment.clone(), saved, Focus::Home(home.scope.clone()));
     let mut app = App::new(client, screen, home, Instant::now());
+    app.client.set_here(Here {
+        // Only picks a default, so an unreadable file is as good as none.
+        host: this_host(&environment).unwrap_or_default(),
+        directory: cwd.to_string_lossy().into_owned(),
+    });
     let focus = focus_of(&app);
     app.client.focus(focus);
 

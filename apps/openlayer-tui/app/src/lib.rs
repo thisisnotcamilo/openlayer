@@ -2,6 +2,7 @@ pub mod artifact;
 pub mod editor;
 mod home;
 pub mod keys;
+mod launch;
 pub mod matches;
 pub mod message_box;
 mod numbers;
@@ -25,10 +26,11 @@ pub use artifact::{ArtifactPane, PaneFocus};
 use editor::Editor;
 pub use home::HomeState;
 use keys::{DisconnectedAction, Feed, Key, KeySeq, Layer, ModeKey, SignInAction};
+pub use launch::{LaunchField, LaunchMode, LaunchScreen};
 pub use numbers::Numbers;
 pub use overlay::{Interrupting, Overlay, owner_rows};
 pub use session::{
-    Composer, Place, SessionMode, SessionScreen, ShownStop, Stops, TranscriptCursor,
+    Composer, Fork, Place, SessionMode, SessionScreen, ShownStop, Stops, TranscriptCursor,
     TranscriptFrame, written_artifact,
 };
 pub use task::TaskScreen;
@@ -42,6 +44,7 @@ pub enum Screen {
     Home,
     Task(TaskScreen),
     Session(SessionScreen),
+    Launch(LaunchScreen),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +63,8 @@ pub struct App {
     pub keys: KeySeq,
     pub panes: std::collections::HashMap<openlayer_client::SessionId, ArtifactPane>,
     drafts: std::collections::HashMap<openlayer_client::SessionId, Composer>,
+    /// Launches begun and left, for this run.
+    launches: std::collections::HashMap<openlayer_client::LaunchInto, LaunchScreen>,
     comment_drafts: artifact::drafts::CommentDrafts,
     closed_lists: std::collections::HashSet<TaskId>,
     pub transcript_frame: Option<TranscriptFrame>,
@@ -144,6 +149,9 @@ pub enum Notice {
         why: openlayer_client::Refusal,
         above_draft: bool,
     },
+    ForkRefused(openlayer_client::Refusal),
+    LaunchRefused(openlayer_client::Refusal),
+    LaunchedElsewhere,
     CommentRefused {
         why: openlayer_client::Refusal,
         reopened: bool,
@@ -185,6 +193,11 @@ pub enum Refused {
     UnknownOption(String),
     NoLineNumbers,
     NoQueuedMessageToEdit,
+    Fork(openlayer_client::ForkRefused),
+    NotForking,
+    Launch(openlayer_client::LaunchRefused),
+    DirectoryIsTyped,
+    NoTaskOpen,
 }
 
 impl App {
@@ -198,6 +211,7 @@ impl App {
             keys: KeySeq::default(),
             panes: std::collections::HashMap::new(),
             drafts: std::collections::HashMap::new(),
+            launches: std::collections::HashMap::new(),
             comment_drafts: artifact::drafts::CommentDrafts::default(),
             closed_lists: std::collections::HashSet::new(),
             transcript_frame: None,
@@ -236,6 +250,7 @@ impl App {
             (None, Screen::Home) => Layer::HomeList,
             (None, Screen::Task(screen)) => screen.layer(),
             (None, Screen::Session(screen)) => screen.layer(),
+            (None, Screen::Launch(screen)) => screen.layer(),
         }
     }
 
@@ -255,6 +270,7 @@ impl App {
     fn page(&self) -> usize {
         let title_rows = match self.screen {
             Screen::Home => u16::from(self.home.shows_filter()),
+            Screen::Launch(_) => 0,
             Screen::Task(_) | Screen::Session(_) => 1,
         };
         usize::from(self.size.1.saturating_sub(SCREEN_CHROME_ROWS + title_rows)).max(1)
@@ -323,6 +339,7 @@ pub fn focus_of(app: &App) -> Focus {
             target: screen.target.clone(),
             artifacts: screen.artifacts.focus(),
         },
+        Screen::Launch(screen) => Focus::Launch(screen.launches_into().clone()),
     }
 }
 
@@ -337,7 +354,14 @@ fn route_key(app: &mut App, key: Key) -> Flow {
     // What the last key did says nothing of this one. The server's answers stay their time.
     if !matches!(
         app.notice(),
-        Some(Notice::Settled(_) | Notice::SendRefused { .. } | Notice::CommentRefused { .. })
+        Some(
+            Notice::Settled(_)
+                | Notice::SendRefused { .. }
+                | Notice::ForkRefused(_)
+                | Notice::LaunchRefused(_)
+                | Notice::LaunchedElsewhere
+                | Notice::CommentRefused { .. }
+        )
     ) {
         app.notice = None;
     }
@@ -405,6 +429,11 @@ fn route_key(app: &mut App, key: Key) -> Flow {
         Layer::Threads => dispatch!(keys::THREADS_KEYS, |a, n| artifact::threads(app, a, n)),
         Layer::Outline => dispatch!(keys::OUTLINE_KEYS, |a, n| artifact::outline(app, a, n)),
         Layer::Search => dispatch!(keys::SEARCH_KEYS, |a, _n| artifact::search(app, a)),
+        Layer::Launch => dispatch!(keys::LAUNCH_KEYS, |a, n| launch::choose(app, a, n)),
+        Layer::LaunchDirectory => {
+            dispatch!(keys::DIRECTORY_KEYS, |a, _n| launch::directory(app, a))
+        }
+        Layer::Drafts => dispatch!(keys::DRAFTS_KEYS, |a, n| launch::drafts(app, a, n)),
         Layer::OwnerPicker => {
             dispatch!(keys::OWNER_PICKER_KEYS, |a, n| overlay::owner_picker(
                 app, a, n
@@ -413,6 +442,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm per layer and mode key")]
 fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
     let done = Some(Flow::Continue);
     match (layer, mode) {
@@ -429,6 +459,8 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Document
             | Layer::Threads
             | Layer::Outline
+            | Layer::Launch
+            | Layer::Drafts
             | Layer::OwnerPicker,
             ModeKey::Interrupt,
         ) => Some(overlay::request_quit(app)),
@@ -437,6 +469,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Composer
             | Layer::CommandLine
             | Layer::CommentEditor
+            | Layer::LaunchDirectory
             | Layer::Search,
             ModeKey::Command,
         ) => None,
@@ -447,6 +480,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::ArtifactList
             | Layer::Document
             | Layer::Threads
+            | Layer::Launch
             | Layer::Outline,
             ModeKey::Command,
         ) => {
@@ -462,10 +496,15 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Selecting
             | Layer::BoxNormal
             | Layer::BoxVisual
+            | Layer::Drafts
             | Layer::OwnerPicker,
             ModeKey::Command,
         )
-        | (Layer::Disconnected, ModeKey::Escape) => done,
+        | (Layer::Disconnected | Layer::Launch, ModeKey::Escape) => done,
+        (Layer::LaunchDirectory, ModeKey::Escape | ModeKey::Interrupt) => {
+            launch::stop_editing(app);
+            done
+        }
         (
             Layer::SessionList | Layer::Transcript | Layer::ArtifactList | Layer::Document,
             ModeKey::Escape,
@@ -504,6 +543,7 @@ fn mode_key(app: &mut App, layer: Layer, mode: ModeKey) -> Option<Flow> {
             | Layer::Help
             | Layer::ConfirmQuit
             | Layer::ConfirmInterrupt
+            | Layer::Drafts
             | Layer::OwnerPicker,
             ModeKey::Escape,
         )
@@ -524,6 +564,7 @@ fn paste(app: &mut App, text: &str) {
             message_box::paste(app, text);
         }
         Layer::HomeFilter => app.home.type_filter(&one_line(text)),
+        Layer::LaunchDirectory => launch::type_directory(app, &one_line(text)),
         Layer::CommandLine | Layer::Search => {
             if let Some(Overlay::CommandLine(line) | Overlay::Search(line)) = &mut app.overlay {
                 line.push_str(&one_line(text));
@@ -542,6 +583,8 @@ fn paste(app: &mut App, text: &str) {
         | Layer::Selecting
         | Layer::Threads
         | Layer::Outline
+        | Layer::Launch
+        | Layer::Drafts
         | Layer::OwnerPicker => return,
     }
     app.dirty = true;
@@ -589,6 +632,34 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
             Settled::CommentRefused { write, why, .. } => {
                 let reopened = artifact::comment_refused(app, write);
                 app.notify(Notice::CommentRefused { why, reopened });
+            }
+            Settled::ForkRefused {
+                source,
+                fork,
+                draft,
+                why,
+                ..
+            } => {
+                session::fork_refused(app, &source, &fork, &draft);
+                app.notify(Notice::ForkRefused(why));
+            }
+            Settled::LaunchRefused {
+                session,
+                draft,
+                why,
+                ..
+            } => {
+                launch::launch_refused(app, &session, draft);
+                app.notify(Notice::LaunchRefused(why));
+            }
+            Settled::LaunchedElsewhere {
+                session,
+                launched,
+                prompt,
+                ..
+            } => {
+                launch::launched_elsewhere(app, &session, launched, &prompt);
+                app.notify(Notice::LaunchedElsewhere);
             }
             Settled::Confirmed { write } => {
                 app.comment_drafts.settle(write);

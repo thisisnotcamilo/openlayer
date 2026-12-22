@@ -1,0 +1,16 @@
+---
+source: apps/openlayer-tui/src/view/tests/composed.rs
+expression: "draw(&mut view, &app, 80, 12)"
+---
+"openlayer · devstack-fixture · Your tasks                                       "
+"                                                                                "
+"▌   slug                                                          No sessions   "
+"  Dark mode  slug                                                 No sessions   "
+"  Fix login  fix-login                                            No sessions   "
+"    ┌ Your drafts ─────────────────────────────────────────────────────────┐    "
+"    │▌ Speed up the build                                         4 min ago│    "
+"    │  Dark mode                                                  5 min ago│    "
+"    └──────────────────────────────────────────────────────────────────────┘    "
+"                                                                                "
+"                                                                                "
+"Enter opens the draft · Esc closes                                              "

@@ -276,6 +276,7 @@ impl ArtifactTables {
             Route::Tasks
             | Route::Sessions
             | Route::SessionHosts
+            | Route::OwnHosts
             | Route::TaskSessions(_)
             | Route::SessionEvents(_)
             | Route::SessionQueued(_)
@@ -296,6 +297,7 @@ impl ArtifactTables {
             Route::Tasks
             | Route::Sessions
             | Route::SessionHosts
+            | Route::OwnHosts
             | Route::TaskSessions(_)
             | Route::SessionEvents(_)
             | Route::SessionQueued(_)

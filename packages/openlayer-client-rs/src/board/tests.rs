@@ -195,6 +195,7 @@ fn rows(goldens: &Goldens) -> (Vec<Task>, Vec<Session>) {
             ticket_provider: task.ticket_provider.clone(),
             workflow_type: None,
             worktree_timing: None,
+            workspace_id: None,
             auto_advance: AutoAdvanceFlags::default(),
         })
         .collect();
@@ -342,7 +343,7 @@ fn drafts_match_the_web_query() {
     let goldens = goldens();
     let (tasks, _) = rows(&goldens);
     for golden in &goldens.drafts {
-        let ids: Vec<_> = drafts(&tasks, &golden.user_id)
+        let ids: Vec<_> = own_drafts(&tasks, &golden.user_id)
             .into_iter()
             .map(|task| task.id)
             .collect();

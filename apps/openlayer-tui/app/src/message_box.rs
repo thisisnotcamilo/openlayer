@@ -2,6 +2,7 @@ use super::{App, EditorFault, Flow, Notice, Overlay, PaneFocus, Refused, Screen,
 use crate::artifact;
 use crate::editor::{Editor, Effect, InsertEdit, Mode};
 use crate::keys::{BoxAction, InsertAction, Layer, ModeKey};
+use crate::launch::{self, LaunchMode};
 use crate::session;
 
 pub fn rows(editor: &Editor, columns: u16, screen_rows: u16) -> u16 {
@@ -43,6 +44,9 @@ impl App {
             (PaneFocus::Main, Screen::Session(screen)) => {
                 (screen.mode == SessionMode::Insert).then(|| screen.composer.editor())
             }
+            (_, Screen::Launch(screen)) => {
+                (screen.mode == LaunchMode::Prompt).then(|| screen.composer.editor())
+            }
             (PaneFocus::Artifact, Screen::Session(screen)) => screen.artifacts.comment_editor(),
             (PaneFocus::Artifact, Screen::Task(screen)) => screen.artifacts.comment_editor(),
             (PaneFocus::Main, Screen::Task(_)) | (_, Screen::Home) => None,
@@ -53,6 +57,9 @@ impl App {
         match (self.side(), &mut self.screen) {
             (PaneFocus::Main, Screen::Session(screen)) => {
                 (screen.mode == SessionMode::Insert).then(|| screen.composer.editor_mut())
+            }
+            (_, Screen::Launch(screen)) => {
+                (screen.mode == LaunchMode::Prompt).then(|| screen.composer.editor_mut())
             }
             (PaneFocus::Artifact, Screen::Session(screen)) => screen.artifacts.comment_editor_mut(),
             (PaneFocus::Artifact, Screen::Task(screen)) => screen.artifacts.comment_editor_mut(),
@@ -181,6 +188,7 @@ fn edit_externally(app: &mut App) -> Flow {
 
 fn submit(app: &mut App) {
     match app.side() {
+        PaneFocus::Main if matches!(app.screen, Screen::Launch(_)) => launch::launch(app),
         PaneFocus::Main => session::submit_composer(app),
         PaneFocus::Artifact => artifact::submit_comment(app),
     }
@@ -188,6 +196,7 @@ fn submit(app: &mut App) {
 
 fn leave(app: &mut App) {
     match app.side() {
+        PaneFocus::Main if matches!(app.screen, Screen::Launch(_)) => launch::stop_editing(app),
         PaneFocus::Main => session::leave_composer(app),
         PaneFocus::Artifact => artifact::cancel_mode(app),
     }

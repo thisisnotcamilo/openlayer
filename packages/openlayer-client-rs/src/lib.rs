@@ -22,13 +22,6 @@ mod auto_advance;
 )]
 mod board;
 mod client;
-#[cfg_attr(
-    not(feature = "parity"),
-    expect(
-        dead_code,
-        reason = "the launch prompt's slash commands wait for launch"
-    )
-)]
 mod commands;
 mod discovery;
 mod document;
@@ -58,7 +51,8 @@ pub use artifacts::{
 pub use auth::{AuthState, DeviceCode, LoginFailure, SavedSession, SessionFile, SignedOutReason};
 pub use client::{Applied, Client, Cmd, Focus, Input};
 pub use domain::{
-    ApprovalId, ArtifactId, CommentId, CommentKind, IdError, QueuedMessageId, SessionId, TaskId,
+    ApprovalId, ArtifactId, CommentId, CommentKind, EventId, IdError, QueuedMessageId, SessionId,
+    TaskId,
 };
 pub use driver::{Driver, Inbox};
 pub use env::{EnvChoice, EnvKind, Environment, Server, StackId};
@@ -67,7 +61,12 @@ pub use error::{
     SessionFileError, StopCause, SyncFault,
 };
 pub use feedback::{ExportMode, ExportedFeedback, Projection, Thread, Visibility};
-pub use sessions::SessionPatch;
+pub use models::ModelOption;
+pub use sessions::fork::{ForkPoint, ForkRefused};
+pub use sessions::launch::{
+    Here, LaunchDraft, LaunchHost, LaunchInto, LaunchPlan, LaunchRefused, Workflow, this_host,
+};
+pub use sessions::{ForkDraft, SessionPatch};
 pub use writes::{
     AnswerRefused, ArtifactTarget, Delivery, QueuedRefused, QuitRisk, Refusal, ResendRefused,
     SessionTarget, Settled, SubmitRefused, Submitted, WriteId, WriteStatus,
@@ -94,12 +93,6 @@ pub mod parity {
     }
     pub mod feedback {
         pub use crate::feedback::*;
-    }
-    pub mod fork {
-        pub use crate::sessions::fork::*;
-    }
-    pub mod launch {
-        pub use crate::sessions::launch::*;
     }
     pub mod models {
         pub use crate::models::*;

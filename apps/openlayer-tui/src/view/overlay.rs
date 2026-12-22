@@ -177,6 +177,52 @@ pub(super) fn owner_picker(
     );
 }
 
+pub(super) fn drafts(frame: &mut Frame<'_>, area: Rect, app: &App, cursor: usize, now_ms: i64) {
+    let rows = app.client.drafts();
+    let width = area.width.saturating_sub(4).min(72);
+    let inner = usize::from(width.saturating_sub(2)).max(1);
+    let shown = usize::from(area.height.saturating_sub(4)).max(1);
+    let first = (cursor + 1).saturating_sub(shown);
+    let quiet = tone_style(Tone::Quiet);
+    let lines: Vec<Line> = match rows.as_deref() {
+        None => vec![Line::styled("Loading drafts…", quiet)],
+        Some([]) => vec![Line::styled(
+            "No drafts. Save one in the web app to launch it here.",
+            quiet,
+        )],
+        Some(rows) => rows
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take(shown)
+            .map(|(index, task)| {
+                let (marker, style) = cursor_style(index == cursor);
+                let age = format!("  {}", copy::age(now_ms, task.updated_at_ms));
+                let name = Some(text::one_line(&task.name))
+                    .filter(|name| !name.trim().is_empty())
+                    .or_else(|| task.ticket_description.as_deref().map(text::one_line))
+                    .unwrap_or_else(|| "Untitled draft".to_owned());
+                let room = inner.saturating_sub(2 + text::width(&age));
+                let name = text::truncate(&name, room);
+                let pad = " ".repeat(room.saturating_sub(text::width(&name)));
+                Line::from(vec![
+                    marker,
+                    Span::styled(name, style),
+                    Span::raw(pad),
+                    Span::styled(age, quiet),
+                ])
+            })
+            .collect(),
+    };
+    let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
+    let rect = centered(area, width, height);
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(lines).block(Block::bordered().title(" Your drafts ")),
+        rect,
+    );
+}
+
 fn answer_keys(yes: &str, no: &str) -> Line<'static> {
     Line::from(vec![
         Span::styled("y", Style::new().add_modifier(Modifier::BOLD)),

@@ -22,12 +22,15 @@ use generated::types;
 use crate::auth::{Credential, SavedSession};
 use crate::document::AnchorV2;
 use crate::domain::{
-    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, Member, PermissionsMode,
-    QueuedMessageId, SessionId, TxId,
+    ApprovalId, ArtifactId, CommentId, CommentKind, Decision, HostId, Member, PermissionsMode,
+    QueuedMessageId, SessionId, TaskId, TxId,
 };
 use crate::env::Origins;
 use crate::error::{ApiError, ErrorCode};
-use crate::sessions::SessionPatch;
+use crate::sessions::fork::ForkableAgent;
+use crate::sessions::launch::{FirstSession, StoredDefaults, Workflow};
+use crate::sessions::{ForkDraft, SessionPatch};
+use crate::writes::Posted;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ContinueIntent {
@@ -44,6 +47,60 @@ pub(crate) struct ContinueRequest {
     pub(crate) message_id: Uuid,
     pub(crate) text: String,
     pub(crate) intent: ContinueIntent,
+}
+
+/// One `sessions.v2.fork` call. The ids are minted when the user submits and every repost sends
+/// them again: the primary key refuses a second insert (a 5xx that wrote nothing), and the row
+/// with the session's id confirms the write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ForkRequest {
+    pub(crate) session: Uuid,
+    pub(crate) event: Uuid,
+    pub(crate) source: SessionId,
+    pub(crate) draft: ForkDraft,
+    pub(crate) agent: ForkableAgent,
+}
+
+/// How a launched session runs. Its ids are minted once, as a fork's are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Run {
+    pub(crate) session: Uuid,
+    pub(crate) event: Uuid,
+    pub(crate) host: HostId,
+    pub(crate) directory: String,
+    pub(crate) agent: String,
+    pub(crate) provider: &'static str,
+    pub(crate) model: String,
+    pub(crate) effort: Option<String>,
+    pub(crate) permissions_mode: PermissionsMode,
+}
+
+/// One `tasks.launchDraft` call: the server answers a repeat with the first outcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LaunchTaskRequest {
+    pub(crate) task: TaskId,
+    pub(crate) name: String,
+    pub(crate) slug: String,
+    pub(crate) prompt: String,
+    pub(crate) workflow: Workflow,
+    /// A saved draft may ask for none; otherwise the workflow makes one later.
+    pub(crate) no_worktree: bool,
+    pub(crate) first: FirstSession,
+    pub(crate) run: Run,
+}
+
+/// One `sessions.launch` call. A repeat is refused by the primary key, as a fork's is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LaunchSessionRequest {
+    pub(crate) task: TaskId,
+    pub(crate) prompt: String,
+    pub(crate) run: Run,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LaunchRequest {
+    Task(LaunchTaskRequest),
+    Session(LaunchSessionRequest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,6 +254,79 @@ impl Api {
             },
         };
         parse_txid(&call(self.client.approvals_resolve(&body).await)?.transaction_id)
+    }
+
+    /// The server titles the fork after its source.
+    pub(crate) async fn fork_session(&self, request: &ForkRequest) -> Result<TxId, ApiError> {
+        let archive_source = request.draft.archive_source;
+        let event_id = Some(request.event);
+        let fork_at_event_id = uuid(request.draft.at.as_str())?;
+        let id = Some(request.session);
+        let source_session_id = uuid(request.source.as_str())?;
+        let text = request.draft.text.clone();
+        let title = None;
+        let body = match request.agent {
+            ForkableAgent::Claude => types::SessionsV2ForkBody::Claude {
+                archive_source,
+                event_id,
+                fork_at_event_id,
+                id,
+                source_session_id,
+                text,
+                title,
+            },
+            ForkableAgent::Codelayer => types::SessionsV2ForkBody::Codelayer {
+                archive_source,
+                event_id,
+                fork_at_event_id,
+                id,
+                source_session_id,
+                text,
+                title,
+            },
+            ForkableAgent::Fold => types::SessionsV2ForkBody::Fold {
+                archive_source,
+                event_id,
+                fork_at_event_id,
+                id,
+                source_session_id,
+                text,
+                title,
+            },
+        };
+        parse_txid(&call(self.client.sessions_v2_fork(&body).await)?.transaction_id)
+    }
+
+    pub(crate) async fn launch(&self, request: &LaunchRequest) -> Result<Posted, ApiError> {
+        match request {
+            LaunchRequest::Session(request) => {
+                let body = launch_session_body(request)?;
+                let launched = call(self.client.sessions_launch(&body).await)?;
+                parse_txid(&launched.transaction_id).map(Posted::Txid)
+            }
+            LaunchRequest::Task(request) => {
+                let body = launch_task_body(request)?;
+                let launched = self
+                    .client
+                    .tasks_launch_draft(&body)
+                    .await
+                    .map(generated::ResponseValue::into_inner)
+                    .map_err(launch_task_error)?;
+                Ok(Posted::Launched {
+                    session: launched.first_session_id.into(),
+                    txid: parse_txid(&launched.transaction_id)?,
+                })
+            }
+        }
+    }
+
+    pub(crate) async fn launch_defaults(&self) -> Result<StoredDefaults, ApiError> {
+        let body = serde_json::Map::new();
+        let settings = call(self.client.auth_user_settings_get(&body).await)?.user_settings;
+        Ok(StoredDefaults {
+            agent: settings.default_agent.to_string(),
+            model: settings.default_model,
+        })
     }
 
     pub(crate) async fn interrupt(&self, session: &SessionId) -> Result<TxId, ApiError> {
@@ -491,6 +621,130 @@ impl Api {
             Err(error) => Err(error),
         }
     }
+}
+
+/// The web's `buildLaunchTaskDraftInput`.
+fn launch_task_body(request: &LaunchTaskRequest) -> Result<types::TasksLaunchDraftBody, ApiError> {
+    let LaunchTaskRequest { run, first, .. } = request;
+    let (workflow_type, guided, auto_advance) = match request.workflow {
+        Workflow::Freeform => (
+            types::TasksLaunchDraftBodyWorkflowType::Freeform,
+            false,
+            false,
+        ),
+        Workflow::Rpi { auto_advance } => (
+            types::TasksLaunchDraftBodyWorkflowType::OutlineOnly,
+            true,
+            auto_advance,
+        ),
+        Workflow::PrdTdd { auto_advance } => (
+            types::TasksLaunchDraftBodyWorkflowType::PrdTdd,
+            true,
+            auto_advance,
+        ),
+    };
+    let advances = guided && auto_advance;
+    Ok(types::TasksLaunchDraftBody {
+        attachments: Vec::new(),
+        auto_advance_after_plan: false,
+        auto_advance_implementation_to_pr: !guided && auto_advance,
+        auto_advance_questions_to_research: advances,
+        auto_advance_research_to_design: advances,
+        auto_advance_worktree_to_implementation: advances && !request.no_worktree,
+        default_working_directory: nonempty(&run.directory, "the directory is empty")?,
+        draft_id: uuid(request.task.as_str())?,
+        first_session: types::TasksLaunchDraftBodyFirstSession {
+            coding_agent: nonempty(&run.agent, "the agent is unknown")?,
+            effort: run.effort.clone(),
+            event_id: run.event,
+            fast_mode: Some(false),
+            host_id: nonempty(&run.host, "the host id is empty")?,
+            id: run.session,
+            intent: None,
+            model: run.model.clone(),
+            permissions_mode: nonempty(mode_name(run.permissions_mode), "the mode is unknown")?,
+            provider: run.provider.to_owned(),
+            text: nonempty(&first.message, "the message is empty")?,
+            title: Some(first.title.clone()),
+            working_directory: nonempty(&run.directory, "the directory is empty")?,
+        },
+        github_connection_id: None,
+        name: nonempty(&request.name, "the name is empty")?,
+        slug: nonempty(&request.slug, "the slug is empty")?,
+        task_content: request.prompt.clone(),
+        ticket_description: Some(request.prompt.clone()),
+        ticket_id: None,
+        ticket_provider: None,
+        ticket_repository_full_name: None,
+        ticket_repository_id: None,
+        ticket_url: None,
+        workflow_type,
+        workspace_spec: None,
+        worktree_timing: if request.no_worktree {
+            types::TasksLaunchDraftBodyWorktreeTiming::Never
+        } else {
+            types::TasksLaunchDraftBodyWorktreeTiming::Later
+        },
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn launch_task_json(request: &LaunchTaskRequest) -> serde_json::Value {
+    serde_json::to_value(launch_task_body(request).unwrap()).unwrap()
+}
+
+/// The server titles the session from its text.
+fn launch_session_body(
+    request: &LaunchSessionRequest,
+) -> Result<types::SessionsLaunchBody, ApiError> {
+    let run = &request.run;
+    Ok(types::SessionsLaunchBody {
+        coding_agent: nonempty(&run.agent, "the agent is unknown")?,
+        draft_id: None,
+        effort: run.effort.clone(),
+        event_id: Some(run.event),
+        fast_mode: Some(false),
+        host_id: run.host.clone(),
+        id: Some(run.session),
+        model: run.model.clone(),
+        permissions_mode: nonempty(mode_name(run.permissions_mode), "the mode is unknown")?,
+        provider: run.provider.to_owned(),
+        repository_directory: None,
+        task_id: Some(uuid(request.task.as_str())?),
+        text: request.prompt.clone(),
+        title: None,
+        update_task_default_working_directory: None,
+        working_directory: nonempty(&run.directory, "the directory is empty")?,
+    })
+}
+
+fn mode_name(mode: PermissionsMode) -> &'static str {
+    match mode {
+        PermissionsMode::Default => "default",
+        PermissionsMode::AcceptEdits => "accept_edits",
+        PermissionsMode::Auto => "auto",
+        PermissionsMode::Bypass => "bypass",
+    }
+}
+
+fn nonempty<'a, T: TryFrom<&'a str>>(text: &'a str, otherwise: &str) -> Result<T, ApiError> {
+    T::try_from(text).map_err(|_| invalid(otherwise))
+}
+
+/// `tasks.launchDraft` refuses a host that is not the user's with a `FORBIDDEN` that has no data,
+/// which every other call sends for a refused credential. A refused credential is a 401 here.
+fn launch_task_error(error: generated::Error<types::OrpcError>) -> ApiError {
+    if let generated::Error::ErrorResponse(response) = &error
+        && response.status().as_u16() == 403
+        && response.code == "FORBIDDEN"
+    {
+        return ApiError::Refused {
+            status: 403,
+            code: ErrorCode::Forbidden,
+            message: response.message.clone(),
+        };
+    }
+    api_error(error)
 }
 
 fn call<T>(
@@ -816,6 +1070,134 @@ mod tests {
         }
         let intents: Vec<_> = seen.iter().map(|s| s.body["intent"].clone()).collect();
         assert_eq!(intents, ["queue", "send", "interrupt_and_send"]);
+    }
+
+    #[tokio::test]
+    async fn a_fork_posts_the_minted_ids_and_reads_the_created_session() {
+        // Given the server's reply for a Claude session, nulls and fork metadata included
+        const EVENT: &str = "019b1c2d-0000-7000-8000-000000000003";
+        const FORK: &str = "019b1c2d-0000-7000-8000-000000000004";
+        let session = serde_json::json!({
+            "id": FORK, "task_id": MESSAGE, "forked_from_session_id": SESSION,
+            "handoff_source_session_id": null, "created_by": "u1", "resource_owner_user_id": "u1",
+            "coding_agent": "claude", "coding_agent_session_id": null, "host_id": "h1",
+            "working_directory": "/tmp", "model": "opus", "resolved_model": null,
+            "provider": "anthropic", "effort": null, "fast_mode": false, "title": "Fix (fork 1)",
+            "summary": null, "status": "ready_for_launch", "created_at": "1766400000000",
+            "updated_at": "1766400000000", "last_activity_at": "1766400000000", "num_events": 1,
+            "context_window_tokens": 0, "context_window_limit": null, "is_compacting": false,
+            "total_cost_usd": null, "model_usage": null, "applied_usage_report_keys": null,
+            "error_message": null, "error_reason": null, "permissions_mode": "default",
+            "multiplayer_prompting_user_ids": [], "multiplayer_prompting_started_at": null,
+            "multiplayer_prompting_expires_at": null, "archived": false,
+            "fork_data": {"fork": {"forkFromCodingAgentSessionId": "a", "forkAtCodingAgentEventId": "b"}},
+            "workflow_type": null, "prompt": "again", "labels": [],
+            "next_step_suggestions": null, "structured_summary": null
+        });
+        let (api, seen) = scripted_api(vec![Reply::json(
+            200,
+            &serde_json::json!({"transactionId": "51", "session": session}),
+        )])
+        .await;
+        let request = ForkRequest {
+            session: FORK.parse().unwrap(),
+            event: EVENT.parse().unwrap(),
+            source: SESSION.into(),
+            draft: ForkDraft {
+                at: MESSAGE.into(),
+                text: "again".into(),
+                archive_source: true,
+            },
+            agent: ForkableAgent::Claude,
+        };
+        assert_eq!(api.fork_session(&request).await, Ok(TxId(51)));
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0].target, "/rpc/api/v1/sessions/v2/fork");
+        assert_eq!(
+            seen[0].body,
+            serde_json::json!({
+                "codingAgent": "claude", "id": FORK, "eventId": EVENT, "sourceSessionId": SESSION,
+                "forkAtEventId": MESSAGE, "text": "again", "archiveSource": true
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_launch_on_a_host_that_is_not_the_users_is_refused_and_a_401_asks_to_sign_in() {
+        // Given the bare FORBIDDEN tasks.launchDraft sends for such a host, then a 401
+        let bare = serde_json::json!({"defined": true, "code": "FORBIDDEN", "status": 403, "message": "Forbidden"});
+        let signed_out = serde_json::json!({"defined": false, "code": "UNAUTHORIZED", "status": 401, "message": "Unauthorized"});
+        let (api, seen) =
+            scripted_api(vec![Reply::json(403, &bare), Reply::json(401, &signed_out)]).await;
+        let run = Run {
+            session: SESSION.parse().unwrap(),
+            event: MESSAGE.parse().unwrap(),
+            host: "h1".into(),
+            directory: "/work".into(),
+            agent: "claude".into(),
+            provider: "anthropic",
+            model: "opus".into(),
+            effort: None,
+            permissions_mode: PermissionsMode::Default,
+        };
+        let request = LaunchRequest::Task(LaunchTaskRequest {
+            task: SESSION.into(),
+            name: "Fix".into(),
+            slug: "fix-x0y1z2".into(),
+            prompt: "Fix".into(),
+            workflow: Workflow::Freeform,
+            no_worktree: false,
+            first: FirstSession {
+                title: "Fix".into(),
+                message: "Fix".into(),
+            },
+            run,
+        });
+        let refused = api.launch(&request).await.unwrap_err();
+        assert!(
+            matches!(
+                &refused,
+                ApiError::Refused {
+                    status: 403,
+                    code: ErrorCode::Forbidden,
+                    ..
+                }
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(api.launch(&request).await, Err(ApiError::Unauthorized));
+        assert_eq!(
+            seen.lock().unwrap()[0].target,
+            "/rpc/api/v1/tasks/launchDraft"
+        );
+    }
+
+    #[test]
+    fn a_session_on_a_task_leaves_its_title_to_the_server() {
+        let request = LaunchSessionRequest {
+            task: MESSAGE.into(),
+            prompt: "Add tests".into(),
+            run: Run {
+                session: SESSION.parse().unwrap(),
+                event: SESSION.parse().unwrap(),
+                host: "h1".into(),
+                directory: "/work".into(),
+                agent: "claude".into(),
+                provider: "anthropic",
+                model: "opus".into(),
+                effort: Some("high".into()),
+                permissions_mode: PermissionsMode::Default,
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(launch_session_body(&request).unwrap()).unwrap(),
+            serde_json::json!({
+                "taskId": MESSAGE, "id": SESSION, "eventId": SESSION, "text": "Add tests",
+                "hostId": "h1", "workingDirectory": "/work", "codingAgent": "claude",
+                "provider": "anthropic", "model": "opus", "effort": "high", "fastMode": false,
+                "permissionsMode": "default"
+            })
+        );
     }
 
     #[tokio::test]

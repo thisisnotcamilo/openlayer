@@ -515,7 +515,7 @@ impl App {
         match &self.screen {
             Screen::Session(screen) => screen.pane,
             Screen::Task(screen) => screen.pane,
-            Screen::Home => PaneFocus::Main,
+            Screen::Home | Screen::Launch(_) => PaneFocus::Main,
         }
     }
 
@@ -561,7 +561,7 @@ fn pane_mut(app: &mut App) -> Option<&mut ArtifactPane> {
     match &mut app.screen {
         Screen::Session(screen) => Some(&mut screen.artifacts),
         Screen::Task(screen) => Some(&mut screen.artifacts),
-        Screen::Home => None,
+        Screen::Home | Screen::Launch(_) => None,
     }
 }
 
@@ -577,7 +577,7 @@ fn pane(app: &App) -> Option<&ArtifactPane> {
     match &app.screen {
         Screen::Session(screen) => Some(&screen.artifacts),
         Screen::Task(screen) => Some(&screen.artifacts),
-        Screen::Home => None,
+        Screen::Home | Screen::Launch(_) => None,
     }
 }
 
@@ -585,7 +585,7 @@ fn give_keys(app: &mut App, side: PaneFocus) {
     match &mut app.screen {
         Screen::Session(screen) => screen.pane = side,
         Screen::Task(screen) => screen.pane = side,
-        Screen::Home => {}
+        Screen::Home | Screen::Launch(_) => {}
     }
 }
 
@@ -596,13 +596,13 @@ fn leave(app: &mut App) {
 pub(super) fn show_by_default(app: &mut App) {
     let closed = match &app.screen {
         Screen::Task(screen) => app.closed_lists.contains(&screen.task),
-        Screen::Session(_) | Screen::Home => false,
+        Screen::Session(_) | Screen::Home | Screen::Launch(_) => false,
     };
     let App { client, screen, .. } = app;
     let (pane, task) = match screen {
         Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
         Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home => return,
+        Screen::Home | Screen::Launch(_) => return,
     };
     if !closed
         && !pane.dismissed_by_user
@@ -645,7 +645,7 @@ pub(super) fn open(app: &mut App, artifact: ArtifactId) {
             screen.artifacts.open(artifact);
             screen.pane = PaneFocus::Artifact;
         }
-        Screen::Home => {}
+        Screen::Home | Screen::Launch(_) => {}
     }
 }
 
@@ -664,7 +664,7 @@ fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
     match &app.screen {
         Screen::Session(screen) => Some(&screen.target.task),
         Screen::Task(screen) => Some(&screen.task),
-        Screen::Home => None,
+        Screen::Home | Screen::Launch(_) => None,
     }
 }
 
@@ -673,7 +673,7 @@ fn viewer_on(screen: &mut Screen) -> Option<(&mut Viewer, &openlayer_client::Tas
     let (pane, task) = match screen {
         Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
         Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home => return None,
+        Screen::Home | Screen::Launch(_) => return None,
     };
     Some((pane.viewer_mut()?, task))
 }
@@ -840,7 +840,7 @@ pub fn demand_of(app: &App) -> PixelDemand<'_> {
     let (pane, task) = match &app.screen {
         Screen::Session(screen) => (&screen.artifacts, &screen.target.task),
         Screen::Task(screen) => (&screen.artifacts, &screen.task),
-        Screen::Home => return PixelDemand::default(),
+        Screen::Home | Screen::Launch(_) => return PixelDemand::default(),
     };
     let mut demand = PixelDemand {
         prewarm: true,
@@ -1188,7 +1188,9 @@ pub(super) fn search(app: &mut App, action: SearchAction) -> Flow {
 fn run_search(app: &mut App, query: String) {
     let on_list = pane(app).is_some_and(|pane| matches!(pane.shown, Shown::List { .. }));
     match (app.side(), &app.screen) {
-        (_, Screen::Home) => app.notify(Notice::Refused(Refused::NothingToSearch)),
+        (_, Screen::Home | Screen::Launch(_)) => {
+            app.notify(Notice::Refused(Refused::NothingToSearch));
+        }
         (PaneFocus::Artifact, _) if !on_list => search_document(app, query),
         _ if query.is_empty() => {}
         (PaneFocus::Artifact, _) => {
@@ -1207,7 +1209,7 @@ fn go_to_row(app: &mut App, forward: bool, count: Option<u32>) {
     let (pane, task) = match screen {
         Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
         Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home => return,
+        Screen::Home | Screen::Launch(_) => return,
     };
     let Shown::List { cursor } = &mut pane.shown else {
         return;
@@ -1292,7 +1294,7 @@ pub(super) fn clear_search(app: &mut App) {
     match (app.side(), &mut app.screen) {
         (PaneFocus::Main, Screen::Session(screen)) => screen.search = None,
         (PaneFocus::Main, Screen::Task(screen)) => screen.search = None,
-        (PaneFocus::Main, Screen::Home) => {}
+        (PaneFocus::Main, Screen::Home | Screen::Launch(_)) => {}
         (PaneFocus::Artifact, _) => {
             if let Some(pane) = pane_mut(app) {
                 match &mut pane.shown {
@@ -1424,7 +1426,7 @@ fn deliver(app: &mut App, artifact: &ArtifactId, mode: ExportMode) -> Flow {
     let route = match &app.screen {
         Screen::Session(screen) => FeedbackRoute::Session(screen.target.clone()),
         Screen::Task(_) => FeedbackRoute::Task,
-        Screen::Home => return Flow::Continue,
+        Screen::Home | Screen::Launch(_) => return Flow::Continue,
     };
     match app.client.deliver_feedback(route, artifact, mode) {
         Ok(Delivered::Sending { .. }) => Flow::Continue,

@@ -2,6 +2,7 @@ mod artifact;
 mod copy;
 mod found;
 mod home;
+mod launch;
 mod markdown;
 mod message_box;
 mod overlay;
@@ -18,14 +19,14 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use openlayer_client::AuthState;
 use openlayer_client::view::{HealthLine, SessionStatus};
+use openlayer_client::{AuthState, LaunchInto};
 use openlayer_tui_app::artifact::{Shown, Viewer, takes_comments};
 use openlayer_tui_app::editor::{Editor, Mode};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
-    App, ArtifactPane, Connection, Numbers, Overlay, PaneFocus, Screen, SessionScreen,
-    TranscriptCursor, TranscriptFrame,
+    App, ArtifactPane, Connection, LaunchField, LaunchScreen, Numbers, Overlay, PaneFocus, Screen,
+    SessionScreen, TranscriptCursor, TranscriptFrame,
 };
 
 use self::copy::Tone;
@@ -118,6 +119,16 @@ impl View {
                     task::draw(frame, main, (screen, app.side()), &view, approvals, now_ms);
                 }
             }
+            Screen::Launch(screen) => {
+                draw_launch(
+                    frame,
+                    (header, body),
+                    app,
+                    screen,
+                    &environment,
+                    &mut self.message_top,
+                );
+            }
             Screen::Session(screen) => {
                 self.transcript = Self::draw_session(
                     frame,
@@ -130,6 +141,20 @@ impl View {
             }
         }
         draw_status(frame, status, app, self.inside_tmux);
+        self.draw_overlay(frame, body, app, now_ms);
+        if let Connection::Failed(error) = &app.connection {
+            overlay::disconnected(frame, frame.area(), error, &environment);
+        } else if !matches!(app.client.auth(), AuthState::SignedIn) {
+            overlay::sign_in(frame, frame.area(), app.client.auth(), &environment);
+        }
+        if self.no_color {
+            without_color(frame.buffer_mut());
+        }
+    }
+}
+
+impl View {
+    fn draw_overlay(&mut self, frame: &mut Frame<'_>, body: Rect, app: &App, now_ms: i64) {
         match &app.overlay {
             Some(Overlay::Help { layer, scroll }) => {
                 self.help_scroll_max = overlay::help(frame, body, *layer, *scroll);
@@ -147,20 +172,11 @@ impl View {
             Some(Overlay::OwnerPicker { cursor, selected }) => {
                 overlay::owner_picker(frame, body, app, *cursor, selected);
             }
+            Some(Overlay::Drafts { cursor }) => overlay::drafts(frame, body, app, *cursor, now_ms),
             Some(Overlay::CommandLine(_) | Overlay::Search(_)) | None => {}
         }
-        if let Connection::Failed(error) = &app.connection {
-            overlay::disconnected(frame, frame.area(), error, &environment);
-        } else if !matches!(app.client.auth(), AuthState::SignedIn) {
-            overlay::sign_in(frame, frame.area(), app.client.auth(), &environment);
-        }
-        if self.no_color {
-            without_color(frame.buffer_mut());
-        }
     }
-}
 
-impl View {
     fn draw_session(
         frame: &mut Frame<'_>,
         (header, body): (Rect, Rect),
@@ -210,6 +226,37 @@ impl View {
         );
         session::draw(frame, main, screen, content, (turns, message_top), now_ms)
     }
+}
+
+fn draw_launch(
+    frame: &mut Frame<'_>,
+    (header, body): (Rect, Rect),
+    app: &App,
+    screen: &LaunchScreen,
+    environment: &str,
+    message_top: &mut usize,
+) {
+    let title = match screen.launches_into() {
+        LaunchInto::NewTask => "New task".to_owned(),
+        LaunchInto::Draft(_) => "Launch a draft".to_owned(),
+        LaunchInto::Task(task) => app.client.task_view(task).task.map_or_else(
+            || "New session".to_owned(),
+            |task| format!("New session · {}", task.name),
+        ),
+    };
+    let health = app.client.launch_health();
+    draw_header(frame, header, environment, &title, None, &health, None);
+    let plan = app.client.launch_plan(screen.choices());
+    let commands = app.launch_commands(screen);
+    let covered = app.overlay.is_some();
+    launch::draw(
+        frame,
+        body,
+        screen,
+        plan.as_ref(),
+        &commands,
+        (covered, message_top),
+    );
 }
 
 fn with_pane(
@@ -335,6 +382,7 @@ fn draw_status(frame: &mut Frame<'_>, area: Rect, app: &App, inside_tmux: bool) 
             Overlay::Help { .. }
             | Overlay::ConfirmQuit
             | Overlay::ConfirmInterrupt { .. }
+            | Overlay::Drafts { .. }
             | Overlay::OwnerPicker { .. },
         )
         | None => None,
@@ -363,7 +411,7 @@ fn list_hint(app: &App, side: &str) -> String {
         (Screen::Task(screen), PaneFocus::Main) => screen.search.is_some(),
         (Screen::Task(screen), PaneFocus::Artifact) => screen.artifacts.search.is_some(),
         (Screen::Session(screen), _) => screen.artifacts.search.is_some(),
-        (Screen::Home, _) => false,
+        (Screen::Home | Screen::Launch(_), _) => false,
     };
     if search {
         return SEARCH_HINT.to_owned();
@@ -396,7 +444,7 @@ fn full_screen_hint(app: &App) -> Option<&'static str> {
     let hidden = match &app.screen {
         Screen::Session(screen) => &screen.artifacts,
         Screen::Task(screen) => &screen.artifacts,
-        Screen::Home => return None,
+        Screen::Home | Screen::Launch(_) => return None,
     };
     match (app.can_split(), app.pane_geometry().split) {
         _ if matches!(hidden.shown, Shown::Hidden) => None,
@@ -408,6 +456,12 @@ fn full_screen_hint(app: &App) -> Option<&'static str> {
 
 fn hint(app: &App) -> String {
     let keys = match app.layer() {
+        Layer::Composer if matches!(app.screen, Screen::Launch(_)) => {
+            return box_hint(app, "Enter launches");
+        }
+        Layer::Composer if composer_forks(app) => {
+            return box_hint(app, "Enter forks · ctrl-t archives this one");
+        }
         Layer::Composer if composer_edits(app) => {
             return box_hint(app, "Enter saves");
         }
@@ -436,6 +490,12 @@ fn hint(app: &App) -> String {
         Layer::CommentEditor => return box_hint(app, "Enter posts"),
         Layer::Threads => "Enter goes to the block · r resolve · f filter · q back",
         Layer::Outline => "Enter goes to the heading · Esc back to the document · ? keys",
+        Layer::Launch if launch_field(app) == Some(LaunchField::Directory) => {
+            "Enter types the directory · i write the prompt · S launch · q back · ? keys"
+        }
+        Layer::Launch => "h/l change · i write the prompt · S launch · q back · ? keys",
+        Layer::LaunchDirectory => "Enter keeps the directory · ctrl-u clears it · Esc cancels",
+        Layer::Drafts => "Enter opens the draft · Esc closes",
         Layer::OwnerPicker => "Space selects · Enter shows their tasks · Esc cancels",
     };
     keys.to_owned()
@@ -444,6 +504,8 @@ fn hint(app: &App) -> String {
 fn box_enter(app: &App) -> &'static str {
     match app.side() {
         PaneFocus::Artifact => "Enter posts",
+        PaneFocus::Main if matches!(app.screen, Screen::Launch(_)) => "Enter launches",
+        PaneFocus::Main if composer_forks(app) => "Enter forks",
         PaneFocus::Main if composer_edits(app) => "Enter saves",
         PaneFocus::Main => "Enter sends",
     }
@@ -482,7 +544,7 @@ fn viewer(app: &App) -> Option<&Viewer> {
     match &app.screen {
         Screen::Session(screen) => screen.artifacts.viewer(),
         Screen::Task(screen) => screen.artifacts.viewer(),
-        Screen::Home => None,
+        Screen::Home | Screen::Launch(_) => None,
     }
 }
 
@@ -521,6 +583,17 @@ fn document_hint(app: &App) -> String {
 fn composer_menu(app: &App) -> bool {
     matches!(&app.screen, Screen::Session(screen)
         if !app.client.session_view(&screen.target).slash_commands(screen.composer.typed()).is_empty())
+}
+
+fn launch_field(app: &App) -> Option<LaunchField> {
+    match &app.screen {
+        Screen::Launch(screen) => Some(screen.field),
+        Screen::Home | Screen::Task(_) | Screen::Session(_) => None,
+    }
+}
+
+fn composer_forks(app: &App) -> bool {
+    matches!(&app.screen, Screen::Session(screen) if screen.composer.forking().is_some())
 }
 
 fn composer_edits(app: &App) -> bool {

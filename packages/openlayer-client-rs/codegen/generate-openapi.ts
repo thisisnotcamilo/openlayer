@@ -16,7 +16,7 @@ const OPERATIONS = new Set([
 	'sessions.list',
 	'sessions.v2.continue',
 	'sessions.interrupt',
-	'sessions.fork',
+	'sessions.v2.fork',
 	'sessions.update',
 	'sessions.queuedMessages.update',
 	'sessions.queuedMessages.delete',

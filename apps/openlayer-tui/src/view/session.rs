@@ -11,6 +11,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use openlayer_client::WriteStatus;
 use openlayer_client::view::{
     Approval, ApprovalStatus, Artifact, ArtifactChange, Health, ItemKey, LiveBlock, LiveBlockKind,
     QueuedMessage, SessionStatus, SessionView, SlashCommand, ToolCall, ToolOutcome, TranscriptItem,
@@ -32,7 +33,7 @@ const EXPANDED_LINES: usize = 30;
 const GUTTER: usize = 2;
 const NOTE_LINES: usize = 3;
 const QUEUED_ROWS: usize = 3;
-const MENU_ROWS: usize = 6;
+pub(super) const MENU_ROWS: usize = 6;
 
 /// What a call with no result says. The web decides it for an agent group from the session
 /// status and the current turn (`AgentGroupEventRow`); its plain tool rows pulse until a result
@@ -853,16 +854,32 @@ fn live_lines(block: &LiveBlock, width: usize) -> Vec<Line<'static>> {
 }
 
 fn write_lines(row: &WriteRow<'_>, width: usize) -> Vec<Line<'static>> {
-    let (status, tone) = copy::write_status(row.status);
-    let sent = row
-        .text
-        .and_then(|text| text.lines().next())
-        .filter(|line| !line.is_empty())
-        .unwrap_or("Answer or interrupt");
-    let mut lines = vec![Line::styled(
-        text::truncate(&format!("› {sent}"), width),
-        tone_style(Tone::Quiet),
-    )];
+    let (status, tone) = match row.status {
+        WriteStatus::Unresolved if row.creates_session => copy::SESSION_UNRESOLVED,
+        status => copy::write_status(status),
+    };
+    let quiet = tone_style(Tone::Quiet);
+    let mut lines = match row.text {
+        // Nowhere else holds this text while the session does not exist.
+        Some(text) if row.creates_session => text::wrap(text, width.saturating_sub(2).max(1))
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| {
+                let mark = if index == 0 { "› " } else { "  " };
+                Line::styled(format!("{mark}{line}"), quiet)
+            })
+            .collect(),
+        text => {
+            let sent = text
+                .and_then(|text| text.lines().next())
+                .filter(|line| !line.is_empty())
+                .unwrap_or("Answer or interrupt");
+            vec![Line::styled(
+                text::truncate(&format!("› {sent}"), width),
+                quiet,
+            )]
+        }
+    };
     lines.extend(plain(status, width, tone_style(tone)));
     lines.push(Line::raw(""));
     lines
@@ -943,7 +960,12 @@ pub(super) fn draw_queued(
     frame.render_widget(Paragraph::new(lines), area);
 }
 
-fn draw_menu(frame: &mut Frame<'_>, area: Rect, commands: &[SlashCommand], chosen: usize) {
+pub(super) fn draw_menu(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    commands: &[SlashCommand],
+    chosen: usize,
+) {
     if commands.is_empty() {
         return;
     }
@@ -984,10 +1006,11 @@ pub(super) fn draw_composer(
     (focused, covered): (bool, bool),
     top: &mut usize,
 ) {
-    let title = if screen.composer.editing().is_some() {
-        "Edit queued message"
-    } else {
-        "Message"
+    let title = match screen.composer.forking() {
+        Some(fork) if fork.archive_source => "Fork from here, and archive this session",
+        Some(_) => "Fork from here",
+        None if screen.composer.editing().is_some() => "Edit queued message",
+        None => "Message",
     };
     let message = MessageBox {
         editor: screen.composer.editor(),

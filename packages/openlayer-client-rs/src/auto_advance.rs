@@ -347,6 +347,7 @@ mod tests {
             ticket_provider: None,
             workflow_type: Some("prd_tdd".into()),
             worktree_timing: Some("never".into()),
+            workspace_id: None,
             auto_advance: flags,
         }
     }

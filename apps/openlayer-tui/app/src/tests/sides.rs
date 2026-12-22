@@ -37,7 +37,7 @@ fn shows_list(app: &App) -> bool {
     let pane = match &app.screen {
         Screen::Session(screen) => &screen.artifacts,
         Screen::Task(screen) => &screen.artifacts,
-        Screen::Home => return false,
+        Screen::Home | Screen::Launch(_) => return false,
     };
     matches!(pane.shown, Shown::List { .. })
 }

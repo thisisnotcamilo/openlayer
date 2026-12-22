@@ -52,6 +52,7 @@ fn task_row(n: u32, name: &str, slug: &str, sessions: usize, active_minutes_ago:
             ticket_provider: None,
             workflow_type: None,
             worktree_timing: None,
+            workspace_id: None,
             auto_advance: AutoAdvanceFlags::default(),
         },
         latest_session_activity_ms: (sessions > 0).then(|| NOW_MS - active_minutes_ago * MINUTE_MS),

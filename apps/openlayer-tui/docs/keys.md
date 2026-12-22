@@ -52,6 +52,9 @@ At start the cursor's row shows its own number and the others their distance fro
 | Comments column | Back to the viewer | Quit | Command line |
 | Outline | Back to the viewer | Quit | Command line |
 | Search | Cancel | As `Esc` | Type it |
+| Launch | Nothing | Quit | Command line |
+| Launch directory | Cancel | As `Esc` | Type it |
+| Drafts | Cancel | Quit | Nothing |
 | Owner picker | Cancel | Quit | Nothing |
 
 ## Server unreachable
@@ -162,6 +165,7 @@ A task opens on its sessions, most recently active first, archived last. `y`, `n
 | `ga` | Open the artifact the tool call wrote |
 | `e` | Edit the queued message under the cursor |
 | `A` | Turn auto-accept edits on or off |
+| `F` | Fork from the message of yours under the cursor, into a new session |
 
 `ctrl-d`, `ctrl-u`, `ctrl-f`, and `ctrl-b` scroll by rows, through a message taller than the screen too. A screen keeps two rows of the one before it. With a count they move by as many items as the screen shows.
 
@@ -183,8 +187,11 @@ A task opens on its sessions, most recently active first, archived last. `y`, `n
 | `ctrl-n` | Next slash command in the menu |
 | `ctrl-p` | Previous slash command in the menu |
 | `ctrl-y` | Complete the slash command chosen in the menu |
+| `ctrl-t` | While forking, archive the session it forks from, or keep it |
 
 After `Enter` the composer is empty and the transcript has the keys, so `y` and `n` answer approvals. With an approval waiting, the text denies it as feedback instead of sending. As on the web, `Enter` and `S` queue the text while the agent works (running or waiting for its usage limit) and send it otherwise; `Q` also queues while the agent waits for an approval decision.
+
+`F` on a message of yours opens the box with that message's text. `Enter` starts a new session that knows only what came before the message, and `q` leaves the fork and puts your draft back. The new session opens at once. When the server refuses it, the text comes back to the box it was sent from.
 
 Typing a `/` word opens the slash command menu over the composer: the commands and skills the session's host reported for its working directory, else for the host, else the web's default list. `ctrl-n` and `ctrl-p` choose and `ctrl-y` completes the word before the cursor; `Enter` still sends the text as typed.
 
@@ -465,6 +472,45 @@ The turns folded by a compaction cannot be opened, so a search that matches only
 
 `:owners` opens it from any screen. `Enter` shows Home in everyone's scope, narrowed to the people selected; `o` on Home still switches to your tasks and back.
 
+## Launch
+
+| Keys | Action |
+|---|---|
+| `j`, `Down` | Next setting |
+| `k`, `Up` | Previous setting |
+| `l`, `Right` | Next choice |
+| `h`, `Left` | Previous choice |
+| `Enter` | Type the directory; on another setting, next choice |
+| `i` | Write the prompt |
+| `S` | Launch |
+| `q` | Back; what you wrote is kept for this run |
+| `?` | Show these keys |
+
+`:new` launches a new task, `:new-session` a new session on the open task, and `:drafts` a draft saved in the web app. The screen opens with the keys in the prompt, where `Enter` launches; `Esc` and then `q` move them to the settings above it. Every setting starts at a default, and what the screen shows is what is sent. Another host starts again at that host's directory, because a path belongs to one machine.
+
+A new task on an offline host waits until the host reconnects. The server refuses a new session or a fork there, so the TUI does too.
+
+## Launch directory
+
+| Keys | Action |
+|---|---|
+| Any character | Type it |
+| `Backspace` | Delete the last character |
+| `ctrl-u` | Delete it all |
+| `Enter` | Use this directory; an empty one is the default again |
+
+## Drafts
+
+| Keys | Action |
+|---|---|
+| `j`, `Down` | Next draft |
+| `k`, `Up` | Previous draft |
+| `gg` | First draft |
+| `G` | Last draft |
+| `Enter` | Open the draft to launch it |
+
+A draft with a ticket or a workspace set up in the web app is launched there: launching it from here would erase them.
+
 ## Commands
 
 | Command | Action |
@@ -478,6 +524,9 @@ The turns folded by a compaction cannot be opened, so a search that matches only
 | `:archive` | Archive the open session |
 | `:unarchive` | Unarchive the open session |
 | `:owners` | Pick whose tasks Home lists in everyone's scope |
+| `:new` | Launch a new task |
+| `:new-session` | Launch a new session on the open task |
+| `:drafts` | List your drafts from the web, to launch one |
 | `:rename` | Rename the open session: `:rename <title>` |
 | `:{number}` | Go to the line with that number in the artifact or the transcript |
 | `:set` | Line numbers for this run: `:set nu` (or `number`) each line's own, `:set rnu` (or `relativenumber`) the distance from the cursor; `nonu` and `nornu` turn them off, `nu!` and `rnu!` flip them |

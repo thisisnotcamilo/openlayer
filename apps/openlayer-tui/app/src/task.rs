@@ -1,7 +1,7 @@
 use openlayer_client::view::{Decision, Session, SessionStatus, TaskView};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
-use super::{App, Client, Flow, Notice, Refused, Screen, SessionScreen, session::remember_screen};
+use super::{App, Client, Flow, Notice, Refused, Screen, session::remember_screen};
 use crate::artifact::{ArtifactPane, PaneFocus};
 use crate::keys::{Layer, SessionListAction};
 use crate::matches::step_rows;
@@ -71,19 +71,12 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
     match action {
         SessionListAction::Open => {
             if let Some(session) = screen.cursor_session(&app.client) {
-                let mut opened = SessionScreen::open(SessionTarget {
-                    task: screen.task.clone(),
-                    session: session.clone(),
-                });
-                if let Some(pane) = app.panes.remove(&session) {
-                    opened.artifacts = pane;
+                let task = screen.task.clone();
+                let search = screen.search.take();
+                super::session::open(app, SessionTarget { task, session });
+                if let Screen::Session(opened) = &mut app.screen {
+                    opened.list_search = search;
                 }
-                if let Some(draft) = app.drafts.remove(&session) {
-                    opened.composer = draft;
-                }
-                opened.list_search = screen.search.take();
-                remember_screen(app);
-                app.screen = Screen::Session(opened);
             }
         }
         SessionListAction::DenyOrNextMatch if screen.search.is_some() => {

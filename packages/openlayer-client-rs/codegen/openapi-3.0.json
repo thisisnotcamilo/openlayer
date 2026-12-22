@@ -900,56 +900,171 @@
 				}
 			}
 		},
-		"/sessions/fork": {
+		"/sessions/v2/fork": {
 			"post": {
-				"operationId": "sessions.fork",
+				"operationId": "sessions.v2.fork",
 				"requestBody": {
 					"required": true,
 					"content": {
 						"application/json": {
 							"schema": {
-								"type": "object",
-								"properties": {
-									"id": {
-										"type": "string",
-										"format": "uuid",
-										"description": "Client-generated session ID for optimistic insert"
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Client-generated session ID for optimistic insert"
+											},
+											"eventId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Client-generated event ID for optimistic insert"
+											},
+											"sourceSessionId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "The session to fork from"
+											},
+											"forkAtEventId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Conversation event ID of the selected user message fork point"
+											},
+											"text": {
+												"type": "string",
+												"description": "Prompt for the forked session"
+											},
+											"title": {
+												"default": null,
+												"description": "Title for the forked session",
+												"type": "string",
+												"nullable": true
+											},
+											"archiveSource": {
+												"type": "boolean",
+												"default": false,
+												"description": "Whether to archive the source session on fork"
+											},
+											"codingAgent": {
+												"enum": [
+													"claude"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"sourceSessionId",
+											"forkAtEventId",
+											"text",
+											"codingAgent"
+										]
 									},
-									"eventId": {
-										"type": "string",
-										"format": "uuid",
-										"description": "Client-generated event ID for optimistic insert"
+									{
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Client-generated session ID for optimistic insert"
+											},
+											"eventId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Client-generated event ID for optimistic insert"
+											},
+											"sourceSessionId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "The session to fork from"
+											},
+											"forkAtEventId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Conversation event ID of the selected user message fork point"
+											},
+											"text": {
+												"type": "string",
+												"description": "Prompt for the forked session"
+											},
+											"title": {
+												"default": null,
+												"description": "Title for the forked session",
+												"type": "string",
+												"nullable": true
+											},
+											"archiveSource": {
+												"type": "boolean",
+												"default": false,
+												"description": "Whether to archive the source session on fork"
+											},
+											"codingAgent": {
+												"enum": [
+													"codelayer"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"sourceSessionId",
+											"forkAtEventId",
+											"text",
+											"codingAgent"
+										]
 									},
-									"sourceSessionId": {
-										"type": "string",
-										"format": "uuid",
-										"description": "The session to fork from"
-									},
-									"forkAtEventId": {
-										"type": "string",
-										"format": "uuid",
-										"description": "Conversation event ID of the selected user message fork point"
-									},
-									"text": {
-										"type": "string",
-										"description": "Prompt for the forked session"
-									},
-									"title": {
-										"default": null,
-										"description": "Title for the forked session",
-										"type": "string",
-										"nullable": true
-									},
-									"archiveSource": {
-										"type": "boolean",
-										"default": false,
-										"description": "Whether to archive the source session on fork"
+									{
+										"type": "object",
+										"properties": {
+											"id": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Client-generated session ID for optimistic insert"
+											},
+											"eventId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Client-generated event ID for optimistic insert"
+											},
+											"sourceSessionId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "The session to fork from"
+											},
+											"forkAtEventId": {
+												"type": "string",
+												"format": "uuid",
+												"description": "Conversation event ID of the selected user message fork point"
+											},
+											"text": {
+												"type": "string",
+												"description": "Prompt for the forked session"
+											},
+											"title": {
+												"default": null,
+												"description": "Title for the forked session",
+												"type": "string",
+												"nullable": true
+											},
+											"archiveSource": {
+												"type": "boolean",
+												"default": false,
+												"description": "Whether to archive the source session on fork"
+											},
+											"codingAgent": {
+												"enum": [
+													"fold"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"sourceSessionId",
+											"forkAtEventId",
+											"text",
+											"codingAgent"
+										]
 									}
-								},
-								"required": [
-									"sourceSessionId",
-									"forkAtEventId",
-									"text"
 								]
 							}
 						}

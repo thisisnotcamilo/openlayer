@@ -60,10 +60,13 @@ pub enum Layer {
     Outline,
     Search,
     OwnerPicker,
+    Launch,
+    LaunchDirectory,
+    Drafts,
 }
 
 impl Layer {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 24] = [
         Self::Disconnected,
         Self::SignIn,
         Self::HomeList,
@@ -85,6 +88,9 @@ impl Layer {
         Self::Outline,
         Self::Search,
         Self::OwnerPicker,
+        Self::Launch,
+        Self::LaunchDirectory,
+        Self::Drafts,
     ];
 
     pub fn is_editor(self) -> bool {
@@ -93,6 +99,7 @@ impl Layer {
             | Self::Composer
             | Self::CommandLine
             | Self::CommentEditor
+            | Self::LaunchDirectory
             | Self::Search => true,
             Self::Disconnected
             | Self::SignIn
@@ -109,6 +116,8 @@ impl Layer {
             | Self::Selecting
             | Self::Threads
             | Self::Outline
+            | Self::Launch
+            | Self::Drafts
             | Self::OwnerPicker => false,
         }
     }
@@ -227,6 +236,7 @@ pub enum TranscriptAction {
     OpenWritten,
     EditQueued,
     AutoAccept,
+    Fork,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,11 +341,38 @@ pub enum OwnerPickerAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchAction {
+    Move(Motion),
+    Next,
+    Previous,
+    Change,
+    Write,
+    Launch,
+    Back,
+    Help,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryAction {
+    Type(char),
+    Backspace,
+    Clear,
+    Keep,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftsAction {
+    Move(Motion),
+    Open,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComposerAction {
     Edit(InsertAction),
     NextCommand,
     PreviousCommand,
     PickCommand,
+    ArchiveOnFork,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -563,6 +600,7 @@ pub static TRANSCRIPT_KEYS: KeyTable<TranscriptAction> = KeyTable {
         Binding { keys: &[ch('g'), ch('a')], action: TranscriptAction::OpenWritten, help: "Open the artifact the tool call wrote" },
         Binding { keys: &[ch('e')], action: TranscriptAction::EditQueued, help: "Edit the queued message under the cursor" },
         Binding { keys: &[ch('A')], action: TranscriptAction::AutoAccept, help: "Turn auto-accept edits on or off" },
+        Binding { keys: &[ch('F')], action: TranscriptAction::Fork, help: "Fork from the message of yours under the cursor, into a new session" },
     ],
 };
 
@@ -731,6 +769,56 @@ pub static OWNER_PICKER_KEYS: KeyTable<OwnerPickerAction> = KeyTable {
 };
 
 #[rustfmt::skip]
+pub static LAUNCH_KEYS: KeyTable<LaunchAction> = KeyTable {
+    layer: Layer::Launch,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: LaunchAction::Move(Motion::Down), help: "Next setting" },
+        Binding { keys: &[code(KeyCode::Down)], action: LaunchAction::Move(Motion::Down), help: "Next setting" },
+        Binding { keys: &[ch('k')], action: LaunchAction::Move(Motion::Up), help: "Previous setting" },
+        Binding { keys: &[code(KeyCode::Up)], action: LaunchAction::Move(Motion::Up), help: "Previous setting" },
+        Binding { keys: &[ch('l')], action: LaunchAction::Next, help: "Next choice" },
+        Binding { keys: &[code(KeyCode::Right)], action: LaunchAction::Next, help: "Next choice" },
+        Binding { keys: &[ch('h')], action: LaunchAction::Previous, help: "Previous choice" },
+        Binding { keys: &[code(KeyCode::Left)], action: LaunchAction::Previous, help: "Previous choice" },
+        Binding { keys: &[code(KeyCode::Enter)], action: LaunchAction::Change, help: "Type the directory; on another setting, next choice" },
+        Binding { keys: &[ch('i')], action: LaunchAction::Write, help: "Write the prompt" },
+        Binding { keys: &[ch('S')], action: LaunchAction::Launch, help: "Launch" },
+        Binding { keys: &[ch('q')], action: LaunchAction::Back, help: "Back; what you wrote is kept for this run" },
+        Binding { keys: &[ch('?')], action: LaunchAction::Help, help: "Show these keys" },
+    ],
+};
+
+#[rustfmt::skip]
+pub static DIRECTORY_KEYS: KeyTable<DirectoryAction> = KeyTable {
+    layer: Layer::LaunchDirectory,
+    counts: false,
+    text: Some(DirectoryAction::Type),
+    bindings: &[
+        Binding { keys: &[code(KeyCode::Backspace)], action: DirectoryAction::Backspace, help: "Delete the last character" },
+        Binding { keys: &[ctrl('u')], action: DirectoryAction::Clear, help: "Delete it all" },
+        Binding { keys: &[code(KeyCode::Enter)], action: DirectoryAction::Keep, help: "Use this directory; an empty one is the default again" },
+    ],
+};
+
+#[rustfmt::skip]
+pub static DRAFTS_KEYS: KeyTable<DraftsAction> = KeyTable {
+    layer: Layer::Drafts,
+    counts: true,
+    text: None,
+    bindings: &[
+        Binding { keys: &[ch('j')], action: DraftsAction::Move(Motion::Down), help: "Next draft" },
+        Binding { keys: &[code(KeyCode::Down)], action: DraftsAction::Move(Motion::Down), help: "Next draft" },
+        Binding { keys: &[ch('k')], action: DraftsAction::Move(Motion::Up), help: "Previous draft" },
+        Binding { keys: &[code(KeyCode::Up)], action: DraftsAction::Move(Motion::Up), help: "Previous draft" },
+        Binding { keys: &[ch('g'), ch('g')], action: DraftsAction::Move(Motion::Top), help: "First draft" },
+        Binding { keys: &[ch('G')], action: DraftsAction::Move(Motion::Bottom), help: "Last draft" },
+        Binding { keys: &[code(KeyCode::Enter)], action: DraftsAction::Open, help: "Open the draft to launch it" },
+    ],
+};
+
+#[rustfmt::skip]
 pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
     layer: Layer::Composer,
     counts: false,
@@ -749,6 +837,7 @@ pub static COMPOSER_KEYS: KeyTable<ComposerAction> = KeyTable {
         Binding { keys: &[ctrl('n')], action: ComposerAction::NextCommand, help: "Next slash command in the menu" },
         Binding { keys: &[ctrl('p')], action: ComposerAction::PreviousCommand, help: "Previous slash command in the menu" },
         Binding { keys: &[ctrl('y')], action: ComposerAction::PickCommand, help: "Complete the slash command chosen in the menu" },
+        Binding { keys: &[ctrl('t')], action: ComposerAction::ArchiveOnFork, help: "While forking, archive the session it forks from, or keep it" },
     ],
 };
 
@@ -1012,6 +1101,9 @@ pub enum Command {
     Unarchive,
     Rename(String),
     Owners,
+    New,
+    NewSession,
+    Drafts,
     Line(u32),
     Set(String),
 }
@@ -1074,6 +1166,21 @@ pub static COMMANDS: &[CommandBinding] = &[
         names: &["owners"],
         takes: Takes::Nothing(Command::Owners),
         help: "Pick whose tasks Home lists in everyone's scope",
+    },
+    CommandBinding {
+        names: &["new"],
+        takes: Takes::Nothing(Command::New),
+        help: "Launch a new task",
+    },
+    CommandBinding {
+        names: &["new-session"],
+        takes: Takes::Nothing(Command::NewSession),
+        help: "Launch a new session on the open task",
+    },
+    CommandBinding {
+        names: &["drafts"],
+        takes: Takes::Nothing(Command::Drafts),
+        help: "List your drafts from the web, to launch one",
     },
     CommandBinding {
         names: &["rename"],
@@ -1159,6 +1266,38 @@ pub fn table_rows(layer: Layer) -> Vec<Row> {
         Layer::Outline => rows(&OUTLINE_KEYS),
         Layer::Search => rows(&SEARCH_KEYS),
         Layer::OwnerPicker => rows(&OWNER_PICKER_KEYS),
+        Layer::Launch => rows(&LAUNCH_KEYS),
+        Layer::LaunchDirectory => rows(&DIRECTORY_KEYS),
+        Layer::Drafts => rows(&DRAFTS_KEYS),
+    }
+}
+
+impl Action for LaunchAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Next | Self::Previous | Self::Change => Reach::Item,
+            Self::Write | Self::Back | Self::Help => Reach::Mode,
+            Self::Launch => Reach::Session,
+        }
+    }
+}
+
+impl Action for DirectoryAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Type(_) | Self::Backspace | Self::Clear => Reach::Text,
+            Self::Keep => Reach::Mode,
+        }
+    }
+}
+
+impl Action for DraftsAction {
+    fn reach(self) -> Reach {
+        match self {
+            Self::Move(_) => Reach::Move,
+            Self::Open => Reach::Mode,
+        }
     }
 }
 
@@ -1292,6 +1431,7 @@ impl Action for TranscriptAction {
             | Self::Remove
             | Self::EditQueued => Reach::Item,
             Self::Send
+            | Self::Fork
             | Self::AutoAccept
             | Self::Queue
             | Self::Interrupt
@@ -1388,7 +1528,7 @@ impl Action for ComposerAction {
     fn reach(self) -> Reach {
         match self {
             Self::Edit(action) => action.reach(),
-            Self::PickCommand => Reach::Text,
+            Self::PickCommand | Self::ArchiveOnFork => Reach::Text,
             Self::NextCommand | Self::PreviousCommand => Reach::Move,
         }
     }
@@ -1634,6 +1774,9 @@ mod tests {
             Layer::Outline => OUTLINE_KEYS.text.is_some(),
             Layer::Search => SEARCH_KEYS.text.is_some(),
             Layer::OwnerPicker => OWNER_PICKER_KEYS.text.is_some(),
+            Layer::Launch => LAUNCH_KEYS.text.is_some(),
+            Layer::LaunchDirectory => DIRECTORY_KEYS.text.is_some(),
+            Layer::Drafts => DRAFTS_KEYS.text.is_some(),
         };
         for layer in Layer::ALL {
             assert_eq!(takes_text(layer), layer.is_editor(), "{layer:?}");
@@ -1838,6 +1981,9 @@ mod tests {
             Layer::Outline => "Outline",
             Layer::Search => "Search",
             Layer::OwnerPicker => "Owner picker",
+            Layer::Launch => "Launch",
+            Layer::LaunchDirectory => "Launch directory",
+            Layer::Drafts => "Drafts",
         }
     }
 

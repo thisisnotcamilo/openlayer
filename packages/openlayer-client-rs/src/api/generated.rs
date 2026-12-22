@@ -1373,1045 +1373,6 @@ pub mod types {
         pub message: ::std::string::String,
         pub status: i64,
     }
-    ///`SessionsForkBody`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkBody {
-        ///Whether to archive the source session on fork
-        #[serde(rename = "archiveSource", default)]
-        pub archive_source: bool,
-        ///Client-generated event ID for optimistic insert
-        #[serde(
-            rename = "eventId",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
-        pub event_id: ::std::option::Option<::uuid::Uuid>,
-        ///Conversation event ID of the selected user message fork point
-        #[serde(rename = "forkAtEventId")]
-        pub fork_at_event_id: ::uuid::Uuid,
-        ///Client-generated session ID for optimistic insert
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub id: ::std::option::Option<::uuid::Uuid>,
-        ///The session to fork from
-        #[serde(rename = "sourceSessionId")]
-        pub source_session_id: ::uuid::Uuid,
-        ///Prompt for the forked session
-        pub text: ::std::string::String,
-        ///Title for the forked session
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub title: ::std::option::Option<::std::string::String>,
-    }
-    ///`SessionsForkResponse`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkResponse {
-        pub session: SessionsForkResponseSession,
-        #[serde(rename = "transactionId")]
-        pub transaction_id: ::std::string::String,
-    }
-    ///`SessionsForkResponseSession`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkResponseSession {
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub applied_usage_report_keys:
-            ::std::option::Option<SessionsForkResponseSessionAppliedUsageReportKeys>,
-        pub archived: bool,
-        pub coding_agent: SessionsForkResponseSessionCodingAgent,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub coding_agent_session_id: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub context_window_limit: ::std::option::Option<i32>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub context_window_tokens: ::std::option::Option<i32>,
-        pub created_at: SessionsForkResponseSessionCreatedAt,
-        pub created_by: ::std::string::String,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub effort: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub error_message: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub error_reason: ::std::option::Option<SessionsForkResponseSessionErrorReason>,
-        pub fast_mode: bool,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub fork_data: ::std::option::Option<SessionsForkResponseSessionForkData>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub forked_from_session_id: ::std::option::Option<::uuid::Uuid>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub handoff_source_session_id: ::std::option::Option<::uuid::Uuid>,
-        pub host_id: ::std::string::String,
-        pub id: ::uuid::Uuid,
-        pub is_compacting: bool,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub labels: ::std::option::Option<::std::vec::Vec<SessionsForkResponseSessionLabelsItem>>,
-        pub last_activity_at: SessionsForkResponseSessionLastActivityAt,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub model: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub model_usage: ::std::option::Option<SessionsForkResponseSessionModelUsage>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub multiplayer_prompting_expires_at:
-            ::std::option::Option<SessionsForkResponseSessionMultiplayerPromptingExpiresAt>,
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub multiplayer_prompting_started_at:
-            ::std::option::Option<SessionsForkResponseSessionMultiplayerPromptingStartedAt>,
-        pub multiplayer_prompting_user_ids: ::std::vec::Vec<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub next_step_suggestions: ::std::option::Option<
-            ::std::vec::Vec<SessionsForkResponseSessionNextStepSuggestionsItem>,
-        >,
-        pub num_events: i32,
-        pub permissions_mode: SessionsForkResponseSessionPermissionsMode,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub prompt: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub provider: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub resolved_model: ::std::option::Option<::std::string::String>,
-        pub resource_owner_user_id: ::std::string::String,
-        pub status: SessionsForkResponseSessionStatus,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub structured_summary: ::std::option::Option<SessionsForkResponseSessionStructuredSummary>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub summary: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub task_id: ::std::option::Option<::uuid::Uuid>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub title: ::std::option::Option<::std::string::String>,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub total_cost_usd: ::std::option::Option<f64>,
-        pub updated_at: SessionsForkResponseSessionUpdatedAt,
-        #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub workflow_type: ::std::option::Option<::std::string::String>,
-        pub working_directory: ::std::string::String,
-    }
-    ///`SessionsForkResponseSessionAppliedUsageReportKeys`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(untagged)]
-    pub enum SessionsForkResponseSessionAppliedUsageReportKeys {
-        Variant0(::std::option::Option<SessionsForkResponseSessionAppliedUsageReportKeysVariant0>),
-        Variant1(::serde_json::Map<::std::string::String, ::serde_json::Value>),
-        Variant2(::std::vec::Vec<::serde_json::Value>),
-    }
-    impl
-        ::std::convert::From<
-            ::std::option::Option<SessionsForkResponseSessionAppliedUsageReportKeysVariant0>,
-        > for SessionsForkResponseSessionAppliedUsageReportKeys
-    {
-        fn from(
-            value: ::std::option::Option<SessionsForkResponseSessionAppliedUsageReportKeysVariant0>,
-        ) -> Self {
-            Self::Variant0(value)
-        }
-    }
-    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
-        for SessionsForkResponseSessionAppliedUsageReportKeys
-    {
-        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
-            Self::Variant1(value)
-        }
-    }
-    impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>>
-        for SessionsForkResponseSessionAppliedUsageReportKeys
-    {
-        fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
-            Self::Variant2(value)
-        }
-    }
-    ///`SessionsForkResponseSessionAppliedUsageReportKeysVariant0`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(untagged)]
-    pub enum SessionsForkResponseSessionAppliedUsageReportKeysVariant0 {
-        String(::std::string::String),
-        Number(f64),
-        Boolean(bool),
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionAppliedUsageReportKeysVariant0 {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match self {
-                Self::String(x) => x.fmt(f),
-                Self::Number(x) => x.fmt(f),
-                Self::Boolean(x) => x.fmt(f),
-            }
-        }
-    }
-    impl ::std::convert::From<f64> for SessionsForkResponseSessionAppliedUsageReportKeysVariant0 {
-        fn from(value: f64) -> Self {
-            Self::Number(value)
-        }
-    }
-    impl ::std::convert::From<bool> for SessionsForkResponseSessionAppliedUsageReportKeysVariant0 {
-        fn from(value: bool) -> Self {
-            Self::Boolean(value)
-        }
-    }
-    ///`SessionsForkResponseSessionCodingAgent`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum SessionsForkResponseSessionCodingAgent {
-        #[serde(rename = "claude")]
-        Claude,
-        #[serde(rename = "opencode")]
-        Opencode,
-        #[serde(rename = "codelayer")]
-        Codelayer,
-        #[serde(rename = "fold")]
-        Fold,
-        #[serde(rename = "pi")]
-        Pi,
-        #[serde(rename = "codex")]
-        Codex,
-        #[serde(rename = "claude-code")]
-        ClaudeCode,
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionCodingAgent {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Claude => f.write_str("claude"),
-                Self::Opencode => f.write_str("opencode"),
-                Self::Codelayer => f.write_str("codelayer"),
-                Self::Fold => f.write_str("fold"),
-                Self::Pi => f.write_str("pi"),
-                Self::Codex => f.write_str("codex"),
-                Self::ClaudeCode => f.write_str("claude-code"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionCodingAgent {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "claude" => Ok(Self::Claude),
-                "opencode" => Ok(Self::Opencode),
-                "codelayer" => Ok(Self::Codelayer),
-                "fold" => Ok(Self::Fold),
-                "pi" => Ok(Self::Pi),
-                "codex" => Ok(Self::Codex),
-                "claude-code" => Ok(Self::ClaudeCode),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionCodingAgent {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionCodingAgent {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`SessionsForkResponseSessionCreatedAt`
-    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-    #[serde(transparent)]
-    pub struct SessionsForkResponseSessionCreatedAt(::std::string::String);
-    impl ::std::ops::Deref for SessionsForkResponseSessionCreatedAt {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<SessionsForkResponseSessionCreatedAt> for ::std::string::String {
-        fn from(value: SessionsForkResponseSessionCreatedAt) -> Self {
-            value.0
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionCreatedAt {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value)
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionCreatedAt {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-                ::std::sync::LazyLock::new(|| {
-                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
-                });
-            if PATTERN.find(value).is_none() {
-                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
-            }
-            Ok(Self(value.to_string()))
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionCreatedAt {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value.as_str())
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for SessionsForkResponseSessionCreatedAt {
-        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
-        where
-            D: ::serde::Deserializer<'de>,
-        {
-            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
-                .map_err(|e: self::error::ConversionError| {
-                    <D::Error as ::serde::de::Error>::custom(e.to_string())
-                })
-        }
-    }
-    ///`SessionsForkResponseSessionErrorReason`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum SessionsForkResponseSessionErrorReason {
-        #[serde(rename = "auth_required")]
-        AuthRequired,
-        #[serde(rename = "start_failed")]
-        StartFailed,
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionErrorReason {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::AuthRequired => f.write_str("auth_required"),
-                Self::StartFailed => f.write_str("start_failed"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionErrorReason {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "auth_required" => Ok(Self::AuthRequired),
-                "start_failed" => Ok(Self::StartFailed),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionErrorReason {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionErrorReason {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`SessionsForkResponseSessionForkData`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(untagged)]
-    pub enum SessionsForkResponseSessionForkData {
-        Variant0(::std::option::Option<SessionsForkResponseSessionForkDataVariant0>),
-        Variant1(::serde_json::Map<::std::string::String, ::serde_json::Value>),
-        Variant2(::std::vec::Vec<::serde_json::Value>),
-    }
-    impl ::std::convert::From<::std::option::Option<SessionsForkResponseSessionForkDataVariant0>>
-        for SessionsForkResponseSessionForkData
-    {
-        fn from(value: ::std::option::Option<SessionsForkResponseSessionForkDataVariant0>) -> Self {
-            Self::Variant0(value)
-        }
-    }
-    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
-        for SessionsForkResponseSessionForkData
-    {
-        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
-            Self::Variant1(value)
-        }
-    }
-    impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>>
-        for SessionsForkResponseSessionForkData
-    {
-        fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
-            Self::Variant2(value)
-        }
-    }
-    ///`SessionsForkResponseSessionForkDataVariant0`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(untagged)]
-    pub enum SessionsForkResponseSessionForkDataVariant0 {
-        String(::std::string::String),
-        Number(f64),
-        Boolean(bool),
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionForkDataVariant0 {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match self {
-                Self::String(x) => x.fmt(f),
-                Self::Number(x) => x.fmt(f),
-                Self::Boolean(x) => x.fmt(f),
-            }
-        }
-    }
-    impl ::std::convert::From<f64> for SessionsForkResponseSessionForkDataVariant0 {
-        fn from(value: f64) -> Self {
-            Self::Number(value)
-        }
-    }
-    impl ::std::convert::From<bool> for SessionsForkResponseSessionForkDataVariant0 {
-        fn from(value: bool) -> Self {
-            Self::Boolean(value)
-        }
-    }
-    ///`SessionsForkResponseSessionLabelsItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkResponseSessionLabelsItem {
-        pub name: ::std::string::String,
-        pub title: ::std::string::String,
-    }
-    ///`SessionsForkResponseSessionLastActivityAt`
-    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-    #[serde(transparent)]
-    pub struct SessionsForkResponseSessionLastActivityAt(::std::string::String);
-    impl ::std::ops::Deref for SessionsForkResponseSessionLastActivityAt {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<SessionsForkResponseSessionLastActivityAt> for ::std::string::String {
-        fn from(value: SessionsForkResponseSessionLastActivityAt) -> Self {
-            value.0
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionLastActivityAt {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value)
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionLastActivityAt {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-                ::std::sync::LazyLock::new(|| {
-                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
-                });
-            if PATTERN.find(value).is_none() {
-                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
-            }
-            Ok(Self(value.to_string()))
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionLastActivityAt {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value.as_str())
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for SessionsForkResponseSessionLastActivityAt {
-        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
-        where
-            D: ::serde::Deserializer<'de>,
-        {
-            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
-                .map_err(|e: self::error::ConversionError| {
-                    <D::Error as ::serde::de::Error>::custom(e.to_string())
-                })
-        }
-    }
-    ///`SessionsForkResponseSessionModelUsage`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(untagged)]
-    pub enum SessionsForkResponseSessionModelUsage {
-        Variant0(::std::option::Option<SessionsForkResponseSessionModelUsageVariant0>),
-        Variant1(::serde_json::Map<::std::string::String, ::serde_json::Value>),
-        Variant2(::std::vec::Vec<::serde_json::Value>),
-    }
-    impl ::std::convert::From<::std::option::Option<SessionsForkResponseSessionModelUsageVariant0>>
-        for SessionsForkResponseSessionModelUsage
-    {
-        fn from(
-            value: ::std::option::Option<SessionsForkResponseSessionModelUsageVariant0>,
-        ) -> Self {
-            Self::Variant0(value)
-        }
-    }
-    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
-        for SessionsForkResponseSessionModelUsage
-    {
-        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
-            Self::Variant1(value)
-        }
-    }
-    impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>>
-        for SessionsForkResponseSessionModelUsage
-    {
-        fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
-            Self::Variant2(value)
-        }
-    }
-    ///`SessionsForkResponseSessionModelUsageVariant0`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(untagged)]
-    pub enum SessionsForkResponseSessionModelUsageVariant0 {
-        String(::std::string::String),
-        Number(f64),
-        Boolean(bool),
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionModelUsageVariant0 {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match self {
-                Self::String(x) => x.fmt(f),
-                Self::Number(x) => x.fmt(f),
-                Self::Boolean(x) => x.fmt(f),
-            }
-        }
-    }
-    impl ::std::convert::From<f64> for SessionsForkResponseSessionModelUsageVariant0 {
-        fn from(value: f64) -> Self {
-            Self::Number(value)
-        }
-    }
-    impl ::std::convert::From<bool> for SessionsForkResponseSessionModelUsageVariant0 {
-        fn from(value: bool) -> Self {
-            Self::Boolean(value)
-        }
-    }
-    ///`SessionsForkResponseSessionMultiplayerPromptingExpiresAt`
-    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-    #[serde(transparent)]
-    pub struct SessionsForkResponseSessionMultiplayerPromptingExpiresAt(::std::string::String);
-    impl ::std::ops::Deref for SessionsForkResponseSessionMultiplayerPromptingExpiresAt {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<SessionsForkResponseSessionMultiplayerPromptingExpiresAt>
-        for ::std::string::String
-    {
-        fn from(value: SessionsForkResponseSessionMultiplayerPromptingExpiresAt) -> Self {
-            value.0
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionMultiplayerPromptingExpiresAt {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value)
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionMultiplayerPromptingExpiresAt {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-                ::std::sync::LazyLock::new(|| {
-                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
-                });
-            if PATTERN.find(value).is_none() {
-                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
-            }
-            Ok(Self(value.to_string()))
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String>
-        for SessionsForkResponseSessionMultiplayerPromptingExpiresAt
-    {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value.as_str())
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for SessionsForkResponseSessionMultiplayerPromptingExpiresAt {
-        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
-        where
-            D: ::serde::Deserializer<'de>,
-        {
-            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
-                .map_err(|e: self::error::ConversionError| {
-                    <D::Error as ::serde::de::Error>::custom(e.to_string())
-                })
-        }
-    }
-    ///`SessionsForkResponseSessionMultiplayerPromptingStartedAt`
-    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-    #[serde(transparent)]
-    pub struct SessionsForkResponseSessionMultiplayerPromptingStartedAt(::std::string::String);
-    impl ::std::ops::Deref for SessionsForkResponseSessionMultiplayerPromptingStartedAt {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<SessionsForkResponseSessionMultiplayerPromptingStartedAt>
-        for ::std::string::String
-    {
-        fn from(value: SessionsForkResponseSessionMultiplayerPromptingStartedAt) -> Self {
-            value.0
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionMultiplayerPromptingStartedAt {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value)
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionMultiplayerPromptingStartedAt {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-                ::std::sync::LazyLock::new(|| {
-                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
-                });
-            if PATTERN.find(value).is_none() {
-                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
-            }
-            Ok(Self(value.to_string()))
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String>
-        for SessionsForkResponseSessionMultiplayerPromptingStartedAt
-    {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value.as_str())
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for SessionsForkResponseSessionMultiplayerPromptingStartedAt {
-        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
-        where
-            D: ::serde::Deserializer<'de>,
-        {
-            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
-                .map_err(|e: self::error::ConversionError| {
-                    <D::Error as ::serde::de::Error>::custom(e.to_string())
-                })
-        }
-    }
-    ///`SessionsForkResponseSessionNextStepSuggestionsItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkResponseSessionNextStepSuggestionsItem {
-        ///The AI extraction result
-        pub extraction: SessionsForkResponseSessionNextStepSuggestionsItemExtraction,
-        ///Error message if extraction failed
-        #[serde(
-            rename = "extractionError",
-            skip_serializing_if = "::std::option::Option::is_none"
-        )]
-        pub extraction_error: ::std::option::Option<::std::string::String>,
-        ///Unix timestamp (ms) when extraction was performed
-        #[serde(rename = "parsedAt")]
-        pub parsed_at: f64,
-    }
-    ///The AI extraction result
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    #[serde(tag = "type")]
-    pub enum SessionsForkResponseSessionNextStepSuggestionsItemExtraction {
-        #[serde(rename = "next_step_found")]
-        NextStepFound {
-            ///The full prompt text from the code block
-            #[serde(rename = "nextStepPrompt")]
-            next_step_prompt: ::std::string::String,
-            ///Short button label like "Proceed to Structure Phase"
-            #[serde(rename = "nextStepSummary")]
-            next_step_summary: ::std::string::String,
-            ///The RPI skill name being suggested
-            #[serde(rename = "nextStepType")]
-            next_step_type:
-                SessionsForkResponseSessionNextStepSuggestionsItemExtractionNextStepType,
-            ///Directory to run the prompt in, if mentioned (e.g., "~/wt/project-name")
-            #[serde(
-                rename = "suggestedDirectory",
-                skip_serializing_if = "::std::option::Option::is_none"
-            )]
-            suggested_directory: ::std::option::Option<::std::string::String>,
-            ///Task identifier like "eng-1234-feature" or "ll-31-openlayer-next-session-suggestions"
-            #[serde(rename = "taskReference")]
-            task_reference: ::std::string::String,
-        },
-        #[serde(rename = "no_next_step")]
-        NoNextStep {
-            ///Why no next step was found
-            reason: ::std::string::String,
-        },
-    }
-    ///The RPI skill name being suggested
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum SessionsForkResponseSessionNextStepSuggestionsItemExtractionNextStepType {
-        #[serde(rename = "create-research-questions")]
-        CreateResearchQuestions,
-        #[serde(rename = "create-research")]
-        CreateResearch,
-        #[serde(rename = "create-design-discussion")]
-        CreateDesignDiscussion,
-        #[serde(rename = "create-prd")]
-        CreatePrd,
-        #[serde(rename = "create-tdd")]
-        CreateTdd,
-        #[serde(rename = "create-structure-outline")]
-        CreateStructureOutline,
-        #[serde(rename = "create-plan")]
-        CreatePlan,
-        #[serde(rename = "implement-plan")]
-        ImplementPlan,
-        #[serde(rename = "implement-outline")]
-        ImplementOutline,
-        #[serde(rename = "setup-worktree")]
-        SetupWorktree,
-        #[serde(rename = "iterate-research-questions")]
-        IterateResearchQuestions,
-        #[serde(rename = "iterate-research")]
-        IterateResearch,
-        #[serde(rename = "iterate-design-discussion")]
-        IterateDesignDiscussion,
-        #[serde(rename = "iterate-structure-outline")]
-        IterateStructureOutline,
-        #[serde(rename = "iterate-plan")]
-        IteratePlan,
-        #[serde(rename = "iterate-implementation")]
-        IterateImplementation,
-        #[serde(rename = "describe-pr")]
-        DescribePr,
-        #[serde(rename = "other")]
-        Other,
-    }
-    impl ::std::fmt::Display
-        for SessionsForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
-    {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::CreateResearchQuestions => f.write_str("create-research-questions"),
-                Self::CreateResearch => f.write_str("create-research"),
-                Self::CreateDesignDiscussion => f.write_str("create-design-discussion"),
-                Self::CreatePrd => f.write_str("create-prd"),
-                Self::CreateTdd => f.write_str("create-tdd"),
-                Self::CreateStructureOutline => f.write_str("create-structure-outline"),
-                Self::CreatePlan => f.write_str("create-plan"),
-                Self::ImplementPlan => f.write_str("implement-plan"),
-                Self::ImplementOutline => f.write_str("implement-outline"),
-                Self::SetupWorktree => f.write_str("setup-worktree"),
-                Self::IterateResearchQuestions => f.write_str("iterate-research-questions"),
-                Self::IterateResearch => f.write_str("iterate-research"),
-                Self::IterateDesignDiscussion => f.write_str("iterate-design-discussion"),
-                Self::IterateStructureOutline => f.write_str("iterate-structure-outline"),
-                Self::IteratePlan => f.write_str("iterate-plan"),
-                Self::IterateImplementation => f.write_str("iterate-implementation"),
-                Self::DescribePr => f.write_str("describe-pr"),
-                Self::Other => f.write_str("other"),
-            }
-        }
-    }
-    impl ::std::str::FromStr
-        for SessionsForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
-    {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "create-research-questions" => Ok(Self::CreateResearchQuestions),
-                "create-research" => Ok(Self::CreateResearch),
-                "create-design-discussion" => Ok(Self::CreateDesignDiscussion),
-                "create-prd" => Ok(Self::CreatePrd),
-                "create-tdd" => Ok(Self::CreateTdd),
-                "create-structure-outline" => Ok(Self::CreateStructureOutline),
-                "create-plan" => Ok(Self::CreatePlan),
-                "implement-plan" => Ok(Self::ImplementPlan),
-                "implement-outline" => Ok(Self::ImplementOutline),
-                "setup-worktree" => Ok(Self::SetupWorktree),
-                "iterate-research-questions" => Ok(Self::IterateResearchQuestions),
-                "iterate-research" => Ok(Self::IterateResearch),
-                "iterate-design-discussion" => Ok(Self::IterateDesignDiscussion),
-                "iterate-structure-outline" => Ok(Self::IterateStructureOutline),
-                "iterate-plan" => Ok(Self::IteratePlan),
-                "iterate-implementation" => Ok(Self::IterateImplementation),
-                "describe-pr" => Ok(Self::DescribePr),
-                "other" => Ok(Self::Other),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str>
-        for SessionsForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
-    {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String>
-        for SessionsForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
-    {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`SessionsForkResponseSessionPermissionsMode`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum SessionsForkResponseSessionPermissionsMode {
-        #[serde(rename = "default")]
-        Default,
-        #[serde(rename = "accept_edits")]
-        AcceptEdits,
-        #[serde(rename = "auto")]
-        Auto,
-        #[serde(rename = "bypass")]
-        Bypass,
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionPermissionsMode {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::Default => f.write_str("default"),
-                Self::AcceptEdits => f.write_str("accept_edits"),
-                Self::Auto => f.write_str("auto"),
-                Self::Bypass => f.write_str("bypass"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionPermissionsMode {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "default" => Ok(Self::Default),
-                "accept_edits" => Ok(Self::AcceptEdits),
-                "auto" => Ok(Self::Auto),
-                "bypass" => Ok(Self::Bypass),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionPermissionsMode {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionPermissionsMode {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`SessionsForkResponseSessionStatus`
-    #[derive(
-        ::serde::Deserialize,
-        ::serde::Serialize,
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-    )]
-    pub enum SessionsForkResponseSessionStatus {
-        #[serde(rename = "ready_for_launch")]
-        ReadyForLaunch,
-        #[serde(rename = "waiting_for_workspace")]
-        WaitingForWorkspace,
-        #[serde(rename = "draft")]
-        Draft,
-        #[serde(rename = "launching")]
-        Launching,
-        #[serde(rename = "running")]
-        Running,
-        #[serde(rename = "failed")]
-        Failed,
-        #[serde(rename = "ready_for_input")]
-        ReadyForInput,
-        #[serde(rename = "needs_approval")]
-        NeedsApproval,
-        #[serde(rename = "waiting_for_usage_limit")]
-        WaitingForUsageLimit,
-        #[serde(rename = "interrupt_requested")]
-        InterruptRequested,
-        #[serde(rename = "interrupted")]
-        Interrupted,
-        #[serde(rename = "resuming")]
-        Resuming,
-        #[serde(rename = "lost")]
-        Lost,
-    }
-    impl ::std::fmt::Display for SessionsForkResponseSessionStatus {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            match *self {
-                Self::ReadyForLaunch => f.write_str("ready_for_launch"),
-                Self::WaitingForWorkspace => f.write_str("waiting_for_workspace"),
-                Self::Draft => f.write_str("draft"),
-                Self::Launching => f.write_str("launching"),
-                Self::Running => f.write_str("running"),
-                Self::Failed => f.write_str("failed"),
-                Self::ReadyForInput => f.write_str("ready_for_input"),
-                Self::NeedsApproval => f.write_str("needs_approval"),
-                Self::WaitingForUsageLimit => f.write_str("waiting_for_usage_limit"),
-                Self::InterruptRequested => f.write_str("interrupt_requested"),
-                Self::Interrupted => f.write_str("interrupted"),
-                Self::Resuming => f.write_str("resuming"),
-                Self::Lost => f.write_str("lost"),
-            }
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionStatus {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            match value {
-                "ready_for_launch" => Ok(Self::ReadyForLaunch),
-                "waiting_for_workspace" => Ok(Self::WaitingForWorkspace),
-                "draft" => Ok(Self::Draft),
-                "launching" => Ok(Self::Launching),
-                "running" => Ok(Self::Running),
-                "failed" => Ok(Self::Failed),
-                "ready_for_input" => Ok(Self::ReadyForInput),
-                "needs_approval" => Ok(Self::NeedsApproval),
-                "waiting_for_usage_limit" => Ok(Self::WaitingForUsageLimit),
-                "interrupt_requested" => Ok(Self::InterruptRequested),
-                "interrupted" => Ok(Self::Interrupted),
-                "resuming" => Ok(Self::Resuming),
-                "lost" => Ok(Self::Lost),
-                _ => Err("invalid value".into()),
-            }
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionStatus {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            value.parse()
-        }
-    }
-    ///`SessionsForkResponseSessionStructuredSummary`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkResponseSessionStructuredSummary {
-        ///Files in rpi/tasks/... that are relevant to the session
-        #[serde(
-            rename = "relevantRPIDocuments",
-            default,
-            skip_serializing_if = "::std::vec::Vec::is_empty"
-        )]
-        pub relevant_rpi_documents:
-            ::std::vec::Vec<SessionsForkResponseSessionStructuredSummaryRelevantRpiDocumentsItem>,
-        ///Task directories mentioned, e.g. rpi/tasks/core-1234-description
-        #[serde(
-            rename = "relevantTasks",
-            default,
-            skip_serializing_if = "::std::vec::Vec::is_empty"
-        )]
-        pub relevant_tasks: ::std::vec::Vec<::std::string::String>,
-        ///Bullet points summarizing what happened in the session - key actions, decisions, and outcomes
-        #[serde(rename = "summaryHistory")]
-        pub summary_history: ::std::vec::Vec<::std::string::String>,
-    }
-    ///`SessionsForkResponseSessionStructuredSummaryRelevantRpiDocumentsItem`
-    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-    pub struct SessionsForkResponseSessionStructuredSummaryRelevantRpiDocumentsItem {
-        ///Local file path like rpi/tasks/core-52/research.md
-        pub localpath: ::std::string::String,
-        ///GitHub permalink if explicitly mentioned
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub permalink: ::std::option::Option<::std::string::String>,
-    }
-    ///`SessionsForkResponseSessionUpdatedAt`
-    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-    #[serde(transparent)]
-    pub struct SessionsForkResponseSessionUpdatedAt(::std::string::String);
-    impl ::std::ops::Deref for SessionsForkResponseSessionUpdatedAt {
-        type Target = ::std::string::String;
-        fn deref(&self) -> &::std::string::String {
-            &self.0
-        }
-    }
-    impl ::std::convert::From<SessionsForkResponseSessionUpdatedAt> for ::std::string::String {
-        fn from(value: SessionsForkResponseSessionUpdatedAt) -> Self {
-            value.0
-        }
-    }
-    impl ::std::str::FromStr for SessionsForkResponseSessionUpdatedAt {
-        type Err = self::error::ConversionError;
-        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value)
-        }
-    }
-    impl ::std::convert::TryFrom<&str> for SessionsForkResponseSessionUpdatedAt {
-        type Error = self::error::ConversionError;
-        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
-            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-                ::std::sync::LazyLock::new(|| {
-                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
-                });
-            if PATTERN.find(value).is_none() {
-                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
-            }
-            Ok(Self(value.to_string()))
-        }
-    }
-    impl ::std::convert::TryFrom<::std::string::String> for SessionsForkResponseSessionUpdatedAt {
-        type Error = self::error::ConversionError;
-        fn try_from(
-            value: ::std::string::String,
-        ) -> ::std::result::Result<Self, self::error::ConversionError> {
-            ::std::convert::TryFrom::try_from(value.as_str())
-        }
-    }
-    impl<'de> ::serde::Deserialize<'de> for SessionsForkResponseSessionUpdatedAt {
-        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
-        where
-            D: ::serde::Deserializer<'de>,
-        {
-            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
-                .map_err(|e: self::error::ConversionError| {
-                    <D::Error as ::serde::de::Error>::custom(e.to_string())
-                })
-        }
-    }
     ///`SessionsInterruptBody`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct SessionsInterruptBody {
@@ -5296,6 +4257,1113 @@ pub mod types {
             value: ::std::string::String,
         ) -> ::std::result::Result<Self, self::error::ConversionError> {
             value.parse()
+        }
+    }
+    ///`SessionsV2ForkBody`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(tag = "codingAgent")]
+    pub enum SessionsV2ForkBody {
+        #[serde(rename = "claude")]
+        Claude {
+            ///Whether to archive the source session on fork
+            #[serde(rename = "archiveSource", default)]
+            archive_source: bool,
+            ///Client-generated event ID for optimistic insert
+            #[serde(
+                rename = "eventId",
+                skip_serializing_if = "::std::option::Option::is_none"
+            )]
+            event_id: ::std::option::Option<::uuid::Uuid>,
+            ///Conversation event ID of the selected user message fork point
+            #[serde(rename = "forkAtEventId")]
+            fork_at_event_id: ::uuid::Uuid,
+            ///Client-generated session ID for optimistic insert
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            id: ::std::option::Option<::uuid::Uuid>,
+            ///The session to fork from
+            #[serde(rename = "sourceSessionId")]
+            source_session_id: ::uuid::Uuid,
+            ///Prompt for the forked session
+            text: ::std::string::String,
+            ///Title for the forked session
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            title: ::std::option::Option<::std::string::String>,
+        },
+        #[serde(rename = "codelayer")]
+        Codelayer {
+            ///Whether to archive the source session on fork
+            #[serde(rename = "archiveSource", default)]
+            archive_source: bool,
+            ///Client-generated event ID for optimistic insert
+            #[serde(
+                rename = "eventId",
+                skip_serializing_if = "::std::option::Option::is_none"
+            )]
+            event_id: ::std::option::Option<::uuid::Uuid>,
+            ///Conversation event ID of the selected user message fork point
+            #[serde(rename = "forkAtEventId")]
+            fork_at_event_id: ::uuid::Uuid,
+            ///Client-generated session ID for optimistic insert
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            id: ::std::option::Option<::uuid::Uuid>,
+            ///The session to fork from
+            #[serde(rename = "sourceSessionId")]
+            source_session_id: ::uuid::Uuid,
+            ///Prompt for the forked session
+            text: ::std::string::String,
+            ///Title for the forked session
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            title: ::std::option::Option<::std::string::String>,
+        },
+        #[serde(rename = "fold")]
+        Fold {
+            ///Whether to archive the source session on fork
+            #[serde(rename = "archiveSource", default)]
+            archive_source: bool,
+            ///Client-generated event ID for optimistic insert
+            #[serde(
+                rename = "eventId",
+                skip_serializing_if = "::std::option::Option::is_none"
+            )]
+            event_id: ::std::option::Option<::uuid::Uuid>,
+            ///Conversation event ID of the selected user message fork point
+            #[serde(rename = "forkAtEventId")]
+            fork_at_event_id: ::uuid::Uuid,
+            ///Client-generated session ID for optimistic insert
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            id: ::std::option::Option<::uuid::Uuid>,
+            ///The session to fork from
+            #[serde(rename = "sourceSessionId")]
+            source_session_id: ::uuid::Uuid,
+            ///Prompt for the forked session
+            text: ::std::string::String,
+            ///Title for the forked session
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            title: ::std::option::Option<::std::string::String>,
+        },
+    }
+    ///`SessionsV2ForkResponse`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SessionsV2ForkResponse {
+        pub session: SessionsV2ForkResponseSession,
+        #[serde(rename = "transactionId")]
+        pub transaction_id: ::std::string::String,
+    }
+    ///`SessionsV2ForkResponseSession`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SessionsV2ForkResponseSession {
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub applied_usage_report_keys:
+            ::std::option::Option<SessionsV2ForkResponseSessionAppliedUsageReportKeys>,
+        pub archived: bool,
+        pub coding_agent: SessionsV2ForkResponseSessionCodingAgent,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub coding_agent_session_id: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub context_window_limit: ::std::option::Option<i32>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub context_window_tokens: ::std::option::Option<i32>,
+        pub created_at: SessionsV2ForkResponseSessionCreatedAt,
+        pub created_by: ::std::string::String,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub effort: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub error_message: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub error_reason: ::std::option::Option<SessionsV2ForkResponseSessionErrorReason>,
+        pub fast_mode: bool,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub fork_data: ::std::option::Option<SessionsV2ForkResponseSessionForkData>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub forked_from_session_id: ::std::option::Option<::uuid::Uuid>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub handoff_source_session_id: ::std::option::Option<::uuid::Uuid>,
+        pub host_id: ::std::string::String,
+        pub id: ::uuid::Uuid,
+        pub is_compacting: bool,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub labels: ::std::option::Option<::std::vec::Vec<SessionsV2ForkResponseSessionLabelsItem>>,
+        pub last_activity_at: SessionsV2ForkResponseSessionLastActivityAt,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub model: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub model_usage: ::std::option::Option<SessionsV2ForkResponseSessionModelUsage>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub multiplayer_prompting_expires_at:
+            ::std::option::Option<SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub multiplayer_prompting_started_at:
+            ::std::option::Option<SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt>,
+        pub multiplayer_prompting_user_ids: ::std::vec::Vec<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub next_step_suggestions: ::std::option::Option<
+            ::std::vec::Vec<SessionsV2ForkResponseSessionNextStepSuggestionsItem>,
+        >,
+        pub num_events: i32,
+        pub permissions_mode: SessionsV2ForkResponseSessionPermissionsMode,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub prompt: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub provider: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub resolved_model: ::std::option::Option<::std::string::String>,
+        pub resource_owner_user_id: ::std::string::String,
+        pub status: SessionsV2ForkResponseSessionStatus,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub structured_summary:
+            ::std::option::Option<SessionsV2ForkResponseSessionStructuredSummary>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub summary: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub task_id: ::std::option::Option<::uuid::Uuid>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub title: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub total_cost_usd: ::std::option::Option<f64>,
+        pub updated_at: SessionsV2ForkResponseSessionUpdatedAt,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub workflow_type: ::std::option::Option<::std::string::String>,
+        pub working_directory: ::std::string::String,
+    }
+    ///`SessionsV2ForkResponseSessionAppliedUsageReportKeys`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(untagged)]
+    pub enum SessionsV2ForkResponseSessionAppliedUsageReportKeys {
+        Variant0(
+            ::std::option::Option<SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0>,
+        ),
+        Variant1(::serde_json::Map<::std::string::String, ::serde_json::Value>),
+        Variant2(::std::vec::Vec<::serde_json::Value>),
+    }
+    impl
+        ::std::convert::From<
+            ::std::option::Option<SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0>,
+        > for SessionsV2ForkResponseSessionAppliedUsageReportKeys
+    {
+        fn from(
+            value: ::std::option::Option<
+                SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0,
+            >,
+        ) -> Self {
+            Self::Variant0(value)
+        }
+    }
+    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+        for SessionsV2ForkResponseSessionAppliedUsageReportKeys
+    {
+        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
+            Self::Variant1(value)
+        }
+    }
+    impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>>
+        for SessionsV2ForkResponseSessionAppliedUsageReportKeys
+    {
+        fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
+            Self::Variant2(value)
+        }
+    }
+    ///`SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(untagged)]
+    pub enum SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0 {
+        String(::std::string::String),
+        Number(f64),
+        Boolean(bool),
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0 {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match self {
+                Self::String(x) => x.fmt(f),
+                Self::Number(x) => x.fmt(f),
+                Self::Boolean(x) => x.fmt(f),
+            }
+        }
+    }
+    impl ::std::convert::From<f64> for SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0 {
+        fn from(value: f64) -> Self {
+            Self::Number(value)
+        }
+    }
+    impl ::std::convert::From<bool> for SessionsV2ForkResponseSessionAppliedUsageReportKeysVariant0 {
+        fn from(value: bool) -> Self {
+            Self::Boolean(value)
+        }
+    }
+    ///`SessionsV2ForkResponseSessionCodingAgent`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum SessionsV2ForkResponseSessionCodingAgent {
+        #[serde(rename = "claude")]
+        Claude,
+        #[serde(rename = "opencode")]
+        Opencode,
+        #[serde(rename = "codelayer")]
+        Codelayer,
+        #[serde(rename = "fold")]
+        Fold,
+        #[serde(rename = "pi")]
+        Pi,
+        #[serde(rename = "codex")]
+        Codex,
+        #[serde(rename = "claude-code")]
+        ClaudeCode,
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionCodingAgent {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Claude => f.write_str("claude"),
+                Self::Opencode => f.write_str("opencode"),
+                Self::Codelayer => f.write_str("codelayer"),
+                Self::Fold => f.write_str("fold"),
+                Self::Pi => f.write_str("pi"),
+                Self::Codex => f.write_str("codex"),
+                Self::ClaudeCode => f.write_str("claude-code"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionCodingAgent {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "claude" => Ok(Self::Claude),
+                "opencode" => Ok(Self::Opencode),
+                "codelayer" => Ok(Self::Codelayer),
+                "fold" => Ok(Self::Fold),
+                "pi" => Ok(Self::Pi),
+                "codex" => Ok(Self::Codex),
+                "claude-code" => Ok(Self::ClaudeCode),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionCodingAgent {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for SessionsV2ForkResponseSessionCodingAgent {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`SessionsV2ForkResponseSessionCreatedAt`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct SessionsV2ForkResponseSessionCreatedAt(::std::string::String);
+    impl ::std::ops::Deref for SessionsV2ForkResponseSessionCreatedAt {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<SessionsV2ForkResponseSessionCreatedAt> for ::std::string::String {
+        fn from(value: SessionsV2ForkResponseSessionCreatedAt) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionCreatedAt {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionCreatedAt {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+                ::std::sync::LazyLock::new(|| {
+                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
+                });
+            if PATTERN.find(value).is_none() {
+                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for SessionsV2ForkResponseSessionCreatedAt {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for SessionsV2ForkResponseSessionCreatedAt {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`SessionsV2ForkResponseSessionErrorReason`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum SessionsV2ForkResponseSessionErrorReason {
+        #[serde(rename = "auth_required")]
+        AuthRequired,
+        #[serde(rename = "start_failed")]
+        StartFailed,
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionErrorReason {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::AuthRequired => f.write_str("auth_required"),
+                Self::StartFailed => f.write_str("start_failed"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionErrorReason {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "auth_required" => Ok(Self::AuthRequired),
+                "start_failed" => Ok(Self::StartFailed),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionErrorReason {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for SessionsV2ForkResponseSessionErrorReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`SessionsV2ForkResponseSessionForkData`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(untagged)]
+    pub enum SessionsV2ForkResponseSessionForkData {
+        Variant0(::std::option::Option<SessionsV2ForkResponseSessionForkDataVariant0>),
+        Variant1(::serde_json::Map<::std::string::String, ::serde_json::Value>),
+        Variant2(::std::vec::Vec<::serde_json::Value>),
+    }
+    impl ::std::convert::From<::std::option::Option<SessionsV2ForkResponseSessionForkDataVariant0>>
+        for SessionsV2ForkResponseSessionForkData
+    {
+        fn from(
+            value: ::std::option::Option<SessionsV2ForkResponseSessionForkDataVariant0>,
+        ) -> Self {
+            Self::Variant0(value)
+        }
+    }
+    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+        for SessionsV2ForkResponseSessionForkData
+    {
+        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
+            Self::Variant1(value)
+        }
+    }
+    impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>>
+        for SessionsV2ForkResponseSessionForkData
+    {
+        fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
+            Self::Variant2(value)
+        }
+    }
+    ///`SessionsV2ForkResponseSessionForkDataVariant0`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(untagged)]
+    pub enum SessionsV2ForkResponseSessionForkDataVariant0 {
+        String(::std::string::String),
+        Number(f64),
+        Boolean(bool),
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionForkDataVariant0 {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match self {
+                Self::String(x) => x.fmt(f),
+                Self::Number(x) => x.fmt(f),
+                Self::Boolean(x) => x.fmt(f),
+            }
+        }
+    }
+    impl ::std::convert::From<f64> for SessionsV2ForkResponseSessionForkDataVariant0 {
+        fn from(value: f64) -> Self {
+            Self::Number(value)
+        }
+    }
+    impl ::std::convert::From<bool> for SessionsV2ForkResponseSessionForkDataVariant0 {
+        fn from(value: bool) -> Self {
+            Self::Boolean(value)
+        }
+    }
+    ///`SessionsV2ForkResponseSessionLabelsItem`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SessionsV2ForkResponseSessionLabelsItem {
+        pub name: ::std::string::String,
+        pub title: ::std::string::String,
+    }
+    ///`SessionsV2ForkResponseSessionLastActivityAt`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct SessionsV2ForkResponseSessionLastActivityAt(::std::string::String);
+    impl ::std::ops::Deref for SessionsV2ForkResponseSessionLastActivityAt {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<SessionsV2ForkResponseSessionLastActivityAt> for ::std::string::String {
+        fn from(value: SessionsV2ForkResponseSessionLastActivityAt) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionLastActivityAt {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionLastActivityAt {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+                ::std::sync::LazyLock::new(|| {
+                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
+                });
+            if PATTERN.find(value).is_none() {
+                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String>
+        for SessionsV2ForkResponseSessionLastActivityAt
+    {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for SessionsV2ForkResponseSessionLastActivityAt {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`SessionsV2ForkResponseSessionModelUsage`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(untagged)]
+    pub enum SessionsV2ForkResponseSessionModelUsage {
+        Variant0(::std::option::Option<SessionsV2ForkResponseSessionModelUsageVariant0>),
+        Variant1(::serde_json::Map<::std::string::String, ::serde_json::Value>),
+        Variant2(::std::vec::Vec<::serde_json::Value>),
+    }
+    impl
+        ::std::convert::From<::std::option::Option<SessionsV2ForkResponseSessionModelUsageVariant0>>
+        for SessionsV2ForkResponseSessionModelUsage
+    {
+        fn from(
+            value: ::std::option::Option<SessionsV2ForkResponseSessionModelUsageVariant0>,
+        ) -> Self {
+            Self::Variant0(value)
+        }
+    }
+    impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+        for SessionsV2ForkResponseSessionModelUsage
+    {
+        fn from(value: ::serde_json::Map<::std::string::String, ::serde_json::Value>) -> Self {
+            Self::Variant1(value)
+        }
+    }
+    impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>>
+        for SessionsV2ForkResponseSessionModelUsage
+    {
+        fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
+            Self::Variant2(value)
+        }
+    }
+    ///`SessionsV2ForkResponseSessionModelUsageVariant0`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(untagged)]
+    pub enum SessionsV2ForkResponseSessionModelUsageVariant0 {
+        String(::std::string::String),
+        Number(f64),
+        Boolean(bool),
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionModelUsageVariant0 {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match self {
+                Self::String(x) => x.fmt(f),
+                Self::Number(x) => x.fmt(f),
+                Self::Boolean(x) => x.fmt(f),
+            }
+        }
+    }
+    impl ::std::convert::From<f64> for SessionsV2ForkResponseSessionModelUsageVariant0 {
+        fn from(value: f64) -> Self {
+            Self::Number(value)
+        }
+    }
+    impl ::std::convert::From<bool> for SessionsV2ForkResponseSessionModelUsageVariant0 {
+        fn from(value: bool) -> Self {
+            Self::Boolean(value)
+        }
+    }
+    ///`SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt(::std::string::String);
+    impl ::std::ops::Deref for SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt>
+        for ::std::string::String
+    {
+        fn from(value: SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+                ::std::sync::LazyLock::new(|| {
+                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
+                });
+            if PATTERN.find(value).is_none() {
+                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String>
+        for SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt
+    {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for SessionsV2ForkResponseSessionMultiplayerPromptingExpiresAt {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt(::std::string::String);
+    impl ::std::ops::Deref for SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt>
+        for ::std::string::String
+    {
+        fn from(value: SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+                ::std::sync::LazyLock::new(|| {
+                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
+                });
+            if PATTERN.find(value).is_none() {
+                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String>
+        for SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt
+    {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for SessionsV2ForkResponseSessionMultiplayerPromptingStartedAt {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`SessionsV2ForkResponseSessionNextStepSuggestionsItem`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SessionsV2ForkResponseSessionNextStepSuggestionsItem {
+        ///The AI extraction result
+        pub extraction: SessionsV2ForkResponseSessionNextStepSuggestionsItemExtraction,
+        ///Error message if extraction failed
+        #[serde(
+            rename = "extractionError",
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        pub extraction_error: ::std::option::Option<::std::string::String>,
+        ///Unix timestamp (ms) when extraction was performed
+        #[serde(rename = "parsedAt")]
+        pub parsed_at: f64,
+    }
+    ///The AI extraction result
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(tag = "type")]
+    pub enum SessionsV2ForkResponseSessionNextStepSuggestionsItemExtraction {
+        #[serde(rename = "next_step_found")]
+        NextStepFound {
+            ///The full prompt text from the code block
+            #[serde(rename = "nextStepPrompt")]
+            next_step_prompt: ::std::string::String,
+            ///Short button label like "Proceed to Structure Phase"
+            #[serde(rename = "nextStepSummary")]
+            next_step_summary: ::std::string::String,
+            ///The RPI skill name being suggested
+            #[serde(rename = "nextStepType")]
+            next_step_type:
+                SessionsV2ForkResponseSessionNextStepSuggestionsItemExtractionNextStepType,
+            ///Directory to run the prompt in, if mentioned (e.g., "~/wt/project-name")
+            #[serde(
+                rename = "suggestedDirectory",
+                skip_serializing_if = "::std::option::Option::is_none"
+            )]
+            suggested_directory: ::std::option::Option<::std::string::String>,
+            ///Task identifier like "eng-1234-feature" or "ll-31-openlayer-next-session-suggestions"
+            #[serde(rename = "taskReference")]
+            task_reference: ::std::string::String,
+        },
+        #[serde(rename = "no_next_step")]
+        NoNextStep {
+            ///Why no next step was found
+            reason: ::std::string::String,
+        },
+    }
+    ///The RPI skill name being suggested
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum SessionsV2ForkResponseSessionNextStepSuggestionsItemExtractionNextStepType {
+        #[serde(rename = "create-research-questions")]
+        CreateResearchQuestions,
+        #[serde(rename = "create-research")]
+        CreateResearch,
+        #[serde(rename = "create-design-discussion")]
+        CreateDesignDiscussion,
+        #[serde(rename = "create-prd")]
+        CreatePrd,
+        #[serde(rename = "create-tdd")]
+        CreateTdd,
+        #[serde(rename = "create-structure-outline")]
+        CreateStructureOutline,
+        #[serde(rename = "create-plan")]
+        CreatePlan,
+        #[serde(rename = "implement-plan")]
+        ImplementPlan,
+        #[serde(rename = "implement-outline")]
+        ImplementOutline,
+        #[serde(rename = "setup-worktree")]
+        SetupWorktree,
+        #[serde(rename = "iterate-research-questions")]
+        IterateResearchQuestions,
+        #[serde(rename = "iterate-research")]
+        IterateResearch,
+        #[serde(rename = "iterate-design-discussion")]
+        IterateDesignDiscussion,
+        #[serde(rename = "iterate-structure-outline")]
+        IterateStructureOutline,
+        #[serde(rename = "iterate-plan")]
+        IteratePlan,
+        #[serde(rename = "iterate-implementation")]
+        IterateImplementation,
+        #[serde(rename = "describe-pr")]
+        DescribePr,
+        #[serde(rename = "other")]
+        Other,
+    }
+    impl ::std::fmt::Display
+        for SessionsV2ForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
+    {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::CreateResearchQuestions => f.write_str("create-research-questions"),
+                Self::CreateResearch => f.write_str("create-research"),
+                Self::CreateDesignDiscussion => f.write_str("create-design-discussion"),
+                Self::CreatePrd => f.write_str("create-prd"),
+                Self::CreateTdd => f.write_str("create-tdd"),
+                Self::CreateStructureOutline => f.write_str("create-structure-outline"),
+                Self::CreatePlan => f.write_str("create-plan"),
+                Self::ImplementPlan => f.write_str("implement-plan"),
+                Self::ImplementOutline => f.write_str("implement-outline"),
+                Self::SetupWorktree => f.write_str("setup-worktree"),
+                Self::IterateResearchQuestions => f.write_str("iterate-research-questions"),
+                Self::IterateResearch => f.write_str("iterate-research"),
+                Self::IterateDesignDiscussion => f.write_str("iterate-design-discussion"),
+                Self::IterateStructureOutline => f.write_str("iterate-structure-outline"),
+                Self::IteratePlan => f.write_str("iterate-plan"),
+                Self::IterateImplementation => f.write_str("iterate-implementation"),
+                Self::DescribePr => f.write_str("describe-pr"),
+                Self::Other => f.write_str("other"),
+            }
+        }
+    }
+    impl ::std::str::FromStr
+        for SessionsV2ForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
+    {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "create-research-questions" => Ok(Self::CreateResearchQuestions),
+                "create-research" => Ok(Self::CreateResearch),
+                "create-design-discussion" => Ok(Self::CreateDesignDiscussion),
+                "create-prd" => Ok(Self::CreatePrd),
+                "create-tdd" => Ok(Self::CreateTdd),
+                "create-structure-outline" => Ok(Self::CreateStructureOutline),
+                "create-plan" => Ok(Self::CreatePlan),
+                "implement-plan" => Ok(Self::ImplementPlan),
+                "implement-outline" => Ok(Self::ImplementOutline),
+                "setup-worktree" => Ok(Self::SetupWorktree),
+                "iterate-research-questions" => Ok(Self::IterateResearchQuestions),
+                "iterate-research" => Ok(Self::IterateResearch),
+                "iterate-design-discussion" => Ok(Self::IterateDesignDiscussion),
+                "iterate-structure-outline" => Ok(Self::IterateStructureOutline),
+                "iterate-plan" => Ok(Self::IteratePlan),
+                "iterate-implementation" => Ok(Self::IterateImplementation),
+                "describe-pr" => Ok(Self::DescribePr),
+                "other" => Ok(Self::Other),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str>
+        for SessionsV2ForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
+    {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String>
+        for SessionsV2ForkResponseSessionNextStepSuggestionsItemExtractionNextStepType
+    {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`SessionsV2ForkResponseSessionPermissionsMode`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum SessionsV2ForkResponseSessionPermissionsMode {
+        #[serde(rename = "default")]
+        Default,
+        #[serde(rename = "accept_edits")]
+        AcceptEdits,
+        #[serde(rename = "auto")]
+        Auto,
+        #[serde(rename = "bypass")]
+        Bypass,
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionPermissionsMode {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Default => f.write_str("default"),
+                Self::AcceptEdits => f.write_str("accept_edits"),
+                Self::Auto => f.write_str("auto"),
+                Self::Bypass => f.write_str("bypass"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionPermissionsMode {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "default" => Ok(Self::Default),
+                "accept_edits" => Ok(Self::AcceptEdits),
+                "auto" => Ok(Self::Auto),
+                "bypass" => Ok(Self::Bypass),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionPermissionsMode {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String>
+        for SessionsV2ForkResponseSessionPermissionsMode
+    {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`SessionsV2ForkResponseSessionStatus`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd,
+    )]
+    pub enum SessionsV2ForkResponseSessionStatus {
+        #[serde(rename = "ready_for_launch")]
+        ReadyForLaunch,
+        #[serde(rename = "waiting_for_workspace")]
+        WaitingForWorkspace,
+        #[serde(rename = "draft")]
+        Draft,
+        #[serde(rename = "launching")]
+        Launching,
+        #[serde(rename = "running")]
+        Running,
+        #[serde(rename = "failed")]
+        Failed,
+        #[serde(rename = "ready_for_input")]
+        ReadyForInput,
+        #[serde(rename = "needs_approval")]
+        NeedsApproval,
+        #[serde(rename = "waiting_for_usage_limit")]
+        WaitingForUsageLimit,
+        #[serde(rename = "interrupt_requested")]
+        InterruptRequested,
+        #[serde(rename = "interrupted")]
+        Interrupted,
+        #[serde(rename = "resuming")]
+        Resuming,
+        #[serde(rename = "lost")]
+        Lost,
+    }
+    impl ::std::fmt::Display for SessionsV2ForkResponseSessionStatus {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::ReadyForLaunch => f.write_str("ready_for_launch"),
+                Self::WaitingForWorkspace => f.write_str("waiting_for_workspace"),
+                Self::Draft => f.write_str("draft"),
+                Self::Launching => f.write_str("launching"),
+                Self::Running => f.write_str("running"),
+                Self::Failed => f.write_str("failed"),
+                Self::ReadyForInput => f.write_str("ready_for_input"),
+                Self::NeedsApproval => f.write_str("needs_approval"),
+                Self::WaitingForUsageLimit => f.write_str("waiting_for_usage_limit"),
+                Self::InterruptRequested => f.write_str("interrupt_requested"),
+                Self::Interrupted => f.write_str("interrupted"),
+                Self::Resuming => f.write_str("resuming"),
+                Self::Lost => f.write_str("lost"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionStatus {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "ready_for_launch" => Ok(Self::ReadyForLaunch),
+                "waiting_for_workspace" => Ok(Self::WaitingForWorkspace),
+                "draft" => Ok(Self::Draft),
+                "launching" => Ok(Self::Launching),
+                "running" => Ok(Self::Running),
+                "failed" => Ok(Self::Failed),
+                "ready_for_input" => Ok(Self::ReadyForInput),
+                "needs_approval" => Ok(Self::NeedsApproval),
+                "waiting_for_usage_limit" => Ok(Self::WaitingForUsageLimit),
+                "interrupt_requested" => Ok(Self::InterruptRequested),
+                "interrupted" => Ok(Self::Interrupted),
+                "resuming" => Ok(Self::Resuming),
+                "lost" => Ok(Self::Lost),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionStatus {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for SessionsV2ForkResponseSessionStatus {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`SessionsV2ForkResponseSessionStructuredSummary`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SessionsV2ForkResponseSessionStructuredSummary {
+        ///Files in rpi/tasks/... that are relevant to the session
+        #[serde(
+            rename = "relevantRPIDocuments",
+            default,
+            skip_serializing_if = "::std::vec::Vec::is_empty"
+        )]
+        pub relevant_rpi_documents:
+            ::std::vec::Vec<SessionsV2ForkResponseSessionStructuredSummaryRelevantRpiDocumentsItem>,
+        ///Task directories mentioned, e.g. rpi/tasks/core-1234-description
+        #[serde(
+            rename = "relevantTasks",
+            default,
+            skip_serializing_if = "::std::vec::Vec::is_empty"
+        )]
+        pub relevant_tasks: ::std::vec::Vec<::std::string::String>,
+        ///Bullet points summarizing what happened in the session - key actions, decisions, and outcomes
+        #[serde(rename = "summaryHistory")]
+        pub summary_history: ::std::vec::Vec<::std::string::String>,
+    }
+    ///`SessionsV2ForkResponseSessionStructuredSummaryRelevantRpiDocumentsItem`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SessionsV2ForkResponseSessionStructuredSummaryRelevantRpiDocumentsItem {
+        ///Local file path like rpi/tasks/core-52/research.md
+        pub localpath: ::std::string::String,
+        ///GitHub permalink if explicitly mentioned
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub permalink: ::std::option::Option<::std::string::String>,
+    }
+    ///`SessionsV2ForkResponseSessionUpdatedAt`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct SessionsV2ForkResponseSessionUpdatedAt(::std::string::String);
+    impl ::std::ops::Deref for SessionsV2ForkResponseSessionUpdatedAt {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<SessionsV2ForkResponseSessionUpdatedAt> for ::std::string::String {
+        fn from(value: SessionsV2ForkResponseSessionUpdatedAt) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for SessionsV2ForkResponseSessionUpdatedAt {
+        type Err = self::error::ConversionError;
+        fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SessionsV2ForkResponseSessionUpdatedAt {
+        type Error = self::error::ConversionError;
+        fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+            static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+                ::std::sync::LazyLock::new(|| {
+                    ::regress::Regex::with_flags("^-?[0-9]+$", "u").unwrap()
+                });
+            if PATTERN.find(value).is_none() {
+                return Err("doesn't match pattern \"^-?[0-9]+$\"".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for SessionsV2ForkResponseSessionUpdatedAt {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for SessionsV2ForkResponseSessionUpdatedAt {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(::std::string::String::deserialize(deserializer)?)
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
         }
     }
     ///`TasksArchiveBody`
@@ -9823,14 +9891,14 @@ impl Client {
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**Sends a `POST` request to `/sessions/fork`
+    /**Sends a `POST` request to `/sessions/v2/fork`
 
     */
-    pub async fn sessions_fork<'a>(
+    pub async fn sessions_v2_fork<'a>(
         &'a self,
-        body: &'a types::SessionsForkBody,
-    ) -> Result<ResponseValue<types::SessionsForkResponse>, Error<types::OrpcError>> {
-        let url = format!("{}/sessions/fork", self.baseurl,);
+        body: &'a types::SessionsV2ForkBody,
+    ) -> Result<ResponseValue<types::SessionsV2ForkResponse>, Error<types::OrpcError>> {
+        let url = format!("{}/sessions/v2/fork", self.baseurl,);
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map.append(
             ::reqwest::header::HeaderName::from_static("api-version"),
@@ -9848,7 +9916,7 @@ impl Client {
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
-            operation_id: "sessions_fork",
+            operation_id: "sessions_v2_fork",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;

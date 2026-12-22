@@ -7,8 +7,8 @@
 
 `scripts/surface-inventory/` lists every electric proxy route and every `OpenlayerApiContract` procedure from source. It also lists the web rules, the openlayer-ui functions a client must match, by hand. Each surface carries one status, and every status except `covered` carries a reason:
 
-- `covered`: in slice A or slice B.
-- `deferred`: part of the developer loop, but scheduled after slices A and B.
+- `covered`: in slice A, slice B, or slice C, which is launch and fork ([0024](0024-writes-that-create-their-target.md)).
+- `deferred`: part of the developer loop, but scheduled after those.
 - `web-only`: the web keeps it for good. Admin, onboarding, settings, and rich editing are web-only.
 - `excluded`: not a surface a developer client calls. That means a legacy route no client reads, an unscoped shape whose scoped twin the TUI reads, or a procedure that only the daemon, the CLI, or the auth client calls. A procedure the Rust client calls can never be `excluded` or `web-only`.
 

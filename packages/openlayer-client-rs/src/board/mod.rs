@@ -324,7 +324,7 @@ pub fn task_list(tasks: &[Task], sessions: &[Session], scope: &TaskScope) -> Vec
 }
 
 /// The web's query breaks ties by row key, which is the task id.
-pub fn drafts(tasks: &[Task], user: &str) -> Vec<Task> {
+pub fn own_drafts(tasks: &[Task], user: &str) -> Vec<Task> {
     let mut drafts: Vec<Task> = tasks
         .iter()
         .filter(|task| task.is_draft && !task.archived && task.resource_owner_user_id == user)

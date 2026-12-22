@@ -18,6 +18,7 @@ use crate::domain::{
 };
 use crate::domain::{ApprovalId, ArtifactId, CommentId, IdError, SessionId, TaskId};
 use crate::error::DecodeError;
+use crate::sessions::launch::mirrors_only;
 
 type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
@@ -352,6 +353,7 @@ impl ShapeRow for Task {
             ticket_provider: optional_text(row, "ticket_provider"),
             workflow_type: optional_text(row, "workflow_type"),
             worktree_timing: optional_text(row, "worktree_timing"),
+            workspace_id: optional_text(row, "workspace_id"),
             auto_advance: auto_advance_flags(row),
         })
     }
@@ -443,8 +445,14 @@ impl ShapeRow for Host {
 
     fn decode(row: &Map<String, Value>) -> Result<Self> {
         let what = Self::WHAT;
+        let host_id = text(row, what, "host_id")?;
+        let user_id = text(row, what, "user_id")?;
         Ok(Self {
-            host_id: text(row, what, "host_id")?,
+            key: format!("{host_id}/{user_id}"),
+            host_id,
+            installing_update: optional_text(row, "update_state").as_deref() == Some("installing"),
+            desktop: optional_text(row, "distribution").as_deref() == Some("desktop"),
+            attached_sessions_only: mirrors_only(optional_text(row, "capabilities").as_deref()),
             host_name: optional_text(row, "host_name"),
             online: text(row, what, "status")? == "online",
             daemon_version: optional_text(row, "daemon_version"),
@@ -1038,7 +1046,7 @@ mod tests {
         let host = |catalog: &str| -> Host {
             decode_raw(
                 &[("last_seen", "int8"), ("supported_models", "jsonb")],
-                json!({"host_id": "h1", "status": "online", "last_seen": "1",
+                json!({"host_id": "h1", "user_id": "u1", "status": "online", "last_seen": "1",
                     "supported_models": catalog}),
             )
             .unwrap()
@@ -1068,7 +1076,7 @@ mod tests {
         let event = json!({"id": "e1", "event_type": "message", "role": "user", "created_at": "7"});
         assert!(decode_raw::<ConversationEvent>(&[("created_at", "int8")], event).is_err());
 
-        let host = json!({"host_id": "h1", "status": "online", "last_seen": null});
+        let host = json!({"host_id": "h1", "user_id": "u1", "status": "online", "last_seen": null});
         assert!(decode_raw::<Host>(&[("last_seen", "int8")], host).is_err());
     }
 }

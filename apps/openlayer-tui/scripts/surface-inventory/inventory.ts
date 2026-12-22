@@ -333,7 +333,7 @@ const parityFor = (fn: string) =>
 type Status = 'covered' | 'deferred' | 'web-only' | 'excluded'
 // planned marks a covered row its slice has not built yet; remaining says what is missing.
 // Once the row is built the flag must go, so the list of planned rows only shrinks.
-type Entry = { status: Status; slice?: 'A' | 'B'; reason?: string; planned?: true; remaining?: string }
+type Entry = { status: Status; slice?: 'A' | 'B' | 'C'; reason?: string; planned?: true; remaining?: string }
 // rust names the implementing symbol as `<file.rs>:<name>`; a planned row names it when it exists.
 type RuleEntry = Entry & { fn: string; file: string; what: string; rust?: string }
 type Classification = {
@@ -347,8 +347,7 @@ const errors: string[] = []
 function check(kind: string, id: string, e: Entry) {
 	if (!['covered', 'deferred', 'web-only', 'excluded'].includes(e.status))
 		errors.push(`${kind} ${id}: bad status ${e.status}`)
-	if (e.status === 'covered' && e.slice !== 'A' && e.slice !== 'B')
-		errors.push(`${kind} ${id}: covered needs slice A or B`)
+	if (e.status === 'covered' && !e.slice) errors.push(`${kind} ${id}: covered needs slice A, B, or C`)
 	if (e.status !== 'covered' && e.slice) errors.push(`${kind} ${id}: only covered rows take a slice`)
 	if (e.status !== 'covered' && !e.reason?.trim()) errors.push(`${kind} ${id}: ${e.status} needs a reason`)
 	if (e.planned && e.status !== 'covered') errors.push(`${kind} ${id}: only covered rows can be planned`)
@@ -471,16 +470,18 @@ if (contractDrift)
 		`\nWarning: contracts/openlayer-api-contract differs between ${baseRef} and the working tree:\n\n\`\`\`\n${contractDrift}\n\`\`\``,
 	)
 out()
-out('| Kind | covered A | covered B | deferred | web-only | excluded | total |')
-out('|---|---|---|---|---|---|---|')
+out('| Kind | covered A | covered B | covered C | deferred | web-only | excluded | total |')
+out('|---|---|---|---|---|---|---|---|')
 for (const [kind, entries] of [
 	['Electric shapes and streams', shapeEntries],
 	['UI contract procedures', procEntries],
 	['Web rules', ruleEntries],
 ] as const) {
 	const c = counts(entries)
-	const a = entries.filter((e) => e?.status === 'covered' && e.slice === 'A').length
-	out(`| ${kind} | ${a} | ${c.covered - a} | ${c.deferred} | ${c['web-only']} | ${c.excluded} | ${entries.length} |`)
+	const covered = (slice: string) => entries.filter((e) => e?.status === 'covered' && e.slice === slice).length
+	out(
+		`| ${kind} | ${covered('A')} | ${covered('B')} | ${covered('C')} | ${c.deferred} | ${c['web-only']} | ${c.excluded} | ${entries.length} |`,
+	)
 }
 out()
 out(
@@ -558,7 +559,7 @@ out()
 out(
 	'Covered rows marked `planned`: the slice promises them, the Rust client does not have them yet. The check fails when a planned row gets built and keeps its flag, so these lists only shrink.',
 )
-for (const slice of ['A', 'B']) {
+for (const slice of ['A', 'B', 'C']) {
 	const rows = planned(slice)
 	out()
 	out(`### Slice ${slice}: ${rows.length} planned`)
