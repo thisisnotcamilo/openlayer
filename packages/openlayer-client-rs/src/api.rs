@@ -312,9 +312,13 @@ impl Api {
                     .await
                     .map(generated::ResponseValue::into_inner)
                     .map_err(launch_task_error)?;
-                Ok(Posted::Launched {
-                    session: launched.first_session_id.into(),
-                    txid: parse_txid(&launched.transaction_id)?,
+                let txid = parse_txid(&launched.transaction_id)?;
+                Ok(if launched.first_session_id == request.run.session {
+                    Posted::Txid(txid)
+                } else {
+                    Posted::LaunchedElsewhere {
+                        session: launched.first_session_id.into(),
+                    }
                 })
             }
         }

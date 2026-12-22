@@ -881,10 +881,6 @@ pub fn reply(call: &Call, reply: Reply) -> Option<Input> {
         (Reply::Accepted(txid), Call::Send { .. }) => {
             Ok(Posted::Continue(ContinueOutcome::Queued(TxId(txid))))
         }
-        (Reply::Accepted(txid), Call::LaunchTask { session, .. }) => Ok(Posted::Launched {
-            session: session.clone(),
-            txid: TxId(txid),
-        }),
         (Reply::Accepted(txid), _) => Ok(Posted::Txid(TxId(txid))),
         (Reply::Unreachable, _) => Err(ApiError::Unreachable),
     };
@@ -896,9 +892,8 @@ pub fn launched_as(call: &Call, session: &SessionId) -> Option<Input> {
     let Some(Input(InputKind::Posted { write, .. })) = reply(call, Reply::Unreachable) else {
         return None;
     };
-    let result = Ok(Posted::Launched {
+    let result = Ok(Posted::LaunchedElsewhere {
         session: session.clone(),
-        txid: TxId(1),
     });
     Some(Input(InputKind::Posted { write, result }))
 }

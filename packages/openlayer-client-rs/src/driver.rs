@@ -26,7 +26,6 @@ use crate::env::{EnvKind, Environment, Origins};
 use crate::error::{
     ApiError, DiscoveryError, ErrorCode, FetchFault, LiveFault, SessionFileError, StopCause,
 };
-use crate::sessions::launch::StoredDefaults;
 use crate::sessions::live::{LiveStatus, StreamValue, stream_path};
 use crate::sync::follower::{FollowerCtx, follow};
 use crate::sync::{Route, Rows, SyncState};
@@ -188,9 +187,21 @@ impl Driver {
             CmdKind::Post(post) => self.post(post),
             CmdKind::Auth(effect) => self.run_auth(effect),
             CmdKind::FetchMe { epoch } => self.fetch_user(epoch),
-            CmdKind::FetchMembers { epoch } => self.fetch_members(epoch),
-            CmdKind::FetchHostAliases { epoch } => self.fetch_host_aliases(epoch),
-            CmdKind::FetchLaunchDefaults { epoch } => self.fetch_launch_defaults(epoch),
+            CmdKind::FetchMembers { epoch } => self.fetch_or_default(
+                epoch,
+                |api| async move { api.members().await },
+                move |members| InputKind::Members { epoch, members },
+            ),
+            CmdKind::FetchHostAliases { epoch } => self.fetch_or_default(
+                epoch,
+                |api| async move { api.host_aliases().await },
+                move |aliases| InputKind::HostAliases { epoch, aliases },
+            ),
+            CmdKind::FetchLaunchDefaults { epoch } => self.fetch_or_default(
+                epoch,
+                |api| async move { api.launch_defaults().await },
+                move |defaults| InputKind::LaunchDefaults { epoch, defaults },
+            ),
             CmdKind::DiscoverCommands { host, workspace } => {
                 self.discover_commands(host, workspace);
             }
@@ -244,53 +255,19 @@ impl Driver {
         });
     }
 
-    // Names and nicknames are labels: a failed lookup leaves ids and host names.
-    fn fetch_members(&mut self, epoch: Epoch) {
-        let fetch = fetch_label(
-            self.api.subscribe(),
-            epoch,
-            self.out.clone(),
-            async |api: Api| api.members().await,
-            move |members| InputKind::Members { epoch, members },
-        );
-        self.spawn(fetch, move || {
-            Input(InputKind::Members {
-                epoch,
-                members: Vec::new(),
-            })
-        });
-    }
-
-    fn fetch_host_aliases(&mut self, epoch: Epoch) {
-        let fetch = fetch_label(
-            self.api.subscribe(),
-            epoch,
-            self.out.clone(),
-            async |api: Api| api.host_aliases().await,
-            move |aliases| InputKind::HostAliases { epoch, aliases },
-        );
-        self.spawn(fetch, move || {
-            Input(InputKind::HostAliases {
-                epoch,
-                aliases: std::collections::HashMap::new(),
-            })
-        });
-    }
-
-    fn fetch_launch_defaults(&mut self, epoch: Epoch) {
-        let fetch = fetch_label(
-            self.api.subscribe(),
-            epoch,
-            self.out.clone(),
-            async |api: Api| api.launch_defaults().await,
-            move |defaults| InputKind::LaunchDefaults { epoch, defaults },
-        );
-        self.spawn(fetch, move || {
-            Input(InputKind::LaunchDefaults {
-                epoch,
-                defaults: StoredDefaults::default(),
-            })
-        });
+    /// A lookup that panics reads as the default: names and nicknames are labels, which fall back
+    /// to ids and host names, and a launch has defaults of its own.
+    fn fetch_or_default<T, F>(
+        &mut self,
+        epoch: Epoch,
+        lookup: impl Fn(Api) -> F + Send + 'static,
+        found: impl Fn(T) -> InputKind + Copy + Send + 'static,
+    ) where
+        T: Default + Send + 'static,
+        F: Future<Output = Result<T, ApiError>> + Send + 'static,
+    {
+        let fetch = fetch_label(self.api.subscribe(), epoch, self.out.clone(), lookup, found);
+        self.spawn(fetch, move || Input(found(T::default())));
     }
 
     fn load(&mut self, sub: SubId, key: BodyKey, kind: ArtifactKind, source: BodySource) {
@@ -589,11 +566,11 @@ async fn fetch_me(api: watch::Receiver<Option<Api>>, epoch: Epoch, out: mpsc::Se
 }
 
 /// An older server without the procedure refuses, so a refusal gives up quietly.
-async fn fetch_label<T>(
+async fn fetch_label<T, F: Future<Output = Result<T, ApiError>>>(
     api: watch::Receiver<Option<Api>>,
     epoch: Epoch,
     out: mpsc::Sender<Input>,
-    lookup: impl AsyncFn(Api) -> Result<T, ApiError>,
+    lookup: impl Fn(Api) -> F,
     found: impl Fn(T) -> InputKind,
 ) {
     let mut attempt = 0;

@@ -422,17 +422,7 @@ impl Client {
             self.me_id(),
             wall_clock_ms(),
         )?;
-        let denied = match &kind {
-            WriteKind::Answer { approval, .. } => Some(approval.clone()),
-            WriteKind::Send { .. }
-            | WriteKind::Interrupt
-            | WriteKind::Fork { .. }
-            | WriteKind::Launch(_)
-            | WriteKind::RemoveQueued { .. }
-            | WriteKind::SendQueuedNow { .. }
-            | WriteKind::EditQueued { .. }
-            | WriteKind::UpdateSession { .. } => None,
-        };
+        let denied = kind.answers().cloned();
         let write = self.open(target, kind);
         Ok(match denied {
             Some(approval) => Submitted::DeniedApproval { write, approval },

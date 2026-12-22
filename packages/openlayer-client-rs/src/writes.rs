@@ -136,10 +136,9 @@ pub(crate) enum Request {
 pub(crate) enum Posted {
     Continue(ContinueOutcome),
     Txid(TxId),
-    /// `session` is another one when the draft was launched elsewhere first.
-    Launched {
+    /// The draft already runs as `session`, so nothing was created.
+    LaunchedElsewhere {
         session: SessionId,
-        txid: TxId,
     },
 }
 
@@ -198,6 +197,21 @@ impl WriteKind {
     /// carries a message from queued to delivered (ADR 0011).
     pub(crate) fn send(session: SessionId, text: String, delivery: Delivery) -> Self {
         Self::send_from(Origin::Composer, session, text, delivery)
+    }
+
+    /// The approval this write decides.
+    pub(crate) fn answers(&self) -> Option<&ApprovalId> {
+        match self {
+            Self::Answer { approval, .. } => Some(approval),
+            Self::Send { .. }
+            | Self::Interrupt
+            | Self::Fork { .. }
+            | Self::Launch(_)
+            | Self::RemoveQueued { .. }
+            | Self::SendQueuedNow { .. }
+            | Self::EditQueued { .. }
+            | Self::UpdateSession { .. } => None,
+        }
     }
 
     pub(crate) fn launch(request: LaunchRequest, draft: LaunchDraft) -> Self {
@@ -364,9 +378,11 @@ pub(crate) fn confirmation(write: &Write, posted: Option<&Posted>) -> Confirmati
             Some((Route::SessionEvents(target.session.clone()), *txid))
         }
         // An answer's txid does not say whose decision the row holds.
-        (Posted::Launched { txid, .. }, _) => Some((routes[0].clone(), *txid)),
         (Posted::Txid(txid), _) => write.answer().is_none().then(|| (routes[0].clone(), *txid)),
-        (Posted::Continue(ContinueOutcome::Rejected { .. }), _)
+        (
+            Posted::Continue(ContinueOutcome::Rejected { .. }) | Posted::LaunchedElsewhere { .. },
+            _,
+        )
         | (
             Posted::Continue(ContinueOutcome::Queued(_) | ContinueOutcome::Continued(_)),
             Write::Artifact { .. },
@@ -786,23 +802,8 @@ impl Write {
 
     fn answer(&self) -> Option<&ApprovalId> {
         match self {
-            Self::Session {
-                kind: WriteKind::Answer { approval, .. },
-                ..
-            } => Some(approval),
-            Self::Session {
-                kind:
-                    WriteKind::Send { .. }
-                    | WriteKind::Interrupt
-                    | WriteKind::Fork { .. }
-                    | WriteKind::Launch(_)
-                    | WriteKind::RemoveQueued { .. }
-                    | WriteKind::SendQueuedNow { .. }
-                    | WriteKind::EditQueued { .. }
-                    | WriteKind::UpdateSession { .. },
-                ..
-            }
-            | Self::Artifact { .. } => None,
+            Self::Session { kind, .. } => kind.answers(),
+            Self::Artifact { .. } => None,
         }
     }
 }
@@ -818,8 +819,14 @@ struct Entry {
 }
 
 impl Entry {
-    fn request(&self) -> Request {
-        self.write.request()
+    /// Its reply counts only while the write is posting. `retries` stays, because a refusal is
+    /// not final after an attempt with an unknown outcome (ADR 0024).
+    fn post(&mut self, write: WriteId) -> Post {
+        self.state = State::Posting;
+        Post {
+            write,
+            request: self.write.request(),
+        }
     }
 
     fn text(&self) -> Option<&str> {
@@ -1118,16 +1125,16 @@ impl Ledger {
     fn open_write(&mut self, write_of: Write, then: Option<FollowUp>) -> (WriteId, Post) {
         let write = WriteId(self.next);
         self.next += 1;
-        let entry = Entry {
+        let mut entry = Entry {
             confirm: confirmation(&write_of, None),
             write: write_of,
             state: State::Posting,
             retries: 0,
             then,
         };
-        let request = entry.request();
+        let post = entry.post(write);
         self.entries.insert(write, entry);
-        (write, Post { write, request })
+        (write, post)
     }
 
     /// Opens the follow-ups of writes now known committed (accepted, or confirmed by rows
@@ -1275,9 +1282,7 @@ impl Ledger {
             Ok(Posted::Continue(ContinueOutcome::Rejected { reason })) => {
                 settled.push(entry.refuse(write, Refusal::Rejected { reason }, now));
             }
-            Ok(Posted::Launched { session, .. })
-                if entry.write.session().is_some_and(|t| t.session != session) =>
-            {
+            Ok(Posted::LaunchedElsewhere { session }) => {
                 settled.extend(entry.launched_elsewhere(write, session, now));
             }
             Ok(posted) => {
@@ -1363,11 +1368,7 @@ impl Ledger {
                     entry.state = State::Unconfirmed;
                 }
                 State::RetryAt { at } if now >= at => {
-                    entry.state = State::Posting;
-                    posts.push(Post {
-                        write: *write,
-                        request: entry.request(),
-                    });
+                    posts.push(entry.post(*write));
                 }
                 _ => {}
             }
@@ -1380,13 +1381,7 @@ impl Ledger {
         self.entries
             .iter_mut()
             .filter(|(_, entry)| entry.state == State::WaitingForSignIn)
-            .map(|(write, entry)| {
-                entry.state = State::Posting;
-                Post {
-                    write: *write,
-                    request: entry.request(),
-                }
-            })
+            .map(|(write, entry)| entry.post(*write))
             .collect()
     }
 
@@ -1457,11 +1452,7 @@ impl Ledger {
                 && entry.write.creates_session()
                 && entry.write.session().is_some_and(|t| t.session == *session)
         })?;
-        entry.state = State::Posting;
-        Some(Post {
-            write: *write,
-            request: entry.request(),
-        })
+        Some(entry.post(*write))
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
