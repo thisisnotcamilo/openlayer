@@ -64,7 +64,7 @@ pub use feedback::{ExportMode, ExportedFeedback, Projection, Thread, Visibility}
 pub use models::ModelOption;
 pub use sessions::fork::{ForkPoint, ForkRefused};
 pub use sessions::launch::{
-    Here, LaunchDraft, LaunchHost, LaunchInto, LaunchPlan, LaunchRefused, Workflow, this_host,
+    Here, LaunchDraft, LaunchHost, LaunchInto, LaunchPlan, LaunchRefused, Workflow, these_hosts,
 };
 pub use sessions::{ForkDraft, SessionPatch};
 pub use writes::{

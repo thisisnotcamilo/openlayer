@@ -93,7 +93,7 @@ export async function openDevstack(stackRoot: string) {
 
 	async function refOf(pattern: RegExp): Promise<string | undefined> {
 		const line = (await browser('snapshot', '-i')).split('\n').find((candidate) => pattern.test(candidate))
-		return line?.match(/\[ref=(e\d+)/u)?.[1]
+		return line?.match(/[[ ]ref=(e\d+)/u)?.[1]
 	}
 
 	async function clickRef(pattern: RegExp, what: string) {

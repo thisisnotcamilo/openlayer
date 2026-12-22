@@ -50,7 +50,10 @@ pub(super) fn draw(
                 "No task matches \"{}\". Esc clears the filter.",
                 home.filter
             ),
-            (true, ScopeMode::Mine) => "You have no tasks. Press o to see everyone's.".to_owned(),
+            (true, ScopeMode::Mine) => {
+                "You have no tasks. Type :new to launch one, or press o to see everyone's."
+                    .to_owned()
+            }
             (true, ScopeMode::Everything) => "No tasks yet".to_owned(),
         };
         empty(frame, list, &message);

@@ -10,13 +10,10 @@ use crate::client::Want;
 use crate::commands::SlashCommand;
 use crate::domain::{Host, HostId, HostState, PermissionsMode, Session, SessionId, Task, TaskId};
 use crate::env::{EnvKind, Environment};
-use crate::error::DecodeError;
 use crate::models::{HostModelCatalog, ModelOption, ModelRegistry};
 use crate::store::Store;
 use crate::sync::Route;
 use crate::writes::{SessionTarget, WriteKind};
-
-type Result<T, E = DecodeError> = std::result::Result<T, E>;
 
 /// No launch procedure checks it, so the client does.
 const DAEMON_VERSION_FLOOR: &str = "0.41.0";
@@ -189,8 +186,8 @@ impl Default for StoredDefaults {
 /// Where the TUI runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Here {
-    /// `None` when no daemon ever ran on this machine.
-    pub host: Option<HostId>,
+    /// This machine's, one per way its daemon was started; none when no daemon ever ran here.
+    pub hosts: Vec<HostId>,
     pub directory: String,
 }
 
@@ -258,7 +255,7 @@ pub(crate) fn resolve_launch(
                 .cloned()
                 .unwrap_or_else(|| host.label().to_owned()),
             state: host.state(now_ms),
-            this_device: here.host.as_ref() == Some(&host.host_id),
+            this_device: here.hosts.contains(&host.host_id),
             too_old: below_floor(host),
         })
         .collect();
@@ -443,7 +440,7 @@ fn default_directory(
             return found;
         }
     }
-    if host.is_some() && host == here.host.as_deref() {
+    if host.is_some_and(|host| here.hosts.iter().any(|id| id == host)) {
         return here.directory.clone();
     }
     given(last_used()).unwrap_or_default()
@@ -497,6 +494,15 @@ pub(crate) fn launch_write(
     if !directory.starts_with(['/', '~']) {
         return Err(LaunchRefused::RelativeDirectory);
     }
+    let model = plan
+        .models
+        .get(plan.model)
+        .ok_or(LaunchRefused::NotLoaded)?
+        .value
+        .clone();
+    let effort = plan.effort.clone().filter(|effort| {
+        !into_task || server_takes_effort(&plan.agent, plan.provider, &model, effort)
+    });
     let run = Run {
         session: Uuid::now_v7(),
         event: Uuid::now_v7(),
@@ -504,13 +510,8 @@ pub(crate) fn launch_write(
         directory: directory.to_owned(),
         agent: plan.agent.clone(),
         provider: plan.provider,
-        model: plan
-            .models
-            .get(plan.model)
-            .ok_or(LaunchRefused::NotLoaded)?
-            .value
-            .clone(),
-        effort: plan.effort.clone(),
+        model,
+        effort,
         permissions_mode: plan.permissions_mode,
     };
     let session = SessionId::from(run.session);
@@ -542,6 +543,15 @@ pub(crate) fn launch_write(
     let target = SessionTarget { task, session };
     let draft = draft.clone();
     Ok((target, WriteKind::launch(request, draft)))
+}
+
+/// `sessions.launch` checks the effort against the server's own table, not the host's catalog, and
+/// refuses one for a model it does not list, such as Haiku 5.5. Without one, the agent decides.
+fn server_takes_effort(agent: &str, provider: &str, model: &str, effort: &str) -> bool {
+    ModelRegistry::default()
+        .capabilities_of(Some(agent), Some(provider), Some(model))
+        .effort
+        .is_some_and(|levels| levels.iter().any(|level| level == effort))
 }
 
 fn new_task(
@@ -648,27 +658,28 @@ fn task_title(prompt: &str) -> String {
         .to_owned()
 }
 
-/// This machine's host id from the CLI's `~/.openlayer/openlayer/host_id`, or
-/// `host_id_<stack>` on a devstack. Read only: a missing file means no daemon ran here.
-pub fn this_host(environment: &Environment) -> Result<Option<HostId>> {
-    std::env::home_dir().map_or(Ok(None), |home| read_host(&home, environment))
+/// This machine's host ids for the server: the one the desktop app keeps per server
+/// (`server_state_dir` in its `daemon.rs`), and the CLI's. On a devstack, the CLI's for the stack.
+/// Read only, and an unreadable file counts as none: they only pick a default.
+pub fn these_hosts(environment: &Environment) -> Vec<HostId> {
+    std::env::home_dir().map_or_else(Vec::new, |home| read_hosts(&home, environment))
 }
 
-fn read_host(home: &std::path::Path, environment: &Environment) -> Result<Option<HostId>> {
-    let file = match environment.kind() {
-        EnvKind::Devstack(stack) => format!("host_id_{}", stack.as_str()),
-        EnvKind::Server(_) => "host_id".to_owned(),
+fn read_hosts(home: &std::path::Path, environment: &Environment) -> Vec<HostId> {
+    let state = home.join(".openlayer").join("openlayer");
+    let files: Vec<PathBuf> = match environment.kind() {
+        EnvKind::Devstack(stack) => vec![state.join(format!("host_id_{}", stack.as_str()))],
+        EnvKind::Server(server) => vec![
+            state.join("servers").join(server.id()).join("host_id"),
+            state.join("host_id"),
+        ],
     };
-    let path: PathBuf = home.join(".openlayer").join("openlayer").join(file);
-    match std::fs::read_to_string(&path) {
-        // The CLI treats an empty file as missing and writes a new id over it.
-        Ok(id) => Ok(Some(id.trim().to_owned()).filter(|id| !id.is_empty())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(DecodeError {
-            what: "the host id file",
-            detail: format!("{}: {error}", path.display()),
-        }),
-    }
+    files
+        .into_iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty())
+        .collect()
 }
 
 /// The API contract's `isBelowDaemonVersionFloor`, with the version it found. No version means a
@@ -820,6 +831,14 @@ mod tests {
     }
 
     #[test]
+    fn an_effort_the_servers_table_does_not_list_is_not_sent() {
+        assert!(server_takes_effort("claude", "anthropic", "opus", "high"));
+        assert!(!server_takes_effort("claude", "anthropic", "opus", "none"));
+        // Given a model whose host offers effort levels and the server's table does not
+        assert!(!server_takes_effort("claude", "anthropic", "haiku", "high"));
+    }
+
+    #[test]
     fn slug_suffix_uses_the_web_alphabet() {
         for _ in 0..200 {
             let suffix = slug_suffix();
@@ -898,27 +917,30 @@ mod tests {
     }
 
     #[test]
-    fn this_host_reads_the_cli_file_and_never_creates_it() {
+    fn this_machine_is_the_desktop_apps_host_and_the_clis_and_no_file_is_made() {
         let home = tempfile::tempdir().unwrap();
-        let dir = home.path().join(".openlayer").join("openlayer");
-        // Given no host id file, then there is no host and no file appears
+        let state = home.path().join(".openlayer").join("openlayer");
         let stack = Environment::fixture();
-        assert_eq!(read_host(home.path(), &stack).unwrap(), None);
-        assert!(!dir.exists());
-        // Given the CLI's file for the stack with a trailing newline, then the id is read trimmed
+        let server = crate::env::Server::parse("https://openlayer.acme.example").unwrap();
+        let desktop = state.join("servers").join(server.id());
+        let acme = Environment::at(EnvKind::Server(server), state.clone());
+        // Given no files, then there is no host and nothing is created
+        assert!(read_hosts(home.path(), &stack).is_empty());
+        assert!(!state.exists());
+        // Given the desktop app's id for this server and the CLI's, then both are this machine
+        std::fs::create_dir_all(&desktop).unwrap();
+        std::fs::write(desktop.join("host_id"), "desktop\n").unwrap();
+        std::fs::write(state.join("host_id"), "cli").unwrap();
+        assert_eq!(read_hosts(home.path(), &acme), ["desktop", "cli"]);
+        // Given a devstack, then only its own file counts, and an empty one is none
+        assert!(read_hosts(home.path(), &stack).is_empty());
         let EnvKind::Devstack(id) = stack.kind() else {
             panic!("the fixture environment is a devstack");
         };
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("host_id"), "0198-main").unwrap();
-        let file = dir.join(format!("host_id_{}", id.as_str()));
-        std::fs::write(&file, "0198-stack\n").unwrap();
-        assert_eq!(
-            read_host(home.path(), &stack).unwrap().as_deref(),
-            Some("0198-stack")
-        );
-        // Given an empty file, which the CLI would overwrite, then there is no host yet
+        let file = state.join(format!("host_id_{}", id.as_str()));
         std::fs::write(&file, "  \n").unwrap();
-        assert_eq!(read_host(home.path(), &stack).unwrap(), None);
+        assert!(read_hosts(home.path(), &stack).is_empty());
+        std::fs::write(&file, "stack").unwrap();
+        assert_eq!(read_hosts(home.path(), &stack), ["stack"]);
     }
 }

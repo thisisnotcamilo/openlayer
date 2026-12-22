@@ -18,7 +18,7 @@ fn hosts(fixture: &mut ClientFixture) -> Hosts {
 fn app_at(fixture: &mut ClientFixture, hosts: &Hosts, screen: Screen) -> App {
     let mut app = app_with(fixture, screen);
     app.client.set_here(Here {
-        host: Some(hosts.laptop.clone()),
+        hosts: vec![hosts.laptop.clone()],
         directory: "/work/here".to_owned(),
     });
     app

@@ -19,6 +19,42 @@ import { gzipSync } from 'bun'
 import { CONTRACT_HASH } from '../../../../contracts/openlayer-api-contract/src/contract-hash.generated'
 import { type Fixture, type Row, SCHEMAS, type Schema } from './fixture'
 
+/** The launch defaults are read from it at sign-in. */
+const USER_SETTINGS = {
+	effective: {
+		experimentalSubagentsEnabled: false,
+		claudeCodeEffectRuntimeEnabled: false,
+		haikuResearchSubagentsEnabled: false,
+		linearEnabled: false,
+	},
+	userSettings: {
+		theme: 'system',
+		experimentalSubagentsEnabled: false,
+		claudeCodeEffectRuntimeEnabled: false,
+		haikuResearchSubagentsEnabled: false,
+		defaultModel: 'opus',
+		defaultAgent: 'claude',
+		preferBatchQueueDelivery: true,
+		sidebarVariant: 'flat',
+		showTaskPhaseLabels: false,
+		projectsV2Enabled: false,
+		experiments: {},
+		onboardingDismissedAt: null,
+		firstTaskCompletedAt: null,
+		firstStructuredWorkflowCompletedAt: null,
+		firstInboundCommentReceivedAt: null,
+	},
+	orgSettings: {
+		experimentalSubagentsEnabled: false,
+		linearIntegrationEnabled: false,
+		multiplayerPromptingEnabled: false,
+		haikuResearchSubagentsEnabled: false,
+		enableCreatingPubliclyShareableLinks: false,
+		commitTrackingEnabled: false,
+	},
+	linearNeedsReauth: false,
+}
+
 const DELTAS_PER_BLOCK = 100
 /** Electric holds an idle live request about 20 s; the client allows 60 s. */
 const LONG_POLL_HOLD_MS = 20_000
@@ -241,6 +277,7 @@ export function startReplayServer(fixture: Fixture, liveIntervalMs: number): Rep
 			}
 			if (path === '/rpc/api/v1/organization/members/list') return json({ members: [] })
 			if (path === '/rpc/api/v1/hosts/alias/list') return json({ aliases: [] })
+			if (path === '/rpc/api/v1/auth/user/settings/get') return json(USER_SETTINGS)
 			if (path === '/rpc/api/v1/durableStreams/sessions/getOrHydrate') {
 				const body = (await request.json()) as { sessionIds: string[] }
 				return json({ streams: body.sessionIds.map((sessionId) => ({ sessionId, status: 'exists' })) })

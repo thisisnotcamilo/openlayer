@@ -366,7 +366,9 @@ fn api_error(error: &ApiError) -> String {
         }
         ApiError::Server { .. } => "The server failed. Try again in a moment.".to_owned(),
         ApiError::Unauthorized => "You are signed out. Sign in again.".to_owned(),
-        ApiError::Refused { message, .. } => message.clone(),
+        // The server's own words may be a fragment, and more text follows.
+        ApiError::Refused { message, .. } if message.ends_with(['.', '!', '?']) => message.clone(),
+        ApiError::Refused { message, .. } => format!("{message}."),
         ApiError::Contract => {
             "The server's answer was not understood. Update openlayer-tui.".to_owned()
         }

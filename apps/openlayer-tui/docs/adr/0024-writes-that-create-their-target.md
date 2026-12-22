@@ -34,11 +34,17 @@ Two identical `sessions.launch` calls at the same time also leave one session: o
 
 **A draft already launched elsewhere** opens the session the server names, with the prompt unsent in its composer.
 
+## Checked on a devstack
+
+`e2e/launch-journey.ts` launches a task, forks it, and adds a session, first in the TUI and then in the web, and compares the rows both leave. The fork is asked which codewords it was told, so its answer shows that it kept what came before the fork point and nothing after it.
+
 ## Different from the web
 
 - **Defaults.** The server stores only the default agent and model. The TUI starts at this machine and the directory it runs in, and takes the model's default effort. A freeform task and a new session start in the mode that asks before each tool.
 - **A bare 403.** `tasks.launchDraft` refuses a host that is not the user's with a `FORBIDDEN` that has no data, which means a refused credential on every other call. For this call it is a refusal, and only a 401 asks to sign in.
 - **A title with no letter or digit the slug keeps**, such as one in Japanese, gets the slug `task-` and a suffix. The web asks for another title.
+
+- **Effort.** `sessions.launch` checks the effort against the server's own table, and the hosts offer levels for models that table does not list, such as Haiku 5.5. The TUI sends none for those. The web sends one, and the server refuses its session.
 
 ## Left to the web
 

@@ -6,6 +6,6 @@ expression: "format!(\"{}\\n{}\", a.backend(), b.backend())"
 "                                                            "
 "                                                            "
 
-"  You have no tasks. Press o to see everyone's.             "
+"  You have no tasks. Type :new to launch one, or press o to "
 "                                                            "
 "                                                            "

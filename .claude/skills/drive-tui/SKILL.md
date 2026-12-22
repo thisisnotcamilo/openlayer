@@ -40,7 +40,15 @@ It needs the stack's dev servers running with the test user's daemon credential 
 bun apps/openlayer-tui/e2e/review-journey.ts
 ```
 
+`apps/openlayer-tui/e2e/launch-journey.ts` replays slice C the same way: `:new`, `F`, and `:new-session` in the TUI, then the same in the web. Each run starts six short Haiku sessions. To debug the web side alone, pass `--reuse-tui` the JSON a run prints after its TUI side.
+
+```sh
+bun apps/openlayer-tui/e2e/launch-journey.ts
+```
+
 ## Gotchas
+
+- Chrome keeps its own list of trusted certificates. If it refuses the stack's, set `AGENT_BROWSER_IGNORE_HTTPS_ERRORS=true`.
 
 - Under tmux the TUI says images are off because a detached tmux has no outer terminal. Use Rex to see images.
 - Under tmux, `S-Enter` reaches the TUI as `Enter`, because each run's tmux starts with its defaults. Use Rex to test shift+enter, or turn it on in the run's own server before the TUI starts.

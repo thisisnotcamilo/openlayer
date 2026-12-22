@@ -1372,7 +1372,7 @@ fn launch_world() -> (ClientFixture, openlayer_client::Here) {
     let laptop = fixture.own_host("laptop", true);
     fixture.own_host("build-server", false);
     let here = openlayer_client::Here {
-        host: Some(laptop),
+        hosts: vec![laptop],
         directory: "/home/me/code/a-long-company-name/services/checkout-frontend".to_owned(),
     };
     (fixture, here)

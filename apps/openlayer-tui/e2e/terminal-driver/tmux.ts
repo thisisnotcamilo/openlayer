@@ -94,8 +94,12 @@ export function attachTmux(id: string): Terminal {
 			return { columns: columns ?? 0, rows: rows ?? 0 }
 		},
 		exitStatus: async () => {
-			const [dead, status] = (await display('#{pane_dead} #{pane_dead_status}')).split(' ')
-			return dead === '1' ? Number(status) : undefined
+			const [dead, server, status] = (await display('#{pane_dead} #{pid} #{pane_dead_status}')).split(' ')
+			if (dead !== '1') return undefined
+			if (status) return Number(status)
+			// tmux 3.4 can miss the signal that its child ended, and then never learns the status.
+			process.kill(Number(server), 'SIGCHLD')
+			return undefined
 		},
 		stop: async () => {
 			await tmux('kill-server').catch(() => undefined)

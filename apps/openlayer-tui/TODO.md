@@ -42,7 +42,6 @@ Paths are relative to `packages/openlayer-client-rs/src`.
 | Titles from `ai.generateTitle` | It calls a model through an API key. It must first be refactored to run on Claude Code. Until then a launch is titled by the prompt's first line (`task_title` in `sessions/launch.rs`) |
 | Launch into a project (`tasks.v2.create`, `sessions.v2.create`) | The TUI refuses and names the web app ([ADR 0024](docs/adr/0024-writes-that-create-their-target.md)) |
 | Launch a draft that has a ticket or a workspace | `tasks.launchDraft` would erase them. The TUI refuses and names the web app |
-| Compare a launch and a fork with the web on a devstack | A journey script like `e2e/session-journey.ts` that does both in the TUI and in the web and compares the rows. It needs a devstack |
 
 ## Checks
 
