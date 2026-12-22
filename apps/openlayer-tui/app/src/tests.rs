@@ -1612,7 +1612,10 @@ fn a_refused_fork_returns_to_its_session_with_the_text_and_the_archive_choice() 
             .forking()
             .is_some_and(|fork| fork.archive_source)
     );
-    assert!(matches!(app.notice(), Some(Notice::ForkRefused(_))));
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::Settled(Settled::ForkRefused { .. }))
+    ));
     // And it can be sent again, as a new fork
     press(&mut app, "<Enter>");
     assert!(matches!(calls(&mut app).as_slice(), [Call::Fork { .. }]));

@@ -1,7 +1,7 @@
 use openlayer_client::view::{Decision, Session, SessionStatus, TaskView};
 use openlayer_client::{SessionId, SessionTarget, TaskId};
 
-use super::{App, Client, Flow, Notice, Refused, Screen, session::remember_screen};
+use super::{App, Client, Flow, Notice, Refused, Screen, leave_screen};
 use crate::artifact::{ArtifactPane, PaneFocus};
 use crate::keys::{Layer, SessionListAction};
 use crate::matches::step_rows;
@@ -109,8 +109,7 @@ pub(super) fn list(app: &mut App, action: SessionListAction, count: Option<u32>)
             }
         }
         SessionListAction::GoHome => {
-            remember_screen(app);
-            app.screen = Screen::Home;
+            leave_screen(app);
         }
         SessionListAction::Move(motion) => {
             let view = app.client.task_view(&screen.task);

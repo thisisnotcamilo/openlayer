@@ -10,7 +10,6 @@ use crossterm::event::{Event, EventStream, KeyEvent, KeyEventKind, KeyModifiers}
 use futures_util::StreamExt;
 use openlayer_client::view::ArtifactId;
 use openlayer_client::{DiscoveryError, Driver, Environment, Inbox, Input, SessionTarget};
-use openlayer_tui_app::artifact::Viewer;
 use openlayer_tui_app::keys::{Key, KeyCode, Layer};
 use openlayer_tui_app::{
     App, Connection, EditorFault, Flow, Msg, Screen, TranscriptCursor, update,
@@ -315,9 +314,12 @@ fn step_key(
     marks: &mut TimingMarks,
 ) -> Flow {
     let layer = app.layer();
-    let position = viewer_of(app).map(|viewer| (viewer.top, viewer.cursor));
+    let position = app
+        .screen
+        .viewer()
+        .map(|viewer| (viewer.top, viewer.cursor));
     let flow = step(app, driver, msg);
-    let viewer = viewer_of(app);
+    let viewer = app.screen.viewer();
     marks.last_key_scrolled = layer == Layer::Document
         && position.is_some()
         && viewer.map(|viewer| (viewer.top, viewer.cursor)) != position;
@@ -336,14 +338,6 @@ fn pump(pixels: &mut Pixels, terminal: &mut Tui, app: &mut App) -> io::Result<bo
     let uploaded = pixels.take_redraw();
     app.dirty |= uploaded;
     Ok(more || uploaded)
-}
-
-fn viewer_of(app: &App) -> Option<&Viewer> {
-    match &app.screen {
-        Screen::Session(screen) => screen.artifacts.viewer(),
-        Screen::Task(screen) => screen.artifacts.viewer(),
-        Screen::Home | Screen::Launch(_) => None,
-    }
 }
 
 fn driver_of(link: &mut Option<(Driver, Inbox)>) -> Option<&mut Driver> {
@@ -581,7 +575,7 @@ impl TimingMarks {
             timing.record(Budget::SessionReadable, opened, drawn);
         }
         if let Some((artifact, opened)) = self.undrawn_artifact.take() {
-            match viewer_of(app) {
+            match app.screen.viewer() {
                 Some(viewer) if viewer.artifact == artifact && viewer.layout().is_some() => {
                     timing.record(Budget::OpenArtifact, opened, drawn);
                 }

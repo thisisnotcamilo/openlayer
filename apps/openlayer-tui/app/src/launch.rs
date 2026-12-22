@@ -4,9 +4,9 @@ use openlayer_client::{
     TaskId,
 };
 
-use super::session::{Composer, open as open_session, remember_screen};
-use super::{App, Flow, Notice, Overlay, Refused, Screen, TaskScreen};
-use crate::keys::{ComposerAction, DirectoryAction, DraftsAction, LaunchAction, Layer};
+use super::session::{Composer, composer_of, open as open_session, shows, take_kept};
+use super::{App, Client, Flow, Notice, Overlay, Refused, Screen, TaskScreen, leave_screen};
+use crate::keys::{DirectoryAction, DraftsAction, LaunchAction, Layer};
 use crate::message_box;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +78,16 @@ impl LaunchScreen {
         }
     }
 
+    /// The slash command menu over the prompt.
+    pub fn slash_commands(&self, client: &Client, plan: Option<&LaunchPlan>) -> Vec<SlashCommand> {
+        match plan {
+            Some(plan) if self.mode == LaunchMode::Prompt => {
+                client.launch_commands(plan, self.composer.typed())
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn is_untouched(&self) -> bool {
         self.composer.is_blank() && self.choices == LaunchChoices::new(self.choices.into.clone())
     }
@@ -118,7 +128,7 @@ impl LaunchScreen {
 
 /// Opens the launch screen for `into` as it was left.
 pub(super) fn open(app: &mut App, into: LaunchInto) {
-    remember_screen(app);
+    leave_screen(app);
     let screen = app.launches.remove(&into).unwrap_or_else(|| {
         let prompt = match &into {
             // The web saves a draft's prompt there.
@@ -139,15 +149,10 @@ pub(super) fn open(app: &mut App, into: LaunchInto) {
 }
 
 pub(super) fn open_new_session(app: &mut App) {
-    let task = match &app.screen {
-        Screen::Task(screen) => screen.task.clone(),
-        Screen::Session(screen) => screen.target.task.clone(),
-        Screen::Launch(_) | Screen::Home => {
-            app.notify(Notice::Refused(Refused::NoTaskOpen));
-            return;
-        }
-    };
-    open(app, LaunchInto::Task(task));
+    match app.screen.artifacts().map(|(_, task)| task.clone()) {
+        Some(task) => open(app, LaunchInto::Task(task)),
+        None => app.notify(Notice::Refused(Refused::NoTaskOpen)),
+    }
 }
 
 pub(super) fn remember(app: &mut App, mut screen: LaunchScreen) {
@@ -165,7 +170,7 @@ fn leave(app: &mut App) {
         LaunchInto::Task(task) => Screen::Task(TaskScreen::new(task.clone())),
         LaunchInto::NewTask | LaunchInto::Draft(_) => Screen::Home,
     };
-    remember_screen(app);
+    leave_screen(app);
     app.screen = to;
 }
 
@@ -245,40 +250,6 @@ pub(super) fn type_directory(app: &mut App, text: &str) {
     }
 }
 
-impl App {
-    /// The slash command menu over the launch prompt.
-    pub fn launch_commands(&self, screen: &LaunchScreen) -> Vec<SlashCommand> {
-        if screen.mode != LaunchMode::Prompt {
-            return Vec::new();
-        }
-        self.client
-            .launch_plan(&screen.choices)
-            .map(|plan| self.client.launch_commands(&plan, screen.composer.typed()))
-            .unwrap_or_default()
-    }
-}
-
-pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
-    let commands = match &app.screen {
-        Screen::Launch(screen) => app.launch_commands(screen),
-        _ => return Flow::Continue,
-    };
-    let Screen::Launch(screen) = &mut app.screen else {
-        return Flow::Continue;
-    };
-    match action {
-        ComposerAction::Edit(action) => {
-            screen.composer.reset_menu();
-            return message_box::insert(app, action);
-        }
-        ComposerAction::ArchiveOnFork => app.notify(Notice::Refused(Refused::NotForking)),
-        ComposerAction::NextCommand
-        | ComposerAction::PreviousCommand
-        | ComposerAction::PickCommand => screen.composer.menu(action, &commands),
-    }
-    Flow::Continue
-}
-
 /// A refused launch stays open, so nothing typed or chosen is lost.
 pub(super) fn launch(app: &mut App) {
     let Screen::Launch(screen) = &app.screen else {
@@ -304,14 +275,9 @@ pub(super) fn launch_refused(app: &mut App, session: &SessionId, draft: LaunchDr
     let into = draft.choices.into.clone();
     let prompt = draft.prompt.clone();
     if shown {
-        remember_screen(app);
-        app.screen = Screen::Home;
+        leave_screen(app);
     }
-    let typed_since = app
-        .drafts
-        .remove(session)
-        .map(|mut composer| composer.take())
-        .unwrap_or_default();
+    let typed_since = take_kept(app, session);
     let form = match &mut app.screen {
         Screen::Launch(screen) if screen.launches_into() == &into => {
             screen.composer.restore(&prompt);
@@ -337,22 +303,14 @@ pub(super) fn launch_refused(app: &mut App, session: &SessionId, draft: LaunchDr
 pub(super) fn launched_elsewhere(
     app: &mut App,
     session: &SessionId,
-    launched: SessionTarget,
+    launched: &SessionTarget,
     prompt: &str,
 ) {
     if shows(app, session) {
         open_session(app, launched.clone());
     }
     app.drafts.remove(session);
-    let composer = match &mut app.screen {
-        Screen::Session(screen) if screen.target == launched => &mut screen.composer,
-        _ => app.drafts.entry(launched.session).or_default(),
-    };
-    composer.restore(prompt);
-}
-
-fn shows(app: &App, session: &SessionId) -> bool {
-    matches!(&app.screen, Screen::Session(screen) if &screen.target.session == session)
+    composer_of(app, launched).restore(prompt);
 }
 
 pub(super) fn drafts(app: &mut App, action: DraftsAction, count: Option<u32>) -> Flow {

@@ -182,7 +182,10 @@ fn a_refused_launch_returns_with_its_prompt_its_choices_and_what_was_typed_since
 
     assert_eq!(form(&app).composer.text(), "Fix it\n\nthen test");
     assert_eq!(form(&app).choices().workflow, Some(Workflow::Freeform));
-    assert!(matches!(app.notice(), Some(Notice::LaunchRefused(_))));
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::Settled(Settled::LaunchRefused { .. }))
+    ));
 }
 
 #[test]
@@ -240,7 +243,10 @@ fn a_draft_opens_with_its_prompt_and_keeps_its_id_name_and_workflow() {
         }
     );
     assert_eq!(session_screen(&app).composer.text(), "Add a dark mode");
-    assert_eq!(app.notice(), Some(&Notice::LaunchedElsewhere));
+    assert!(matches!(
+        app.notice(),
+        Some(Notice::Settled(Settled::LaunchedElsewhere { .. }))
+    ));
 }
 
 #[test]

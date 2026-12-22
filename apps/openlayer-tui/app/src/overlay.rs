@@ -1,7 +1,7 @@
 use openlayer_client::view::{Member, ScopeMode};
 use openlayer_client::{Client, LaunchInto, QueuedMessageId};
 
-use super::{App, Flow, Notice, Refused, Screen, artifact, session};
+use super::{App, Flow, Notice, Refused, artifact, leave_screen};
 use crate::keys::{
     Command, CommandLineAction, ConfirmAction, DocumentAction, HelpAction, Layer, Motion,
     OwnerPickerAction, TranscriptAction,
@@ -90,8 +90,7 @@ pub(super) fn owner_picker(app: &mut App, action: OwnerPickerAction, count: Opti
             app.home.scope.selected_user_ids = std::mem::take(selected);
             app.home.select_first();
             app.overlay = None;
-            session::remember_screen(app);
-            app.screen = Screen::Home;
+            leave_screen(app);
         }
     }
     Flow::Continue

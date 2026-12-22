@@ -546,6 +546,42 @@ impl App {
     }
 }
 
+impl Screen {
+    /// The artifact pane and the task whose artifacts it shows. On the screen and not the app, so
+    /// a caller can read the client beside it.
+    pub fn artifacts(&self) -> Option<(&ArtifactPane, &openlayer_client::TaskId)> {
+        match self {
+            Self::Session(screen) => Some((&screen.artifacts, &screen.target.task)),
+            Self::Task(screen) => Some((&screen.artifacts, &screen.task)),
+            Self::Home | Self::Launch(_) => None,
+        }
+    }
+
+    fn artifacts_mut(&mut self) -> Option<(&mut ArtifactPane, &openlayer_client::TaskId)> {
+        match self {
+            Self::Session(screen) => Some((&mut screen.artifacts, &screen.target.task)),
+            Self::Task(screen) => Some((&mut screen.artifacts, &screen.task)),
+            Self::Home | Self::Launch(_) => None,
+        }
+    }
+
+    pub fn viewer(&self) -> Option<&Viewer> {
+        self.artifacts()?.0.viewer()
+    }
+}
+
+fn pane(app: &App) -> Option<&ArtifactPane> {
+    app.screen.artifacts().map(|(pane, _)| pane)
+}
+
+fn pane_mut(app: &mut App) -> Option<&mut ArtifactPane> {
+    app.screen.artifacts_mut().map(|(pane, _)| pane)
+}
+
+fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
+    app.screen.artifacts().map(|(_, task)| task)
+}
+
 fn blocks(app: &App) -> usize {
     pane(app)
         .and_then(ArtifactPane::viewer)
@@ -557,28 +593,12 @@ fn blocks(app: &App) -> usize {
         .unwrap_or(0)
 }
 
-fn pane_mut(app: &mut App) -> Option<&mut ArtifactPane> {
-    match &mut app.screen {
-        Screen::Session(screen) => Some(&mut screen.artifacts),
-        Screen::Task(screen) => Some(&mut screen.artifacts),
-        Screen::Home | Screen::Launch(_) => None,
-    }
-}
-
 pub(super) fn searching(app: &App) -> bool {
     pane(app).is_some_and(|pane| match &pane.shown {
         Shown::Viewer(viewer) => viewer.search.is_some(),
         Shown::List { .. } => pane.search.is_some(),
         Shown::Hidden => false,
     })
-}
-
-fn pane(app: &App) -> Option<&ArtifactPane> {
-    match &app.screen {
-        Screen::Session(screen) => Some(&screen.artifacts),
-        Screen::Task(screen) => Some(&screen.artifacts),
-        Screen::Home | Screen::Launch(_) => None,
-    }
 }
 
 fn give_keys(app: &mut App, side: PaneFocus) {
@@ -599,10 +619,8 @@ pub(super) fn show_by_default(app: &mut App) {
         Screen::Session(_) | Screen::Home | Screen::Launch(_) => false,
     };
     let App { client, screen, .. } = app;
-    let (pane, task) = match screen {
-        Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
-        Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home | Screen::Launch(_) => return,
+    let Some((pane, task)) = screen.artifacts_mut() else {
+        return;
     };
     if !closed
         && !pane.dismissed_by_user
@@ -636,17 +654,10 @@ pub(super) fn show_list(app: &mut App) {
 
 pub(super) fn open(app: &mut App, artifact: ArtifactId) {
     cancel_mode(app);
-    match &mut app.screen {
-        Screen::Session(screen) => {
-            screen.artifacts.open(artifact);
-            screen.pane = PaneFocus::Artifact;
-        }
-        Screen::Task(screen) => {
-            screen.artifacts.open(artifact);
-            screen.pane = PaneFocus::Artifact;
-        }
-        Screen::Home | Screen::Launch(_) => {}
+    if let Some(pane) = pane_mut(app) {
+        pane.open(artifact);
     }
+    give_keys(app, PaneFocus::Artifact);
 }
 
 fn visible_threads<'a>(app: &'a App, viewer: &'a Viewer) -> Vec<&'a Thread> {
@@ -660,21 +671,8 @@ fn visible_threads<'a>(app: &'a App, viewer: &'a Viewer) -> Vec<&'a Thread> {
         .unwrap_or_default()
 }
 
-fn task_ref(app: &App) -> Option<&openlayer_client::TaskId> {
-    match &app.screen {
-        Screen::Session(screen) => Some(&screen.target.task),
-        Screen::Task(screen) => Some(&screen.task),
-        Screen::Home | Screen::Launch(_) => None,
-    }
-}
-
-/// So a caller can read the client beside it.
 fn viewer_on(screen: &mut Screen) -> Option<(&mut Viewer, &openlayer_client::TaskId)> {
-    let (pane, task) = match screen {
-        Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
-        Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home | Screen::Launch(_) => return None,
-    };
+    let (pane, task) = screen.artifacts_mut()?;
     Some((pane.viewer_mut()?, task))
 }
 
@@ -837,10 +835,8 @@ pub(super) fn embed_sized(app: &mut App, key: EmbedKey, size: EmbedSize) {
 }
 
 pub fn demand_of(app: &App) -> PixelDemand<'_> {
-    let (pane, task) = match &app.screen {
-        Screen::Session(screen) => (&screen.artifacts, &screen.target.task),
-        Screen::Task(screen) => (&screen.artifacts, &screen.task),
-        Screen::Home | Screen::Launch(_) => return PixelDemand::default(),
+    let Some((pane, task)) = app.screen.artifacts() else {
+        return PixelDemand::default();
     };
     let mut demand = PixelDemand {
         prewarm: true,
@@ -1206,10 +1202,8 @@ fn run_search(app: &mut App, query: String) {
 
 fn go_to_row(app: &mut App, forward: bool, count: Option<u32>) {
     let App { client, screen, .. } = app;
-    let (pane, task) = match screen {
-        Screen::Session(screen) => (&mut screen.artifacts, &screen.target.task),
-        Screen::Task(screen) => (&mut screen.artifacts, &screen.task),
-        Screen::Home | Screen::Launch(_) => return,
+    let Some((pane, task)) = screen.artifacts_mut() else {
+        return;
     };
     let Shown::List { cursor } = &mut pane.shown else {
         return;

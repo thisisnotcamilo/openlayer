@@ -21,7 +21,7 @@ use ratatui::widgets::Paragraph;
 
 use openlayer_client::view::{HealthLine, SessionStatus};
 use openlayer_client::{AuthState, LaunchInto};
-use openlayer_tui_app::artifact::{Shown, Viewer, takes_comments};
+use openlayer_tui_app::artifact::{Shown, takes_comments};
 use openlayer_tui_app::editor::{Editor, Mode};
 use openlayer_tui_app::keys::Layer;
 use openlayer_tui_app::{
@@ -247,7 +247,7 @@ fn draw_launch(
     let health = app.client.launch_health();
     draw_header(frame, header, environment, &title, None, &health, None);
     let plan = app.client.launch_plan(screen.choices());
-    let commands = app.launch_commands(screen);
+    let commands = screen.slash_commands(&app.client, plan.as_ref());
     let covered = app.overlay.is_some();
     launch::draw(
         frame,
@@ -441,13 +441,9 @@ fn fitted<const N: usize>(keys: [Option<&str>; N], spare: &[&str], app: &App) ->
 }
 
 fn full_screen_hint(app: &App) -> Option<&'static str> {
-    let hidden = match &app.screen {
-        Screen::Session(screen) => &screen.artifacts,
-        Screen::Task(screen) => &screen.artifacts,
-        Screen::Home | Screen::Launch(_) => return None,
-    };
+    let (pane, _) = app.screen.artifacts()?;
     match (app.can_split(), app.pane_geometry().split) {
-        _ if matches!(hidden.shown, Shown::Hidden) => None,
+        _ if matches!(pane.shown, Shown::Hidden) => None,
         (false, _) => None,
         (true, true) => Some("f full screen"),
         (true, false) => Some("f split"),
@@ -540,16 +536,12 @@ fn box_hint(app: &App, enter: &str) -> String {
     fitted(keys, &["ctrl-g editor", "? keys"], app)
 }
 
-fn viewer(app: &App) -> Option<&Viewer> {
-    match &app.screen {
-        Screen::Session(screen) => screen.artifacts.viewer(),
-        Screen::Task(screen) => screen.artifacts.viewer(),
-        Screen::Home | Screen::Launch(_) => None,
-    }
-}
-
 fn document_hint(app: &App) -> String {
-    if viewer(app).is_some_and(|viewer| viewer.search.is_some()) {
+    if app
+        .screen
+        .viewer()
+        .is_some_and(|viewer| viewer.search.is_some())
+    {
         return SEARCH_HINT.to_owned();
     }
     let full = full_screen_hint(app);

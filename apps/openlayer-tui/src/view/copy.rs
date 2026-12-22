@@ -487,9 +487,6 @@ pub(super) fn notice(notice: &Notice) -> (String, Tone) {
             Tone::Warn,
         ),
         Notice::SendRefused { why, above_draft } => message_not_sent(why, *above_draft),
-        Notice::ForkRefused(why) => fork_not_started(why),
-        Notice::LaunchRefused(why) => not_launched(why),
-        Notice::LaunchedElsewhere => launched_elsewhere(),
         Notice::CommentRefused { why, reopened } => comment_not_posted(why, *reopened),
     }
 }

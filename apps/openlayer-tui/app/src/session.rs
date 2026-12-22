@@ -13,11 +13,11 @@ use openlayer_client::{
 
 use super::{
     App, Client, Flow, Interrupting, Notice, Overlay, Refused, Screen, Submitted, TaskScreen,
+    leave_screen,
 };
 use crate::artifact::{self, ArtifactPane, PaneFocus};
 use crate::editor::Editor;
 use crate::keys::{ComposerAction, ConfirmInterruptAction, Layer, Motion, TranscriptAction};
-use crate::launch;
 use crate::message_box;
 use crate::transcript_search::{Nothing, TranscriptSearch};
 
@@ -633,14 +633,13 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
             let task = screen.target.task.clone();
             let session = screen.target.session.clone();
             let search = screen.list_search.take();
-            remember_screen(app);
+            leave_screen(app);
             let mut list = TaskScreen::with_cursor_on(task, session);
             list.search = search;
             app.screen = Screen::Task(list);
         }
         TranscriptAction::GoHome => {
-            remember_screen(app);
-            app.screen = Screen::Home;
+            leave_screen(app);
         }
         TranscriptAction::Help => {
             app.overlay = Some(Overlay::help(Layer::Transcript));
@@ -658,7 +657,7 @@ pub(super) fn transcript(app: &mut App, action: TranscriptAction, count: Option<
 
 /// Opens `target` as it was left, in place of the screen shown now.
 pub(super) fn open(app: &mut App, target: SessionTarget) {
-    remember_screen(app);
+    leave_screen(app);
     let mut opened = SessionScreen::open(target);
     if let Some(pane) = app.panes.remove(&opened.target.session) {
         opened.artifacts = pane;
@@ -667,6 +666,26 @@ pub(super) fn open(app: &mut App, target: SessionTarget) {
         opened.composer = draft;
     }
     app.screen = Screen::Session(opened);
+}
+
+pub(super) fn shows(app: &App, session: &SessionId) -> bool {
+    matches!(&app.screen, Screen::Session(screen) if &screen.target.session == session)
+}
+
+/// Where text for `target` goes: its composer, on screen or kept for when it is opened.
+pub(super) fn composer_of<'a>(app: &'a mut App, target: &SessionTarget) -> &'a mut Composer {
+    match &mut app.screen {
+        Screen::Session(screen) if &screen.target == target => &mut screen.composer,
+        _ => app.drafts.entry(target.session.clone()).or_default(),
+    }
+}
+
+/// What was typed for a session that is not on screen.
+pub(super) fn take_kept(app: &mut App, session: &SessionId) -> String {
+    app.drafts
+        .remove(session)
+        .map(|mut composer| composer.take())
+        .unwrap_or_default()
 }
 
 fn start_fork(app: &mut App) {
@@ -713,18 +732,12 @@ pub(super) fn fork_refused(
     fork: &SessionId,
     draft: &ForkDraft,
 ) {
-    let shown = matches!(&app.screen, Screen::Session(screen) if &screen.target.session == fork);
-    let mut typed_since = String::new();
+    let shown = shows(app, fork);
     if shown {
         open(app, source.clone());
     }
-    if let Some(mut composer) = app.drafts.remove(fork) {
-        typed_since = composer.take();
-    }
-    let composer = match &mut app.screen {
-        Screen::Session(screen) if &screen.target == source => &mut screen.composer,
-        _ => app.drafts.entry(source.session.clone()).or_default(),
-    };
+    let typed_since = take_kept(app, fork);
+    let composer = composer_of(app, source);
     if !typed_since.is_empty() {
         composer.restore(&typed_since);
     }
@@ -821,29 +834,6 @@ pub(super) fn rename(app: &mut App, title: String) {
             ..SessionPatch::default()
         })
     });
-}
-
-/// Call it before another screen replaces this one.
-pub(super) fn remember_screen(app: &mut App) {
-    match &mut app.screen {
-        Screen::Session(screen) => {
-            let session = &screen.target.session;
-            let pane = std::mem::take(&mut screen.artifacts);
-            app.panes.insert(session.clone(), pane);
-            let draft = std::mem::take(&mut screen.composer);
-            if !draft.is_blank() {
-                app.drafts.insert(session.clone(), draft);
-            }
-        }
-        // Its pane is not kept, so only the comment being written in it is.
-        Screen::Task(_) => artifact::cancel_mode(app),
-        Screen::Launch(_) => {
-            if let Screen::Launch(screen) = std::mem::replace(&mut app.screen, Screen::Home) {
-                launch::remember(app, screen);
-            }
-        }
-        Screen::Home => {}
-    }
 }
 
 fn open_written(app: &mut App) {
@@ -974,22 +964,27 @@ fn past_queued(
 }
 
 pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
-    if matches!(app.screen, Screen::Launch(_)) {
-        return launch::composer(app, action);
-    }
-    let Screen::Session(screen) = &mut app.screen else {
-        return Flow::Continue;
+    let commands = match action {
+        ComposerAction::NextCommand
+        | ComposerAction::PreviousCommand
+        | ComposerAction::PickCommand => slash_commands(app),
+        ComposerAction::Edit(_) | ComposerAction::ArchiveOnFork => Vec::new(),
+    };
+    let composer = match &mut app.screen {
+        Screen::Session(screen) => &mut screen.composer,
+        Screen::Launch(screen) => &mut screen.composer,
+        Screen::Home | Screen::Task(_) => return Flow::Continue,
     };
     match action {
         ComposerAction::Edit(action) => {
-            screen.composer.reset_menu();
+            composer.reset_menu();
             return message_box::insert(app, action);
         }
         ComposerAction::ArchiveOnFork => {
             if let Some(Aside {
                 purpose: Purpose::Fork(fork),
                 ..
-            }) = &mut screen.composer.aside
+            }) = &mut composer.aside
             {
                 fork.archive_source = !fork.archive_source;
             } else {
@@ -998,13 +993,23 @@ pub(super) fn composer(app: &mut App, action: ComposerAction) -> Flow {
         }
         ComposerAction::NextCommand
         | ComposerAction::PreviousCommand
-        | ComposerAction::PickCommand => {
-            let view = app.client.session_view(&screen.target);
-            let commands = view.slash_commands(screen.composer.typed());
-            screen.composer.menu(action, &commands);
-        }
+        | ComposerAction::PickCommand => composer.menu(action, &commands),
     }
     Flow::Continue
+}
+
+fn slash_commands(app: &App) -> Vec<SlashCommand> {
+    match &app.screen {
+        Screen::Session(screen) => app
+            .client
+            .session_view(&screen.target)
+            .slash_commands(screen.composer.typed()),
+        Screen::Launch(screen) => {
+            let plan = app.client.launch_plan(screen.choices());
+            screen.slash_commands(&app.client, plan.as_ref())
+        }
+        Screen::Home | Screen::Task(_) => Vec::new(),
+    }
 }
 
 /// What is typed next would otherwise run as the transcript's keys.

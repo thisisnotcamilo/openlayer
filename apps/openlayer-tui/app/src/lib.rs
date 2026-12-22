@@ -149,9 +149,6 @@ pub enum Notice {
         why: openlayer_client::Refusal,
         above_draft: bool,
     },
-    ForkRefused(openlayer_client::Refusal),
-    LaunchRefused(openlayer_client::Refusal),
-    LaunchedElsewhere,
     CommentRefused {
         why: openlayer_client::Refusal,
         reopened: bool,
@@ -354,14 +351,7 @@ fn route_key(app: &mut App, key: Key) -> Flow {
     // What the last key did says nothing of this one. The server's answers stay their time.
     if !matches!(
         app.notice(),
-        Some(
-            Notice::Settled(_)
-                | Notice::SendRefused { .. }
-                | Notice::ForkRefused(_)
-                | Notice::LaunchRefused(_)
-                | Notice::LaunchedElsewhere
-                | Notice::CommentRefused { .. }
-        )
+        Some(Notice::Settled(_) | Notice::SendRefused { .. } | Notice::CommentRefused { .. })
     ) {
         app.notice = None;
     }
@@ -622,11 +612,7 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
             Settled::SendRefused {
                 target, text, why, ..
             } => {
-                let composer = match &mut app.screen {
-                    Screen::Session(screen) if screen.target == target => &mut screen.composer,
-                    _ => app.drafts.entry(target.session).or_default(),
-                };
-                let above_draft = composer.restore(&text);
+                let above_draft = session::composer_of(app, &target).restore(&text);
                 app.notify(Notice::SendRefused { why, above_draft });
             }
             Settled::CommentRefused { write, why, .. } => {
@@ -634,32 +620,30 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
                 app.notify(Notice::CommentRefused { why, reopened });
             }
             Settled::ForkRefused {
-                source,
-                fork,
-                draft,
-                why,
+                ref source,
+                ref fork,
+                ref draft,
                 ..
             } => {
-                session::fork_refused(app, &source, &fork, &draft);
-                app.notify(Notice::ForkRefused(why));
+                session::fork_refused(app, source, fork, draft);
+                app.notify(Notice::Settled(event));
             }
             Settled::LaunchRefused {
-                session,
-                draft,
-                why,
+                ref session,
+                ref draft,
                 ..
             } => {
-                launch::launch_refused(app, &session, draft);
-                app.notify(Notice::LaunchRefused(why));
+                launch::launch_refused(app, session, draft.clone());
+                app.notify(Notice::Settled(event));
             }
             Settled::LaunchedElsewhere {
-                session,
-                launched,
-                prompt,
+                ref session,
+                ref launched,
+                ref prompt,
                 ..
             } => {
-                launch::launched_elsewhere(app, &session, launched, &prompt);
-                app.notify(Notice::LaunchedElsewhere);
+                launch::launched_elsewhere(app, session, launched, prompt);
+                app.notify(Notice::Settled(event));
             }
             Settled::Confirmed { write } => {
                 app.comment_drafts.settle(write);
@@ -675,6 +659,25 @@ fn on_settled(app: &mut App, settled: Vec<Settled>) {
             | Settled::FeedbackAccepted { .. }
             | Settled::AlreadyDelivered { .. } => app.notify(Notice::Settled(event)),
         }
+    }
+}
+
+/// Puts the screen away, so that opening it again finds it as it was, and leaves Home.
+fn leave_screen(app: &mut App) {
+    // A task's pane is not kept, so only the comment being written in it is.
+    if matches!(app.screen, Screen::Task(_)) {
+        artifact::cancel_mode(app);
+    }
+    match std::mem::replace(&mut app.screen, Screen::Home) {
+        Screen::Session(screen) => {
+            let session = screen.target.session;
+            app.panes.insert(session.clone(), screen.artifacts);
+            if !screen.composer.is_blank() {
+                app.drafts.insert(session, screen.composer);
+            }
+        }
+        Screen::Launch(screen) => launch::remember(app, screen),
+        Screen::Task(_) | Screen::Home => {}
     }
 }
 
