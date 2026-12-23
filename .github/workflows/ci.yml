@@ -46,29 +46,45 @@ jobs:
       - run: bun run check:docs
         if: ${{ !cancelled() }}
 
-  rust:
+  # Two jobs, because clippy's metadata is of no use to the test build. rust-cache keys on the job name.
+  check-rust:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
+    env: &cargo-env
       CARGO_BUILD_JOBS: "4"
       CARGO_INCREMENTAL: "0"
+      # No check reads debug info, and without it the build and its cache are much smaller.
+      CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_TERM_COLOR: always
     steps:
       - *checkout
       - *node
       - *bun
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - &rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@0.22.3
-      - name: Install fontconfig, which openlayer-render links
+      - &fontconfig
+        name: Install fontconfig, which openlayer-render links
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
       - *install
       - run: bun run check:rust
       - run: bun run check:generated
         if: ${{ !cancelled() }}
+
+  # Its tests import nothing from node_modules, so it installs none.
+  test-rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: *cargo-env
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - *rust-cache
+      - *fontconfig
       - run: bun run test:rust
-        if: ${{ !cancelled() }}
 
   test-unit:
     runs-on: ubuntu-24.04
@@ -97,6 +113,29 @@ jobs:
       - *node
       - *bun
       - *install
+      - name: Key the durable-streams layers by the Dockerfile, its arguments, and the current base images
+        id: layers
+        run: |
+          bases=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' deploy/docker/durable-streams.Dockerfile)
+          digests=$(for base in $bases; do docker buildx imagetools inspect "$base" --format '{{.Manifest.Digest}}' || exit 1; echo; done)
+          echo "bases=$(echo "$digests" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          # The image installs Debian packages, which no other part of the key covers.
+          echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/durable-streams-layers
+          key: durable-streams-${{ steps.layers.outputs.week }}-${{ steps.layers.outputs.bases }}-${{ hashFiles('deploy/docker/durable-streams.Dockerfile', 'docker-compose.test.yml') }}
+      # The runner's default builder cannot export layers. test:services builds on this one and finds them.
+      - name: Build the durable-streams layers
+        env:
+          LAYERS: ${{ runner.temp }}/durable-streams-layers
+        run: |
+          mkdir -p "$LAYERS"
+          docker buildx create --use --driver docker-container --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          docker buildx bake --allow="fs=$LAYERS" -f docker-compose.test.yml durable-streams \
+            --set "*.cache-from=type=local,src=$LAYERS" \
+            --set "*.cache-to=type=local,dest=$LAYERS,mode=min" \
+            --set '*.output=type=cacheonly'
       - run: bun run test:services
 
   build:
