@@ -1,6 +1,6 @@
 // Contract between scripts/stub-claude-code and the Agent SDK the daemon ships: each scenario runs through the
-// real query() with the fake as pathToClaudeCodeExecutable. It needs no services and runs first in test:e2e, so
-// an SDK bump that changes the wire fails here in seconds instead of as a browser timeout.
+// real query() with the fake as pathToClaudeCodeExecutable. It needs no services, so an
+// SDK bump that changes the wire fails here in seconds instead of as a browser timeout in test:e2e.
 
 import { access, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

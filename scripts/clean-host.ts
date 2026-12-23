@@ -34,7 +34,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const STALE_AFTER_MS = 7 * DAY_MS
 const EMPTY_LOG_GRACE_MS = DAY_MS
 const DEVSTACK_PROJECT_PREFIX = 'devstk-'
-// test:local:services names each checkout's compose project openlayer-test-<checkout hash>.
+// test:services names each checkout's compose project openlayer-test-<checkout hash>.
 const TEST_SERVICE_PROJECT_PATTERN = /^openlayer-test(-[0-9a-f]+)?$/
 const AGENT_WORKTREES_DIRECTORY = join('.claude', 'worktrees')
 const AGENT_BRANCH_PREFIX = 'worktree-agent-'

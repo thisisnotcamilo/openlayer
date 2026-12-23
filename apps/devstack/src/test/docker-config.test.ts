@@ -22,7 +22,7 @@ function createRegistryPath(): string {
 	return join(stateRoot, 'default.json')
 }
 
-describe.skipIf(Boolean(process.env.CI))('devstack Docker configuration', () => {
+describe('devstack Docker configuration', () => {
 	it('initializes a credential-free Docker config for a new machine', async () => {
 		const registryPath = createRegistryPath()
 		const directory = await ensureDevstackDockerConfig(registryPath)

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "test": "bun vitest run",
-    "test:watch": "bun vitest"
+    "typecheck": "tsc --singleThreaded --noEmit"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

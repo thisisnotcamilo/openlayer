@@ -2,7 +2,7 @@
 
 This page is for anyone who writes or reviews openlayer's human-facing docs: the root README, `CONTRIBUTING.md`, the app and package READMEs, and `docs/`. `docs/golden/` is written for agents and follows its own rules.
 
-`bun run check` enforces most of this page with [Vale](https://vale.sh) (`.vale.ini`, `.vale/styles/openlayer/`) and `scripts/check-reference-coverage.ts`. Run `bun run check:vale` to lint the docs alone.
+`bun run check` enforces most of this page with [Vale](https://vale.sh) (`.vale.ini`, `.vale/styles/openlayer/`) and `scripts/check-reference-coverage.ts`. Run `bun run check:docs` to check the docs alone.
 
 ## Give every page one reader and one job
 
@@ -64,4 +64,4 @@ Budgets count words of prose. Code blocks do not count. A page over budget is tw
 
 ## Keep reference pages true
 
-`bun run check:reference-coverage` fails when a field in `apps/openlayer-ui/src/lib/workspace-config-schema.ts` is missing from `docs/reference/workspace-config.md`, or a skill in `apps/openlayer-claude-plugin/skills` or `apps/openlayer-rpi-claude-plugin/skills` is missing from `docs/reference/skills-workflows.md`. Add the row in the same change as the field or the skill.
+`bun run check:docs` fails when a field in `apps/openlayer-ui/src/lib/workspace-config-schema.ts` is missing from `docs/reference/workspace-config.md`, or a skill in `apps/openlayer-claude-plugin/skills` or `apps/openlayer-rpi-claude-plugin/skills` is missing from `docs/reference/skills-workflows.md`. Add the row in the same change as the field or the skill.

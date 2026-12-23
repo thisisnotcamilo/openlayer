@@ -8,22 +8,12 @@ import { chromium, type FullConfig } from '@playwright/test'
 
 import { type ActorRole, provisionActor } from './actor-accounts'
 import { type ActorManifest, actorEmail, authDirectory, manifestPath, ROLES } from './actor-manifest'
-import { connectStackDatabase } from './stack-database'
 import { assertStackHealthy, readStackTarget } from './stack-target'
 
 export default async function globalSetup(config: FullConfig): Promise<() => Promise<void>> {
 	const stack = readStackTarget()
 	await assertStackHealthy(stack)
 	process.env.E2E_RUN_ID = Date.now().toString(36)
-
-	const database = connectStackDatabase(stack.databaseUrl)
-	try {
-		if (!(await database.isMultiplayerPromptingEnabled())) {
-			throw new Error('Multiplayer prompting is off for this stack; the multiplayer journey needs it on.')
-		}
-	} finally {
-		await database.close()
-	}
 
 	const directory = authDirectory(stack.stackId)
 	await rm(directory, { recursive: true, force: true })

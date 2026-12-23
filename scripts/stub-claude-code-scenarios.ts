@@ -61,7 +61,7 @@ export function agentPrompt(name: ScenarioName, token: string): string {
 	return `e2e ${token} [[agent:${name} ${token}]]`
 }
 
-/** The scenario and token a prompt names, or echo with no token when it names none (verify-multiplayer relies on that). */
+/** The scenario and token a prompt names, or echo with no token when it names none (the multiplayer journey sends such a draft). */
 export function parseScenarioPrompt(prompt: string): { readonly name: ScenarioName; readonly token: string } {
 	const match = MARKER.exec(prompt)
 	if (!match) return { name: 'echo', token: '' }

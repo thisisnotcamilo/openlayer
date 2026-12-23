@@ -5,15 +5,13 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 
-const CI = !!process.env.CI
-
 /**
  * Sync v3 Online Hosts Tests
  *
  * /v3/hosts returns the caller's own registrations, as /v2/hosts does, and synchronizes the
  * complete durable registration, including heartbeat timestamps and status.
  */
-describe.skipIf(CI)('/v3/hosts sync tests', () => {
+describe('/v3/hosts sync tests', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

@@ -4,8 +4,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 
-const CI = !!process.env.CI
-
 /**
  * Sync v2 Task Organization ACL Tests
  *
@@ -15,7 +13,7 @@ const CI = !!process.env.CI
  *
  * v2 sends no row filter, in contrast to v1, which applies user-centric ACL filtering.
  */
-describe.skipIf(CI)('/v2/task-organization-acls sync tests', () => {
+describe('/v2/task-organization-acls sync tests', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

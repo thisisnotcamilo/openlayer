@@ -70,4 +70,68 @@ describe('check-denylist.sh', () => {
 		expect(result.stdout).toContain('author Dev <dev@acmeclient.test>')
 		rmSync(root, { recursive: true, force: true })
 	})
+
+	test('fails on a private string in a commit that changes no file', () => {
+		// Given an empty commit whose message names a client
+		const root = repositoryWithDenylist()
+		git(root, 'commit', '--allow-empty', '-qm', 'chore: redeploy AcmeClient')
+		// When the check runs, then it fails on the message
+		const result = runCheck(root)
+		expect(result.status).toBe(1)
+		expect(result.stdout).toContain('chore: redeploy AcmeClient')
+		rmSync(root, { recursive: true, force: true })
+	})
+
+	test('fails on an invalid pattern instead of reporting a clean repository', () => {
+		// Given a denylist with an unbalanced regex
+		const root = repositoryWithDenylist()
+		writeFileSync(join(root, 'deploy/instances/denylist'), 'acme(client\n')
+		// When the check runs, then it fails and says why
+		const result = runCheck(root)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('invalid Perl regex')
+		rmSync(root, { recursive: true, force: true })
+	})
+
+	test('fails on a shallow clone, whose history it cannot read', () => {
+		// Given a shallow clone of a repository with two commits
+		const root = repositoryWithDenylist()
+		git(root, 'commit', '--allow-empty', '-qm', 'chore: second')
+		const clone = mkdtempSync(join(tmpdir(), 'check-denylist-shallow-'))
+		git(clone, 'clone', '-q', '--depth', '1', `file://${root}`, '.')
+		// When the check runs, then it fails and says why
+		const result = runCheck(clone)
+		expect(result.status).toBe(1)
+		expect(result.stderr).toContain('shallow')
+		for (const directory of [root, clone]) rmSync(directory, { recursive: true, force: true })
+	})
+
+	test('fails when git cannot read the history', () => {
+		// Given a repository that lost the object of a file deleted since
+		const root = repositoryWithDenylist()
+		writeFileSync(join(root, 'notes.md'), 'notes\n')
+		git(root, 'add', 'notes.md')
+		git(root, 'commit', '-qm', 'docs: add notes')
+		const { stdout } = spawnSync('git', ['rev-parse', 'HEAD:notes.md'], { cwd: root, encoding: 'utf8' })
+		git(root, 'rm', '-q', 'notes.md')
+		git(root, 'commit', '-qm', 'docs: drop notes')
+		const object = stdout.trim()
+		rmSync(join(root, '.git/objects', object.slice(0, 2), object.slice(2)), { force: true })
+		// When the check runs, then it does not report a clean repository
+		const result = runCheck(root)
+		expect(result.status).not.toBe(0)
+		expect(result.stdout).not.toContain('clean')
+		rmSync(root, { recursive: true, force: true })
+	})
+
+	test('says so when the private patterns are missing', () => {
+		// Given a clone with no deploy/instances/denylist
+		const root = repositoryWithDenylist()
+		rmSync(join(root, 'deploy/instances/denylist'))
+		// When the check runs, then it passes and says only the generic patterns ran
+		const result = runCheck(root)
+		expect(result.status).toBe(0)
+		expect(result.stderr).toContain('only the generic patterns')
+		rmSync(root, { recursive: true, force: true })
+	})
 })

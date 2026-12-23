@@ -15,15 +15,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "eval": "bun vitest run --project eval",
-    "eval:classify-task-intent": "bun vitest run --project eval eval/classify-task-intent",
-    "eval:extract-next-step": "bun vitest run --project eval eval/extract-next-step",
-    "eval:design-doc-open-questions": "bun vitest run --project eval eval/design-doc-open-questions",
-    "eval:generate-session-title": "bun vitest run --project eval eval/generate-session-title",
-    "eval:generate-task-summary": "bun vitest run --project eval eval/generate-task-summary",
-    "test": "bun vitest run --project unit",
-    "test:learning": "bun vitest run --project learning",
-    "test:watch": "bun vitest",
-    "test:eval": "bun vitest run --project eval"
+    "test": "bun vitest run --project unit"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

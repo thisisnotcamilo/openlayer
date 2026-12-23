@@ -4,9 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 
-const CI = !!process.env.CI
-
-describe.skipIf(CI)('/v2/diff-comments sync', () => {
+describe('/v2/diff-comments sync', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

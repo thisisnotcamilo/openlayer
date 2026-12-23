@@ -48,7 +48,7 @@ function stack(id: string, ui: number): StackRecord {
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('openlayer browser stack routes', () => {
+describe('openlayer browser stack routes', () => {
 	it('projects dedicated web ports, browser origins, and the stack sync origin', () => {
 		const record = stack('web-a', 43100)
 		const lines = renderStackEnvLines(record, '/tmp/registry.json')

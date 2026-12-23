@@ -54,7 +54,7 @@ function stack(id: string, basePort: number): StackRecord {
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('stack sync route', () => {
+describe('stack sync route', () => {
 	it('projects Electric and proxy configuration with the real sync origin', () => {
 		const record = stack('sync-a', 44000)
 		const lines = renderStackEnvLines(record, '/tmp/registry.json')

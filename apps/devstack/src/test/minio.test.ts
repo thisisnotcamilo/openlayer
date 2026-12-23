@@ -64,7 +64,7 @@ function createStack(): StackRecord {
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('MinIO stack isolation', () => {
+describe('MinIO stack isolation', () => {
 	it('projects stack ports, storage, bucket, endpoint, and credentials', () => {
 		const lines = renderStackEnvLines(createStack(), '/tmp/registry.json')
 		expect(lines).toContain('DEVSTACK_MINIO_API_PORT=45011')

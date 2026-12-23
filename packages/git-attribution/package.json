@@ -5,8 +5,7 @@
 	"private": true,
 	"scripts": {
 		"test": "bun vitest run",
-		"typecheck": "tsc --singleThreaded --noEmit",
-		"test:watch": "bun vitest"
+		"typecheck": "tsc --singleThreaded --noEmit"
 	},
 	"exports": {
 		".": "./src/index.ts",

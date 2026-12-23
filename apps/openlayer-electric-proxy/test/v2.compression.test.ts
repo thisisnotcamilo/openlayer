@@ -5,8 +5,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext } from './fixtures'
 
-const CI = !!process.env.CI
-
 /**
  * Shape responses are multi-MB JSON snapshots that Electric serves uncompressed;
  * the proxy gzips them for clients that accept it (see compress middleware in
@@ -14,7 +12,7 @@ const CI = !!process.env.CI
  * it, identity when it doesn't, and Vary keyed on Accept-Encoding so shared
  * caches never serve the wrong encoding.
  */
-describe.skipIf(CI)('/v2 response compression', () => {
+describe('/v2 response compression', () => {
 	let ctx: ElectricTestContext
 	let port: number
 

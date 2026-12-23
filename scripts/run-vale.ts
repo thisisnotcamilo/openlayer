@@ -44,6 +44,13 @@ async function install(): Promise<void> {
 	if (tar.exitCode !== 0) throw new Error(`run-vale: could not unpack ${archive.name}: ${tar.stderr.toString()}`)
 }
 
+// Vale exits 0 for a path that does not exist, so a renamed docs folder would go unchecked.
+const missing = process.argv.slice(2).filter((argument) => !argument.startsWith('-') && !existsSync(join(repoRoot, argument)))
+if (missing.length > 0) {
+	console.error(`run-vale: no such file or folder: ${missing.join(', ')}`)
+	process.exit(1)
+}
+
 if (!existsSync(binary)) await install()
 const vale = Bun.spawnSync([binary, ...process.argv.slice(2)], {
 	cwd: repoRoot,

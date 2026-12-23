@@ -12,7 +12,7 @@ afterEach(async () => {
 	await Promise.all(temporaryDirectories.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
-describe.skipIf(Boolean(process.env.CI))('workspace-local devstack config', () => {
+describe('workspace-local devstack config', () => {
 	it('writes and reads a sanitized stack ID', async () => {
 		const repoRoot = await mkdtemp(join(tmpdir(), 'devstack-workspace-config-test-'))
 		temporaryDirectories.push(repoRoot)

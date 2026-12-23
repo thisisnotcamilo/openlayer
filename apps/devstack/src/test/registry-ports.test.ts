@@ -14,7 +14,7 @@ afterEach(async () => {
 	await Promise.all(temporaryDirectories.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
-describe.skipIf(Boolean(process.env.CI))('port allocation', () => {
+describe('port allocation', () => {
 	it('allocates every named service and persists available saved ports', async () => {
 		const first = await ensureStackPorts(undefined, new Set())
 		expect(Object.keys(first)).toEqual(STACK_PORT_NAMES)
@@ -62,7 +62,7 @@ describe.skipIf(Boolean(process.env.CI))('port allocation', () => {
 	})
 })
 
-describe.skipIf(Boolean(process.env.CI))('registry locking', () => {
+describe('registry locking', () => {
 	it('drops the obsolete selectedStackId field when reading legacy registry state', async () => {
 		const directory = await mkdtemp(join(tmpdir(), 'devstack-registry-legacy-test-'))
 		temporaryDirectories.push(directory)

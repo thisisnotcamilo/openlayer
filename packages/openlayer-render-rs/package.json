@@ -1,8 +1,4 @@
 {
   "name": "@openlayer/openlayer-render-rs",
-  "private": true,
-  "scripts": {
-    "lint:rust": "cargo clippy -p openlayer-render --all-targets -- -D warnings && cargo fmt -p openlayer-render --check",
-    "test": "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} cargo test -p openlayer-render"
-  }
+  "private": true
 }

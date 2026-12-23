@@ -5,7 +5,7 @@ import { renderStackEnvLines } from '../lib/env-block'
 import { createApiManifest } from '../lib/manifest'
 import { createStackRoutes } from '../lib/routes'
 
-describe.skipIf(Boolean(process.env.CI))('openlayer API stack route', () => {
+describe('openlayer API stack route', () => {
 	it('projects the dedicated API port and public origins', () => {
 		const lines = renderStackEnvLines(
 			{

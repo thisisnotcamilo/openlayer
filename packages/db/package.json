@@ -73,8 +73,8 @@
 		"./schema": "./src/schema.ts"
 	},
 	"scripts": {
-		"db:forcepush": "bun --bun drizzle-kit push ",
-		"test": "bun vitest run"
+		"test": "bun vitest run",
+		"typecheck": "tsc --singleThreaded --noEmit"
 	},
 	"dependencies": {
 		"@openlayer/schemas": "workspace:*",

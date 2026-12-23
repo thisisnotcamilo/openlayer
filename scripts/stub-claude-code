@@ -3,8 +3,8 @@
 // costs no model tokens. It speaks the Agent SDK's stream-json protocol in both directions: it answers the SDK's
 // control requests and sends its own (can_use_tool, hook_callback), whose answers arrive on stdin while a step
 // awaits them. A prompt's [[agent:<scenario> <token>]] marker picks a scripted turn from
-// stub-claude-code-scenarios.ts; a prompt with no marker gets "stub reply: <prompt>", which
-// scripts/verify-multiplayer.ts expects. STUB_CLAUDE_CODE_LOG, when set, receives every line read and written.
+// stub-claude-code-scenarios.ts; a prompt with no marker gets "stub reply: <prompt>".
+// STUB_CLAUDE_CODE_LOG, when set, receives every line read and written.
 import { appendFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'

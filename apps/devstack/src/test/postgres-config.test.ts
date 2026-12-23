@@ -6,7 +6,7 @@ import { createPostgresManifest } from '../lib/manifest'
 import { waitForPostgres } from '../lib/postgres'
 import type { StackRecord } from '../lib/registry'
 
-describe.skipIf(Boolean(process.env.CI))('Postgres stack configuration', () => {
+describe('Postgres stack configuration', () => {
 	it('creates encoded database URLs and stable persisted values', () => {
 		const manifest = createPostgresManifest({
 			composeProject: 'openlayer-alpha',

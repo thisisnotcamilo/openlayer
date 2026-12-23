@@ -22,7 +22,7 @@ if [ -z "$COMMAND" ]; then
 fi
 
 is_check_command() {
-  [[ "$COMMAND" =~ (^|[[:space:];&|()])([^[:space:]]+=\S+[[:space:]]+)*(bun|npm|yarn|pnpm)([[:space:]]+--bun)?[[:space:]]+(run[[:space:]]+)?([^[:space:]]*:)?(test|test:ci|typecheck)([[:space:]]|$) ]] || \
+  [[ "$COMMAND" =~ (^|[[:space:];&|()])([^[:space:]]+=\S+[[:space:]]+)*(bun|npm|yarn|pnpm)([[:space:]]+--bun)?[[:space:]]+(run[[:space:]]+)?([^[:space:]]*:)?(test|test:(unit|services|rust|rust:slow|native|e2e)|typecheck)([[:space:]]|$) ]] || \
     [[ "$COMMAND" =~ (^|[[:space:];&|()])([^[:space:]]+=\S+[[:space:]]+)*(bun[[:space:]]+--bun[[:space:]]+)?turbo[[:space:]]+run[[:space:]]+(test|test:llm|typecheck)([[:space:]]|$) ]] || \
     [[ "$COMMAND" =~ (^|[[:space:];&|()])([^[:space:]]+=\S+[[:space:]]+)*(oxlint|oxfmt)([[:space:]]|$) ]]
 }

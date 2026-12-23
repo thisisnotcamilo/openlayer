@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createStackRoutes } from '../lib/routes'
 import { createStackIdentity, sanitizeStackId } from '../lib/stack-id'
 
-describe.skipIf(Boolean(process.env.CI))('stack identity', () => {
+describe('stack identity', () => {
 	it('creates route, Docker, Tauri, and display-safe forms', () => {
 		expect(createStackIdentity('Dex/Feature: A Great Thing!')).toEqual({
 			id: 'dex-feature-a-great-thing',
@@ -19,7 +19,7 @@ describe.skipIf(Boolean(process.env.CI))('stack identity', () => {
 	})
 })
 
-describe.skipIf(Boolean(process.env.CI))('stack routes', () => {
+describe('stack routes', () => {
 	it('renders every service-first localhost route', () => {
 		expect(createStackRoutes('my-branch')).toEqual({
 			ui: 'https://app.my-branch.localhost',

@@ -1,6 +1,6 @@
 //! Compares the document and feedback modules with goldens dumped from the web's own code by
 //! `apps/openlayer-tui/scripts/anchor-parity/dump-goldens.tsx`.
-//! `apps/openlayer-tui/scripts/check-anchor-parity.sh` dumps them again and runs this test.
+//! `apps/openlayer-tui/scripts/check-parity.sh anchor` dumps them again.
 
 #![expect(clippy::disallowed_macros, reason = "the goldens are JSON fixtures")]
 #![expect(
@@ -386,7 +386,7 @@ fn corpus_dir() -> PathBuf {
     )
 }
 
-/// The real OD-97 export and the goldens `check-anchor-parity.sh` dumps for it into
+/// The real OD-97 export and the goldens `check-parity.sh anchor` dumps for it into
 /// `OPENLAYER_TUI_CORPUS_GOLDENS`; both stay outside the repo.
 fn od97() -> Option<(PathBuf, PathBuf)> {
     let task = corpus_dir().join("od-97");
@@ -395,7 +395,7 @@ fn od97() -> Option<(PathBuf, PathBuf)> {
         Some(goldens) if task.join("artifacts.json").is_file() => Some((task, goldens)),
         _ => {
             println!(
-                "skipped: needs the OD-97 export at {} and OPENLAYER_TUI_CORPUS_GOLDENS (set by check-anchor-parity.sh)",
+                "skipped: needs the OD-97 export at {} and OPENLAYER_TUI_CORPUS_GOLDENS (set by check-parity.sh anchor)",
                 task.display()
             );
             None

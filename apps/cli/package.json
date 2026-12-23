@@ -13,7 +13,6 @@
   ],
   "scripts": {
     "build": "bun run ./build.ts",
-    "build:all": "bun run ./build.ts --all",
     "start": "NODE_USE_SYSTEM_CA=1 bun run src/index.ts",
     "typecheck": "tsc --singleThreaded --noEmit",
     "test": "bun vitest run"

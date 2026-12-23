@@ -105,11 +105,6 @@ export function connectStackDatabase(databaseUrl: string) {
 			return rows.length > 0
 		},
 
-		async isMultiplayerPromptingEnabled(): Promise<boolean> {
-			const [row] = await sql`select multiplayer_prompting_enabled from organization_settings limit 1`
-			return row?.multiplayer_prompting_enabled ?? true
-		},
-
 		/**
 		 * Archives every task, session and project the actor owns that is still open, so an earlier run's queued
 		 * sessions are cleaned up instead of replayed when the actor's daemon starts, and the actor's lists stay short.
@@ -151,15 +146,6 @@ export function connectStackDatabase(databaseUrl: string) {
 						granted_by: input.ownerUserId,
 					})
 				}
-			},
-
-			/** Opens multiplayer prompting on the session for the users, started a second ago, with no end. */
-			async invitePrompters(input: { readonly sessionId: string; readonly userIds: ReadonlyArray<string> }) {
-				await seeders.seedMultiplayerPromptingInvite({
-					sessionId: input.sessionId,
-					userIds: input.userIds,
-					startedAt: BigInt(Date.now() - 1000),
-				})
 			},
 		},
 

@@ -63,7 +63,7 @@ async function runKnip(repoRoot: string): Promise<KnipIssueRow[]> {
 		cwd: repoRoot,
 		stdout: 'pipe',
 		stderr: 'pipe',
-		// knip evaluates vite.config.ts and drizzle.config.ts, which throw when these are unset; any value loads them.
+		// knip evaluates vite.config.ts and drizzle.config.ts, and drizzle.config.ts throws without a database URL; any value loads them.
 		env: {
 			VITE_PUBLIC_OPENLAYER_API_ORIGIN: 'https://api.knip.invalid',
 			VITE_PUBLIC_SYNC_ORIGIN: 'https://sync.knip.invalid',
@@ -126,6 +126,6 @@ if (import.meta.main) {
 	for (const workspace of unreached) console.log(`  ${workspace.directory} (${workspace.name})`)
 
 	const orphanCount = knipTotal + unreached.length
-	console.log(orphanCount === 0 ? 'check:orphans passed' : `check:orphans failed: ${orphanCount} orphans`)
+	console.log(orphanCount === 0 ? 'check-orphans: passed' : `check-orphans: failed, ${orphanCount} orphans`)
 	process.exit(orphanCount === 0 ? 0 : 1)
 }

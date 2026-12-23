@@ -2,7 +2,7 @@
 
 What the TUI does not do yet, and the code already in the tree for it. That code has no production caller. Tests and the parity checks keep it compiling and in step with the web. When you build a feature, remove the `#[expect(dead_code)]` markers on its code, then change its rows in `scripts/surface-inventory/classification.json` from `deferred` to `covered`.
 
-[docs/surface-inventory.md](docs/surface-inventory.md) is the full list of surfaces, with the reason for each status. `bun run check:tui-surface-inventory` keeps it current. This file groups its deferred rows by feature and says where the code is.
+[docs/surface-inventory.md](docs/surface-inventory.md) is the full list of surfaces, with the reason for each status. `bun run check:generated` keeps it current. This file groups its deferred rows by feature and says where the code is.
 
 ## Features with code ready
 
@@ -10,10 +10,10 @@ Paths are relative to `packages/openlayer-client-rs/src`.
 
 | Feature | Code | Checked by | What is missing |
 |---|---|---|---|
-| Home's board | `board/mod.rs` | `check:tui-board-parity` | A view beside the list ([ADR 0007](docs/adr/0007-home-is-a-list.md)) |
-| Auto-advance switches | `auto_advance.rs`, `TaskUserSettings` in `domain.rs` and `sync/rows.rs` | `check:tui-auto-advance-parity` | The `/v2/task-user-settings` shape, the `tasks.update` write, and a view |
-| Model name, change, and context use of an open session | `models/mod.rs` | `check:tui-model-parity` | The composer bar and the model change write |
-| Artifacts grouped as created, edited, and source | `artifact_groups` in `sessions/transcript.rs` | `check:tui-transcript-parity` | The grouped list in the artifact pane |
+| Home's board | `board/mod.rs` | `check-parity.sh board` | A view beside the list ([ADR 0007](docs/adr/0007-home-is-a-list.md)) |
+| Auto-advance switches | `auto_advance.rs`, `TaskUserSettings` in `domain.rs` and `sync/rows.rs` | `check-parity.sh auto-advance` | The `/v2/task-user-settings` shape, the `tasks.update` write, and a view |
+| Model name, change, and context use of an open session | `models/mod.rs` | `check-parity.sh model` | The composer bar and the model change write |
+| Artifacts grouped as created, edited, and source | `artifact_groups` in `sessions/transcript.rs` | `check-parity.sh transcript` | The grouped list in the artifact pane |
 | Send an unresolved message again | `Client::resend` in `client.rs` | `client/tests.rs` | A key. It is the user's choice, never automatic ([ADR 0011](docs/adr/0011-session-follow-and-writes.md)) |
 
 ## Features with no code yet

@@ -10,7 +10,7 @@
  *        [session-readable] [follow] [review] [binary]
  * `follow` is one run that yields key to frame, live update to frame, and, after a review of the
  * corpus beside the session, memory. `review` yields the slice B times. With no budget named,
- * all run. `check:tui-budgets` builds the binary first.
+ * all run. `bun run test:rust:slow` builds the binary first.
  */
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'

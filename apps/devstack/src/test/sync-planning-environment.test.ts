@@ -9,7 +9,7 @@ import type { DevstackRegistry, StackRecord } from '../lib/registry'
 
 const ports = Object.fromEntries(STACK_PORT_NAMES.map((name, index) => [name, 40_000 + index])) as StackPorts
 
-describe.skipIf(Boolean(process.env.CI))('SyncPlanningEnvironment', () => {
+describe('SyncPlanningEnvironment', () => {
 	it.effect(
 		'keeps the ports of every other stack, including Redis ports from older records, out of allocation',
 		() => {

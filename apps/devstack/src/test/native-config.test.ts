@@ -61,7 +61,7 @@ function stack(repoRoot: string): StackRecord {
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('stack native config', () => {
+describe('stack native config', () => {
 	it('has sync generate native config with a randomly selected icon', async () => {
 		const repoRoot = await mkdtemp(join(tmpdir(), 'devstack-native-icon-'))
 		const registryPath = join(repoRoot, 'registry.json')

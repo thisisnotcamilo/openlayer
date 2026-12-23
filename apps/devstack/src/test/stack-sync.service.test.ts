@@ -43,7 +43,7 @@ const testLayer = StackSyncLive.pipe(
 	),
 )
 
-describe.skipIf(Boolean(process.env.CI))('StackSync', () => {
+describe('StackSync', () => {
 	it.effect('plans through replaceable Effect environment seams', () =>
 		Effect.gen(function* () {
 			calls.length = 0

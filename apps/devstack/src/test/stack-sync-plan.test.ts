@@ -28,7 +28,7 @@ const observe = (overrides: Partial<StackObservation> = {}): StackObservation =>
 })
 const inputs = { now: '2026-07-12T00:00:00.000Z', nativeIconIndex: 3, colorIndex: 0 }
 
-describe.skipIf(Boolean(process.env.CI))('planStackSync', () => {
+describe('planStackSync', () => {
 	it('plans a first sync in domain execution order', () => {
 		const plan = planStackSync(intent(), observe(), inputs)
 		expect(plan.desired.nativeIcon).toBe('icons/devstack/icon-3.png')

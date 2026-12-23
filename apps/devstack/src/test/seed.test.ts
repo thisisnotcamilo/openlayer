@@ -15,7 +15,7 @@ const input = { databaseUrl: 'postgres://local-devstack' }
 const makeLayer = (persistence: InstanceSettingsSeedPersistenceShape) =>
 	InstanceSettingsSeedLive.pipe(Layer.provide(Layer.succeed(InstanceSettingsSeedPersistence, persistence)))
 
-describe.skipIf(Boolean(process.env.CI))('InstanceSettingsSeed', () => {
+describe('InstanceSettingsSeed', () => {
 	it.effect('updates the stack database through the persistence seam on every run', () => {
 		const databaseUrls: string[] = []
 		const persistence: InstanceSettingsSeedPersistenceShape = {

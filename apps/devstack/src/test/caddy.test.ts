@@ -62,7 +62,7 @@ function activeConfig(entries: ReadonlyArray<readonly [string, string]> = hostBa
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('ensureCaddy', () => {
+describe('ensureCaddy', () => {
 	let directory: string | undefined
 
 	afterEach(async () => {
@@ -194,61 +194,81 @@ function stackOnBackend(id: string, port: number): StackRecord {
 	} as unknown as StackRecord
 }
 
-describe.skipIf(Boolean(process.env.CI))(
-	'ensureCaddy against a running Caddy shared with stopped and booting stacks',
-	() => {
-		let directory: string
-		let caddy: ChildProcess
-		let adminPort: number
-		let httpsPort: number
-		const hungSockets = new Set<Socket>()
-		const bootingUpstream = createServer((socket) => hungSockets.add(socket))
+describe('ensureCaddy against a running Caddy shared with stopped and booting stacks', () => {
+	let directory: string
+	let caddy: ChildProcess
+	let adminPort: number
+	let httpsPort: number
+	const hungSockets = new Set<Socket>()
+	const bootingUpstream = createServer((socket) => hungSockets.add(socket))
 
-		beforeAll(async () => {
-			directory = await mkdtemp(join(tmpdir(), 'devstack-shared-caddy-test-'))
-			const stoppedPort = await sparePort()
-			const bootingPort = await listen(bootingUpstream)
-			adminPort = await sparePort()
-			httpsPort = await sparePort()
-			const stacks = {
-				stopped: stackOnBackend('stopped', stoppedPort),
-				booting: stackOnBackend('booting', bootingPort),
-			}
-			await writeFile(join(directory, 'registry.json'), JSON.stringify({ version: REGISTRY_VERSION, stacks }))
-			const globalOptions = `{\n\tadmin 127.0.0.1:${adminPort}\n\thttp_port ${await sparePort()}\n\thttps_port ${httpsPort}\n\tlocal_certs\n\tskip_install_trust\n\tauto_https disable_redirects\n\tstorage file_system ${join(directory, 'storage')}\n}\n\n`
-			const configPath = join(directory, 'Caddyfile')
-			await writeFile(configPath, globalOptions + renderCaddyConfig(Object.values(stacks)))
-			caddy = spawn('caddy', ['run', '--adapter', 'caddyfile', '--config', configPath], {
-				stdio: 'ignore',
-				env: { ...process.env, XDG_CONFIG_HOME: directory, XDG_DATA_HOME: directory },
-			})
-			const deadline = Date.now() + 10_000
-			while (
-				!(await adminGet(`http://127.0.0.1:${adminPort}/config/`).then(
-					(response) => response.ok,
-					() => false,
-				))
-			) {
-				if (Date.now() > deadline) throw new Error('temporary Caddy did not start')
-				await new Promise((resolve) => setTimeout(resolve, 100))
-			}
+	beforeAll(async () => {
+		directory = await mkdtemp(join(tmpdir(), 'devstack-shared-caddy-test-'))
+		const stoppedPort = await sparePort()
+		const bootingPort = await listen(bootingUpstream)
+		adminPort = await sparePort()
+		httpsPort = await sparePort()
+		const stacks = {
+			stopped: stackOnBackend('stopped', stoppedPort),
+			booting: stackOnBackend('booting', bootingPort),
+		}
+		await writeFile(join(directory, 'registry.json'), JSON.stringify({ version: REGISTRY_VERSION, stacks }))
+		const globalOptions = `{\n\tadmin 127.0.0.1:${adminPort}\n\thttp_port ${await sparePort()}\n\thttps_port ${httpsPort}\n\tlocal_certs\n\tskip_install_trust\n\tauto_https disable_redirects\n\tstorage file_system ${join(directory, 'storage')}\n}\n\n`
+		const configPath = join(directory, 'Caddyfile')
+		await writeFile(configPath, globalOptions + renderCaddyConfig(Object.values(stacks)))
+		caddy = spawn('caddy', ['run', '--adapter', 'caddyfile', '--config', configPath], {
+			stdio: 'ignore',
+			env: { ...process.env, XDG_CONFIG_HOME: directory, XDG_DATA_HOME: directory },
+		})
+		const deadline = Date.now() + 10_000
+		while (
+			!(await adminGet(`http://127.0.0.1:${adminPort}/config/`).then(
+				(response) => response.ok,
+				() => false,
+			))
+		) {
+			if (Date.now() > deadline) throw new Error('temporary Caddy did not start')
+			await new Promise((resolve) => setTimeout(resolve, 100))
+		}
+	})
+
+	afterAll(async () => {
+		caddy?.kill('SIGKILL')
+		for (const socket of hungSockets) socket.destroy()
+		bootingUpstream.close()
+		await rm(directory, { recursive: true, force: true })
+	})
+
+	it('leaves a healthy Caddy running when one stack is stopped and another has not answered yet', async () => {
+		// Given a Caddy serving the generated config, a stack whose upstream refuses connections, and a
+		// stack whose upstream accepts connections but has not answered yet (a dev server still booting)
+		// When ensureCaddy verifies the shared Caddy
+		// Then it converges without restarting Caddy, because neither upstream is Caddy's fault
+		const restart = vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' })
+		const result = await ensureCaddy(join(directory, 'registry.json'), {
+			verification: { httpsPort },
+			runtime: {
+				status: vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' }),
+				reload: vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' }),
+				restart,
+				fetch: ((url: string) =>
+					adminGet(url.replace('http://localhost:2019', `http://127.0.0.1:${adminPort}`))) as typeof fetch,
+			},
 		})
 
-		afterAll(async () => {
-			caddy?.kill('SIGKILL')
-			for (const socket of hungSockets) socket.destroy()
-			bootingUpstream.close()
-			await rm(directory, { recursive: true, force: true })
-		})
+		expect(result.plannedAction).toBe('reload')
+		expect(restart).not.toHaveBeenCalled()
+		expect(caddy.exitCode).toBeNull()
+	})
 
-		it('leaves a healthy Caddy running when one stack is stopped and another has not answered yet', async () => {
-			// Given a Caddy serving the generated config, a stack whose upstream refuses connections, and a
-			// stack whose upstream accepts connections but has not answered yet (a dev server still booting)
-			// When ensureCaddy verifies the shared Caddy
-			// Then it converges without restarting Caddy, because neither upstream is Caddy's fault
-			const restart = vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' })
-			const result = await ensureCaddy(join(directory, 'registry.json'), {
-				verification: { httpsPort },
+	it('restarts Caddy when its HTTPS listener is gone', async () => {
+		// Given a Caddy whose admin API answers with the generated config but whose HTTPS port is unbound
+		// When ensureCaddy verifies it
+		// Then it restarts Caddy, and reports that the replacement did not converge either
+		const restart = vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' })
+		await expect(
+			ensureCaddy(join(directory, 'registry.json'), {
+				verification: { httpsPort: await sparePort(), timeoutMs: 200 },
 				runtime: {
 					status: vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' }),
 					reload: vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' }),
@@ -258,38 +278,13 @@ describe.skipIf(Boolean(process.env.CI))(
 							url.replace('http://localhost:2019', `http://127.0.0.1:${adminPort}`),
 						)) as typeof fetch,
 				},
-			})
+			}),
+		).rejects.toThrow('Caddy restart did not converge')
+		expect(restart).toHaveBeenCalledOnce()
+	})
+})
 
-			expect(result.plannedAction).toBe('reload')
-			expect(restart).not.toHaveBeenCalled()
-			expect(caddy.exitCode).toBeNull()
-		})
-
-		it('restarts Caddy when its HTTPS listener is gone', async () => {
-			// Given a Caddy whose admin API answers with the generated config but whose HTTPS port is unbound
-			// When ensureCaddy verifies it
-			// Then it restarts Caddy, and reports that the replacement did not converge either
-			const restart = vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' })
-			await expect(
-				ensureCaddy(join(directory, 'registry.json'), {
-					verification: { httpsPort: await sparePort(), timeoutMs: 200 },
-					runtime: {
-						status: vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' }),
-						reload: vi.fn().mockResolvedValue({ running: true, pid: caddy.pid, configPath: 'config' }),
-						restart,
-						fetch: ((url: string) =>
-							adminGet(
-								url.replace('http://localhost:2019', `http://127.0.0.1:${adminPort}`),
-							)) as typeof fetch,
-					},
-				}),
-			).rejects.toThrow('Caddy restart did not converge')
-			expect(restart).toHaveBeenCalledOnce()
-		})
-	},
-)
-
-describe.skipIf(Boolean(process.env.CI))('stopCaddyProcess', () => {
+describe('stopCaddyProcess', () => {
 	it('kills a process that ignores SIGTERM so it cannot keep holding the admin port', async () => {
 		// Given a process that, like Caddy draining streaming connections, does not exit on SIGTERM
 		const stubborn = spawn(
@@ -310,7 +305,7 @@ describe.skipIf(Boolean(process.env.CI))('stopCaddyProcess', () => {
 	})
 })
 
-describe.skipIf(Boolean(process.env.CI))('renderCaddyConfig', () => {
+describe('renderCaddyConfig', () => {
 	it('serves a static index with an app link for every stack', () => {
 		const config = renderCaddyConfig(Object.values(registry().stacks))
 
@@ -373,7 +368,7 @@ describe.skipIf(Boolean(process.env.CI))('renderCaddyConfig', () => {
 	})
 })
 
-describe.skipIf(Boolean(process.env.CI))('parseCaddyProcesses', () => {
+describe('parseCaddyProcesses', () => {
 	it('reports competing Caddy processes but excludes the managed PID', () => {
 		const conflicts = parseCaddyProcesses(
 			'  101 caddy run --config /tmp/generated\n  202 /opt/homebrew/bin/caddy run --config Caddyfile\n  303 bun run dev\n',

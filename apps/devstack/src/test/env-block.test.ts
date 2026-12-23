@@ -10,7 +10,7 @@ import {
 	stackLogDirectory,
 } from '../lib/env-block'
 
-describe.skipIf(Boolean(process.env.CI))('devstack env projection', () => {
+describe('devstack env projection', () => {
 	it('reports freshness only for an exact generated block', () => {
 		const lines = ['DEVSTACK_ID=stack-one', 'DEVSTACK_REGISTRY_PATH=/tmp/registry.json']
 		const current = replaceDevstackEnvBlock('MANUAL=value\n', lines)

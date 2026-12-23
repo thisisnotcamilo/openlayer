@@ -186,6 +186,56 @@ export async function openActorPage(
 			await expect(this.draft).toContainText(text.trim())
 		},
 
+		/** Sends the shared draft from this actor's own editor. */
+		async sendDraft() {
+			await this.draft.click()
+			await expect(this.draft).toBeFocused()
+			await page.keyboard.press('ControlOrMeta+Enter')
+		},
+
+		/** On the task page: adds the person through "Manage permissions", then raises them from read to edit. */
+		async giveEditAccess(email: string) {
+			await page.getByRole('button', { name: 'Task actions' }).click()
+			await page.getByRole('menuitem', { name: 'Manage permissions' }).click()
+			// In order: the organization level, one level per added person, then the person picker.
+			const pickers = page.getByRole('dialog').getByRole('combobox')
+			await pickers.last().click()
+			await page.keyboard.type(email)
+			await page.getByRole('option', { name: email }).click()
+			await expect(page.getByText('User added with read permission')).toBeVisible()
+			await pickers.nth(1).click()
+			await page.getByRole('option', { name: 'Edit' }).click()
+			await expect(page.getByText('User permission set to edit')).toBeVisible()
+			await page.keyboard.press('Escape')
+			await expect(page.getByRole('dialog')).toHaveCount(0)
+		},
+
+		/**
+		 * On the session page: lets the person prompt this session, with no time limit. A fresh stack has multiplayer
+		 * prompting off, so an administrator is first asked to turn it on, which closes the confirmation.
+		 */
+		async invitePrompter(email: string) {
+			const control = page.getByRole('button', { name: 'Multiplayer prompting' })
+			const dialog = page.getByTestId('multiplayer-prompting-dialog')
+			const warning = page.getByLabel('Acknowledge multiplayer prompting machine access warning')
+			await control.click()
+			await expect(dialog.or(warning)).toBeVisible()
+			if (await warning.isVisible()) {
+				await warning.click()
+				await page.getByRole('button', { name: 'Enable' }).click()
+				await expect(page.getByText('Multiplayer prompting enabled for your organization')).toBeVisible()
+				await control.click()
+			}
+			await dialog.getByRole('combobox').click()
+			await page.keyboard.type(email)
+			await page.getByRole('option', { name: email }).click()
+			await dialog.getByRole('button', { name: 'No limit' }).click()
+			await dialog.getByRole('button', { name: /^Grant access/ }).click()
+			await expect(page.getByText('Prompt access granted')).toBeVisible()
+			// Text typed before the composer switches to the shared draft stays private, so wait for the switch.
+			await expect(page.getByTestId('multiplayer-prompting-status')).toBeVisible()
+		},
+
 		/** The note a person who can only watch the shared draft sees in place of the editor's hint. */
 		get viewOnlyDraftNotice(): Locator {
 			return page.getByText('Shared response · view only')

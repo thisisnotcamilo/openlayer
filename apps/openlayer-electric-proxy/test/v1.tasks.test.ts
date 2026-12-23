@@ -5,8 +5,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 
-const CI = !!process.env.CI
-
 /**
  * Task Sync Tests
  *
@@ -16,7 +14,7 @@ const CI = !!process.env.CI
  * - Each test creates its own data
  * - Tests do not share mutable state
  */
-describe.skipIf(CI)('/v1/tasks sync tests', () => {
+describe('/v1/tasks sync tests', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

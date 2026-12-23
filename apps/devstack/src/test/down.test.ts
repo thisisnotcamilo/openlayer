@@ -47,7 +47,7 @@ async function initStack(repoRoot: string, registryPath: string, stackId: string
 	return (await readRegistry(registryPath)).stacks[stackId]!
 }
 
-describe.skipIf(Boolean(process.env.CI))('devstack down', () => {
+describe('devstack down', () => {
 	it('previews teardown without --yes and leaves state unchanged for a dry run', async () => {
 		const { repoRoot, registryPath } = await createPaths()
 		await initStack(repoRoot, registryPath, 'alpha')

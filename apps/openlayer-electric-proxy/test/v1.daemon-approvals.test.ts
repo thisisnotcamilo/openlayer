@@ -8,8 +8,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 import { createDaemonApprovalsCollection } from './fixtures/collection-factories'
 
-const CI = !!process.env.CI
-
 /**
  * Daemon Approvals Sync Tests
  *
@@ -17,7 +15,7 @@ const CI = !!process.env.CI
  * 1. host_id (from daemon auth token) - CRITICAL for daemon isolation
  * 2. ACL (via task_id if set, or resource_owner_user_id if task_id is NULL)
  */
-describe.skipIf(CI)('/v1/daemon/approvals sync tests', () => {
+describe('/v1/daemon/approvals sync tests', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

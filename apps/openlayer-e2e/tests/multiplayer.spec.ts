@@ -1,7 +1,7 @@
 import { agentPrompt } from '../../../scripts/stub-claude-code-scenarios'
 import { expect, test } from '../src/fixtures'
 
-test('teammates follow a task and session live, share a prompt draft, and a read-only viewer cannot prompt', async ({
+test('an invited teammate edits and sends the shared draft, everyone sees the reply, and a read-only viewer cannot prompt', async ({
 	world,
 	stack,
 	openAs,
@@ -23,13 +23,14 @@ test('teammates follow a task and session live, share a prompt draft, and a read
 		taskId,
 		ownerUserId: world.owner.userId,
 		teamLevel: 'read',
-		users: [{ userId: world.collaborator.userId, level: 'edit' }],
+		users: [],
 	})
-	await stack.seed.invitePrompters({ sessionId, userIds: [world.collaborator.userId] })
+	await owner.giveEditAccess(world.collaborator.email)
 	await Promise.all([owner, collaborator, viewer].map((actor) => actor.openSession(sessionId)))
 	for (const actor of [owner, collaborator, viewer]) {
 		await expect(actor.transcript).toContainText(`stub reply: ${prompt}`)
 	}
+	await owner.invitePrompter(world.collaborator.email)
 
 	await owner.typeDraft(`owner draft ${token}`)
 	await expect(collaborator.draft).toContainText(`owner draft ${token}`)
@@ -42,4 +43,12 @@ test('teammates follow a task and session live, share a prompt draft, and a read
 	await viewer.reload()
 	await expect(viewer.transcript).toContainText(`stub reply: ${prompt}`)
 	await expect(viewer.transcript).not.toContainText(`viewer prompt ${token}`)
+
+	await collaborator.sendDraft()
+	// The agent is told who sent a shared prompt, and the stub echoes what it received.
+	const [sender] = world.collaborator.email.split('@')
+	const attributed = `<message from="${sender}"> owner draft ${token} collaborator draft ${token} </message>`
+	for (const actor of [owner, collaborator, viewer]) {
+		await expect(actor.transcript).toContainText(`stub reply: ${attributed}`)
+	}
 })

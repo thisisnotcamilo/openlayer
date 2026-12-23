@@ -1,14 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, type MockInstance, vi } from 'vitest'
 
 import { ConsoleTransport } from '../src/browser/console-transport'
 import { Logger } from '../src/logger/logger'
 
 describe('ConsoleTransport', () => {
 	let consoleSpy: {
-		debug: ReturnType<typeof spyOn>
-		info: ReturnType<typeof spyOn>
-		warn: ReturnType<typeof spyOn>
-		error: ReturnType<typeof spyOn>
+		debug: MockInstance
+		info: MockInstance
+		warn: MockInstance
+		error: MockInstance
 	}
 
 	beforeEach(() => {

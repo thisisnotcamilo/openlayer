@@ -6,9 +6,6 @@
   "scripts": {
     "typecheck": "tsc --singleThreaded --noEmit",
     "test": "bun vitest run",
-    "dev": "",
-    "build": "echo 'No build required for contracts'",
-    "test:watch": "bun vitest",
     "generate:contract-hash": "bun scripts/generate-contract-hash.ts"
   },
   "devDependencies": {

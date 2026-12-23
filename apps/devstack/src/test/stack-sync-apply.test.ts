@@ -27,7 +27,7 @@ const plan: StackPlan = {
 	],
 }
 
-describe.skipIf(Boolean(process.env.CI))('applyStackSync', () => {
+describe('applyStackSync', () => {
 	it.effect('applies Compose start before Postgres setup and records both actions', () => {
 		const calls: string[] = []
 		const environment: SyncApplyEnvironmentShape = {

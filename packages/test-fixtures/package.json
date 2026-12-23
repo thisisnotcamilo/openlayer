@@ -3,10 +3,10 @@
   "module": "src/index.ts",
   "type": "module",
   "private": true,
-	"scripts": {
-		"test": "bun --env-file=../../.env vitest run",
-		"test:watch": "bun vitest"
-	},
+  "scripts": {
+    "test": "bun --env-file=../../.env vitest run",
+    "typecheck": "tsc --singleThreaded --noEmit"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./collections": "./src/collection-factories.ts",
@@ -24,11 +24,11 @@
     "ohash": "^2.0.11",
     "postgres": "^3.4.8"
   },
-	"devDependencies": {
-		"@openlayer/vitest-config": "workspace:*",
-		"@types/bun": "catalog:",
-		"vitest": "catalog:"
-	},
+  "devDependencies": {
+    "@openlayer/vitest-config": "workspace:*",
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
+  },
   "peerDependencies": {
     "typescript": "catalog:"
   }

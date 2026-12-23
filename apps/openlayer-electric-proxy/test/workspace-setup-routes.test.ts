@@ -5,9 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 
-const CI = Boolean(process.env.CI)
-
-describe.skipIf(CI)('workspace setup Electric routes', () => {
+describe('workspace setup Electric routes', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

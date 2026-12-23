@@ -9,12 +9,10 @@
   },
   "scripts": {
     "dev": "NODE_USE_SYSTEM_CA=1 OPENLAYER_DAEMON_FORCE_LOCAL_PLUGIN=true bun --bun --env-file=../../.env --watch run src/daemon.ts",
-    "build": "bun run ./build.ts",
-    "build:stable": "BUILD_TYPE=stable bun run build",
-    "build:local": "BUILD_TYPE=local bun run build",
-    "test": "bun vitest run --project unit",
+    "build": "BUILD_TYPE=local bun run ./build.ts",
+    "build:stable": "BUILD_TYPE=stable bun run ./build.ts",
+    "test": "bun vitest run --project unit --project integration",
     "test:learning": "bun vitest run --project learning",
-    "test:integration": "bun vitest run --project integration",
     "test:real-claude": "bun vitest run test/integration/session-runner.test.ts test/unit/session-handlers.test.ts",
     "typecheck": "tsc --singleThreaded --noEmit"
   },

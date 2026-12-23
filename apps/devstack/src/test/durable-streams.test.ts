@@ -58,7 +58,7 @@ function createStack(): StackRecord {
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('durable streams stack isolation', () => {
+describe('durable streams stack isolation', () => {
 	it('projects the stack port, volume, and proxy runtime origin', () => {
 		const lines = renderStackEnvLines(createStack(), '/tmp/registry.json')
 		expect(lines).toContain('DEVSTACK_DURABLE_STREAMS_PORT=44010')

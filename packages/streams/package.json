@@ -11,7 +11,7 @@
     "./response-editor-collaboration": "./src/response-editor-collaboration.ts"
   },
   "scripts": {
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "typecheck": "tsc --singleThreaded --noEmit"
   },
   "dependencies": {

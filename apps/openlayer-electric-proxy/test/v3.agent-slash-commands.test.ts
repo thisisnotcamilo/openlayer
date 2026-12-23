@@ -13,8 +13,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitFor } from './fixtures'
 
-const CI = !!process.env.CI
-
 type ShapeMessage = { headers: { operation?: string; control?: string }; value?: Record<string, unknown> }
 
 function rowKey(row: Pick<AgentSlashCommands, 'user_id' | 'host_id' | 'agent' | 'workspace_path'>) {
@@ -30,7 +28,7 @@ async function readShape(url: URL): Promise<{ handle: string; offset: string; me
 	return { handle, offset, messages: (await response.json()) as ShapeMessage[] }
 }
 
-describe.skipIf(CI)('/v3/agent-slash-commands sync tests', () => {
+describe('/v3/agent-slash-commands sync tests', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

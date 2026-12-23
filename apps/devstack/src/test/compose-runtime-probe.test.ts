@@ -44,7 +44,7 @@ function createRegistryPath(): string {
 	return join(stateRoot, 'default.json')
 }
 
-describe.skipIf(Boolean(process.env.CI))('ComposeRuntimeProbe', () => {
+describe('ComposeRuntimeProbe', () => {
 	it('removes only this Compose project orphan services during sync', () => {
 		const command = createComposeUpCommand(stack)
 		expect(command.args).toContain('--remove-orphans')

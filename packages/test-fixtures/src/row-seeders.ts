@@ -20,7 +20,6 @@ import {
 } from '@openlayer/db/tables/task-workspace-setup-for-host'
 import { type NewTask, tasks } from '@openlayer/db/tables/tasks'
 import { userSettings } from '@openlayer/db/tables/user-settings'
-import { eq } from 'drizzle-orm'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import { hash } from 'ohash'
 
@@ -230,26 +229,6 @@ export function makeRowSeeders(db: PostgresJsDatabase) {
 
 			if (!acl) throw new Error('Failed to upsert task organization ACL')
 			return acl
-		},
-
-		/** Opens multiplayer prompting on the session for the users, started at `startedAt`, with no end. */
-		seedMultiplayerPromptingInvite: async (seedOpts: {
-			readonly sessionId: string
-			readonly userIds: ReadonlyArray<string>
-			readonly startedAt: bigint
-		}) => {
-			const [session] = await db
-				.update(sessions)
-				.set({
-					multiplayer_prompting_user_ids: [...seedOpts.userIds],
-					multiplayer_prompting_started_at: seedOpts.startedAt,
-					multiplayer_prompting_expires_at: null,
-				})
-				.where(eq(sessions.id, seedOpts.sessionId))
-				.returning()
-
-			if (!session) throw new Error(`No session ${seedOpts.sessionId} to open multiplayer prompting on`)
-			return session
 		},
 
 		/**

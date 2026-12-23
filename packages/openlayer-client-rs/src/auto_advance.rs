@@ -117,7 +117,7 @@ mod tests {
 
     /// Dumped from the web's own functions by
     /// `apps/openlayer-tui/scripts/auto-advance-parity/dump-goldens.ts`;
-    /// `check-parity.sh auto-advance` beside it re-dumps them and runs this module.
+    /// `check-parity.sh auto-advance` beside it re-dumps them.
     const GOLDENS: &str = include_str!("../tests/parity/auto-advance/goldens.json");
 
     const ALL_STEPS: [Step; 5] = [

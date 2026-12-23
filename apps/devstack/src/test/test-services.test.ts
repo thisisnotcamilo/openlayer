@@ -6,7 +6,7 @@ import { createComposeTeardownCommands } from '../lib/compose'
 import { renderStackEnvLines } from '../lib/env-block'
 import { createTestServicesManifest } from '../lib/manifest'
 
-describe.skipIf(Boolean(process.env.CI))('stack-scoped test services', () => {
+describe('stack-scoped test services', () => {
 	it('renders isolated Compose and fixture configuration', async () => {
 		const testServices = createTestServicesManifest({
 			stackId: 'branch-a',

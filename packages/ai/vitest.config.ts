@@ -11,16 +11,8 @@ export default defineConfig({
 				test: {
 					name: 'unit',
 					include: ['tests/**/*.test.ts', 'src/**/*.vi.test.ts'],
-					exclude: ['src/test/learning/**', 'eval/**'],
+					exclude: ['eval/**'],
 					testTimeout: 30_000,
-				},
-			},
-			{
-				extends: true,
-				test: {
-					name: 'learning',
-					include: ['src/test/learning/**/*.test.ts'],
-					testTimeout: 60_000,
 				},
 			},
 			{

@@ -103,7 +103,6 @@ import { sanitizeMessageText } from '@/utils/text-sanitization'
 import { getTextFromContent } from '@/utils/tiptap-content'
 
 import { ContextWarningBanner } from './ContextWarningBanner'
-import { getContinueEditorAutoFocus } from './continue-editor-focus-policy'
 import { shouldFocusComposerFromPointerTarget, shouldShowLaunchDaemonAction } from './continue-session-input-utils'
 import { HostOfflineBadge } from './HostOfflineBadge'
 import { HostReturningBadge } from './HostReturningBadge'
@@ -1183,7 +1182,6 @@ export function ContinueSessionInputPure({
 					key={contentMode}
 					ref={bindEditor}
 					{...binding}
-					autoFocus={canEditPrompt ? getContinueEditorAutoFocus() : undefined}
 					className="max-h-[25vh]"
 					placeholder={editorPlaceholder}
 					disabled={isResponseEditorDisabled}

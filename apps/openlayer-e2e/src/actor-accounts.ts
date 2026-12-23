@@ -60,9 +60,8 @@ const pageStateProbe = (appOrigin: string) => {
 }
 
 /**
- * Follows the setup link in a fresh untraced context and drives Login UI v2 by observed page state, as
- * scripts/verify-multiplayer.ts does, until the app shell shows the account menu. Saves the storage state with
- * mode 0600.
+ * Follows the setup link in a fresh untraced context and drives Login UI v2 by observed page state until the app
+ * shell shows the account menu. Saves the storage state with mode 0600.
  */
 async function signInThroughZitadel(input: {
 	readonly browser: Browser

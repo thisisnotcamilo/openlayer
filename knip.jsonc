@@ -7,8 +7,8 @@
     "**/dist/**"
   ],
   // System binaries the scripts call (Caddy for the devstack, coreutils install for the daemon binary,
-  // libsecret's secret-tool for clearing Linux e2e sessions, awk for check:ignored-tracked).
-  "ignoreBinaries": ["awk", "caddy", "install", "nvim", "secret-tool"],
+  // libsecret's secret-tool for clearing Linux e2e sessions).
+  "ignoreBinaries": ["caddy", "install", "nvim", "secret-tool"],
   "workspaces": {
     ".": {
       "entry": ["scripts/**/*.ts", "deploy/**/*.{ts,mjs}", "tools/**/*.ts", "doctor.config.ts"],

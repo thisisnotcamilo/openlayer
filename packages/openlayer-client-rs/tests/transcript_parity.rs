@@ -1,4 +1,4 @@
-//! Regenerate the goldens with `apps/openlayer-tui/scripts/check-transcript-parity.sh --write`.
+//! Regenerate the goldens with `apps/openlayer-tui/scripts/check-parity.sh --write transcript`.
 //! Captured sessions, which stay out of git, are checked too when
 //! `OPENLAYER_TUI_TRANSCRIPT_CORPUS` names their directory.
 

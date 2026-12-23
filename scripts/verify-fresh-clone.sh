@@ -6,8 +6,8 @@
 # project so it cannot touch an instance on this machine, and it skips step 5 (tailscale serve), reaching
 # Caddy's plain-HTTP loopback listeners directly instead. It tears down its project, volumes and the
 # clone; the release images (openlayer/*:<release>) stay, so a rerun of a commit builds from cache.
-# OPENLAYER_VERIFY_KEEP_UP=1 leaves a passing stack and its clone running for checks against it, such as
-# verify-multiplayer, and prints the command that tears them down.
+# OPENLAYER_VERIFY_KEEP_UP=1 leaves a passing stack and its clone running for checks against it, and prints
+# the command that tears them down.
 set -euo pipefail
 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)

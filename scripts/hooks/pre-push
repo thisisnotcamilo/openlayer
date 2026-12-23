@@ -1,5 +1,3 @@
-#!/bin/bash
-# Pre-push checks
-# Version: 1
-
-bun run hook:prepush
+#!/usr/bin/env bash
+# A private string is public once pushed, so CI would find it too late. `bun run githooks` installs this.
+exec bash scripts/check-denylist.sh

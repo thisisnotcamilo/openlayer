@@ -26,7 +26,7 @@ function captureIO() {
 	}
 }
 
-describe.skipIf(Boolean(process.env.CI))('devstack CLI', () => {
+describe('devstack CLI', () => {
 	it('syncs, repeats idempotently, and reports a stack from temp paths', async () => {
 		const repoRoot = await mkdtemp(join(tmpdir(), 'devstack-repo-test-'))
 		const stateRoot = await mkdtemp(join(tmpdir(), 'devstack-state-test-'))

@@ -7,8 +7,7 @@
     "dev": "bun --bun --env-file=../../.env run --watch src/index.ts",
     "build": "bun build ./src/index.ts ./src/openlayer-admin.ts --outdir ./dist --target node --format esm --sourcemap=linked --minify --entry-naming '[name].mjs'",
     "typecheck": "tsc --singleThreaded --noEmit",
-    "test": "bun --env-file=../../.env vitest run --project unit --project unit-isolated",
-    "test:learning": "bun vitest run --project learning"
+    "test": "bun --env-file=../../.env vitest run --project unit --project unit-isolated"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.7",
@@ -51,10 +50,6 @@
     "@durable-streams/state": "catalog:",
     "@effect/vitest": "catalog:",
     "@octokit/graphql-schema": "15.26.1",
-    "@tanstack/db": "catalog:",
-    "@tanstack/electric-db-collection": "catalog:",
-    "@tanstack/query-core": "catalog:",
-    "@tanstack/query-db-collection": "catalog:",
     "@types/bun": "catalog:",
     "emulate": "0.11.0",
     "graphql": "17.0.2",

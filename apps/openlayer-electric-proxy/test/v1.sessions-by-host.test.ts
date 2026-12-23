@@ -8,8 +8,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { createElectricTestContext, createTestUser, type ElectricTestContext, waitForItem } from './fixtures'
 import { createSessionsByHostCollection } from './fixtures/collection-factories'
 
-const CI = !!process.env.CI
-
 /**
  * Sessions by Host Sync Tests
  *
@@ -21,7 +19,7 @@ const CI = !!process.env.CI
  * - Each test creates its own data
  * - Tests do not share mutable state
  */
-describe.skipIf(CI)('/v1/sessions/:hostId sync tests', () => {
+describe('/v1/sessions/:hostId sync tests', () => {
 	let ctx: ElectricTestContext
 
 	beforeAll(async () => {

@@ -19,6 +19,8 @@ export default mergeConfig(
 				// requireEnvironment(), so any suite importing a procedure or effect-base throws at collection
 				// time without it. Tests that exercise S3 inject a fake layer; real values from the env still win.
 				S3_ARTIFACTS_BUCKET: process.env.S3_ARTIFACTS_BUCKET ?? 'test-artifacts',
+				// The root .env may hold a real key, and a launch without a title would spend tokens on one.
+				ANTHROPIC_API_KEY: '',
 			},
 			testTimeout: 15_000,
 			// Default serial; the `unit` project opts into parallelism below. maxWorkers
@@ -34,7 +36,6 @@ export default mergeConfig(
 						include: ['src/**/*.test.ts', 'test/**/*.test.ts', 'test/effect/**/*.vi.test.ts'],
 						setupFiles: ['test/utils/setup-unit.ts'],
 						exclude: [
-							'test/learning/**',
 							'test/authz/authorization-gates.test.ts',
 							'test/auth/sign-in.test.ts',
 							'test/auth/daemon-credentials.test.ts',
@@ -71,14 +72,6 @@ export default mergeConfig(
 							'test/well-known-openlayer.test.ts',
 						],
 						globalSetup: ['test/utils/global-setup.ts'],
-					},
-				},
-				{
-					extends: true,
-					test: {
-						name: 'learning',
-						include: ['test/learning/**/*.test.ts'],
-						testTimeout: 120_000,
 					},
 				},
 			],

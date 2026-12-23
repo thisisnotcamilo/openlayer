@@ -14,9 +14,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 	return { ...actual, appendFile: vi.fn(actual.appendFile) }
 })
 
-// Skip heavy load tests (1M+ iterations) unless RUN_LOAD_TESTS=true
-const skipHeavyLoadTests = process.env.RUN_LOAD_TESTS !== 'true'
-
 // Helper to generate unique test file paths
 function getTestFilePath(): string {
 	return join(tmpdir(), `node-file-transport-test-${Date.now()}-${Math.random().toString(36).slice(2)}.log`)
@@ -35,12 +32,6 @@ async function readLogLines(filePath: string): Promise<Array<Record<string, unkn
 		.split('\n')
 		.filter((line) => line.trim().length > 0)
 		.map((line) => JSON.parse(line))
-}
-
-// Helper to get memory usage in MB after GC
-function getMemoryMB(): number {
-	globalThis.gc?.()
-	return process.memoryUsage().rss / 1024 / 1024
 }
 
 // Helper to create SendProps
@@ -413,131 +404,6 @@ describe('Node FileTransport', () => {
 				expect(lines[i]?.msg).toBe(`line ${i}`)
 			}
 		})
-	})
-
-	describe.skip('load tests - unbuffered', () => {
-		test('100,000 lines - correctness', async () => {
-			const transport = new FileTransport('info', testFilePath, 0)
-
-			for (let i = 0; i < 100_000; i++) {
-				await transport.send(createSendProps({ msg: `line ${i}` }))
-			}
-			await transport.shutdown()
-
-			const lineCount = await countLines(testFilePath)
-			expect(lineCount).toBe(100_000)
-		}, 120_000)
-
-		test('100,000 lines - memory stability', async () => {
-			const initialMemory = getMemoryMB()
-			const transport = new FileTransport('info', testFilePath, 0)
-
-			for (let i = 0; i < 100_000; i++) {
-				await transport.send(createSendProps({ msg: `line ${i}` }))
-			}
-			await transport.shutdown()
-
-			const finalMemory = getMemoryMB()
-			const memoryGrowth = finalMemory - initialMemory
-
-			console.log(
-				`Memory (unbuffered): initial=${initialMemory.toFixed(2)}MB, final=${finalMemory.toFixed(2)}MB, growth=${memoryGrowth.toFixed(2)}MB`,
-			)
-
-			expect(memoryGrowth).toBeLessThan(500)
-		}, 120_000)
-	})
-
-	describe.skip('load tests - buffered', () => {
-		test('100,000 lines with bufferSize=1000 - correctness', async () => {
-			const transport = new FileTransport('info', testFilePath, 1000)
-
-			for (let i = 0; i < 100_000; i++) {
-				await transport.send(createSendProps({ msg: `line ${i}` }))
-			}
-			await transport.shutdown()
-
-			const lineCount = await countLines(testFilePath)
-			expect(lineCount).toBe(100_000)
-		}, 120_000)
-
-		test.skipIf(skipHeavyLoadTests)(
-			'1,000,000 lines with bufferSize=1000 - correctness',
-			async () => {
-				const transport = new FileTransport('info', testFilePath, 1000)
-
-				for (let i = 0; i < 1_000_000; i++) {
-					await transport.send(createSendProps({ msg: `line ${i}` }))
-				}
-				await transport.shutdown()
-
-				const lineCount = await countLines(testFilePath)
-				expect(lineCount).toBe(1_000_000)
-			},
-			180_000,
-		)
-
-		test.skipIf(skipHeavyLoadTests)(
-			'1,000,000 lines - memory stability',
-			async () => {
-				const initialMemory = getMemoryMB()
-				const transport = new FileTransport('info', testFilePath, 1000)
-
-				for (let i = 0; i < 1_000_000; i++) {
-					await transport.send(createSendProps({ msg: `line ${i}` }))
-				}
-				await transport.shutdown()
-
-				const finalMemory = getMemoryMB()
-				const memoryGrowth = finalMemory - initialMemory
-
-				console.log(
-					`Memory (buffered): initial=${initialMemory.toFixed(2)}MB, final=${finalMemory.toFixed(2)}MB, growth=${memoryGrowth.toFixed(2)}MB`,
-				)
-
-				expect(memoryGrowth).toBeLessThan(500)
-			},
-			180_000,
-		)
-
-		test.skipIf(skipHeavyLoadTests)(
-			'2,000,000 lines with bufferSize=5000 - correctness',
-			async () => {
-				const transport = new FileTransport('info', testFilePath, 5000)
-
-				for (let i = 0; i < 2_000_000; i++) {
-					await transport.send(createSendProps({ msg: `line ${i}` }))
-				}
-				await transport.shutdown()
-
-				const lineCount = await countLines(testFilePath)
-				expect(lineCount).toBe(2_000_000)
-			},
-			300_000,
-		)
-
-		test.skipIf(skipHeavyLoadTests)(
-			'2,000,000 lines - memory stability',
-			async () => {
-				const initialMemory = getMemoryMB()
-				const transport = new FileTransport('info', testFilePath, 5000)
-
-				for (let i = 0; i < 2_000_000; i++) {
-					await transport.send(createSendProps({ msg: `line ${i}` }))
-				}
-				await transport.shutdown()
-
-				const finalMemory = getMemoryMB()
-				const memoryGrowth = finalMemory - initialMemory
-
-				console.log(
-					`Memory (2M buffered): initial=${initialMemory.toFixed(2)}MB, final=${finalMemory.toFixed(2)}MB, growth=${memoryGrowth.toFixed(2)}MB`,
-				)
-
-				expect(memoryGrowth).toBeLessThan(1000)
-			},
-			300_000,
-		)
 	})
 
 	describe('edge cases', () => {

@@ -5,8 +5,7 @@
     "dev": "bun --env-file=../../.env run --watch src/index.ts",
     "build": "bun build ./src/index.ts --outdir ./dist --target node --format esm --sourcemap=linked --minify --entry-naming '[name].mjs'",
     "typecheck": "tsc --singleThreaded --noEmit",
-    "test": "bun vitest run",
-    "test:watch": "bun vitest"
+    "test": "bun vitest run"
   },
   "dependencies": {
     "@openlayer/db": "workspace:*",

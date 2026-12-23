@@ -8,7 +8,6 @@ import { describe, expect, test } from 'vitest'
 
 import { ORPHAN_CHECK_INTERVAL_MS } from '../../src/lib/orphan-detection'
 
-const CI = !!process.env.CI
 // A few seconds: the child's bun startup plus one check interval, with room for a loaded machine.
 const ORPHAN_EXIT_LIMIT_MS = ORPHAN_CHECK_INTERVAL_MS + 3000
 
@@ -117,7 +116,7 @@ async function killParent(parent: ChildProcessWithoutNullStreams): Promise<void>
 }
 
 describe('orphan detection integration', () => {
-	test.skipIf(CI).each([0, 40, 100, 200, 800])(
+	test.each([0, 40, 100, 200, 800])(
 		'a child that names its parent exits when the parent is killed %i ms after the spawn',
 		async (killAfterMs) => {
 			const { childPid, orphanedMarker, parent } = await spawnChildThroughParent({ declareParent: true })
@@ -134,7 +133,7 @@ describe('orphan detection integration', () => {
 		ORPHAN_EXIT_LIMIT_MS + 5000,
 	)
 
-	test.skipIf(CI)(
+	test(
 		'a child that starts detection late still exits when its parent died before then',
 		async () => {
 			// Given a child that starts detection 2 s after launch, as a daemon does once its identity loads

@@ -5,14 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && tsc",
+    "build": "vite build",
     "build:stable": "VITE_PUBLIC_OPENLAYER_API_ORIGIN= VITE_PUBLIC_SYNC_ORIGIN= VITE_PUBLIC_APP_ORIGIN= VITE_PUBLIC_DEVSTACK_ID= VITE_PUBLIC_DEVSTACK_COLOR= VITE_PUBLIC_DEVSTACK_OVERRIDE_DEFAULT_CLAUDE_MODEL= VITE_PUBLIC_BUILD_TYPE=prod VITE_PUBLIC_DEEP_LINK_SCHEME=openlayer VITE_PUBLIC_REMOTE_DAEMON_BUILD_TYPE=prod vite build && tsc",
     "serve": "vite preview",
     "typecheck": "tsc --singleThreaded --noEmit",
     "storybook": "storybook dev -p 6007",
-    "build-storybook": "storybook build",
-    "test": "bun vitest run",
-    "test:watch": "bun vitest"
+    "test": "bun vitest run"
   },
   "dependencies": {
     "@openlayer/ai": "workspace:*",
