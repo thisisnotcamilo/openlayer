@@ -1,10 +1,9 @@
 import type { CodingAgent } from '@openlayer/schemas/coding-agent'
-import { getOpenlayerCliInstallCommand } from '@openlayer/ui/lib/openlayer-cli'
+import { getOpenlayerCliCommand } from '@openlayer/ui/lib/openlayer-cli'
 
 import { buildConfig } from './config'
 
 export const LEGACY_CODING_AGENT_SETUP_HOST_ID = '__legacy__'
-export const OPENLAYER_CLI_INSTALL_COMMAND = getOpenlayerCliInstallCommand(buildConfig.type)
 
 export type CodingAgentSetupVariantKey = 'codelayer:codex' | 'fold:codex' | 'fold:xai' | 'claude:anthropic'
 
@@ -27,7 +26,7 @@ export const CODING_AGENT_SETUP_VARIANTS = {
 		provider: 'codex',
 		providerName: 'Codex',
 		signInProvider: 'codex',
-		setupCommands: [OPENLAYER_CLI_INSTALL_COMMAND, 'openlayer agents auth codex login'],
+		setupCommands: [getOpenlayerCliCommand(buildConfig.type, 'agents auth codex login')],
 		title: 'Set up Codex',
 		description:
 			"Codex sessions use CodeLayer, openlayer's custom harness for durable, collaborative sessions over the network. Codex credentials are configured outside openlayer.",
@@ -39,7 +38,7 @@ export const CODING_AGENT_SETUP_VARIANTS = {
 		provider: 'codex',
 		providerName: 'Codex',
 		signInProvider: 'codex',
-		setupCommands: [OPENLAYER_CLI_INSTALL_COMMAND, 'openlayer fold auth codex login'],
+		setupCommands: [getOpenlayerCliCommand(buildConfig.type, 'fold auth codex login')],
 		title: 'Set up Codex for Fold',
 		description: 'Fold-backed Codex sessions need local Fold OAuth credentials on the daemon host.',
 		continueLabel: 'Continue with Fold',
@@ -50,7 +49,7 @@ export const CODING_AGENT_SETUP_VARIANTS = {
 		provider: 'xai',
 		providerName: 'Grok',
 		signInProvider: null,
-		setupCommands: [OPENLAYER_CLI_INSTALL_COMMAND, 'openlayer fold auth xai login'],
+		setupCommands: [getOpenlayerCliCommand(buildConfig.type, 'fold auth xai login')],
 		title: 'Set up Grok for Fold',
 		description: 'Fold-backed Grok sessions need local xAI OAuth credentials on the daemon host.',
 		continueLabel: 'Continue with Fold',

@@ -1,4 +1,4 @@
-import { getOpenlayerCliInstallCommand } from '@openlayer/ui/lib/openlayer-cli'
+import { getOpenlayerCliCommand } from '@openlayer/ui/lib/openlayer-cli'
 
 import type { AgentConnection } from '@/hooks/stores/agentConnectionsStore'
 import type { CodingAgent } from '@/integrations/desktop/diagnostics'
@@ -19,7 +19,7 @@ export function getRepairCommand(
 	installationSource: string | null | undefined,
 ): string {
 	if (agent === 'codex') {
-		return `${getOpenlayerCliInstallCommand(buildConfig.type)} && openlayer agents auth codex login`
+		return getOpenlayerCliCommand(buildConfig.type, 'agents auth codex login')
 	}
 	return getClaudeRepairCommand(failureReason as Parameters<typeof getClaudeRepairCommand>[0], installationSource)
 }

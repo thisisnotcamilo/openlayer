@@ -24,10 +24,8 @@ export function buildDaemonLaunchCommand({
 	uiBuildType?: string
 }): string {
 	const daemonBuildType = resolveDaemonLaunchBuildType({ remoteDaemonBuildType, uiBuildType })
-	// The CLI built for this instance; this fork publishes no npm package to install or npx.
-	const executable = daemonBuildType === 'local' ? 'bun apps/cli/src/index.ts' : 'openlayer'
+	const { executable, environmentFlag } = getOpenlayerCliTarget(daemonBuildType)
 	const commandParts = [executable, 'daemon', 'launch']
-	const { environmentFlag } = getOpenlayerCliTarget(daemonBuildType)
 
 	if (environmentFlag) commandParts.push(environmentFlag)
 

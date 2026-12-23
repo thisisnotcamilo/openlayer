@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@openlayer/ui/components/switch'
 import { findXaiModelOption, getModelOptionsForAgentProvider } from '@openlayer/ui/constants/models'
 import { getVisibleProviderOptions } from '@openlayer/ui/constants/providers'
-import { getOpenlayerCliNpxCommand } from '@openlayer/ui/lib/openlayer-cli'
+import { getOpenlayerCliCommand } from '@openlayer/ui/lib/openlayer-cli'
 
 import { WiredFastModeWarningDialog } from '@/components/FastModeWarningDialog'
 import { useAnyHostModelRegistry } from '@/hooks/live-queries/use-model-registry'
@@ -23,7 +23,7 @@ import { buildConfig } from '@/lib/config'
 import type { ModelRegistry } from '@/lib/model-registry'
 import { AGENT_OPTIONS } from '@/lib/preferences'
 
-const GROK_AUTH_COMMAND = getOpenlayerCliNpxCommand(buildConfig.type, 'fold auth xai login')
+const GROK_AUTH_COMMAND = getOpenlayerCliCommand(buildConfig.type, 'fold auth xai login')
 
 function reconcileEffort(
 	agent: AgentType,

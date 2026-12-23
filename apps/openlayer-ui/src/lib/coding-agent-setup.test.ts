@@ -3,7 +3,6 @@ import { describe, expect, test } from 'vitest'
 import {
 	CODING_AGENT_SETUP_VARIANTS,
 	getCodingAgentSetupTarget,
-	OPENLAYER_CLI_INSTALL_COMMAND,
 	isCodingAgentSetupAcknowledged,
 } from './coding-agent-setup'
 
@@ -11,9 +10,9 @@ const host = { id: 'host-1', name: 'Build machine', isColocated: false }
 
 describe('coding-agent setup variants', () => {
 	test.each([
-		['codelayer', 'codex', 'Codex', [OPENLAYER_CLI_INSTALL_COMMAND, 'openlayer agents auth codex login']],
-		['fold', 'codex', 'Codex', [OPENLAYER_CLI_INSTALL_COMMAND, 'openlayer fold auth codex login']],
-		['fold', 'xai', 'Grok', [OPENLAYER_CLI_INSTALL_COMMAND, 'openlayer fold auth xai login']],
+		['codelayer', 'codex', 'Codex', ['bun apps/cli/src/index.ts agents auth codex login']],
+		['fold', 'codex', 'Codex', ['bun apps/cli/src/index.ts fold auth codex login']],
+		['fold', 'xai', 'Grok', ['bun apps/cli/src/index.ts fold auth xai login']],
 	] as const)(
 		'resolves %s + %s to its provider-specific setup recipe',
 		(agent, provider, providerName, setupCommands) => {
