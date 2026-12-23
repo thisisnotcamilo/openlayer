@@ -49,7 +49,9 @@ These wrappers print one success line and show output only on failure, so they a
 
 Packages that need test containers (the API, the electric proxy, test fixtures, and others) are tested only through `bun run test:services`, which starts the services, waits, runs those tests, and cleans up. This overrides any direct test command in a plan, outline, or ticket.
 
-Not part of `check` or `test`: `test:e2e` (Playwright against a running devstack; `bun run test:e2e --repeat-each=10` hunts flakes), `test:rust:slow` (render fidelity, timing budgets, advisories), `test:native` (the desktop app's Rust crate), and `verify:fresh-clone`. `bun run githooks` installs the pre-push hook, which runs `check:denylist`: a private string is public once pushed.
+CI (`.github/workflows/ci.yml`) runs `check`, `test`, and `build` on every push to main and every pull request, as parallel jobs on Linux.
+
+Not part of `check`, `test`, or CI: `test:e2e` (Playwright against a running devstack; `bun run test:e2e --repeat-each=10` hunts flakes), `test:rust:slow` (render fidelity, timing budgets, advisories), `test:native` (the desktop app's Rust crate), and `verify:fresh-clone`. `bun run githooks` installs the pre-push hook, which runs `check:denylist`: a private string is public once pushed.
 
 Run test and typecheck commands bare. The bash tool spools long output to a file and returns its path; grep that file instead of piping the command through `head`, `tail`, or `grep`, so you never rerun a slow command to filter it differently.
 

@@ -1,0 +1,110 @@
+# One tier: every push to main runs check, test, and build, split into jobs that run in parallel.
+# Each step is a package.json command, so a red step reproduces locally with the same command.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The command wrappers otherwise hold their output until the end, so a cancelled job would show none.
+  VERBOSE: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - &install
+        run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run quality
+        if: ${{ !cancelled() }}
+      - run: bun run check:repo
+        if: ${{ !cancelled() }}
+      - run: bun run check:docs
+        if: ${{ !cancelled() }}
+
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: "4"
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Install fontconfig, which openlayer-render links
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
+      - *install
+      - run: bun run check:rust
+      - run: bun run check:generated
+        if: ${{ !cancelled() }}
+      - run: bun run test:rust
+        if: ${{ !cancelled() }}
+
+  test-unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - name: Install Caddy, which the devstack tests run
+        env:
+          CADDY_VERSION: 2.11.9
+          CADDY_SHA512: 0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
+        run: |
+          archive="$RUNNER_TEMP/caddy.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+          echo "$CADDY_SHA512  $archive" | sha512sum --check
+          sudo tar -xzf "$archive" -C /usr/local/bin caddy
+      - *install
+      - run: bun run test:unit
+
+  test-services:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - *install
+      - run: bun run test:services
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - *install
+      - run: bun run build
