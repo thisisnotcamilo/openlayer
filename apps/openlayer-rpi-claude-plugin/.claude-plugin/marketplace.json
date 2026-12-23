@@ -1,14 +1,14 @@
 {
 	"$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
 	"name": "openlayer-rpi",
-	"description": "Research-Plan-Implement workflow for Linear and Jira tickets",
+	"description": "Research-Plan-Implement workflow for Linear tickets",
 	"owner": {
 		"name": "openlayer"
 	},
 	"plugins": [
 		{
 			"name": "openlayer-rpi",
-			"description": "Research-Plan-Implement workflow for Linear and Jira tickets.",
+			"description": "Research-Plan-Implement workflow for Linear tickets.",
 			"version": "0.50.0",
 			"author": {
 				"name": "openlayer"

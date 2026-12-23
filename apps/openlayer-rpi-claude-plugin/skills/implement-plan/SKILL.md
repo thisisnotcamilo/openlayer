@@ -16,7 +16,7 @@ If you were provided with a path to a plan file, proceed with the plan.
 If you were provided with a task artifact directory like `.openlayer/tasks/<task slug>` you should list the contents with `ls -La` to locate the plan file inside of it, e.g. `ls -La .openlayer/tasks/<task slug>`. Do NOT use Glob or Grep or `ls` without `-L` or with `-l`, as the directory may be a symlink.
 
 ### 1. Launch Implementer Agent
-Use the Task tool with `subagent_type=implementer-agent` to implement the current phase. Provide clear instructions about which phase to implement.
+Use the Task tool with `subagent_type=implementer-agent` to implement the current phase. Agent names differ by runtime: use the exact name from the available agent list (`rpi:implementer-agent` where namespaced, `implementer-agent` where unprefixed). Provide clear instructions about which phase to implement.
 
 Example:
 ```

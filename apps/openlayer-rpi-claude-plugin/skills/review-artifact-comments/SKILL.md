@@ -25,7 +25,7 @@ Generally:
 
 ### Note: comment block format:
 1. a `<comments>...</comments>` XML block which includes an attribute with the name of the artifact that it is for
-2. Then: one or more `<comment>` blocks which include the text that hte comment applies to, the comment id, and user responses.
+2. Then: one or more `<comment>` blocks which include the text that hte comment applies to, the comment id, and user responses. See [references/comment_xml_format.md](references/comment_xml_format.md) for block context, replies, and the `[RESOLVED]` tag.
 
 ## Workflow
 

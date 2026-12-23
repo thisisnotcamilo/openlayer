@@ -1,4 +1,4 @@
-import { access, chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -47,9 +47,6 @@ async function writeEmbeddedPluginFiles(
 		const fullPath = join(tempDir, relativePath)
 		await mkdir(dirname(fullPath), { recursive: true })
 		await writeFile(fullPath, content, 'utf-8')
-		if (relativePath.startsWith('skills/') && relativePath.includes('/scripts/') && relativePath.endsWith('.sh')) {
-			await chmod(fullPath, 0o755)
-		}
 	}
 
 	await mkdir(dirname(pluginDir), { recursive: true })

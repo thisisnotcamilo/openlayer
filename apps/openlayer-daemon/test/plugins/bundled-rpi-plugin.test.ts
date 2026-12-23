@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -109,10 +109,6 @@ describe('bundled-rpi-plugin', () => {
 		it('should include create-design-discussion visual guidance', () => {
 			expect(embeddedFiles['skills/create-design-discussion/references/show-me.md']).toBeDefined()
 		})
-
-		it('should include describe-pr walkthrough diff script', () => {
-			expect(embeddedFiles['skills/describe-pr/scripts/inject-walkthrough-diffs.sh']).toBeDefined()
-		})
 	})
 
 	describe('ensureRpiPluginOnDisk', () => {
@@ -185,16 +181,6 @@ describe('bundled-rpi-plugin', () => {
 			// Check a reference file exists
 			const refPath = join(pluginPath, 'skills', 'create-plan', 'references', 'plan_template.md')
 			expect(existsSync(refPath)).toBe(true)
-
-			const describePrScriptPath = join(
-				pluginPath,
-				'skills',
-				'describe-pr',
-				'scripts',
-				'inject-walkthrough-diffs.sh',
-			)
-			expect(existsSync(describePrScriptPath)).toBe(true)
-			expect(() => accessSync(describePrScriptPath, constants.X_OK)).not.toThrow()
 		})
 
 		it('should write correct file contents', async () => {

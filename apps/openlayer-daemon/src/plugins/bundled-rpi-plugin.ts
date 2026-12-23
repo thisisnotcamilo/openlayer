@@ -34,10 +34,7 @@ import createTddTemplate from '../../../openlayer-rpi-claude-plugin/skills/creat
 import createTddSkill from '../../../openlayer-rpi-claude-plugin/skills/create-tdd/SKILL.md' with { type: 'file' }
 import describePrFinalAnswer from '../../../openlayer-rpi-claude-plugin/skills/describe-pr/references/describe_pr_final_answer.md' with { type: 'file' }
 import describePrTemplate from '../../../openlayer-rpi-claude-plugin/skills/describe-pr/references/pr_description_template.md' with { type: 'file' }
-// Note: .html resolves to Bun's HTMLBundle type, but `type: 'file'` yields a path string at runtime.
-import describePrWalkthroughExample from '../../../openlayer-rpi-claude-plugin/skills/describe-pr/references/pr_walkthrough_example.html' with { type: 'file' }
 import describePrShowMeReference from '../../../openlayer-rpi-claude-plugin/skills/describe-pr/references/show-me.md' with { type: 'file' }
-import describePrInjectWalkthroughDiffsScript from '../../../openlayer-rpi-claude-plugin/skills/describe-pr/scripts/inject-walkthrough-diffs.sh' with { type: 'file' }
 import describePrSkill from '../../../openlayer-rpi-claude-plugin/skills/describe-pr/SKILL.md' with { type: 'file' }
 import implementOutlineFinalAnswer from '../../../openlayer-rpi-claude-plugin/skills/implement-outline/references/implement_outline_final_answer.md' with { type: 'file' }
 import implementOutlineSkill from '../../../openlayer-rpi-claude-plugin/skills/implement-outline/SKILL.md' with { type: 'file' }
@@ -144,9 +141,7 @@ export const embeddedFiles = {
 	'skills/describe-pr/SKILL.md': describePrSkill,
 	'skills/describe-pr/references/pr_description_template.md': describePrTemplate,
 	'skills/describe-pr/references/show-me.md': describePrShowMeReference,
-	'skills/describe-pr/references/pr_walkthrough_example.html': parseBundledFilePath(describePrWalkthroughExample),
 	'skills/describe-pr/references/describe_pr_final_answer.md': describePrFinalAnswer,
-	'skills/describe-pr/scripts/inject-walkthrough-diffs.sh': describePrInjectWalkthroughDiffsScript,
 
 	'skills/review-artifact-comments/SKILL.md': reviewArtifactCommentsSkill,
 	'skills/review-artifact-comments/references/comment_xml_format.md': reviewArtifactCommentsXmlFormat,
