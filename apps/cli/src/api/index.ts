@@ -30,7 +30,9 @@ const SYNC_CONVENIENCE_FLAGS = {
 }
 
 function addSyncConvenienceFlags(apiProgram: Command) {
-	const syncCmd = apiProgram.commands.find((command) => command.name() === 'sync')
+	const syncCmd = apiProgram.commands
+		.find((command) => command.name() === 'sync')
+		?.commands.find((command) => command.name() === 'v2')
 	if (!syncCmd) return
 
 	for (const [cmdName, flags] of Object.entries(SYNC_CONVENIENCE_FLAGS)) {

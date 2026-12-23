@@ -14,8 +14,11 @@ afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
-const serveJson = async (body: unknown, status = 200) => {
-	const server = createServer((_request, response) => {
+const serveJson = async (body: unknown, status = 200, onRequest: (request: string) => void = () => {}) => {
+	const server = createServer(async (request, response) => {
+		let payload = request.url ?? ''
+		for await (const chunk of request) payload += chunk
+		onRequest(decodeURIComponent(payload))
 		response.statusCode = status
 		response.setHeader('content-type', 'application/json')
 		response.end(JSON.stringify(body))
@@ -90,6 +93,25 @@ describe('api command output', () => {
 		expect(exitCode).toBe(1)
 		expect(stdout).toBe('')
 		expect(stderr.trim()).toBe('Not Found')
+	}, 30_000)
+
+	// Given the --task-id shortcut on a sync read, when the CLI calls the API,
+	// then the request carries the matching where filter.
+	it('turns --task-id into a where filter on sync v2 sessions', async () => {
+		const requests: string[] = []
+		const apiOrigin = await serveJson({ rows: [] }, 200, (request) => requests.push(request))
+
+		const { stderr, exitCode } = await runThroughShell(
+			'bun "$0" --local api sync v2 sessions --task-id 01a0671d-0f37-70a5-a449-486d8f29d535 --limit 10',
+			[cliEntry],
+			{ HOME: signedInHome(), OPENLAYER_API_ORIGIN: apiOrigin },
+		)
+
+		expect(stderr).toBe('')
+		expect(exitCode).toBe(0)
+		expect(requests).toHaveLength(1)
+		expect(requests[0]).toContain('"field":["task_id"]')
+		expect(requests[0]).toContain('"value":"01a0671d-0f37-70a5-a449-486d8f29d535"')
 	}, 30_000)
 
 	// Given a sync read of every conversation event with no scope, when the CLI prepares the call,
