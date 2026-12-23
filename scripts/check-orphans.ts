@@ -69,6 +69,8 @@ async function runKnip(repoRoot: string): Promise<KnipIssueRow[]> {
 			VITE_PUBLIC_SYNC_ORIGIN: 'https://sync.knip.invalid',
 			DATABASE_URL: 'postgresql://knip.invalid/knip',
 			...process.env,
+			// knip also evaluates the native wdio.conf.ts, which deletes saved e2e sign-ins unless this is set.
+			OPENLAYER_E2E_KEEP_SESSIONS: '1',
 		},
 	})
 	const [stdout, stderr, exitCode] = await Promise.all([
