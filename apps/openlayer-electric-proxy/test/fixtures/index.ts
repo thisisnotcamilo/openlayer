@@ -79,9 +79,11 @@ export function createElectricTestContext(opts?: { resetDatabase?: boolean }) {
 			return {
 				port: address.port,
 				stop: async () => {
-					await new Promise<void>((resolve, reject) =>
-						server.close((error) => (error ? reject(error) : resolve())),
-					)
+					await new Promise<void>((resolve, reject) => {
+						server.close((error) => (error ? reject(error) : resolve()))
+						// fetch opens spare sockets, and close() otherwise waits about 4 s for each to time out.
+						if ('closeAllConnections' in server) server.closeAllConnections()
+					})
 					await effectRuntime.dispose()
 				},
 			}

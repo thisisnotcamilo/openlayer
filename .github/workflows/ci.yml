@@ -103,7 +103,24 @@ jobs:
           echo "$CADDY_SHA512  $archive" | sha512sum --check
           sudo tar -xzf "$archive" -C /usr/local/bin caddy
       - *install
-      - run: bun run test:unit
+      - run: bun run test:unit --filter='!@openlayer/openlayer-ui' --filter='!@openlayer/openlayer-daemon'
+
+  # The two longest packages, which test-unit filters out. Turbo rejects a filter that names no package.
+  test-unit-long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [openlayer-ui, openlayer-daemon]
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - *install
+      - run: bun turbo run test --filter=@openlayer/${{ matrix.package }}
+        env:
+          VITEST_MAX_WORKERS: "4"
 
   test-services:
     runs-on: ubuntu-24.04
@@ -122,18 +139,27 @@ jobs:
           # The image installs Debian packages, which no other part of the key covers.
           echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: layers-cache
         with:
           path: ${{ runner.temp }}/durable-streams-layers
           key: durable-streams-${{ steps.layers.outputs.week }}-${{ steps.layers.outputs.bases }}-${{ hashFiles('deploy/docker/durable-streams.Dockerfile', 'docker-compose.test.yml') }}
-      # The runner's default builder cannot export layers. test:services builds on this one and finds them.
+      # The runner's default builder can import layers but not export them, so only a miss boots another builder.
+      # test:services builds on whichever builder is current and finds the layers there.
+      - name: Load the cached durable-streams layers
+        if: steps.layers-cache.outputs.cache-hit == 'true'
+        env:
+          LAYERS: ${{ runner.temp }}/durable-streams-layers
+        run: |
+          docker buildx bake --allow="fs.read=$LAYERS" -f docker-compose.test.yml durable-streams \
+            --set "*.cache-from=type=local,src=$LAYERS"
       - name: Build the durable-streams layers
+        if: steps.layers-cache.outputs.cache-hit != 'true'
         env:
           LAYERS: ${{ runner.temp }}/durable-streams-layers
         run: |
           mkdir -p "$LAYERS"
           docker buildx create --use --driver docker-container --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           docker buildx bake --allow="fs=$LAYERS" -f docker-compose.test.yml durable-streams \
-            --set "*.cache-from=type=local,src=$LAYERS" \
             --set "*.cache-to=type=local,dest=$LAYERS,mode=min" \
             --set '*.output=type=cacheonly'
       - run: bun run test:services

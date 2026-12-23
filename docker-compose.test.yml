@@ -36,6 +36,8 @@ services:
       ELECTRIC_REPLICATION_STREAM_ID: ${DEVSTACK_TEST_ELECTRIC_REPLICATION_STREAM_ID:-stable}
     ports:
       - "${DEVSTACK_TEST_ELECTRIC_PORT:-13030}:3000"
+    # Electric keeps its shapes in the container, which `down` deletes, and can take the default 10 s to exit.
+    stop_grace_period: 1s
     depends_on:
       postgres:
         condition: service_healthy

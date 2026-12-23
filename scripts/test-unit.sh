@@ -9,4 +9,4 @@ VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}" bun --env-file=.env turbo run test
 	--filter='!@openlayer/openlayer-api' \
 	--filter='!@openlayer/identity' \
 	--filter='!@openlayer/test-fixtures' \
-	--filter='!@openlayer/openlayer-electric-proxy'
+	--filter='!@openlayer/openlayer-electric-proxy' "$@"
