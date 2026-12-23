@@ -86,7 +86,7 @@ Pinned v4 exposes:
 - Operation-level `Effect.retry` for provider-payload/domain-specific typed retry policy.
 
 Retries remain a domain decision. Apply them only to idempotent reads/deletes or writes protected by an idempotency
-key/atomic claim, bound attempts with `Schedule.take`, add jitter, respect `Retry-After`, and leave exhaustion typed
+key/atomic claim, bound attempts with `Schedule.upTo({ times })`, add jitter, respect `Retry-After`, and leave exhaustion typed
 and visible. Confirm retry semantics with the user. See `SCHEDULING_WORKERS.md`.
 
 ## Raw fetch exception

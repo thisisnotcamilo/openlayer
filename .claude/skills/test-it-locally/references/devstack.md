@@ -29,7 +29,10 @@ Start the app processes after sync:
 
 ```bash
 STACK_ID="$(bun --bun run devstack status --json | jq -r '.id')"
-tmux new-session -d -s "openlayer-$STACK_ID" -c "$PWD" "bun --bun run openlayer"
+tmux new-session -d -s "openlayer-$STACK_ID" -c "$PWD" \
+  "env -u DAEMON_IDENTITY -u OPENLAYER_DAEMON_EXPECTED_IDENTITY bun --bun run openlayer"
+tmux set-environment -u -t "openlayer-$STACK_ID" DAEMON_IDENTITY
+tmux set-environment -u -t "openlayer-$STACK_ID" OPENLAYER_DAEMON_EXPECTED_IDENTITY
 tmux attach -t "openlayer-$STACK_ID"
 ```
 
@@ -125,4 +128,4 @@ Self-registration is off, so create the first administrator with the operator co
 cd apps/openlayer-api && bun --env-file=../../.env src/openlayer-admin.ts make-admin you@example.com
 ```
 
-The same command promotes or reactivates an existing person (see the README, Self-hosting). The API image runs it as `openlayer-admin`.
+The same command promotes or reactivates an existing person (see `deploy/README.md`). The API image runs it as `openlayer-admin`.

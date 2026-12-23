@@ -4,7 +4,7 @@ description: >-
     Design, write, review, and test production Effect v4 programs: deep services and layers, schemas,
     tagged errors, observability, Config, persistence, resources, concurrency, schedules, workers,
     streams, caches, HTTP clients, Effect platform services (Node filesystem/path/crypto/process/socket),
-    and Effect Atom integrations. Use for any Effect application or adapter work.
+    and more. Use for any Effect application or adapter work.
 ---
 
 # Effect Program Design
@@ -20,7 +20,7 @@ Check these before guessing:
 1. the nearest `CLAUDE.md` / `AGENTS.md` and project-local conventions;
 2. the installed `effect`, `@effect/*`, and related package versions and declarations;
 3. the Effect v4 docs at <https://effect-ts-effect-smol.mintlify.app/>;
-4. the pinned/upstream source (`~/projects/effect-smol`) when docs do not settle an API.
+4. the source of the installed Effect version when docs do not settle an API.
 
 unstable-tagged modules (`effect/http`, `effect/rpc`, `effect/process`, ...) can change between beta/minor versions. Typecheck examples against the installed version. Local
 project conventions take precedence unless the task explicitly changes them.
@@ -47,7 +47,6 @@ Read only the references relevant to the task; read all matching branches when w
 - Platform-neutral services and the native-API boundary: `references/PLATFORM.md`.
 - Node runtime, filesystem, path, crypto, child processes, sockets/WebSocket, Redis, or workers:
   `references/PLATFORM_NODE.md`.
-- Effect Atom or React reactive Effect state: `references/EFFECT_ATOM.md`.
 - TypeScript safety, Predicate refinements, Match dispatch, naming, collections, imports, and escape hatches:
   `references/TYPESCRIPT_CONTRACTS.md`.
 - Local exemplars and foils: `references/REPOSITORY_EXAMPLES.md`.
@@ -85,7 +84,7 @@ Read only the references relevant to the task; read all matching branches when w
 ## Core defaults
 
 - Compose workflows with `Effect.gen` and named `Effect.fn` operations.
-- Prefer `Context.Service` for application capabilities and `Layer.effect`/`Layer.scoped` for live acquisition.
+- Prefer `Context.Service` for application capabilities and `Layer.effect` for live acquisition.
 - Small services may collocate shape, tag, errors, operations, and layer in one file. Split larger services and
   external adapters by transport, persistence, orchestration, and other meaningful concerns.
 - Keep substantial operation effects independently testable. They may remain beside a small service or move to a

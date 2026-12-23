@@ -110,7 +110,7 @@ For a standalone `_tag` boundary case, use `Schema.TaggedStruct("Sent", fields)`
 Model exactly what the boundary permits:
 
 - `Schema.optionalKey(S)` means the key may be absent, but a present value must be `S`.
-- `Schema.optional(S)` means the key may be absent **or explicitly `undefined`**; in beta.83 it is equivalent to
+- `Schema.optional(S)` means the key may be absent **or explicitly `undefined`**; in 4.0.0 it is equivalent to
   `Schema.optionalKey(Schema.UndefinedOr(S))`.
 - `Schema.NullOr(S)` means a required key/value may be `null` or `S`.
 - `Schema.NullishOr(S)` means a value may be `null`, `undefined`, or `S`; combine it with `optionalKey` only if the key

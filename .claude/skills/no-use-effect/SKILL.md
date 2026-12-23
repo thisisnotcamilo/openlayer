@@ -9,7 +9,11 @@ description: |
 
 # No useEffect
 
-Never call `useEffect` directly. Use derived state, event handlers, data-fetching libraries, or `useMountEffect` instead.
+Do not reach for `useEffect`. Use derived state, event handlers, data-fetching libraries, or `useMountEffect` instead.
+
+The one direct use that stays is an effect that syncs an external system, or layout, with dependencies that change. It must match none of the five rules below. Do not rewrite an existing effect of that kind.
+
+Import `useMountEffect` from `apps/openlayer-ui/src/hooks/useMountEffect.ts` in the app, or `packages/ui/src/hooks/use-mount-effect.ts` in the shared library. The lint rule `automation/prefer-use-mount-effect` rejects `useEffect(callback, [])` in the app; it does not run on `packages/ui/src`.
 
 ## Quick Reference
 This skill is dervied from the  React docs: [You Might Not Need an Effect]($SKILLBASE/references/you-might-not-need-an-effect.md). IMPORTANT: when this skill is invoked you MUST read this post in entirety.
@@ -42,8 +46,8 @@ Use the five rules below to pick the right replacement.
 ### 3. Verify
 
 ```bash
-bun --bun run typecheck -- --filter=<package>
-bun --bun run test -- --filter=<package>
+bun --bun run typecheck --filter <package>
+bun run test:unit
 ```
 
 ## The Escape Hatch: useMountEffect

@@ -2,8 +2,8 @@
 
 Use this reference for retry, repeat, polling, background workers, timeouts, and rate-aware backoff. API names
 below were checked against this repository's pinned `effect@4.0.0` source (`Effect.ts` and
-`Schedule.ts`). In particular, v4 uses `Schedule.take(n)` to bound a delay schedule; do not copy older examples
-using `Schedule.upTo({ times })`.
+`Schedule.ts`). In particular, v4 uses `Schedule.upTo({ times })` to bound a delay schedule; `Schedule.take`
+does not exist.
 
 ## Choose the primitive
 
@@ -29,8 +29,9 @@ import { Effect, Schedule } from "effect"
 
 const retryTransient = Schedule.exponential("100 millis").pipe(
   Schedule.jittered,
-  Schedule.take(4), // at most four retries after the initial attempt
-  Schedule.tapInput((error: ProviderUnavailableError) =>
+  Schedule.upTo({ times: 4 }), // at most four retries after the initial attempt
+  Schedule.setInputType<ProviderUnavailableError>(),
+  Schedule.tap(({ input: error }) =>
     Effect.logWarning("provider.retrying").pipe(
       Effect.annotateLogs({ operation: error.operation }),
     ),
@@ -108,20 +109,21 @@ lease/claim protocol over an in-memory "currently processing" set.
 ## Provider retry delays
 
 If a typed error carries `retryAfterMs`, combine it with backoff using `Schedule.passthrough` and
-`Schedule.modifyDelay`. The v4 callback is `(output, delay)`, not an object parameter.
+`Schedule.modifyDelay`. The v4 callback takes one metadata object, with `output` and `duration`.
 
 ```ts
 import { Duration, Effect, Schedule } from "effect"
 
 const policy = Schedule.exponential("200 millis").pipe(
   Schedule.jittered,
-  Schedule.take(5),
+  Schedule.upTo({ times: 5 }),
+  Schedule.setInputType<ProviderRateLimitedError>(),
   Schedule.passthrough,
-  Schedule.modifyDelay((error: ProviderRateLimitedError, delay) =>
+  Schedule.modifyDelay(({ output: error, duration }) =>
     Effect.succeed(
       error.retryAfterMs === undefined
-        ? delay
-        : Duration.max(Duration.fromInputUnsafe(delay), Duration.millis(error.retryAfterMs)),
+        ? duration
+        : Duration.max(duration, Duration.millis(error.retryAfterMs)),
     ),
   ),
 )

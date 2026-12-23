@@ -16,7 +16,7 @@ not permission to tangle public contracts with implementation details.
 
 ## Live implementation
 
-Construct a service with `Layer.effect`/`Layer.scoped` (or the installed equivalent), yielding required services:
+Construct a service with `Layer.effect` (or the installed equivalent), yielding required services:
 
 ```ts
 export const WidgetServiceLive = Layer.effect(
@@ -85,7 +85,7 @@ dependency boundary.
 - Keep dependency wiring inside the module that owns it. Never require callers to pass `Context`, `Layer`,
   `ManagedRuntime`, or service instances as ordinary arguments.
 - Use `Layer.provide`/`provideMerge` deliberately; avoid invisible global dependencies.
-- Use `Layer.scoped` when construction acquires resources.
+- `Layer.effect` also covers construction that acquires resources: the layer owns their scope.
 - Do not call `Effect.runPromise` inside services.
 - Do not pass a `Layer` into an operation.
 - Do not hide initialization failures with `orDie`; classify, capture, and expose or handle them intentionally.

@@ -5,7 +5,7 @@ runtime's supervision.
 
 ## Resource safety
 
-- Use `Effect.acquireRelease`, scoped effects, and `Layer.scoped` for resources requiring cleanup.
+- Use `Effect.acquireRelease`, scoped effects, and `Layer.effect` for resources requiring cleanup.
 - Keep the `Scope` requirement visible until a layer/runtime owns it.
 - Register finalizers immediately after successful acquisition.
 - Finalizers should be idempotent where practical and should preserve/report cleanup failures intentionally.

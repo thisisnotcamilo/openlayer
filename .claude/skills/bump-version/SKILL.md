@@ -31,7 +31,7 @@ bun run --cwd apps/openlayer-claude-code-plugin build                           
 
 ## 3. Check and commit
 
-Every file listed for a package must hold the identical version: `git grep -n '<new version>'` shows one hit per listed file, plus the lockfile entries. Commit the version files and lockfiles together, with a message that names the new versions.
+Every file listed for a package must hold the identical version: check each one in `git grep -n '<new version>'`. rpi-plugin's `marketplace.json` has two hits, claude-code-plugin also matches in its built `dist/`, and the lockfiles match too. Commit the version files and lockfiles together, with a message that names the new versions.
 
 ## 4. Tag
 
@@ -43,4 +43,4 @@ git tag -a native-v0.302.0 -m "openlayer-native 0.302.0"
 
 Push the tag only after the bump commit is on `origin/main`, so the tag never points at a commit the remote lacks: `git push origin main && git push origin <tag>`. Ask the user before pushing.
 
-For openlayer-native, the tag is the input of the release: run `scripts/release-macos-native.sh <tag> <server base URL>` as [Release the macOS app](../../../apps/openlayer-native/README.md#release-the-macos-app) describes.
+For openlayer-native, the tag is the input of the release: run `scripts/release-macos-native.sh <tag> <server base URL>` and `scripts/release-linux-native.sh <tag> <server base URL>` as [Release the macOS app](../../../apps/openlayer-native/README.md#release-the-macos-app) and [Release the Linux app](../../../apps/openlayer-native/README.md#release-the-linux-app) describe.

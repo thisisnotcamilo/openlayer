@@ -1,8 +1,3 @@
----
-name: local-cli-testing
-description: Guide local openlayer CLI login and create local test tasks and sessions
----
-
 # Local CLI Testing
 
 Test openlayer API flows through `apps/cli` without the UI.
@@ -20,15 +15,14 @@ export OPENLAYER_API_ORIGIN="$(jq -r '.routes.api' <<<"$DEVSTACK_STATUS")" && \
 export OPENLAYER_SYNC_ORIGIN="$(jq -r '.routes.sync' <<<"$DEVSTACK_STATUS")" && \
 export OPENLAYER_APP_ORIGIN="$(jq -r '.routes.ui' <<<"$DEVSTACK_STATUS")" && \
 export OPENLAYER_HOME="$HOME/.openlayer/openlayer-$DEVSTACK_ID" && \
-docker exec devstack-caddy cat /data/caddy/pki/authorities/local/root.crt > /tmp/openlayer-caddy-root.crt && \
-export NODE_EXTRA_CA_CERTS=/tmp/openlayer-caddy-root.crt
+export NODE_EXTRA_CA_CERTS="$(caddy environ | sed -n 's/^caddy.AppDataDir=//p')/pki/authorities/local/root.crt"
 ```
 
-If Caddy runs as a host process rather than the `devstack-caddy` container, its root certificate is `pki/authorities/local/root.crt` under the directory that `caddy environ` prints as `caddy.AppDataDir`. Alternatively, trust that CA in the system store and set `NODE_USE_SYSTEM_CA=1`.
+Alternatively, trust that CA in the system store and set `NODE_USE_SYSTEM_CA=1`.
 
 ## Login (Interactive)
 
-`login` is the API's device flow. It needs a provisioned Zitadel and a test user who has signed in to the app once, which accepts its invitation; see [shared-test-user.md](../shared-test-user.md).
+`login` is the API's device flow. It needs a provisioned Zitadel and a test user who has signed in to the app once, which accepts its invitation; see [shared-test-user.md](shared-test-user.md).
 
 ```bash
 bun --bun apps/cli/src/index.ts --local login
@@ -101,8 +95,8 @@ docker compose exec postgres psql -U postgres electric -c \
 
 - A TLS or certificate error → `NODE_EXTRA_CA_CERTS` is unset or does not point at Caddy's root certificate
 - ``Not logged in. Run `openlayer --local login` first.`` → log in with the same `OPENLAYER_HOME`
-- `Login failed: this account has no openlayer user` → create the user with `make-admin` ([shared-test-user.md](../shared-test-user.md))
+- `Login failed: this account has no openlayer user` → create the user with `make-admin` ([shared-test-user.md](shared-test-user.md))
 - Login says the account is not a member → sign in to the app once, which accepts a pending invitation, then log in again; without an invitation, an admin invites the person first
-- Sign-in answers 503 → provision the stack's Zitadel and restart the API ([devstack.md](../devstack.md), section Zitadel)
+- Sign-in answers 503 → provision the stack's Zitadel and restart the API ([devstack.md](devstack.md), section Zitadel)
 - No online host → start the stack (`bun --bun run openlayer` runs the dev daemon with `DAEMON_IDENTITY`), or run `bun --bun apps/cli/src/index.ts --local daemon launch` in another pane; it uses the saved login, or a launch token piped in with `printf '%s\n' <token> | OPENLAYER_LAUNCH_TOKEN_STDIN=1 bun --bun apps/cli/src/index.ts --local daemon launch`, and stops when that login signs out
 - Session stays queued → verify `--host-id` is online

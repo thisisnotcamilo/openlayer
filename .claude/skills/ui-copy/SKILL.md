@@ -31,8 +31,8 @@ A rule matching a line is not on its own a reason to rewrite it.
   *Voice* — hero lines, warnings, tips, empty states, anything with a deliberate point of view.
   Here the rule is a prompt to look, not a verdict.
 - **Change the defect, not the sentence.** If one word is wrong, fix that word.
-  `…how openlayer queries data… You probably don't want to mess with these.` needed
-  openlayer → openlayer and nothing else.
+  `…how CodeLayer queries data… You probably don't want to mess with these.` needed
+  CodeLayer → openlayer and nothing else.
 - **If the rewrite is only more conformant, stop.** It must be clearer, more honest, or more
   useful *to the reader*. "Now it follows the guide" is not a benefit anyone experiences.
 - **Never bulk-rewrite voice.** Mechanical findings batch; voice findings go one at a time,
@@ -60,7 +60,7 @@ A rule matching a line is not on its own a reason to rewrite it.
 - Never "please", "sorry", "successfully", "just", "simply", "Something went wrong", "Are you sure". No roadmap hedges: "currently", "not yet", "coming soon". `yet` in an empty-state fact (`No tasks yet`) is fine.
 - **Do not sand off personality.** A line with a point of view is not a defect. `You probably don't want to mess with these` is doing a real job; flattening it to `Change these only when asked to` is the machine talking. Fix what is wrong in a line (an internal name, a raw enum) and leave the rest alone. If a rewrite is only blander, do not make it.
 - Use contractions (`can't`, `don't`, `isn't`). The one exception is `cannot` in irreversibility warnings: `This action cannot be undone.`
-- No internal names (openlayer, CodeLayer, Launcher V3, Projects V2, Phase 5, route paths, ISO timestamps, Zitadel).
+- No internal names (CodeLayer, Launcher V3, Projects V2, Phase 5, route paths, ISO timestamps, Zitadel).
 - Digits, real plurals (`1 session`, `2 sessions`, never `(s)`), thousands separators. Zero is a word: `No sessions`, not `0 sessions`.
 - Time: relative in lists (`3 min ago`, `yesterday`), absolute in the tooltip (`Sep 10, 2026, 15:04`), durations as `2m 3s`.
 - Truncate the end of a title and the middle of a path (`~/code/…/openlayer-ui`). Never truncate a number or a key.
@@ -77,6 +77,7 @@ A rule matching a line is not on its own a reason to rewrite it.
 | running | Running |
 | ready_for_input | Idle |
 | needs_approval | Needs approval |
+| waiting_for_usage_limit | Usage limit reached |
 | interrupt_requested | Interrupting |
 | interrupted | Interrupted |
 | failed | Failed |
@@ -119,7 +120,7 @@ A rule matching a line is not on its own a reason to rewrite it.
 
 | concept | use | not |
 |---|---|---|
-| product | openlayer | openlayer, CodeLayer, Codelayer, the app, the application |
+| product | openlayer | Openlayer, OpenLayer, CodeLayer, Codelayer, the app, the application |
 | unit of work | task | ticket (= the Linear or GitHub issue), project |
 | one agent run | session | conversation, chat, run |
 | unlaunched task/session | draft, `Untitled draft` | Untitled session |

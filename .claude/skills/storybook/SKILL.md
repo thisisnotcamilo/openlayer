@@ -38,6 +38,8 @@ Pure composition has one seam: literal `children`. Do not add named `ReactNode` 
 
 ## Story Patterns
 
+The examples show the pattern to write. Some older story files use other wrapper names, such as `DialogWrapper` and `SessionTableDemo`.
+
 ### 1. Pure Story — Static Args (Default)
 
 The preferred form. Import the real Pure component and pass static data via `args`.
@@ -56,7 +58,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  args: { label: "bug-fix", color: "blue" },
+  args: { label: { name: "rpi:research", title: "research" } },
 }
 ```
 
@@ -110,7 +112,8 @@ export const Default: Story = { args: {} }
 For demonstrating page layouts or how multiple real components sit together. Use sparingly.
 
 ```tsx
-import { SidebarShell, TaskRow } from "@openlayer/ui"
+import { SidebarShell } from "@openlayer/ui/components/sidebar/SidebarShell"
+import { TaskRow } from "@openlayer/ui/components/sidebar/TaskRow"
 
 export const WithTask: Story = {
   render: () => (
@@ -130,7 +133,7 @@ All ShellDemos must use the `Shell Demos/` top-level nav group prefix in their `
 ```tsx
 const meta = {
   title: "Shell Demos/SessionTable", // NOT "Components/SessionTable"
-  component: SessionTableDemo,
+  component: SessionTableShellDemo,
 }
 ```
 
@@ -148,7 +151,7 @@ Before creating or approving a story:
 
 - `packages/ui/src/` — shared component library stories (port 6006)
 - `apps/openlayer-ui/src/` — app-specific stories (port 6007)
-- `apps/openlayer-ui/storybook/` companion directories for complex ShellDemo wrappers
+- `apps/openlayer-ui/src/components/storybook/` companion directories for complex ShellDemo wrappers
 - `packages/ui/storybook/` companion directories for complex ShellDemo wrappers
 
 ## Running Storybook

@@ -16,11 +16,11 @@ test -n "$DEVSTACK_LOCAL_USER_EMAIL" && \
 (cd apps/openlayer-api && bun --env-file=../../.env src/openlayer-admin.ts make-admin "$DEVSTACK_LOCAL_USER_EMAIL")
 ```
 
-4. The command prints `<email> (<user id>): invited; ...` and `Setup link, to set a password: https://auth.<stack>.localhost/ui/v2/login/verify?...`. The link carries a one-time invite code, so treat it as a credential: open it in a browser yourself, and never paste it into a ticket, chat, or committed file. On that Login UI v2 page, continue, choose Password, and set the password. Running `make-admin` again while the password is still unset prints a fresh link.
+4. The command prints `<email> (<user id>): invited; ...` and `Link to set a password: https://auth.<stack>.localhost/ui/v2/login/verify?...`. The link carries a one-time invite code, so treat it as a credential: open it in a browser yourself, and never paste it into a ticket, chat, or committed file. On that Login UI v2 page, continue, choose Password, and set the password. Running `make-admin` again while the password is still unset prints a fresh link.
 5. Put the password in the root `.env` as `DEVSTACK_LOCAL_USER_PASSWORD`.
 6. Sign in once through the main Test It Locally flow. The first sign-in accepts the invitation and opens `/`.
 
-`make-admin` grants the administrator role. When a test needs a normal member, sign in as the administrator, open Settings > Users (`/settings/users`), and click Invite User. No email is sent: the Create invitation dialog shows an Account setup link to copy, which the invitee opens to set a password. The same credential rules apply to that link.
+`make-admin` grants the administrator role. When a test needs a normal member, sign in as the administrator, open Settings > Users (`/settings/users`), and click Invite user. No email is sent: the Create invitation dialog shows an Account setup link to copy, which the invitee opens to set a password. The same credential rules apply to that link.
 
 The user exists only in that stack's Postgres and Zitadel. `devstack down` removes it with the stack's database, so create it again on a new stack.
 

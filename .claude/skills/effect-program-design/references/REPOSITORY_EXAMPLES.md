@@ -21,7 +21,7 @@ Small new services may collocate concerns; Slack is large enough to justify spli
 
 ## Foils
 
-The Stripe and S3 service areas may contain shallow SDK wrappers, broad method error unions, missing
+The S3 service area may contain shallow SDK wrappers, broad method error unions, missing
 capture/spans, raw errors, or fatalized initialization. They can be useful for locating existing integrations but are
 not architectural exemplars. Deepen a touched integration instead of reproducing a one-to-one SDK facade.
 

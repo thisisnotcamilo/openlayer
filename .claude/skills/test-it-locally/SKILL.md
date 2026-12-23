@@ -133,7 +133,9 @@ Read more if needed: [references/devstack.md](references/devstack.md).
 
 Always set both `AGENT_BROWSER_SESSION=openlayer-<devstack-id>` and `AGENT_BROWSER_PROFILE=~/.agent-browser/profiles/openlayer-<devstack-id>` before agent-browser commands. `AGENT_BROWSER_SESSION` isolates the live daemon used by concurrent agents. `AGENT_BROWSER_PROFILE` persists the stack's cookies, IndexedDB, and cache across restarts. `--session-name` does not replace either one. A new devstack route may still need a fresh Login UI v2 sign-in, so use the shared test user flow above instead of opening a headed browser. Refs expire after page changes. Use `eval --stdin` for complex JavaScript or CSS injection.
 
-Read more if needed: [`.claude/skills/agent-browser/SKILL.md`](../agent-browser/SKILL.md), [`.claude/skills/agent-browser/references/commands.md`](../agent-browser/references/commands.md), [`.claude/skills/agent-browser/references/authentication.md`](../agent-browser/references/authentication.md), and [`.claude/skills/agent-browser/references/snapshot-refs.md`](../agent-browser/references/snapshot-refs.md).
+Before you finalize a plan or outline with browser steps, open the app as in step 4 and check that you are signed in.
+
+For the commands, run `agent-browser skills get core`, which prints the guide for the installed version. Add `--full` for its references. The session, profile, and credential rules in this file win over that guide.
 
 ### Local CLI testing
 
@@ -172,7 +174,7 @@ Verify stored state directly when useful:
 docker compose exec postgres psql -U postgres electric -c "SELECT s.id, s.status, t.workflow_type, t.worktree_timing FROM sessions s JOIN tasks t ON t.id = s.task_id WHERE s.id = 'SESSION_ID';"
 ```
 
-Read more if needed: [references/local-cli-testing/SKILL.md](references/local-cli-testing/SKILL.md).
+Read more if needed: [references/local-cli-testing.md](references/local-cli-testing.md).
 
 ### Durable Streams Testing
 
@@ -186,7 +188,7 @@ The durable stream server can be interacted with programmatically using the dura
 
 Reference: https://durablestreams.com/cli
 
-`npx @durable-streams/cli <command> [option]` or `durable-streams <command> [option]`
+`bunx @durable-streams/cli <command> [option]`
 
 - `--url <url>` - stream server URL
 - `--auth` - not applicable
