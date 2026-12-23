@@ -2,8 +2,9 @@
 
 openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/humanlayer/humanlayer) at commit `f9bd73534a9f`. This file lists the upstream files that openlayer changed, as Apache License 2.0 section 4(b) asks. Files not listed here are either unchanged from upstream or new in openlayer. `scripts/generate-upstream-changes.sh` generates it.
 
-## Modified in place (587)
+## Modified in place (598)
 
+- `.claude/hooks/block-test-output-filtering.sh`
 - `.claude/settings.json`
 - `.claude/skills/agent-browser/SKILL.md`
 - `.claude/skills/agent-browser/references/authentication.md`
@@ -32,6 +33,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `.github/ISSUE_TEMPLATE/3-contribution-proposal.yml`
 - `.github/ISSUE_TEMPLATE/4-feedback.yml`
 - `.github/ISSUE_TEMPLATE/config.yml`
+- `.github/workflows/ci.yml`
 - `.gitignore`
 - `.oxfmtrc.jsonc`
 - `.oxlintrc.jsonc`
@@ -92,11 +94,14 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/devstack/src/test/cli.test.ts`
 - `apps/devstack/src/test/compose-runtime-probe.test.ts`
 - `apps/devstack/src/test/daemon-dev-environment.test.ts`
+- `apps/devstack/src/test/docker-config.test.ts`
+- `apps/devstack/src/test/down.test.ts`
 - `apps/devstack/src/test/durable-streams.test.ts`
 - `apps/devstack/src/test/env-block.test.ts`
 - `apps/devstack/src/test/minio.test.ts`
 - `apps/devstack/src/test/native-config.test.ts`
 - `apps/devstack/src/test/postgres-config.test.ts`
+- `apps/devstack/src/test/registry-ports.test.ts`
 - `apps/devstack/src/test/seed.test.ts`
 - `apps/devstack/src/test/stack-id-routes.test.ts`
 - `apps/devstack/src/test/stack-sync-apply.test.ts`
@@ -104,6 +109,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/devstack/src/test/stack-sync.service.test.ts`
 - `apps/devstack/src/test/sync-route.test.ts`
 - `apps/devstack/src/test/test-services.test.ts`
+- `apps/devstack/src/test/workspace-config.test.ts`
 - `apps/devstack/tsconfig.json`
 - `apps/devstack/vitest.config.ts`
 - `bun.lock`
@@ -227,11 +233,15 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `packages/git-attribution/src/testing.ts`
 - `packages/git-attribution/vitest.config.ts`
 - `packages/logger/package.json`
+- `packages/logger/test/console-transport.test.ts`
+- `packages/logger/test/node-file-transport.test.ts`
+- `packages/logger/test/node-stream-transport.test.ts`
 - `packages/logger/vitest.config.ts`
 - `packages/schemas/coding-agent/coding-agent.ts`
 - `packages/schemas/package.json`
 - `packages/schemas/src/effect/daemon/identity.ts`
 - `packages/schemas/src/effect/daemon/stage.ts`
+- `packages/schemas/src/effect/model-context.ts`
 - `packages/schemas/src/effect/project-workspace/workspace-repository-status.ts`
 - `packages/schemas/src/effect/taskconfiguration/task-configuration.ts`
 - `packages/schemas/src/effect/workspace/workspace-setup-error.ts`
@@ -482,6 +492,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `packages/ui/src/components/loading-status-bar.tsx`
 - `packages/ui/src/components/markdown-renderer.stories.tsx`
 - `packages/ui/src/components/markdown-renderer.tsx`
+- `packages/ui/src/components/mermaid-diagram.stories.tsx`
 - `packages/ui/src/components/mermaid-diagram.tsx`
 - `packages/ui/src/components/multiplayer-prompting-enable-dialog.tsx`
 - `packages/ui/src/components/omni-spinner.tsx`
@@ -580,8 +591,8 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `scripts/cleanup_worktree.sh`
 - `scripts/create_worktree.sh`
 - `scripts/ensure-devstack-caddy.ts`
+- `scripts/hooks/pre-push`
 - `scripts/test-services-down.ts`
-- `scripts/test-services-run.ts`
 - `scripts/test-services-up.ts`
 - `scripts/test-services-wait.ts`
 - `tools/oxlint/anti-slop/shared/dictionary-types.ts`
@@ -592,7 +603,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `vendor/effect-orpc/package.json`
 - `vitest.config.ts`
 
-## Renamed (2527)
+## Renamed (2515)
 
 - `src/test/learning/bash-output-spooling-hook.test.ts` is now `.claude/hooks/block-test-output-filtering.test.ts`, modified
 - `.claude/skills/sync/durable-streams-yjs/SKILL.md` is now `.claude/skills/durable-streams-yjs/SKILL.md`
@@ -621,7 +632,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-api/src/effects/project-workspace/workspace-repository-sources.ts` is now `apps/openlayer-api/src/effects/project-workspace/workspace-repository-sources.ts`, modified
 - `apps/riptide-api/src/effects/project-workspace/workspace-status.ts` is now `apps/openlayer-api/src/effects/project-workspace/workspace-status.ts`, modified
 - `apps/riptide-api/src/effects/services/artifact-comments/artifact-comment-threads.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comment-threads.ts`
-- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-errors.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-errors.ts`
+- `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-errors.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-errors.ts`, modified
 - `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-live.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-live.ts`, modified
 - `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-persistence.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-persistence.ts`, modified
 - `apps/riptide-api/src/effects/services/artifact-comments/artifact-comments-types.ts` is now `apps/openlayer-api/src/effects/services/artifact-comments/artifact-comments-types.ts`, modified
@@ -754,8 +765,8 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-api/src/orpc/api/artifacts/list.effect.ts` is now `apps/openlayer-api/src/orpc/api/artifacts/list.effect.ts`, modified
 - `apps/riptide-api/src/orpc/api/artifacts/versions-get.effect.ts` is now `apps/openlayer-api/src/orpc/api/artifacts/versions-get.effect.ts`, modified
 - `apps/riptide-api/src/orpc/api/auth/admin/users-set-metrics-advanced.ts` is now `apps/openlayer-api/src/orpc/api/auth/admin/users-set-metrics-advanced.ts`, modified
-- `apps/riptide-api/src/orpc/api/comments/create.ts` is now `apps/openlayer-api/src/orpc/api/comments/create.ts`, modified
 - `apps/riptide-api/src/orpc/api/comments/public-comment-guest-identity.effect.ts` is now `apps/openlayer-api/src/orpc/api/comments/public-comment-guest-identity.effect.ts`, modified
+- `apps/riptide-api/src/orpc/api/comments/create.ts` is now `apps/openlayer-api/src/orpc/api/comments/resolve-all.ts`, modified
 - `apps/riptide-api/src/orpc/api/comments/delete.effect.ts` is now `apps/openlayer-api/src/orpc/api/comments/resolve-batch.effect.ts`, modified
 - `apps/riptide-api/src/orpc/daemon/diff-comments/get.effect.ts` is now `apps/openlayer-api/src/orpc/api/diff-comments/create.effect.ts`, modified
 - `apps/riptide-api/src/orpc/api/durable-streams/sessions/get-or-hydrate.ts` is now `apps/openlayer-api/src/orpc/api/durable-streams/sessions/get-or-hydrate.ts`, modified
@@ -896,14 +907,12 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-api/test/effect/slack-dispatch-threading.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-dispatch-threading.vi.test.ts`, modified
 - `apps/riptide-api/test/effect/slack-emulator.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-emulator.vi.test.ts`, modified
 - `apps/riptide-api/test/effect/slack-format.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-format.vi.test.ts`, modified
-- `apps/riptide-api/test/effect/slack-interactions-verify.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-interactions-verify.vi.test.ts`
+- `apps/riptide-api/test/effect/slack-interactions-verify.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-interactions-verify.vi.test.ts`, modified
 - `apps/riptide-api/test/effect/slack-markdown-to-mrkdwn.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-markdown-to-mrkdwn.vi.test.ts`
 - `apps/riptide-api/test/effect/slack-oauth-schema.vi.test.ts` is now `apps/openlayer-api/test/effect/slack-oauth-schema.vi.test.ts`, modified
 - `apps/riptide-api/test/effect/workspace-placement.vi.test.ts` is now `apps/openlayer-api/test/effect/workspace-placement.vi.test.ts`, modified
 - `apps/riptide-api/test/effect/workspace-setup-service.vi.test.ts` is now `apps/openlayer-api/test/effect/workspace-setup-service.vi.test.ts`, modified
 - `apps/riptide-api/test/fixtures/task-archive-diff-streams.ts` is now `apps/openlayer-api/test/fixtures/task-archive-diff-streams.ts`, modified
-- `apps/riptide-api/test/learning/collection-api-surface.test.ts` is now `apps/openlayer-api/test/learning/collection-api-surface.test.ts`, modified
-- `apps/riptide-api/test/learning/optimistic-mutations.test.ts` is now `apps/openlayer-api/test/learning/optimistic-mutations.test.ts`, modified
 - `apps/riptide-api/test/lib/connect-result-url.test.ts` is now `apps/openlayer-api/test/lib/connect-result-url.test.ts`, modified
 - `apps/riptide-api/test/lib/linear-status-progression.test.ts` is now `apps/openlayer-api/test/lib/linear-status-progression.test.ts`
 - `apps/riptide-api/test/lib/normalize-subpath.test.ts` is now `apps/openlayer-api/test/lib/normalize-subpath.test.ts`
@@ -1064,7 +1073,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-humanlayer-claude-plugin/skills/teleport/SKILL.md` is now `apps/openlayer-claude-plugin/skills/teleport/SKILL.md`, modified
 - `apps/riptide-humanlayer-claude-plugin/skills/teleport/references/secrets.md` is now `apps/openlayer-claude-plugin/skills/teleport/references/secrets.md`, modified
 - `apps/riptide-daemon/CLAUDE.md` is now `apps/openlayer-daemon/CLAUDE.md`, modified
-- `apps/riptide-daemon/package.json` is now `apps/openlayer-daemon/package.json`, modified
 - `apps/riptide-daemon/src/agents/claudecode/agents/codebase-analyzer.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/codebase-analyzer.ts`
 - `apps/riptide-daemon/src/agents/claudecode/agents/codebase-locator.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/codebase-locator.ts`
 - `apps/riptide-daemon/src/agents/claudecode/agents/codebase-pattern-finder.ts` is now `apps/openlayer-daemon/src/agents/claudecode/agents/codebase-pattern-finder.ts`
@@ -1548,7 +1556,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-electric-proxy/test/response-editor-collaboration-durable-streams.test.ts` is now `apps/openlayer-electric-proxy/test/response-editor-collaboration-durable-streams.test.ts`, modified
 - `apps/riptide-electric-proxy/test/response-editor-fixtures.ts` is now `apps/openlayer-electric-proxy/test/response-editor-fixtures.ts`, modified
 - `apps/riptide-electric-proxy/test/routing-beta-selection.test.ts` is now `apps/openlayer-electric-proxy/test/routing-beta-selection.test.ts`, modified
-- `apps/riptide-electric-proxy/test/runtime-canary.vi.test.ts` is now `apps/openlayer-electric-proxy/test/runtime-canary.vi.test.ts`
+- `apps/riptide-electric-proxy/test/runtime-canary.vi.test.ts` is now `apps/openlayer-electric-proxy/test/runtime-canary.vi.test.ts`, modified
 - `apps/riptide-electric-proxy/test/runtime-environment.test.ts` is now `apps/openlayer-electric-proxy/test/runtime-environment.test.ts`
 - `apps/riptide-electric-proxy/test/rust-durable-streams-compatibility.test.ts` is now `apps/openlayer-electric-proxy/test/rust-durable-streams-compatibility.test.ts`, modified
 - `apps/riptide-electric-proxy/test/server-port.test.ts` is now `apps/openlayer-electric-proxy/test/server-port.test.ts`, modified
@@ -1787,7 +1795,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/components/TaskSummary.tsx` is now `apps/openlayer-ui/src/components/TaskSummary.tsx`, modified
 - `apps/riptide-ui/src/components/Terminal/TerminalPanel.tsx` is now `apps/openlayer-ui/src/components/Terminal/TerminalPanel.tsx`, modified
 - `apps/riptide-ui/src/components/TokenUsageBadge.stories.tsx` is now `apps/openlayer-ui/src/components/TokenUsageBadge.stories.tsx`
-- `apps/riptide-ui/src/components/TokenUsageBadge.tsx` is now `apps/openlayer-ui/src/components/TokenUsageBadge.tsx`, modified
 - `apps/riptide-ui/src/components/TrashDropdown.tsx` is now `apps/openlayer-ui/src/components/TrashDropdown.tsx`, modified
 - `apps/riptide-ui/src/components/UndoNotificationHandler.tsx` is now `apps/openlayer-ui/src/components/UndoNotificationHandler.tsx`, modified
 - `apps/riptide-ui/src/components/UnreadSessionsTracker.tsx` is now `apps/openlayer-ui/src/components/UnreadSessionsTracker.tsx`, modified
@@ -1838,8 +1845,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/components/comment-delivery/useSessionDeliveryCapability.test.ts` is now `apps/openlayer-ui/src/components/comment-delivery/useSessionDeliveryCapability.test.ts`, modified
 - `apps/riptide-cloud/src/components/stories/ConnectResultView.stories.tsx` is now `apps/openlayer-ui/src/components/connect/ConnectResultView.stories.tsx`, modified
 - `apps/riptide-cloud/src/components/ConnectResultView.tsx` is now `apps/openlayer-ui/src/components/connect/ConnectResultView.tsx`, modified
-- `apps/riptide-ui/src/components/continue-editor-focus-policy.test.ts` is now `apps/openlayer-ui/src/components/continue-editor-focus-policy.test.ts`
-- `apps/riptide-ui/src/components/continue-editor-focus-policy.ts` is now `apps/openlayer-ui/src/components/continue-editor-focus-policy.ts`
 - `apps/riptide-ui/src/components/continue-session-input-utils.ts` is now `apps/openlayer-ui/src/components/continue-session-input-utils.ts`
 - `apps/riptide-ui/src/components/conversation-stream/AgentGroupEventRow.stories.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/AgentGroupEventRow.stories.tsx`, modified
 - `apps/riptide-ui/src/components/conversation-stream/AgentGroupEventRow.tsx` is now `apps/openlayer-ui/src/components/conversation-stream/AgentGroupEventRow.tsx`, modified
@@ -2333,7 +2338,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/hooks/live-queries/useArtifactDownloadUrls.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useArtifactDownloadUrls.ts`, modified
 - `apps/riptide-ui/src/hooks/live-queries/useDraftSessions.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftSessions.ts`, modified
 - `apps/riptide-ui/src/hooks/live-queries/useDraftSessionsCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftSessionsCount.ts`, modified
-- `apps/riptide-ui/src/hooks/live-queries/useDraftTasks.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftTasks.ts`, modified
 - `apps/riptide-ui/src/hooks/live-queries/useDraftTasksCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useDraftTasksCount.ts`, modified
 - `apps/riptide-ui/src/hooks/live-queries/useExistingSessionForNextStep.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useExistingSessionForNextStep.ts`, modified
 - `apps/riptide-ui/src/hooks/live-queries/useFilteredTasksCount.ts` is now `apps/openlayer-ui/src/hooks/live-queries/useFilteredTasksCount.ts`, modified
@@ -2455,7 +2459,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/hooks/task-detail/useTaskOwnerDisplay.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskOwnerDisplay.ts`, modified
 - `apps/riptide-ui/src/hooks/task-detail/useTaskSessionsTable.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskSessionsTable.ts`, modified
 - `apps/riptide-ui/src/hooks/task-detail/useTaskTerminal.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskTerminal.ts`, modified
-- `apps/riptide-ui/src/hooks/task-detail/useTaskWorkflowInfo.ts` is now `apps/openlayer-ui/src/hooks/task-detail/useTaskWorkflowInfo.ts`, modified
 - `apps/riptide-ui/src/hooks/terminal/useTerminalSession.test.tsx` is now `apps/openlayer-ui/src/hooks/terminal/useTerminalSession.test.tsx`, modified
 - `apps/riptide-ui/src/hooks/terminal/useTerminalSession.ts` is now `apps/openlayer-ui/src/hooks/terminal/useTerminalSession.ts`, modified
 - `apps/riptide-ui/src/hooks/use-coding-agent-auth.test.tsx` is now `apps/openlayer-ui/src/hooks/use-coding-agent-auth.test.tsx`, modified
@@ -2548,7 +2551,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/hooks/useTaskIdFromRouteParams.ts` is now `apps/openlayer-ui/src/hooks/useTaskIdFromRouteParams.ts`, modified
 - `apps/riptide-ui/src/hooks/useTaskSettings.ts` is now `apps/openlayer-ui/src/hooks/useTaskSettings.ts`, modified
 - `apps/riptide-ui/src/hooks/useTaskTableHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useTaskTableHotkeys.ts`, modified
-- `apps/riptide-ui/src/hooks/useTasksByRecency.ts` is now `apps/openlayer-ui/src/hooks/useTasksByRecency.ts`, modified
 - `apps/riptide-ui/src/hooks/useTitleAutoGenerate.ts` is now `apps/openlayer-ui/src/hooks/useTitleAutoGenerate.ts`, modified
 - `apps/riptide-ui/src/hooks/useViewportFileDropTarget.ts` is now `apps/openlayer-ui/src/hooks/useViewportFileDropTarget.ts`, modified
 - `apps/riptide-ui/src/hotkeysCatalog.test.ts` is now `apps/openlayer-ui/src/hotkeysCatalog.test.ts`
@@ -2694,7 +2696,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/lib/viewport-file-drop.test.ts` is now `apps/openlayer-ui/src/lib/viewport-file-drop.test.ts`
 - `apps/riptide-ui/src/lib/viewport-file-drop.ts` is now `apps/openlayer-ui/src/lib/viewport-file-drop.ts`, modified
 - `apps/riptide-ui/src/lib/workflow-auto-advance.test.ts` is now `apps/openlayer-ui/src/lib/workflow-auto-advance.test.ts`, modified
-- `apps/riptide-ui/src/lib/workflow-auto-advance.ts` is now `apps/openlayer-ui/src/lib/workflow-auto-advance.ts`, modified
 - `apps/riptide-ui/src/lib/workflow-phases.test.ts` is now `apps/openlayer-ui/src/lib/workflow-phases.test.ts`
 - `apps/riptide-ui/src/lib/workflow-phases.ts` is now `apps/openlayer-ui/src/lib/workflow-phases.ts`, modified
 - `apps/riptide-ui/src/lib/workspace-config-schema.ts` is now `apps/openlayer-ui/src/lib/workspace-config-schema.ts`, modified
@@ -3119,5 +3120,3 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `packages/ui/src/styles/historical-riptide-themes.css` is now `packages/ui/src/styles/historical-openlayer-themes.css`, modified
 - `ci-scripts/bun-binary-entitlements.plist` is now `scripts/bun-binary-entitlements.plist`
 - `ci-scripts/embed-photon-wasm.test.ts` is now `scripts/bun-build-plugins/embed-photon-wasm.test.ts`, modified
-- `ci-scripts/service-test-concurrency.test.ts` is now `scripts/service-test-concurrency.test.ts`
-- `ci-scripts/service-test-concurrency.ts` is now `scripts/service-test-concurrency.ts`
