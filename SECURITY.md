@@ -1,6 +1,6 @@
 # Security
 
-Please report vulnerabilities privately. Use GitHub's [private vulnerability reporting](https://github.com/thisisnotcamilo/openlayer/security/advisories/new). A vulnerability that also affects upstream belongs with [humanlayer/humanlayer](https://github.com/humanlayer/humanlayer/security/advisories/new) too.
+Please report vulnerabilities privately. Use GitHub's [private vulnerability reporting](https://github.com/thisisnotcamilo/openlayer/security/advisories/new).
 
 Include what you found, how to reproduce it, and what it lets someone do. openlayer has one maintainer, who answers reports on a best-effort basis with no promised response time.
 
