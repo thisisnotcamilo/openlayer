@@ -41,6 +41,10 @@ repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
 dumper="$repo_root/apps/openlayer-tui/scripts/$name-parity/dump-goldens.ts"
 committed=("${committed[@]/#/$repo_root/packages/openlayer-client-rs/}")
 
+# The slash-command dumper imports a web module that throws at load without a sync origin. Nothing is
+# fetched from it, so the check needs no .env.
+export VITE_PUBLIC_SYNC_ORIGIN=http://sync.invalid
+
 command -v bun >/dev/null || { echo "check-parity $name: bun is required" >&2; exit 1; }
 command -v cargo >/dev/null || { echo "check-parity $name: cargo is required" >&2; exit 1; }
 
