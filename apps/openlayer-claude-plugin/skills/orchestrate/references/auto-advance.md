@@ -6,7 +6,7 @@ When a session finishes a phase, openlayer can start the next phase's session on
 | --- | --- | --- |
 | `--auto-advance-questions-to-research` | research questions | research |
 | `--auto-advance-research-to-design` | research | design discussion; for `prd_tdd`, the product requirements doc |
-| `--auto-advance-plan-to-worktree` | plan | implementation (the worktree already exists) |
+| `--auto-advance-after-plan` | plan | implementation (the worktree already exists) |
 | `--auto-advance-worktree-to-implementation` | worktree setup | implementation |
 | `--auto-advance-implementation-to-pr` | implementation | PR description |
 

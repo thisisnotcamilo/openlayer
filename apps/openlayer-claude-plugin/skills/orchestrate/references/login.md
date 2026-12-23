@@ -6,7 +6,7 @@ Check the CLI and whether it already has a working session:
 
 ```bash
 openlayer --version
-openlayer api sync online-hosts --limit 1
+openlayer api sync v2 online-hosts --limit 1
 ```
 
 If this prints `Not logged in`, run the login in a tmux window, because it waits for a browser:

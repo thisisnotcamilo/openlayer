@@ -11,7 +11,6 @@ The remote session is a new session in the same task. It does not resume this co
 
 Before asking anything, collect:
 
-- Stage: use `prod` unless `OPENLAYER_SESSION_URL` or the user points elsewhere.
 - Session, task, task slug, workspace, and host IDs, plus the coding agent, provider, model, effort, and permission mode: read them from the `<openlayer_session>` block in your system prompt.
 - Task directory: `.openlayer/tasks/<task-slug>/`.
 - Git: branch, `git status`, and the remote to push to (for example `origin` or `upstream`). If there is only one remote, use it.
@@ -35,9 +34,8 @@ Then ask one message covering only what is still unknown:
    - Existing machine over SSH or Tailscale (for example a Mac mini)
 2. How to reach the host (SSH alias, user, provider account or project).
 3. Which agents to install and sign in: Claude Code, Codex, or both. Default to the agent running this session.
-4. Stage, if it is not clear.
-5. Which remote to push to, if there is more than one. List them and mark the branch's tracking remote, if any.
-6. Which secret files to copy. List each file with its key count and your advice (copy, skip, or ask), and flag keys that look tied to this machine or to production. Name keys; never show values.
+4. Which remote to push to, if there is more than one. List them and mark the branch's tracking remote, if any.
+5. Which secret files to copy. List each file with its key count and your advice (copy, skip, or ask), and flag keys that look tied to this machine or to production. Name keys; never show values.
 
 If the worktree is dirty, say in the same message: "Uncommitted changes will be committed and pushed to `<branch>` before the move." Do not ask a separate question about it.
 
@@ -49,7 +47,6 @@ If the user gives reusable answers that are not in `teleport.json`, offer to sav
 
 ```json
 {
-  "stage": "prod",
   "compute": "freestyle",
   "host": "my-dev-vm",
   "access": "freestyle-ssh",
@@ -79,20 +76,22 @@ Use the provider CLIs already signed in on this machine. Check `--help` when uns
 
 Run every interactive step in a named tmux session on the host (`hl-auth`, `hl-claude`, `hl-codex`, `hl-gh`, `hl-daemon`). Read the pane with `tmux capture-pane -p`, show the user any URL or code, and send their answers with `tmux send-keys`.
 
-1. Install missing tools: `tmux`, `git`, Node or Bun, `@openlayer/cli`, and the chosen agents.
-2. Update the openlayer CLI, Claude Code, and `gh` to the latest version, even if they are already installed. Base images often ship old copies.
+1. Install missing tools: `tmux`, `git`, Node or Bun, the openlayer CLI, and the chosen agents.
+2. Install the openlayer CLI built for this instance, then update Claude Code and `gh`, even if they are already installed. Base images often ship old copies.
+
+   The CLI has the instance's origins built in, so do not install it from npm. If the remote host has the same OS and CPU as this one, copy the binary `command -v openlayer` finds here. Otherwise ask the user for the build for that platform, which the instance operator makes. Install it on the host:
 
    ```bash
-   bun add -g @openlayer/cli@latest                # or npm install -g @openlayer/cli@latest
+   mkdir -p ~/.local/bin && install -m 0755 <copied binary> ~/.local/bin/openlayer
    curl -fsSL https://claude.ai/install.sh | bash   # installs to ~/.local/bin and keeps itself updated
    sudo apt-get update && sudo apt-get install -y --only-upgrade gh   # or brew upgrade gh
    ```
 
-   Put `~/.local/bin` and the openlayer CLI's directory first on `PATH`, then check that `command -v openlayer claude gh` finds the new copies.
+   Put `~/.local/bin` first on `PATH`, then check that `command -v openlayer claude gh` finds the new copies.
 3. openlayer login: `openlayer login`. If it says the account is not a member of this server's team, ask the user to get an invite from an admin.
 4. Agent login:
    - Claude Code: `claude`, then finish the login. Test with `claude -p hi`.
-   - Codex: `openlayer agents auth codex login` (stage flag before `agents`), and pick device code. Do not use `codex login`: openlayer keeps its own Codex credentials, so the Codex CLI login does not reach openlayer sessions. Check with `openlayer agents auth codex status`, then test with a short `openlayer codelayer` prompt.
+   - Codex: `openlayer agents auth codex login`, and pick device code. Do not use `codex login`: openlayer keeps its own Codex credentials, so the Codex CLI login does not reach openlayer sessions. Check with `openlayer agents auth codex status`, then test with a short `openlayer codelayer` prompt.
 5. GitHub: `gh auth status`; if signed out, run `gh auth login` and finish the device flow. Then `gh auth setup-git`.
 6. If the task has no workspace ID, clone the repo on the host and check out the pushed branch. Note the clone path; the session launches there.
 7. If the task has a workspace ID, do not clone by hand. Tell openlayer where each repository comes from on the new host, after the daemon is running (step 5) and you have its host ID:
@@ -110,9 +109,9 @@ Run every interactive step in a named tmux session on the host (`hl-auth`, `hl-c
 
 You start the daemon. Never leave this step to the user.
 
-1. If a daemon for this stage is already running and healthy, reuse it.
+1. If a daemon for this instance is already running and healthy, reuse it.
 2. Linux with a user systemd and a saved `openlayer login`: follow [references/systemd.md](references/systemd.md).
-3. Otherwise (macOS, no systemd, short-lived sandbox): run `openlayer daemon launch` (with the stage flag) in tmux session `hl-daemon`.
+3. Otherwise (macOS, no systemd, short-lived sandbox): run `openlayer daemon launch` in tmux session `hl-daemon`.
 
 Wait for the startup logs to show the daemon is ready. Read the host ID from `~/.openlayer/openlayer/host_id` on the remote host.
 
@@ -153,7 +152,7 @@ openlayer api sessions launch \
 Then poll the new session's `status` until the daemon moves it to `launching`, `running`, or `ready_for_input`, or it fails:
 
 ```bash
-openlayer api sync sessions --where '{"type":"comparison","field":["id"],"operator":"eq","value":"<new-session-id>"}'
+openlayer api sync v2 sessions --where '{"type":"comparison","field":["id"],"operator":"eq","value":"<new-session-id>"}'
 ```
 
 `--title` takes a JSON value in both commands, so wrap it in both quote styles as shown.
@@ -189,8 +188,8 @@ Give the user:
 
 Say what failed, show the error, list the steps to fix it, and offer to run them. Common cases:
 
-- Expired login, or a daemon credential with no readable identity: run `openlayer login` again with the stage flag.
-- Daemon already running for this stage: reuse it, or stop it first if it is unhealthy.
+- Expired login, or a daemon credential with no readable identity: run `openlayer login` again.
+- Daemon already running for this instance: reuse it, or stop it first if it is unhealthy.
 - `HOST_NOT_AUTHORIZED`: the host ID does not match a daemon signed in as this user.
 - `REPOSITORY_SOURCES_REQUIRED`: the new host has no saved source for a repository. Save one with `projects v2 repository-sources upsert` (step 4.7), then launch again.
 - Setup error saying unpublished commits are not transferred: the pinned commit was never pushed. Push it to the project's remote, then retry setup.

@@ -11,7 +11,7 @@ A task has no status of its own. Its sessions do. To show the latest session's s
 
 ```bash
 ids=$(jq -r '[.rows[] | select(.archived | not) | .id] | join(",")' /tmp/hl-tasks.json)
-openlayer api sync sessions --task-id "$ids" --limit 1000 > /tmp/hl-sessions.json
+openlayer api sync v2 sessions --task-id "$ids" --limit 1000 > /tmp/hl-sessions.json
 jq -r '.rows | group_by(.task_id)[] | sort_by(.created_at | tonumber) | last | [.task_id, .status, .title] | @tsv' /tmp/hl-sessions.json
 ```
 

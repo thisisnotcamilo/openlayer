@@ -12,7 +12,7 @@ jq -r '.artifacts[] | [.fileName, .storageType, .fileSizeBytes] | @tsv' /tmp/hl-
 `artifacts list` returns no IDs. To delete, you need the ID from the sync metadata:
 
 ```bash
-openlayer api sync artifacts-metadata --task-id <task id> > /tmp/hl-artifact-meta.json
+openlayer api sync v2 artifacts-metadata --task-id <task id> > /tmp/hl-artifact-meta.json
 jq -r '.rows[] | select(.is_deleted | not) | [.id, .file_name] | @tsv' /tmp/hl-artifact-meta.json
 ```
 
@@ -24,7 +24,7 @@ Text:
 
 ```bash
 content="$(cat "<path>"; printf x)"; content="${content%x}"
-openlayer api artifacts upsert --task-id <task id> --file-name "<file name>" --content "$content"
+openlayer api uploads upsert-text --task-id <task id> --file-name "<file name>" --content "$content"
 ```
 
 Binary, or text over about 1 MB, which is too long for one command-line argument:
@@ -34,14 +34,17 @@ f="<path>"
 size=$(wc -c < "$f" | tr -d ' ')
 hash=$(shasum -a 256 "$f" | cut -d' ' -f1)
 type=$(file --brief --mime-type "$f")
-openlayer api artifacts create-upload --task-id <task id> --file-name "<file name>" \
-  --content-type "$type" --content-hash "$hash" --file-size-bytes "$size" > /tmp/hl-upload.json
-curl -sS -f -X PUT -H "Content-Type: $type" --data-binary @"$f" "$(jq -r .uploadUrl /tmp/hl-upload.json)"
+openlayer api uploads get-presigned-url --task-id <task id> --file-name "<file name>" \
+  --content-type "$type" > /tmp/hl-upload.json
+curl -sS -f -X PUT -H "Content-Type: $type" --data-binary @"$f" "$(jq -r .uploadUrl /tmp/hl-upload.json)" && \
+openlayer api uploads create --task-id <task id> --file-name "<file name>" \
+  --content-type "$type" --content-hash "$hash" --file-size-bytes "$size"
 ```
 
 - The `printf x` keeps trailing newlines, which `$(...)` would drop.
-- `upsert` replaces an artifact with the same name and keeps the old one as a version. Its output says `"created": false` when it replaced one.
+- `upsert-text` replaces an artifact with the same name and keeps the old one as a version. Its output says `"created": false` when it replaced one.
 - The `Content-Type` header must match `--content-type`.
+- `uploads create` records the artifact, so run it only after the file is uploaded.
 
 ## Copy to another task
 
@@ -50,7 +53,7 @@ Text: read the content, then upsert it into the other task.
 ```bash
 openlayer api artifacts get --task-id <from task id> --file-name "<file name>" > /tmp/hl-artifact.json
 content="$(jq -j .content /tmp/hl-artifact.json; printf x)"; content="${content%x}"
-openlayer api artifacts upsert --task-id <to task id> --file-name "<file name>" --content "$content"
+openlayer api uploads upsert-text --task-id <to task id> --file-name "<file name>" --content "$content"
 ```
 
 Binary: `get` returns a `downloadUrl` instead of `content`. Download the file, then upload it as a binary file above.

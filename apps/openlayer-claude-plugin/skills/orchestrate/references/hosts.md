@@ -1,7 +1,7 @@
 # Find an online host
 
 ```bash
-openlayer api sync online-hosts --limit 20 > /tmp/hl-hosts.json
+openlayer api sync v2 online-hosts --limit 20 > /tmp/hl-hosts.json
 jq -r '.rows[] | select(.status == "online") | [.host_id, .host_name, .daemon_version] | @tsv' /tmp/hl-hosts.json
 ```
 

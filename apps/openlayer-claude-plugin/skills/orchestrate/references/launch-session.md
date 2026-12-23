@@ -40,13 +40,13 @@ openlayer api sessions launch \
 
 ## Choices for both
 
-- `--coding-agent` takes `claude`, `codelayer`, `fold`, or `opencode`. `--model` defaults to `opus`.
+- `--coding-agent` takes `claude`, `codelayer`, or `fold`. `--model` defaults to `opus`.
 - `--permissions-mode` takes `default`, `accept_edits`, `auto`, or `bypass`. Confirm `bypass` with the user before you use it.
 
 A new session starts as `ready_for_launch`. The host picks it up within a few seconds. Check it:
 
 ```bash
-openlayer api sync sessions --task-id <task id> --limit 10 > /tmp/hl-sessions.json
+openlayer api sync v2 sessions --task-id <task id> --limit 10 > /tmp/hl-sessions.json
 jq -r '.rows[] | [.id, .status, .working_directory, (.error_message // "")] | @tsv' /tmp/hl-sessions.json
 ```
 
