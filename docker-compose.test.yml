@@ -68,7 +68,53 @@ services:
       timeout: 5s
       retries: 30
 
+  # Only scripts/test-zitadel-contract.ts uses it. The environment follows deploy/compose.yaml.
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v4.20.2@sha256:d7ffdecfe037940beeae24c8bb32a420b2adc67fab7bc51554bdae58f9624ef3
+    # The bootstrap volume is created root-owned; FirstInstance writes the two PATs into it.
+    user: "0"
+    command: start-from-init --masterkey openlayer_test_masterkey_32bytes
+    ports:
+      - "127.0.0.1::8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ZITADEL_PORT: 8080
+      ZITADEL_EXTERNALDOMAIN: auth.test.localhost
+      ZITADEL_EXTERNALPORT: 443
+      ZITADEL_EXTERNALSECURE: "true"
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_DATABASE_POSTGRES_HOST: postgres
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: ${DEVSTACK_TEST_POSTGRES_PASSWORD:-openlayer_test_password}
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: ${DEVSTACK_TEST_POSTGRES_PASSWORD:-openlayer_test_password}
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: openlayer
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: openlayer-provisioner
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: openlayer provisioner (IAM_OWNER)
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/provisioner.pat
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Automatically Initialized IAM_LOGIN_CLIENT
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://auth.test.localhost/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://auth.test.localhost/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://auth.test.localhost/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_TELEMETRY_ENABLED: "false"
+      ZITADEL_MACHINE_IDENTIFICATION_WEBHOOK_ENABLED: "false"
+    volumes:
+      - openlayer_test_zitadel_bootstrap:/zitadel/bootstrap
+
 volumes:
+  # The project name scopes it, and it must live as long as the Postgres volume that holds the PATs' accounts.
+  openlayer_test_zitadel_bootstrap:
   openlayer_test_postgres_data:
     name: ${DEVSTACK_TEST_POSTGRES_VOLUME:-openlayer_test_postgres_data}
   openlayer_test_durable_streams_data:
