@@ -28,7 +28,7 @@ openlayer is a [Turborepo](https://turborepo.com) monorepo that uses [Bun](https
 
 ## Set up
 
-You need [Bun](https://bun.sh) at the version `packageManager` in `package.json` names, Docker, and [Caddy](https://caddyserver.com) on your `PATH`. The local stack and its tests run Caddy. Changes to `apps/openlayer-native` also need Rust.
+You need [Bun](https://bun.sh) at the version `packageManager` in `package.json` names, Docker, and [Caddy](https://caddyserver.com) on your `PATH`. The local stack and its tests run Caddy. The checks also need Rust from [rustup](https://rustup.rs), which installs the version and components `rust-toolchain.toml` names, and on Linux the `libfontconfig1-dev` package. `bun run check:rust-deny` needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny).
 
 ```
 bun install

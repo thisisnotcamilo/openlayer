@@ -4,7 +4,8 @@
 FROM ubuntu:22.04 AS build
 
 ARG BUN_VERSION=1.4.5
-ARG RUST_VERSION=stable
+# Matches rust-toolchain.toml, so a build in the mounted repo downloads no second toolchain.
+ARG RUST_VERSION=1.98
 
 ENV DEBIAN_FRONTEND=noninteractive \
     RUSTUP_HOME=/opt/rustup \
@@ -20,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libdbus-1-dev desktop-file-utils xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST_VERSION" \
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST_VERSION" --component clippy --component rustfmt \
     && curl -fsSL https://bun.sh/install | bash -s "bun-v$BUN_VERSION" \
     && mkdir -p "$CARGO_HOME/registry" "$CARGO_HOME/git" \
     && chmod -R a+rwX "$CARGO_HOME" "$RUSTUP_HOME" "$BUN_INSTALL"
