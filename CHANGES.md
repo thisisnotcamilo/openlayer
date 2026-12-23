@@ -6,8 +6,6 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 
 - `.claude/hooks/block-test-output-filtering.sh`
 - `.claude/settings.json`
-- `.claude/skills/agent-browser/SKILL.md`
-- `.claude/skills/agent-browser/references/authentication.md`
 - `.claude/skills/bump-version/SKILL.md`
 - `.claude/skills/effect-program-design/SKILL.md`
 - `.claude/skills/effect-program-design/references/BOUNDARIES_PERSISTENCE.md`
@@ -18,12 +16,14 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `.claude/skills/effect-program-design/references/RESOURCES_CONCURRENCY.md`
 - `.claude/skills/effect-program-design/references/SCHEDULING_WORKERS.md`
 - `.claude/skills/effect-program-design/references/SCHEMA_DATA_MODELING.md`
+- `.claude/skills/effect-program-design/references/SERVICES_LAYERS.md`
 - `.claude/skills/effect-program-design/references/STREAMS.md`
-- `.claude/skills/migrate-orpc-to-effect/SKILL.md`
+- `.claude/skills/no-use-effect/SKILL.md`
+- `.claude/skills/react-doctor/SKILL.md`
+- `.claude/skills/react-doctor/references/explain.md`
 - `.claude/skills/storybook/SKILL.md`
 - `.claude/skills/test-it-locally/SKILL.md`
 - `.claude/skills/test-it-locally/references/devstack.md`
-- `.claude/skills/test-it-locally/references/local-cli-testing/SKILL.md`
 - `.claude/skills/test-it-locally/references/shared-test-user.md`
 - `.claude/skills/ui-copy/SKILL.md`
 - `.dockerignore`
@@ -603,10 +603,9 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `vendor/effect-orpc/package.json`
 - `vitest.config.ts`
 
-## Renamed (2515)
+## Renamed (2510)
 
 - `src/test/learning/bash-output-spooling-hook.test.ts` is now `.claude/hooks/block-test-output-filtering.test.ts`, modified
-- `.claude/skills/sync/durable-streams-yjs/SKILL.md` is now `.claude/skills/durable-streams-yjs/SKILL.md`
 - `.humanlayer/workspace.json` is now `.openlayer/workspace.json`, modified
 - `apps/riptide-api/src/db/create-session-for-launch.ts` is now `apps/openlayer-api/src/db/create-session-for-launch.ts`, modified
 - `apps/riptide-api/src/db/db.ts` is now `apps/openlayer-api/src/db/db.ts`, modified
@@ -1595,13 +1594,11 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-native/src/shell_env.rs` is now `apps/openlayer-native/src/shell_env.rs`, modified
 - `apps/riptide-native/src/workspace_setup.rs` is now `apps/openlayer-native/src/workspace_setup.rs`, modified
 - `apps/riptide-native/tauri.conf.json` is now `apps/openlayer-native/tauri.conf.json`, modified
-- `apps/riptide-rpi-claude-plugin/.claude-plugin/marketplace.json` is now `apps/openlayer-rpi-claude-plugin/.claude-plugin/marketplace.json`, modified
-- `apps/riptide-rpi-claude-plugin/.claude-plugin/plugin.json` is now `apps/openlayer-rpi-claude-plugin/.claude-plugin/plugin.json`, modified
 - `apps/riptide-rpi-claude-plugin/.gitignore` is now `apps/openlayer-rpi-claude-plugin/.gitignore`
 - `apps/riptide-rpi-claude-plugin/LICENSE` is now `apps/openlayer-rpi-claude-plugin/LICENSE`
-- `apps/riptide-rpi-claude-plugin/skills/ci-commit/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/ci-commit/SKILL.md`
+- `apps/riptide-rpi-claude-plugin/skills/ci-commit/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/ci-commit/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/configure-workspaces/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/configure-workspaces/SKILL.md`, modified
-- `apps/riptide-pi-extension/skills/create-design-discussion/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-design-discussion/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/create-design-discussion/references/design_discussion_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/references/design_discussion_final_answer.md`
 - `apps/riptide-pi-extension/skills/create-design-discussion/references/design_discussion_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/references/design_discussion_final_answer_resolved.md`
 - `apps/riptide-pi-extension/skills/create-design-discussion/references/design_discussion_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-design-discussion/references/design_discussion_template.md`
@@ -1612,50 +1609,48 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-rpi-claude-plugin/skills/create-plan/references/plan_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-plan/references/plan_template.md`
 - `apps/riptide-pi-extension/skills/create-prd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/create-prd/references/prd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/references/prd_final_answer_resolved.md`
-- `apps/riptide-pi-extension/skills/create-prd/references/prd_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/references/prd_template.md`, modified
-- `apps/riptide-pi-extension/skills/create-research-questions/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-prd/references/prd_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-prd/references/prd_template.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-research-questions/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/create-research-questions/references/research_questions_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/references/research_questions_final_answer.md`
 - `apps/riptide-pi-extension/skills/create-research-questions/references/research_questions_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research-questions/references/research_questions_template.md`
-- `apps/riptide-pi-extension/skills/create-research/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-research/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/create-research/references/research_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/references/research_final_answer.md`
 - `apps/riptide-pi-extension/skills/create-research/references/research_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-research/references/research_template.md`
-- `apps/riptide-pi-extension/skills/create-structure-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-structure-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_final_answer.md`
 - `apps/riptide-pi-extension/skills/create-structure-outline/references/structure_outline_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_final_answer_in_worktree.md`
-- `apps/riptide-pi-extension/skills/create-structure-outline/references/structure_outline_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_template.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-structure-outline/references/structure_outline_template.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/create-tdd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/SKILL.md`, modified
-- `apps/riptide-pi-extension/skills/create-tech-design/references/artifact_template.html` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/artifact_template.html`, modified
+- `apps/riptide-pi-extension/skills/iterate-tech-design/references/artifact_template.html` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/artifact_template.html`, modified
 - `apps/riptide-rpi-claude-plugin/skills/create-tdd/references/tdd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/tdd_final_answer_resolved.md`
 - `apps/riptide-rpi-claude-plugin/skills/create-tdd/references/tdd_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/create-tdd/references/tdd_template.md`
 - `apps/riptide-rpi-claude-plugin/skills/describe-pr/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/describe-pr/references/describe_pr_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/references/describe_pr_final_answer.md`, modified
 - `apps/riptide-pi-extension/skills/describe-pr/references/pr_description_template.md` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/references/pr_description_template.md`, modified
-- `apps/riptide-pi-extension/skills/describe-pr/references/pr_walkthrough_example.html` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/references/pr_walkthrough_example.html`, modified
-- `apps/riptide-rpi-claude-plugin/skills/describe-pr/scripts/inject-walkthrough-diffs.sh` is now `apps/openlayer-rpi-claude-plugin/skills/describe-pr/scripts/inject-walkthrough-diffs.sh`, modified
 - `apps/riptide-rpi-claude-plugin/skills/implement-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-outline/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/implement-outline/references/implement_outline_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-outline/references/implement_outline_final_answer.md`
-- `apps/riptide-pi-extension/skills/implement-plan/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-plan/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/implement-plan/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-plan/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/implement-plan/references/implement_plan_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/implement-plan/references/implement_plan_final_answer.md`
-- `apps/riptide-rpi-claude-plugin/skills/iterate-design-discussion/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-design-discussion/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/iterate-design-discussion/references/design_discussion_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/references/design_discussion_final_answer.md`
 - `apps/riptide-pi-extension/skills/iterate-design-discussion/references/design_discussion_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-design-discussion/references/design_discussion_final_answer_resolved.md`
-- `apps/riptide-pi-extension/skills/iterate-implementation/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-implementation/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-implementation/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-implementation/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/iterate-implementation/references/iterate_implementation_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-implementation/references/iterate_implementation_final_answer.md`
 - `apps/riptide-rpi-claude-plugin/skills/iterate-plan/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer.md`
 - `apps/riptide-rpi-claude-plugin/skills/create-plan/references/plan_final_answer_disabled.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_disabled.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-plan/references/plan_final_answer_in_worktree.md`
-- `apps/riptide-pi-extension/skills/iterate-prd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-prd/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-prd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-prd/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/iterate-prd/references/prd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-prd/references/prd_final_answer_resolved.md`
-- `apps/riptide-pi-extension/skills/iterate-research-questions/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research-questions/SKILL.md`, modified
+- `apps/riptide-rpi-claude-plugin/skills/iterate-research-questions/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research-questions/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/iterate-research-questions/references/research_questions_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research-questions/references/research_questions_final_answer.md`
-- `apps/riptide-rpi-claude-plugin/skills/iterate-research/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research/SKILL.md`, modified
+- `apps/riptide-pi-extension/skills/iterate-research/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research/SKILL.md`, modified
 - `apps/riptide-pi-extension/skills/iterate-research/references/research_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-research/references/research_final_answer.md`
 - `apps/riptide-pi-extension/skills/iterate-structure-outline/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-structure-outline/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/iterate-structure-outline/references/structure_outline_final_answer.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-structure-outline/references/structure_outline_final_answer.md`
 - `apps/riptide-pi-extension/skills/iterate-structure-outline/references/structure_outline_final_answer_in_worktree.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-structure-outline/references/structure_outline_final_answer_in_worktree.md`
 - `apps/riptide-rpi-claude-plugin/skills/iterate-tdd/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/SKILL.md`, modified
-- `apps/riptide-pi-extension/skills/iterate-tech-design/references/artifact_template.html` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/references/artifact_template.html`, modified
+- `apps/riptide-rpi-claude-plugin/skills/create-tdd/references/artifact_template.html` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/references/artifact_template.html`, modified
 - `apps/riptide-rpi-claude-plugin/skills/iterate-tdd/references/tdd_final_answer_resolved.md` is now `apps/openlayer-rpi-claude-plugin/skills/iterate-tdd/references/tdd_final_answer_resolved.md`
 - `apps/riptide-rpi-claude-plugin/skills/review-artifact-comments/SKILL.md` is now `apps/openlayer-rpi-claude-plugin/skills/review-artifact-comments/SKILL.md`, modified
 - `apps/riptide-rpi-claude-plugin/skills/review-artifact-comments/references/comment_xml_format.md` is now `apps/openlayer-rpi-claude-plugin/skills/review-artifact-comments/references/comment_xml_format.md`
@@ -1816,7 +1811,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/components/app/LeftSidebarToggleButton.tsx` is now `apps/openlayer-ui/src/components/app/LeftSidebarToggleButton.tsx`, modified
 - `apps/riptide-ui/src/components/artifact-sharing/ArtifactSharingDialog.tsx` is now `apps/openlayer-ui/src/components/artifact-sharing/ArtifactSharingDialog.tsx`, modified
 - `apps/riptide-ui/src/components/artifact-sharing/ArtifactSharingDialogHost.tsx` is now `apps/openlayer-ui/src/components/artifact-sharing/ArtifactSharingDialogHost.tsx`, modified
-- `apps/riptide-ui/src/components/artifact-viewer-v2/ArtifactVersionSelectors.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ArtifactVersionSelectors.tsx`, modified
+- `apps/riptide-cloud/src/components/artifact-viewer-v2/ArtifactVersionSelectors.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ArtifactVersionSelectors.tsx`, modified
 - `apps/riptide-ui/src/components/artifact-viewer-v2/ArtifactViewerV2.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ArtifactViewerV2.tsx`, modified
 - `apps/riptide-ui/src/components/artifact-viewer-v2/ReadonlyArtifactViewerV2.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/ReadonlyArtifactViewerV2.tsx`, modified
 - `apps/riptide-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentComposer.tsx` is now `apps/openlayer-ui/src/components/artifact-viewer-v2/comments/ArtifactCommentComposer.tsx`, modified
@@ -2510,7 +2505,7 @@ openlayer is a modified fork of [humanlayer/humanlayer](https://github.com/human
 - `apps/riptide-ui/src/hooks/useLeftNavHotkeys.ts` is now `apps/openlayer-ui/src/hooks/useLeftNavHotkeys.ts`
 - `apps/riptide-ui/src/hooks/useLocalTaskArtifactDirectory.ts` is now `apps/openlayer-ui/src/hooks/useLocalTaskArtifactDirectory.ts`, modified
 - `apps/riptide-ui/src/hooks/useMinuteClock.ts` is now `apps/openlayer-ui/src/hooks/useMinuteClock.ts`
-- `apps/riptide-cloud/src/hooks/useMountEffect.ts` is now `apps/openlayer-ui/src/hooks/useMountEffect.ts`, modified
+- `apps/riptide-ui/src/hooks/useMountEffect.ts` is now `apps/openlayer-ui/src/hooks/useMountEffect.ts`, modified
 - `apps/riptide-ui/src/hooks/useMultiplayerPromptingActions.ts` is now `apps/openlayer-ui/src/hooks/useMultiplayerPromptingActions.ts`, modified
 - `apps/riptide-ui/src/hooks/useMultiplayerPromptingNow.ts` is now `apps/openlayer-ui/src/hooks/useMultiplayerPromptingNow.ts`, modified
 - `apps/riptide-ui/src/hooks/useNetworkStatus.ts` is now `apps/openlayer-ui/src/hooks/useNetworkStatus.ts`
