@@ -45,7 +45,7 @@ Paths are relative to `packages/openlayer-client-rs/src`.
 
 ## Checks
 
-`check:tui-vim-parity` passes, but neither CI nor `bun run check` runs it. CI would need Neovim installed.
+`check:tui-vim-parity` passes, but `bun run check` does not run it, because it needs Neovim installed.
 
 ## Known limits
 

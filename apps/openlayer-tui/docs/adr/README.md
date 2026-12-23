@@ -11,7 +11,7 @@ Changing a budget number requires a new ADR.
 | [0003](0003-slices-branches-and-gates.md) | Two slices, one branch each, three gates per slice | replaces ADR-16, ADR-21, ADR-23 |
 | [0004](0004-scoped-shape-routes-ship-first.md) | The scoped shape routes and the tui client kind ship to production first | carries over ADR-36, revises ADR-17 |
 | [0005](0005-budgets.md) | Budgets, each with a check that fails | carries over ADR-14 and ADR-18, revises ADR-44 |
-| [0006](0006-ci.md) | A TUI-scoped CI on Linux and macOS | revises ADR-21, ADR-22 |
+| [0006](0006-ci.md) | A TUI-scoped CI on Linux and macOS (retired) | revises ADR-21, ADR-22 |
 | [0007](0007-home-is-a-list.md) | Home is the task list in slice A, the board comes later | revises ADR-50 and ADR-54 |
 | [0008](0008-client-surface-inventory.md) | Every client surface has a recorded status | extends ADR-03 |
 | [0009](0009-crates-and-core-api.md) | Four crates, and a core that is one synchronous state machine | revises ADR-05, ADR-06 |
