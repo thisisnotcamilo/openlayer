@@ -8,11 +8,7 @@ export default mergeConfig(
 			projects: projects({
 				unit: {
 					include: ['src/**/*.test.ts'],
-					exclude: ['src/test/learning/**'],
 					testTimeout: 120_000,
-				},
-				learning: {
-					include: ['src/test/learning/**/*.test.ts'],
 				},
 			}),
 		},

@@ -1,18 +1,11 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 
 import { afterEach, describe, expect, it } from 'vitest'
-
-const execFileAsync = promisify(execFile)
-const hasCaddy = await execFileAsync('caddy', ['version']).then(
-	() => true,
-	() => false,
-)
 
 async function getFreePort(): Promise<number> {
 	return new Promise((resolve, reject) => {
@@ -76,7 +69,7 @@ async function waitForCaddy(port: number, host: string): Promise<void> {
 	throw new Error(`Timed out waiting for Caddy. Last error: ${String(lastError)}`)
 }
 
-describe.skipIf(Boolean(process.env.CI) || !hasCaddy)('Caddy multi-stack durable-stream routing learning test', () => {
+describe('Caddy multi-stack durable-stream routing', () => {
 	let caddyProcess: ChildProcess | null = null
 	let tempDir: string | null = null
 	const servers: HttpServer[] = []

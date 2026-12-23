@@ -260,7 +260,7 @@ describe('handleLaunchSession', () => {
 		})
 	})
 
-	test.skipIf(!hasApiKey)('sets status to launching then runs session', async () => {
+	test('sets status to launching then runs session', async () => {
 		let tempDir: string
 		tempDir = await mkdtemp(join(tmpdir(), 'handler-launch-test-'))
 
